@@ -65,6 +65,16 @@ public final class BiomeNames {
       return resolve(Biome.PLAINS, "DESERT");
    }
 
+   /** Shallow and mid-depth open ocean columns use the native ocean identity. */
+   public static Biome ocean() {
+      return resolve(Biome.OCEAN, "OCEAN");
+   }
+
+   /** Deep-tier ocean columns use the native deep-ocean identity when available. */
+   public static Biome deepOcean() {
+      return resolve(ocean(), "DEEP_OCEAN");
+   }
+
    public static Biome mesa() {
       return resolve(Biome.PLAINS, "BADLANDS", "MESA");
    }
