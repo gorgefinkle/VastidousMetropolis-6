@@ -47,7 +47,7 @@ public final class LakeParcel extends Parcel {
             // severed trunk or a canopy suspended over newly carved water.
             if(containsTreeBlock(world,x,z,minY,maxY))continue;
             paintWaterColumn(world,x,z,minY,maxY,waterY,sample.depth(),lake);
-            WaterwayBiomePainter.paintOpenWaterColumn(world,hydrology,x,z);
+            WaterwayBiomePainter.paintOpenWaterColumn(world,sample);
          }else{
             double shoreDistance=-distance;
             if(shoreDistance<=WildernessFeatures.LakeSite.SHORE_WIDTH_BLOCKS
