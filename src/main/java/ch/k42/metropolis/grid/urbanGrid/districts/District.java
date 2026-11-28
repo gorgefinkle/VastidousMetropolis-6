@@ -79,8 +79,9 @@ public class District implements IDistrict {
     // its variantGroup tag -- see getDenseResidentialFamilyKey(). Every later BUILD placement in this same
     // district gets filtered down to clips sharing this key, so one
     // DENSERESIDENTIAL development reads as "block after block of the same
-    // house", never a mix (a bungalow street never grows a duplex). FILLER
-    // is untouched by this -- see the DENSERESIDENTIAL comment in
+    // house", never a mix (a bungalow street never grows a duplex). This
+    // family lock is based on buildName/config identity, not variantGroup.
+    // FILLER is untouched by this -- see the DENSERESIDENTIAL comment in
     // ClipboardDAO.storeClipboard() for why filler stays generic. Reset to
     // null at the top of each MAX_ITERATIONS pass in fillDistrict(), so a
     // discarded iteration's lock never leaks into the next attempt.
