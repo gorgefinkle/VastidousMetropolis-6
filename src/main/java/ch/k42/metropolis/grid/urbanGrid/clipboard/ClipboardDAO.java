@@ -269,13 +269,13 @@ public class ClipboardDAO {
     * neighbourhood), same distance convention as cloneRadius elsewhere in
     * this codebase, just in tile-sized steps instead of chunk-sized ones.
     */
-   public Set<String> findNearbyLandmarkGroupIds(String worldName, int tileX, int tileZ, int landmarkCloneRadius) {
+   public Set<String> findNearbyLandmarkCloneKeys(String worldName, int tileX, int tileZ, int landmarkCloneRadius) {
       int span = landmarkCloneRadius * Grid.GRID_SIZE;
       return this.landmarkLog(worldName).nearby(tileX, tileZ, span);
    }
 
    /**
-    * Logs a successfully carved landmark for future findNearbyLandmarkGroupIds()
+    * Logs a successfully carved landmark for future findNearbyLandmarkCloneKeys()
     * checks -- called once, right after UrbanGrid.carveLandmark() commits.
     * tileX/tileZ are the grid TILE's own origin (Grid.root, a multiple of
     * Grid.GRID_SIZE), not the landmark's exact chunk position.
