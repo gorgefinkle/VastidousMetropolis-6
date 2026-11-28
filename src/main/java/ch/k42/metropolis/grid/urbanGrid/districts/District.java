@@ -79,8 +79,9 @@ public class District implements IDistrict {
     // its variantGroup tag -- see getDenseResidentialFamilyKey(). Every later BUILD placement in this same
     // district gets filtered down to clips sharing this key, so one
     // DENSERESIDENTIAL development reads as "block after block of the same
-    // house", never a mix (a bungalow street never grows a duplex). FILLER
-    // is untouched by this -- see the DENSERESIDENTIAL comment in
+    // house", never a mix (a bungalow street never grows a duplex). This
+    // family lock is based on buildName/config identity, not variantGroup.
+    // FILLER is untouched by this -- see the DENSERESIDENTIAL comment in
     // ClipboardDAO.storeClipboard() for why filler stays generic. Reset to
     // null at the top of each MAX_ITERATIONS pass in fillDistrict(), so a
     // discarded iteration's lock never leaks into the next attempt.
@@ -1082,6 +1083,31 @@ public class District implements IDistrict {
         }
     }
 
+    /**
+     * Hard clone-radius membership is normally the exact imported schematic
+     * (groupId). An explicit variantGroup broadens that identity across
+     * separately authored configs, without changing selection weights or
+     * the optional soft variant-penalty system.
+     */
+    private boolean hasHardCloneNeighbour(Collection<ClipboardParcel> neighbours, Clipboard candidate) {
+        if (candidate == null || candidate.getConfig() == null) {
+            return false;
+        }
+        String candidateVariantKey = candidate.getConfig().getCloneRadiusVariantKey();
+        for (ClipboardParcel neighbour : neighbours) {
+            Clipboard neighbourClip = neighbour.getClipboard();
+            if (neighbourClip == null) {
+                continue;
+            }
+            if (ch.k42.metropolis.grid.urbanGrid.config.CloneRadiusIdentity.sameFamily(
+                    candidate.getGroupId(), candidateVariantKey,
+                    neighbourClip.getGroupId(), neighbourClip.getConfig().getCloneRadiusVariantKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean hasVariantNeighbour(Collection<ClipboardParcel> neighbours, String variantKey) {
         for (ClipboardParcel neighbour : neighbours) {
             Clipboard neighbourClip = neighbour.getClipboard();
@@ -1172,7 +1198,8 @@ public class District implements IDistrict {
             // what "emphasized, primary, and never dropped" means -- it
             // wouldn't be a meaningful guarantee if it could still lose to
             // a clone-radius or variant check under the right settings.
-            boolean exactDuplicateRejected = !neverDropped && hardBlockApplies && neighbours.contains(p);
+            boolean exactDuplicateRejected = !neverDropped && hardBlockApplies
+                    && this.hasHardCloneNeighbour(neighbours, clip);
             // Two independent, separately-toggleable ways a BUILD
             // candidate's variant FAMILY (not necessarily the exact same
             // schematic file) can get it hard-rejected -- see
@@ -1231,10 +1258,17 @@ public class District implements IDistrict {
                     Minions.dDistrict("PRR STRIPPED ALL VARIANTS OF variantKey='%s' (%d -> %d candidates remaining)",
                             variantKey, before, clips.size());
                 } else {
-                    String rejectedGroupId = clip.getGroupId();
-                    clips.removeIf(c -> rejectedGroupId.equals(c.getGroupId()));
-                    Minions.dDistrict("PRR STRIPPED ALL VARIANTS OF groupId='%s' (%d -> %d candidates remaining)",
-                            rejectedGroupId, before, clips.size());
+                    String cloneVariantKey = clip.getConfig().getCloneRadiusVariantKey();
+                    if (cloneVariantKey != null) {
+                        clips.removeIf(c -> cloneVariantKey.equals(c.getConfig().getCloneRadiusVariantKey()));
+                        Minions.dDistrict("PRR STRIPPED ALL CLONE-RADIUS VARIANTS OF variantGroup='%s' (%d -> %d candidates remaining)",
+                                cloneVariantKey, before, clips.size());
+                    } else {
+                        String rejectedGroupId = clip.getGroupId();
+                        clips.removeIf(c -> rejectedGroupId.equals(c.getGroupId()));
+                        Minions.dDistrict("PRR STRIPPED ALL VARIANTS OF groupId='%s' (%d -> %d candidates remaining)",
+                                rejectedGroupId, before, clips.size());
+                    }
                 }
                 return this.placeRandomRec(base, size, direction, clips, neighbours, variantNeighbours, cloneSoftNeighbours, previous, center, type, neverDropped);
             } else {

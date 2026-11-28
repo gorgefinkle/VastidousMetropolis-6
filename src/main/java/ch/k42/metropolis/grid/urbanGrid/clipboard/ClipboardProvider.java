@@ -42,16 +42,16 @@ public interface ClipboardProvider {
    List<Cartesian2D> getLandmarkSizes(int minChunkSize, ContextType context, SchematicType schematicType, Cartesian2D maxFit);
 
    /**
-    * See ClipboardDAO.findNearbyLandmarkGroupIds() -- one batched lookup of
+    * See ClipboardDAO.findNearbyLandmarkCloneKeys() -- one batched lookup of
     * every groupId already placed as a landmark within landmarkCloneRadius
     * grid tiles of (tileX, tileZ) in worldName, for the caller to filter
     * candidates against.
     */
-   Set<String> findNearbyLandmarkGroupIds(String worldName, int tileX, int tileZ, int landmarkCloneRadius);
+   Set<String> findNearbyLandmarkCloneKeys(String worldName, int tileX, int tileZ, int landmarkCloneRadius);
 
    /**
     * See ClipboardDAO.storeLandmarkPlacement() -- logs a landmark that was
-    * just successfully carved, for future findNearbyLandmarkGroupIds() calls
+    * just successfully carved, for future findNearbyLandmarkCloneKeys() calls
     * (from this tile or any neighbour).
     */
    void storeLandmarkPlacement(String worldName, String groupId, int tileX, int tileZ);

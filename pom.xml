@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.30-R14.8-Testing-DEV</version>
+    <version>0.1.31-R14.9-VariantGroup-CloneRadius-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R14.8 Waterway Biome Integration)</name>
-    <description>Terrain-integrated hydrology with compact deferred branch-growth storage and coordinate-indexed readiness</description>
+    <name>Metropolis for Paper 26.2 (R14.9 Variant Group Hard Clone Radius)</name>
+    <description>Terrain-integrated hydrology with explicit variant-family hard clone-radius exclusion</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R14_8_Testing_DEV</finalName>
+        <finalName>Metropolis_R14_9_VariantGroup_CloneRadius_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
