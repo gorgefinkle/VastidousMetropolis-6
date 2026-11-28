@@ -209,10 +209,7 @@ public class SchematicConfig extends AbstractSchematicConfig {
     * handling should continue to use the imported schematic's groupId.
     */
    public String getCloneRadiusVariantKey() {
-      if (this.variantGroup == null || this.variantGroup.trim().isEmpty()) {
-         return null;
-      }
-      return "variantGroup:" + this.variantGroup.trim().toLowerCase(java.util.Locale.ROOT);
+      return CloneRadiusIdentity.variantGroupKey(this.variantGroup);
    }
 
    /**
