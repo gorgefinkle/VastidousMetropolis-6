@@ -9,7 +9,7 @@
     <version>0.1.31-R14.9-VariantGroup-CloneRadius-DEV</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R14.9 Variant Group Hard Clone Radius)</name>
-    <description>Terrain-integrated hydrology with compact deferred branch-growth storage and coordinate-indexed readiness</description>
+    <description>Terrain-integrated hydrology with explicit variant-family hard clone-radius exclusion</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
