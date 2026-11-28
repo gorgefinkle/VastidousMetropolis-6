@@ -49,6 +49,21 @@ assert "sample.distanceInside" in ocean_sample
 assert "sample.columnDepth" in ocean_sample
 assert "ocean.oceanDistanceInsideShoreBlock(px,pz)" not in ocean_sample
 
+# Exact open-water geometry outranks chunk-level bank ownership, so a creek
+# or stream crossing a river/ocean-zone chunk is not hidden by the larger zone.
+sample_method = features[features.index("public HydrologySample sampleAt("):]
+sample_method = sample_method[:sample_method.index("@Override\\n   public boolean lakeOrBankAt")]
+open_returns = [
+    sample_method.index("if(oceanCandidate.openWater())return oceanCandidate;"),
+    sample_method.index("if(open)return riverCandidate;"),
+    sample_method.index("if(open)return creekCandidate;"),
+    sample_method.index("if(open)return lakeCandidate;"),
+    sample_method.index("if(open)return streamCandidate;"),
+]
+bank_fallback = sample_method.index("// If this is only a bank column")
+assert open_returns == sorted(open_returns)
+assert open_returns[-1] < bank_fallback
+
 # All water owners invoke the same painter after carving; no independent
 # river/ocean biome stamping is left behind.
 assert river.index("carveColumnWithCreeks(world,columnRiver,this.grid,rand,x,z)") < river.index(
