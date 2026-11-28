@@ -151,18 +151,13 @@ public class SchematicConfig extends AbstractSchematicConfig {
    // buildName, or with no buildName at all) still hash differently.
    private String originConfigHash;
    private SchematicType schematicType = null;
-   // Optional tag a CONFIG.json can set to link it to OTHER, separately-
-   // authored CONFIG.json files as variants of one house for
-   // DENSERESIDENTIAL family-locking purposes (see
-   // District.denseResidentialFamilyKey), when they don't already share a
-   // buildName prefix that getDenseResidentialFamilyKey()'s auto-grouping
-   // would catch on its own (e.g. two unrelated-looking buildNames that
-   // are nonetheless meant to be the same house). Not consulted by
-   // getVariantKey() itself -- general variant-spacing (clone radius,
-   // landmark dedup, etc.) still goes purely by originConfigHash,
-   // unaffected by this. Unset (the default) just means this config
-   // relies on buildName-prefix auto-grouping instead; see
-   // getDenseResidentialFamilyKey().
+   // Optional explicit family tag shared by separately authored CONFIG.json
+   // files that represent variants of the same building. This is consumed
+   // by the hard clone-radius rule only: placing any member prevents every
+   // other member of this group from appearing inside cloneRadius. It does
+   // not change candidate odds, eligibility, or the soft variant penalty.
+   // It is deliberately separate from getVariantKey(), which continues to
+   // identify schematics imported from the exact same config content.
    private String variantGroup = null;
    // Nearly every CONFIG.json already carries this -- it's the human-facing
    // name of the building, e.g. "lab3x2". Used as the automatic variant
@@ -209,6 +204,18 @@ public class SchematicConfig extends AbstractSchematicConfig {
    }
 
    /**
+    * Stable, namespaced key for explicit cross-config membership in the
+    * hard clone-radius family. Null means ordinary exact-schematic clone
+    * handling should continue to use the imported schematic's groupId.
+    */
+   public String getCloneRadiusVariantKey() {
+      if (this.variantGroup == null || this.variantGroup.trim().isEmpty()) {
+         return null;
+      }
+      return "variantGroup:" + this.variantGroup.trim().toLowerCase(java.util.Locale.ROOT);
+   }
+
+   /**
     * The key District.getWeights()/UrbanGrid.carveLandmark() use to
     * decide whether two candidates are "variants" of each other for
     * spread-out placement: purely whether they share the same
@@ -241,34 +248,20 @@ public class SchematicConfig extends AbstractSchematicConfig {
     * schematics count as "the same house" for a DENSERESIDENTIAL
     * district's family lock. Three tiers, most specific wins:
     *
-    * 1. This config's variantGroup, if it set one -- the explicit,
-    *    author-controlled override (e.g. two configs with unrelated
-    *    buildNames both setting "variantGroup": "mytag").
-    * 2. Otherwise, buildName up to its first underscore, lowercased, with
-    *    any directly-glued trailing size suffix stripped off (see
+    * 1. buildName up to its first underscore, lowercased, with any
+    *    directly-glued trailing size suffix stripped off (see
     *    DENSE_FAMILY_SIZE_SUFFIX) -- so "Bungalow", "Bungalow_3wide" and
-    *    "Bungalow_4wide" all auto-group under "bungalow" via the
-    *    underscore cut, AND "CapeCods3x3" through "CapeCods6x6" plus
-    *    "Capecod" all auto-group under "capecod" via the suffix strip,
-    *    with no config changes needed either way. "BungalowChasm" (no
-    *    underscore, no trailing digits to strip) does NOT auto-group
-    *    with the bungalows above -- give it a "Bungalow_chasm"-style
-    *    buildName (or an explicit variantGroup) if it should.
-    * 3. Otherwise (no buildName at all, or it's nothing but a size
-    *    suffix), falls back to getVariantKey() (same CONFIG.json
-    *    content), so this config is at least related to itself.
+    *    "Bungalow_4wide" all auto-group under "bungalow", and differently
+    *    sized "CapeCods3x3" through "CapeCods6x6" auto-group under "capecod".
+    * 2. Otherwise (no buildName at all, or it's nothing but a size
+    *    suffix), falls back to getVariantKey() (same CONFIG.json content),
+    *    so this config is at least related to itself.
     *
-    * Unlike getVariantKey(), this one DOES consult variantGroup/buildName
-    * -- deliberately scoped to just this one caller, so ordinary
-    * variant-spacing elsewhere (clone radius, landmark dedup) is
-    * unaffected either way and still goes purely by originConfigHash.
+    * variantGroup is intentionally NOT consulted here; it is reserved for
+    * the general hard clone-radius rule, not Dense Residential locking.
     */
    public String getDenseResidentialFamilyKey() {
-      if (this.variantGroup != null && !this.variantGroup.isEmpty()) {
-         return this.variantGroup;
-      }
-
-      if (this.buildName != null && !this.buildName.isEmpty()) {
+dense lock branch      if (this.buildName != null && !this.buildName.isEmpty()) {
          String leadingWord = this.buildName.split("_", 2)[0].toLowerCase();
          leadingWord = DENSE_FAMILY_SIZE_SUFFIX.matcher(leadingWord).replaceFirst("");
          if (!leadingWord.isEmpty()) {
