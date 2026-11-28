@@ -2,7 +2,6 @@ package ch.k42.metropolis.grid.urbanGrid.wild;
 
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanDepthTier;
-import ch.k42.metropolis.grid.urbanGrid.wild.HydrologySample.Feature;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
@@ -29,9 +28,12 @@ public final class WaterwayBiomePainter {
      */
     public static boolean paintOpenWaterColumn(World world, WaterField water, int x, int z) {
         if (world == null || water == null) return false;
+        return paintOpenWaterColumn(world, water.hydrologySampleAt(x, z));
+    }
 
-        HydrologySample sample = water.hydrologySampleAt(x, z);
-        if (sample == null || !sample.hasWaterSurface()) return false;
+    /** Reuse a sample already obtained by the owning parcel's carving loop. */
+    public static boolean paintOpenWaterColumn(World world, HydrologySample sample) {
+        if (world == null || sample == null || !sample.hasWaterSurface()) return false;
 
         int surfaceY = sample.waterY();
         if (surfaceY < world.getMinHeight() || surfaceY >= world.getMaxHeight()) return false;
