@@ -296,7 +296,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
    }
 
    @Override
-   public Set<String> findNearbyLandmarkGroupIds(String worldName, int tileX, int tileZ, int landmarkCloneRadius) {
+   public Set<String> findNearbyLandmarkCloneKeys(String worldName, int tileX, int tileZ, int landmarkCloneRadius) {
       // Deliberately NOT cached, unlike getLandmarkSizes()/getFit() above --
       // this reflects a small, rarely-hit, and constantly-changing placement
       // log (every landmark carved anywhere invalidates it), not the static
@@ -304,7 +304,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
       // rare enough (gated by landmarkAttemptChancePercent/landmarkMaxPerGrid)
       // that a plain per-call query is in no danger of repeating the
       // getFit() hot-path problem described above.
-      return this.dao.findNearbyLandmarkGroupIds(worldName, tileX, tileZ, landmarkCloneRadius);
+      return this.dao.findNearbyLandmarkCloneKeys(worldName, tileX, tileZ, landmarkCloneRadius);
    }
 
    @Override
