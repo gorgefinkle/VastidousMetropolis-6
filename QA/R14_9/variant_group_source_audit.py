@@ -24,7 +24,7 @@ require("hasHardCloneNeighbour(neighbours, clip)" in district
 require("cloneVariantKey.equals(c.getConfig().getCloneRadiusVariantKey())" in district,
         "rejecting a family member removes every rotation/config candidate in that family")
 require("nearbyCloneKeys.contains(c.getConfig().getCloneRadiusVariantKey())" in urban
-        and "nearbyLandmarkGroupIds.contains(c.getConfig().getCloneRadiusVariantKey())" in urban,
+        and "nearbyLandmarkCloneKeys.contains(c.getConfig().getCloneRadiusVariantKey())" in urban,
         "landmarks enforce family identity in local and persistent clone-radius indexes")
 require("getPlacementWeights(" in weights and "variantGroup" not in weights,
         "selection weighting remains independent of variantGroup")
