@@ -14,6 +14,7 @@ import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
 import ch.k42.metropolis.grid.urbanGrid.wild.HydrologySample;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessStreamCourse;
+import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.grid.urbanGrid.river.WaterCourseCarver;
 import ch.k42.metropolis.grid.urbanGrid.river.ConfluenceBed;
 import ch.k42.metropolis.minions.Cartesian2D;
@@ -223,6 +224,9 @@ public class RiverParcel extends Parcel {
                columnRiver=sample.carrier();
             }
             carveColumnWithCreeks(world,columnRiver,this.grid,rand,x,z);
+            // Paint the native aquatic biome from the same canonical hydrology owner
+            // immediately after its water column is carved (river, creek or stream).
+            WaterwayBiomePainter.paintOpenWaterColumn(world,hydrology,x,z);
          }
       }
 
