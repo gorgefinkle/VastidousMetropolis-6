@@ -2912,7 +2912,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       Set<ClipboardParcel> variantNeighbours = this.getNeighbours(center, PluginConfig.getVariantRadius());
 
       // cloneRadius is always a hard limit here too -- strip any candidate
-      // whose groupId already exists among the clone-radius neighbours,
+      // whose exact groupId or explicit variantGroup key already exists among
+      // the clone-radius neighbours,
       // exactly like District.placeRandomRec(). This always runs,
       // regardless of cloneRadiusSoftLimit -- the soft term below only ever
       // adds extra discouragement in the ring BEYOND this hard radius.
