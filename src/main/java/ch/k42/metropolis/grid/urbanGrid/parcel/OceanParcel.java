@@ -10,6 +10,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.grid.urbanGrid.vanilla.VanillaWilderness;
 import ch.k42.metropolis.grid.urbanGrid.forest.ForestGenerator;
+import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanDepthTier;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider;
@@ -158,10 +159,16 @@ public class OceanParcel extends Parcel {
         GridRandom rand = this.grid.getRandom();
         int baseX = this.chunkX << 4;
         int baseZ = this.chunkZ << 4;
+        WaterField waterField = this.grid.planWater();
 
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
-                carveColumn(world, ocean, this.grid, rand, baseX + lx, baseZ + lz);
+                int x = baseX + lx;
+                int z = baseZ + lz;
+                carveColumn(world, ocean, this.grid, rand, x, z);
+                // Ocean owns its merged river-mouth water too; the shared
+                // hydrology sample decides whether this exact column is wet.
+                WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, x, z);
             }
         }
 
