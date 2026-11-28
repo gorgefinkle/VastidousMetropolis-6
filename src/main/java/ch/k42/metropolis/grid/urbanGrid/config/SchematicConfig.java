@@ -258,7 +258,7 @@ public class SchematicConfig extends AbstractSchematicConfig {
     * the general hard clone-radius rule, not Dense Residential locking.
     */
    public String getDenseResidentialFamilyKey() {
-dense variant branch      if (this.buildName != null && !this.buildName.isEmpty()) {
+      if (this.buildName != null && !this.buildName.isEmpty()) {
          String leadingWord = this.buildName.split("_", 2)[0].toLowerCase();
          leadingWord = DENSE_FAMILY_SIZE_SUFFIX.matcher(leadingWord).replaceFirst("");
          if (!leadingWord.isEmpty()) {
