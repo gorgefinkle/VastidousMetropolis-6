@@ -42,7 +42,7 @@ public final class WaterwayBiomePainter {
         for (int dy = -1; dy <= 1; dy++) {
             int y = surfaceY + dy;
             if (y >= world.getMinHeight() && y < world.getMaxHeight()
-                    && world.getBlockAt(x, y, z).getType() == Material.WATER) {
+                    && world.getBlockAt(sample.blockX(), y, sample.blockZ()).getType() == Material.WATER) {
                 waterPresent = true;
                 break;
             }
@@ -66,7 +66,7 @@ public final class WaterwayBiomePainter {
         }
 
         try {
-            world.setBiome(x, z, biome);
+            world.setBiome(sample.blockX(), sample.blockZ(), biome);
             return true;
         } catch (Throwable ignored) {
             // Biome tinting/identity must never prevent the water terrain
