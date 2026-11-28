@@ -263,7 +263,7 @@ public class ClipboardDAO {
     * -- see PluginConfig.getLandmarkCloneRadius(). One call per landmark
     * attempt, returning the full nearby set to filter candidates against in
     * memory (same pattern UrbanGrid already uses for the ordinary
-    * cloneRadius/nearbyGroupIds check).
+    * cloneRadius/nearbyCloneKeys check).
     *
     * The bounds are inclusive on both sides (infinity norm / square
     * neighbourhood), same distance convention as cloneRadius elsewhere in
