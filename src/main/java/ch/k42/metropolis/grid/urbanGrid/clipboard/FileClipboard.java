@@ -369,16 +369,10 @@ public class FileClipboard implements Clipboard {
          }
 
          if (PluginConfig.isSpawnerPlacing()) {
-            Map<Material, Integer> invalidSpawnerMarkers = new java.util.EnumMap<>(Material.class);
-            List<String> invalidSpawnerExamples = new ArrayList<>();
             for (Cartesian3D c : spawners) {
                Cartesian3D temp = base3.add(c);
                Block block = world.getBlockAt(temp.X, temp.Y, temp.Z);
-               Material actual = block.getType();
-               // place() registers both SPONGE and WET_SPONGE as source
-               // markers. Restoration must accept both, otherwise every
-               // wet-sponge marker is falsely reported as a coordinate error.
-               if (isSpawnerPlaceholder(actual)) {
+               if (block.getType() == Material.SPONGE) {
                   if (!rand.getChance(this.config.getSpawnerOdds())) {
                      block.setType(Material.AIR, false);
                   } else {
@@ -390,18 +384,8 @@ public class FileClipboard implements Clipboard {
                      }
                   }
                } else {
-                  invalidSpawnerMarkers.merge(actual, 1, Integer::sum);
-                  if (invalidSpawnerExamples.size() < 4) {
-                     invalidSpawnerExamples.add("world=(" + temp.X + "," + temp.Y + "," + temp.Z
-                             + ") local=(" + c.X + "," + c.Y + "," + c.Z + ") actual=" + actual);
-                  }
+                  Minions.w("Spawner coordinates were wrong!");
                }
-            }
-            if (!invalidSpawnerMarkers.isEmpty()) {
-               int rejected = invalidSpawnerMarkers.values().stream().mapToInt(Integer::intValue).sum();
-               Minions.w("Spawner metadata mismatch: source=%s group=%s baseChunk=(%d,%d) blockY=%d rejected=%d actualTypes=%s examples=%s",
-                       this.file.getName(), this.groupId, base.X, base.Y, blockY,
-                       rejected, invalidSpawnerMarkers, invalidSpawnerExamples);
             }
          }
          // R30ea marks every chunk touched by a restored source tile entity.
@@ -559,11 +543,7 @@ public class FileClipboard implements Clipboard {
       return session;
    }
 
-   static boolean isSpawnerPlaceholder(Material material) {
-       return material == Material.SPONGE || material == Material.WET_SPONGE;
-    }
-
-    private EntityType getSpawnedEntity(GridRandom random) {
+   private EntityType getSpawnedEntity(GridRandom random) {
       if (this.config.getSpawners() == null) {
          if (this.globalConfig.getSpawners() == null) {
             return EntityType.ZOMBIE;
