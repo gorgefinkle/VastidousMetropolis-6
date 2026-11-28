@@ -258,7 +258,7 @@ public class ClipboardDAO {
    // ---------------------------------------------------------------- landmark placements
 
    /**
-    * All groupIds (deduplicated) already logged as landmark placements
+    * All hard-clone keys (deduplicated) already logged as landmark placements
     * within landmarkCloneRadius grid TILES of (tileX, tileZ) in this world
     * -- see PluginConfig.getLandmarkCloneRadius(). One call per landmark
     * attempt, returning the full nearby set to filter candidates against in
@@ -294,17 +294,17 @@ public class ClipboardDAO {
 
    /**
     * One world's landmark placements: an in-memory list backed by an
-    * append-only text file (groupId, tileX, tileZ, tab-separated, one per
+    * append-only text file (cloneKey, tileX, tileZ, tab-separated, one per
     * line) inside the world's own folder. Loaded once, on first use.
     */
    private static final class LandmarkLog {
       private static final class Entry {
-         final String groupId;
+         final String cloneKey;
          final int tileX;
          final int tileZ;
 
-         Entry(String groupId, int tileX, int tileZ) {
-            this.groupId = groupId;
+         Entry(String cloneKey, int tileX, int tileZ) {
+            this.cloneKey = cloneKey;
             this.tileX = tileX;
             this.tileZ = tileZ;
          }
@@ -336,24 +336,24 @@ public class ClipboardDAO {
       }
 
       synchronized Set<String> nearby(int tileX, int tileZ, int span) {
-         Set<String> groupIds = new HashSet<>();
+         Set<String> cloneKeys = new HashSet<>();
          for (Entry entry : this.entries) {
             if (entry.tileX >= tileX - span && entry.tileX <= tileX + span
                     && entry.tileZ >= tileZ - span && entry.tileZ <= tileZ + span) {
-               groupIds.add(entry.groupId);
+               cloneKeys.add(entry.cloneKey);
             }
          }
-         return groupIds;
+         return cloneKeys;
       }
 
-      synchronized void add(String groupId, int tileX, int tileZ) {
-         this.entries.add(new Entry(groupId, tileX, tileZ));
+      synchronized void add(String cloneKey, int tileX, int tileZ) {
+         this.entries.add(new Entry(cloneKey, tileX, tileZ));
          try {
             File folder = this.file.getParentFile();
             if (folder != null) {
                Files.createDirectories(folder.toPath());
             }
-            String safeId = groupId.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
+            String safeId = cloneKey.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
             String line = safeId + "\t" + tileX + "\t" + tileZ + "\n";
             Files.write(this.file.toPath(), line.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
          } catch (IOException e) {
