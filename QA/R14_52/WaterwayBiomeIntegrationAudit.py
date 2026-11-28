@@ -33,7 +33,7 @@ assert "public static final WildBiome[] ALL = values();" in wild_enum
 # checks that the water was actually carved, and writes native Bukkit biomes.
 assert "sample.hasWaterSurface()" in painter
 assert "sample.waterY()" in painter and "Material.WATER" in painter
-assert "world.setBiome(x, z, biome)" in painter
+assert "world.setBiome(sample.blockX(), sample.blockZ(), biome)" in painter
 for feature in ("OCEAN", "RIVER", "CREEK", "LAKE", "STREAM"):
     assert "case " + feature + ":" in painter, "Missing aquatic feature: " + feature
 assert "OceanDepthTier.getTier(sample.depth())" in painter
