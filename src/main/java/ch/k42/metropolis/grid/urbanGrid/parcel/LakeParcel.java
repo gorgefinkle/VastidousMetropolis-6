@@ -6,11 +6,11 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
 import ch.k42.metropolis.grid.urbanGrid.wild.HydrologySample;
+import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.minions.Cartesian2D;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 
 /**
  * A chunk of a deterministic freshwater lake. The signed coast and continuous
@@ -47,7 +47,7 @@ public final class LakeParcel extends Parcel {
             // severed trunk or a canopy suspended over newly carved water.
             if(containsTreeBlock(world,x,z,minY,maxY))continue;
             paintWaterColumn(world,x,z,minY,maxY,waterY,sample.depth(),lake);
-            world.setBiome(x,z,Biome.RIVER);
+            WaterwayBiomePainter.paintOpenWaterColumn(world,hydrology,x,z);
          }else{
             double shoreDistance=-distance;
             if(shoreDistance<=WildernessFeatures.LakeSite.SHORE_WIDTH_BLOCKS
