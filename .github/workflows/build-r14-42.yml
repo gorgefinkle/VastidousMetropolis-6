@@ -1,4 +1,4 @@
-name: R14.6 Compact Branch Growth
+name: R14.7 Testing Build
 
 on:
   push:
@@ -262,21 +262,21 @@ jobs:
           PY
       - name: Verify embedded plugin version
         run: |
-          expected='0.1.28-R14.6-Compact-Branch-Growth-DEV'
-          actual="$(unzip -p target/Metropolis_R14_6_Compact_Branch_Growth_DEV.jar plugin.yml | sed -n 's/^version: //p')"
+          expected='0.1.29-R14.7-Testing-DEV'
+          actual="$(unzip -p target/Metropolis_R14_7_Testing_DEV.jar plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
       - name: Assemble test delivery
         run: |
           mkdir -p delivery
-          cp target/Metropolis_R14_6_Compact_Branch_Growth_DEV.jar delivery/
-          zip -qr delivery/Metropolis_R14_6_FullSource.zip pom.xml src QA README_*.md DESIGN_R14_42_MISSILE_SILO_COMPLEX.md .github .gitattributes .gitignore
+          cp target/Metropolis_R14_7_Testing_DEV.jar delivery/
+          zip -qr delivery/Metropolis_R14_7_FullSource.zip pom.xml src QA README_*.md DESIGN_R14_42_MISSILE_SILO_COMPLEX.md .github .gitattributes .gitignore
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
           ls -lh delivery
       - name: Upload JAR and full source
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R14_6_Compact_Branch_Growth
+          name: Metropolis_R14_7_Testing
           path: delivery/*
           if-no-files-found: error
           retention-days: 14
