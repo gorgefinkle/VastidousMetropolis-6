@@ -52,7 +52,7 @@ assert "ocean.oceanDistanceInsideShoreBlock(px,pz)" not in ocean_sample
 # Exact open-water geometry outranks chunk-level bank ownership, so a creek
 # or stream crossing a river/ocean-zone chunk is not hidden by the larger zone.
 sample_method = features[features.index("public HydrologySample sampleAt("):]
-sample_method = sample_method[:sample_method.index("@Override\\n   public boolean lakeOrBankAt")]
+sample_method = sample_method[:sample_method.index("@Override\n   public boolean lakeOrBankAt")]
 open_returns = [
     sample_method.index("if(oceanCandidate.openWater())return oceanCandidate;"),
     sample_method.index("if(open)return riverCandidate;"),
