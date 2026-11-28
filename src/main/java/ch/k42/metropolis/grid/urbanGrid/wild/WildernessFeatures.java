@@ -454,12 +454,17 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider ocean=water.ocean();
          ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider.Sample sample=
                  ocean==null?null:ocean.sample(px,pz);
-         double signed=ocean==null?Double.NaN:ocean.oceanDistanceInsideShoreBlock(px,pz);
+         // OceanProvider.Sample is the merged coast + receiving-river
+         // water field that OceanParcel actually carves. Using the ocean-only
+         // coastline here misclassified river-mouth water as dry land, so the
+         // biome painter never reached those columns.
+         double signed=sample==null?Double.NaN:sample.distanceInside;
          int surfaceY=sample==null?OceanConfig.getOceanBuildHeight():sample.surfaceY;
+         int depth=sample==null?0:sample.columnDepth;
          HydrologyConvergenceKey key=this.convergenceRegistry.findAt(
                  HydrologyConvergenceKey.Receiver.OCEAN,chunkX,chunkZ);
          return new HydrologySample(blockX,blockZ,base,HydrologySample.Feature.OCEAN,
-                 Double.isFinite(signed)&&signed>0.0,signed,surfaceY,0,null,key);
+                 Double.isFinite(signed)&&signed>0.0,signed,surfaceY,depth,null,key);
       }
       if(base==WaterField.Kind.RIVER) {
          RiverProvider carrier=water.riverAt(chunkX,chunkZ);
