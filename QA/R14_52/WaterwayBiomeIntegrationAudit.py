@@ -56,7 +56,7 @@ assert river.index("carveColumnWithCreeks(world,columnRiver,this.grid,rand,x,z)"
 assert "WaterwayBiomePainter.paintOpenWaterColumn(world,sample)" in lake
 assert lake.index("paintWaterColumn(world,x,z,minY,maxY,waterY,sample.depth(),lake)") < lake.index(
     "WaterwayBiomePainter.paintOpenWaterColumn(world,sample)")
-assert "WaterwayBiomePainter.paintOpenWaterColumn(world,waterField,x,z)" in ocean
+assert "WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, x, z)" in ocean
 assert "world.setBiome" not in river and "world.setBiome" not in ocean
 
 # Shore painting remains a land-only responsibility; open water is not
