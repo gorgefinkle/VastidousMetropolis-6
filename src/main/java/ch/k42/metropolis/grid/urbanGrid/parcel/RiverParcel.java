@@ -14,6 +14,7 @@ import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
 import ch.k42.metropolis.grid.urbanGrid.wild.HydrologySample;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessStreamCourse;
+import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.grid.urbanGrid.river.WaterCourseCarver;
 import ch.k42.metropolis.grid.urbanGrid.river.ConfluenceBed;
 import ch.k42.metropolis.minions.Cartesian2D;
@@ -212,17 +213,19 @@ public class RiverParcel extends Parcel {
       for (int lx = 0; lx < 16; lx++) {
          for (int lz = 0; lz < 16; lz++) {
             int x=baseX+lx,z=baseZ+lz;
+            HydrologySample sample=hydrology==null?null:hydrology.hydrologySampleAt(x,z);
             RiverProvider columnRiver=river;
             if(river instanceof WildernessStreamCourse) {
-               HydrologySample sample=hydrology.hydrologySampleAt(x,z);
                // Wilderness tributaries are rendered only where the shared
                // city-aware biome layer grants STREAM ownership. At a keyed
                // confluence the receiving ocean/river/creek keeps its parcel.
-               if(sample.feature()!=HydrologySample.Feature.STREAM
+               if(sample==null||sample.feature()!=HydrologySample.Feature.STREAM
                        ||!(sample.carrier() instanceof WildernessStreamCourse))continue;
                columnRiver=sample.carrier();
             }
             carveColumnWithCreeks(world,columnRiver,this.grid,rand,x,z);
+            // Use the exact same owner sample for aquatic biome painting.
+            WaterwayBiomePainter.paintOpenWaterColumn(world,sample);
          }
       }
 

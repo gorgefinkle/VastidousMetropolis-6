@@ -6,9 +6,9 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.29-R14.7-Testing-DEV</version>
+    <version>0.1.30-R14.8-Testing-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R14.7 Testing Build)</name>
+    <name>Metropolis for Paper 26.2 (R14.8 Waterway Biome Integration)</name>
     <description>Terrain-integrated hydrology with compact deferred branch-growth storage and coordinate-indexed readiness</description>
 
     <properties>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R14_7_Testing_DEV</finalName>
+        <finalName>Metropolis_R14_8_Testing_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

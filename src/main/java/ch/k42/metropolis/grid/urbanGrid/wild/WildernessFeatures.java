@@ -450,29 +450,44 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       int chunkX=Math.floorDiv(blockX,16),chunkZ=Math.floorDiv(blockZ,16);
       WaterField.Kind base=water.baseKindAt(chunkX,chunkZ);
       double px=blockX+0.5,pz=blockZ+0.5;
+
+      // Keep a candidate for every planned owner in this chunk, but give
+      // first priority to the owner whose exact block geometry says OPEN
+      // WATER. Chunk-level zone ownership alone must not hide a creek or
+      // stream channel that crosses a river-bank/ocean-zone chunk.
+      HydrologySample oceanCandidate=null;
       if(base==WaterField.Kind.OCEAN) {
          ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider ocean=water.ocean();
          ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider.Sample sample=
                  ocean==null?null:ocean.sample(px,pz);
-         double signed=ocean==null?Double.NaN:ocean.oceanDistanceInsideShoreBlock(px,pz);
+         // This is the merged coast + receiving-river water field that
+         // OceanParcel actually carves, not the ocean-only coastline.
+         double signed=sample==null?Double.NaN:sample.distanceInside;
          int surfaceY=sample==null?OceanConfig.getOceanBuildHeight():sample.surfaceY;
+         int depth=sample==null?0:sample.columnDepth;
          HydrologyConvergenceKey key=this.convergenceRegistry.findAt(
                  HydrologyConvergenceKey.Receiver.OCEAN,chunkX,chunkZ);
-         return new HydrologySample(blockX,blockZ,base,HydrologySample.Feature.OCEAN,
-                 Double.isFinite(signed)&&signed>0.0,signed,surfaceY,0,null,key);
+         oceanCandidate=new HydrologySample(blockX,blockZ,base,HydrologySample.Feature.OCEAN,
+                 Double.isFinite(signed)&&signed>0.0,signed,surfaceY,depth,null,key);
+         if(oceanCandidate.openWater())return oceanCandidate;
       }
-      if(base==WaterField.Kind.RIVER) {
+
+      HydrologySample riverCandidate=null;
+      if(base==WaterField.Kind.RIVER||base==WaterField.Kind.OCEAN) {
          RiverProvider carrier=water.riverAt(chunkX,chunkZ);
          double signed=carrier==null?Double.NaN:carrier.distanceFromCenterBlock(px,pz);
          double width=carrier==null?Double.NaN:
                  carrier.widthAtBlock(carrier.isZBound()?pz:px);
-         HydrologyConvergenceKey.Receiver receiver=HydrologyConvergenceKey.Receiver.RIVER;
-         HydrologyConvergenceKey key=this.convergenceRegistry.findAt(receiver,chunkX,chunkZ);
+         HydrologyConvergenceKey key=this.convergenceRegistry.findAt(
+                 HydrologyConvergenceKey.Receiver.RIVER,chunkX,chunkZ);
          boolean open=Double.isFinite(signed)&&Double.isFinite(width)&&Math.abs(signed)<=width*.5;
-         int riverSurfaceY=RiverConfig.getRiverBuildHeight()-RiverConfig.getRiverDepth();
-         return new HydrologySample(blockX,blockZ,base,HydrologySample.Feature.RIVER,
-                 open,signed,riverSurfaceY,0,carrier,key);
+         int surfaceY=RiverConfig.getRiverBuildHeight()-RiverConfig.getRiverDepth();
+         riverCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.RIVER,
+                 HydrologySample.Feature.RIVER,open,signed,surfaceY,0,carrier,key);
+         if(open)return riverCandidate;
       }
+
+      HydrologySample creekCandidate=null;
       WaterField.CreekSource creekSource=water.creekSource();
       if(creekSource!=null&&creekSource.waterOrBank(chunkX,chunkZ)) {
          RiverProvider carrier=creekSource.carrierAt(chunkX,chunkZ);
@@ -482,18 +497,24 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          boolean open=Double.isFinite(signed)&&Double.isFinite(width)&&Math.abs(signed)<=width*.5;
          HydrologyConvergenceKey key=this.convergenceRegistry.findAt(
                  HydrologyConvergenceKey.Receiver.CREEK,chunkX,chunkZ);
-         return new HydrologySample(blockX,blockZ,WaterField.Kind.CREEK,
+         creekCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.CREEK,
                  HydrologySample.Feature.CREEK,open,signed,
                  RiverConfig.getRiverBuildHeight()-RiverConfig.getRiverDepth(),0,carrier,key);
+         if(open)return creekCandidate;
       }
+
+      HydrologySample lakeCandidate=null;
       LakeSite lake=this.lakeAt(chunkX,chunkZ);
       if(lake!=null) {
          double signed=lake.distanceInsideShoreBlock(px,pz);
          boolean open=signed>0.0;
          int depth=open?lake.depthAt(blockX,blockZ):0;
-         return new HydrologySample(blockX,blockZ,WaterField.Kind.LAKE,
+         lakeCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.LAKE,
                  HydrologySample.Feature.LAKE,open,signed,lake.waterY,depth,null,null);
+         if(open)return lakeCandidate;
       }
+
+      HydrologySample streamCandidate=null;
       RiverProvider stream=this.streamCarrierAt(chunkX,chunkZ);
       if(stream!=null) {
          double signed=stream.distanceFromCenterBlock(px,pz);
@@ -502,9 +523,20 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          boolean open=Double.isFinite(signed)&&Math.abs(signed)<=stream.getHalfWidthBlocks();
          int streamWaterY=stream instanceof WildernessStreamCourse course
                  ?course.waterYAt(px,pz):RiverConfig.getRiverBuildHeight();
-         return new HydrologySample(blockX,blockZ,WaterField.Kind.STREAM,
+         streamCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.STREAM,
                  HydrologySample.Feature.STREAM,open,signed,streamWaterY,0,stream,key);
+         if(open)return streamCandidate;
       }
+
+      // If this is only a bank column, retain the planner's primary owner.
+      // Open-water ownership above is always decided at exact block scale.
+      if(base==WaterField.Kind.OCEAN&&oceanCandidate!=null)return oceanCandidate;
+      if(base==WaterField.Kind.RIVER&&riverCandidate!=null)return riverCandidate;
+      if(creekCandidate!=null)return creekCandidate;
+      if(lakeCandidate!=null)return lakeCandidate;
+      if(streamCandidate!=null)return streamCandidate;
+      if(oceanCandidate!=null)return oceanCandidate;
+      if(riverCandidate!=null)return riverCandidate;
       return HydrologySample.none(blockX,blockZ);
    }
 

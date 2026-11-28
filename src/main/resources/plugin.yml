@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.29-R14.7-Testing-DEV
+version: 0.1.30-R14.8-Testing-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch

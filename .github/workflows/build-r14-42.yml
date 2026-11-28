@@ -1,9 +1,10 @@
-name: R14.7 Testing Build
+name: R14.8 Waterway Biome Integration
 
 on:
   push:
     branches:
       - feature/r14-42-missile-silo-complex
+      - fix/r14-8-waterway-biome-painting
   pull_request:
     branches:
       - main
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r14-42-missile-silo-complex' || github.ref_name == 'feature/r14-42-missile-silo-complex'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r14-42-missile-silo-complex' || github.ref_name == 'feature/r14-42-missile-silo-complex' || github.head_ref == 'fix/r14-8-waterway-biome-painting' || github.ref_name == 'fix/r14-8-waterway-biome-painting'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -197,6 +198,8 @@ jobs:
           grep -F 'convergenceEndpointsIn' src/main/java/ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverSites.java
           grep -F 'prepareForConvergenceArea' src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java
           grep -F 'this.convergenceKey=convergenceKey' src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildernessStreamCourse.java
+      - name: Audit unified waterway biome ownership and painting
+        run: python3 QA/R14_52/WaterwayBiomeIntegrationAudit.py
       - name: Verify live legacy block conversion paths
         run: |
           grep -F 'Bukkit.getUnsafe().fromLegacy' src/main/java/ch/k42/metropolis/minions/LegacyBlocks.java
@@ -262,21 +265,21 @@ jobs:
           PY
       - name: Verify embedded plugin version
         run: |
-          expected='0.1.29-R14.7-Testing-DEV'
-          actual="$(unzip -p target/Metropolis_R14_7_Testing_DEV.jar plugin.yml | sed -n 's/^version: //p')"
+          expected='0.1.30-R14.8-Testing-DEV'
+          actual="$(unzip -p target/Metropolis_R14_8_Testing_DEV.jar plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
       - name: Assemble test delivery
         run: |
           mkdir -p delivery
-          cp target/Metropolis_R14_7_Testing_DEV.jar delivery/
-          zip -qr delivery/Metropolis_R14_7_FullSource.zip pom.xml src QA README_*.md DESIGN_R14_42_MISSILE_SILO_COMPLEX.md .github .gitattributes .gitignore
+          cp target/Metropolis_R14_8_Testing_DEV.jar delivery/
+          zip -qr delivery/Metropolis_R14_8_FullSource.zip pom.xml src QA README_*.md DESIGN_R14_42_MISSILE_SILO_COMPLEX.md .github .gitattributes .gitignore
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
           ls -lh delivery
       - name: Upload JAR and full source
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R14_7_Testing
+          name: Metropolis_R14_8_Testing
           path: delivery/*
           if-no-files-found: error
           retention-days: 14
