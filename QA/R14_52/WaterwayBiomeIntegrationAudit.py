@@ -12,6 +12,7 @@ features = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/Wildernes
 river = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RiverParcel.java")
 ocean = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanParcel.java")
 lake = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/LakeParcel.java")
+bridge = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
 shore = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/ForestGenerator.java")
 
 # WildBiome ordinals are a persisted land-habitat contract. Aquatic identities
@@ -72,6 +73,11 @@ assert "WaterwayBiomePainter.paintOpenWaterColumn(world,sample)" in lake
 assert lake.index("paintWaterColumn(world,x,z,minY,maxY,waterY,sample.depth(),lake)") < lake.index(
     "WaterwayBiomePainter.paintOpenWaterColumn(world,sample)")
 assert "WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, x, z)" in ocean
+assert "WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, baseX + lx, baseZ + lz)" in bridge
+assert bridge.index("OceanParcel.carveColumn(world, ocean, this.grid, rand, baseX + lx, baseZ + lz)") < bridge.index(
+    "WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, baseX + lx, baseZ + lz)")
+assert bridge.index("RiverParcel.carveColumnWithCreeks(world, river, this.grid, rand, baseX + lx, baseZ + lz)") < bridge.index(
+    "WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, baseX + lx, baseZ + lz)")
 assert "world.setBiome" not in river and "world.setBiome" not in ocean
 
 # Shore painting remains a land-only responsibility; open water is not
