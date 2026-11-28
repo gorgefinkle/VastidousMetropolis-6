@@ -43,8 +43,8 @@ assert 'resolve(ocean(), "DEEP_OCEAN")' in names
 
 # The ocean's hydrology identity must use the exact merged coast/river field
 # that OceanParcel carves, not the ocean-only coastline.
-ocean_sample = features[features.index("if(base==WaterField.Kind.OCEAN)"):]
-ocean_sample = ocean_sample[:ocean_sample.index("if(base==WaterField.Kind.RIVER)")]
+ocean_sample = features[features.index("HydrologySample oceanCandidate=null;"):]
+ocean_sample = ocean_sample[:ocean_sample.index("HydrologySample riverCandidate=null;")]
 assert "sample.distanceInside" in ocean_sample
 assert "sample.columnDepth" in ocean_sample
 assert "ocean.oceanDistanceInsideShoreBlock(px,pz)" not in ocean_sample
