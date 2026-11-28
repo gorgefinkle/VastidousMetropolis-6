@@ -2916,14 +2916,21 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // exactly like District.placeRandomRec(). This always runs,
       // regardless of cloneRadiusSoftLimit -- the soft term below only ever
       // adds extra discouragement in the ring BEYOND this hard radius.
-      Set<String> nearbyGroupIds = new HashSet<>();
+      Set<String> nearbyCloneKeys = new HashSet<>();
       for (ClipboardParcel neighbour : neighbours) {
-         if (neighbour.getClipboard() != null) {
-            nearbyGroupIds.add(neighbour.getClipboard().getGroupId());
+         Clipboard neighbourClip = neighbour.getClipboard();
+         if (neighbourClip != null) {
+            nearbyCloneKeys.add(neighbourClip.getGroupId());
+            String variantKey = neighbourClip.getConfig().getCloneRadiusVariantKey();
+            if (variantKey != null) {
+               nearbyCloneKeys.add(variantKey);
+            }
          }
       }
       int beforeDuplicateFilter = clips.size();
-      clips.removeIf(c -> nearbyGroupIds.contains(c.getGroupId()));
+      clips.removeIf(c -> nearbyCloneKeys.contains(c.getGroupId())
+              || (c.getConfig().getCloneRadiusVariantKey() != null
+              && nearbyCloneKeys.contains(c.getConfig().getCloneRadiusVariantKey())));
       if (clips.isEmpty()) {
          Minions.dLandmark("LANDMARK ALL CANDIDATES DUPLICATE context='%s' base=%s landmarkSize=%s (%d -> 0) -- abandoning, falling back to normal carving",
                  context, base, landmarkSize, beforeDuplicateFilter);
@@ -2943,8 +2950,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
       Set<String> nearbyLandmarkGroupIds = this.clipboardProvider.findNearbyLandmarkGroupIds(
               this.generator.worldName, this.root.X, this.root.Y, landmarkCloneRadius);
       int beforeLandmarkDuplicateFilter = clips.size();
-      clips.removeIf(c -> nearbyLandmarkGroupIds.contains(c.getGroupId()));
-      Minions.dLandmark("LANDMARK CLONE FILTER tile=(%d,%d) landmarkCloneRadius=%d tiles, groupIds already placed nearby=%s, candidates %d -> %d",
+      clips.removeIf(c -> nearbyLandmarkGroupIds.contains(c.getGroupId())
+              || (c.getConfig().getCloneRadiusVariantKey() != null
+              && nearbyLandmarkGroupIds.contains(c.getConfig().getCloneRadiusVariantKey())));
+      Minions.dLandmark("LANDMARK CLONE FILTER tile=(%d,%d) landmarkCloneRadius=%d tiles, clone keys already placed nearby=%s, candidates %d -> %d",
               this.root.X, this.root.Y, landmarkCloneRadius, nearbyLandmarkGroupIds, beforeLandmarkDuplicateFilter, clips.size());
       if (clips.isEmpty()) {
          Minions.dLandmark("LANDMARK ALL CANDIDATES DUPLICATE (landmarkCloneRadius=%d tiles) context='%s' base=%s landmarkSize=%s (%d -> 0) -- abandoning, falling back to normal carving",
@@ -2998,7 +3007,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
       this.landmarksRemaining--;
       Minions.dLandmark("LANDMARK PLACED tile=(%d,%d) group='%s' base=%s landmarkSize=%s direction=%s budgetRemaining=%d",
               this.root.X, this.root.Y, chosen.getGroupId(), landmarkBase, landmarkSize, direction, this.landmarksRemaining);
-      this.clipboardProvider.storeLandmarkPlacement(this.generator.worldName, chosen.getGroupId(), this.root.X, this.root.Y);
+      String landmarkCloneKey = chosen.getConfig().getCloneRadiusVariantKey();
+      this.clipboardProvider.storeLandmarkPlacement(this.generator.worldName,
+              landmarkCloneKey != null ? landmarkCloneKey : chosen.getGroupId(), this.root.X, this.root.Y);
 
       if (hasTopStrip) {
          Cartesian2D topBase = new Cartesian2D(base.X, base.Y + landmarkSize.Y + 1);
