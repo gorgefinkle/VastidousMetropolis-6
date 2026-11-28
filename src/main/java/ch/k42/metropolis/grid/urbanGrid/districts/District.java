@@ -1099,11 +1099,9 @@ public class District implements IDistrict {
             if (neighbourClip == null) {
                 continue;
             }
-            if (candidate.getGroupId().equals(neighbourClip.getGroupId())) {
-                return true;
-            }
-            if (candidateVariantKey != null
-                    && candidateVariantKey.equals(neighbourClip.getConfig().getCloneRadiusVariantKey())) {
+            if (ch.k42.metropolis.grid.urbanGrid.config.CloneRadiusIdentity.sameFamily(
+                    candidate.getGroupId(), candidateVariantKey,
+                    neighbourClip.getGroupId(), neighbourClip.getConfig().getCloneRadiusVariantKey())) {
                 return true;
             }
         }
