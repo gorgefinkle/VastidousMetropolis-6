@@ -11,6 +11,8 @@ import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
+import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
+import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.minions.GridRandom;
 import ch.k42.metropolis.minions.Minions;
@@ -171,6 +173,7 @@ public class BridgeParcel extends StreetParcel {
       boolean oceanTile = OceanConfig.isOceanEnabled()
               && ocean.tileReached(OceanProvider.tileRootOf(this.chunkX), OceanProvider.tileRootOf(this.chunkZ));
       GridRandom rand = this.grid.getRandom();
+      WaterField waterField = this.grid.planWater();
       int baseX = this.chunkX << 4;
       int baseZ = this.chunkZ << 4;
       int waterY = RiverConfig.getRiverBuildHeight() - RiverConfig.getRiverDepth();
@@ -206,6 +209,9 @@ public class BridgeParcel extends StreetParcel {
             } else {
                RiverParcel.carveColumnWithCreeks(world, river, this.grid, rand, baseX + lx, baseZ + lz);
             }
+            // Bridge chunks are independent water carvers too; keep their
+            // biome identity on the same per-column hydrology owner.
+            WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, baseX + lx, baseZ + lz);
          }
       }
 
