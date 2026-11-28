@@ -2944,18 +2944,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // own, much wider, tile-granularity radius rather than reusing the
       // chunk-scale cloneRadius. Backed by a small persistent placement
       // log rather than live neighbour parcels (see
-      // ClipboardDAO.findNearbyLandmarkGroupIds()), so it reaches
+      // ClipboardDAO.findNearbyLandmarkCloneKeys()), so it reaches
       // neighbouring grid tiles reliably regardless of tile-cache eviction
       // or generation order.
       int landmarkCloneRadius = PluginConfig.getLandmarkCloneRadius();
-      Set<String> nearbyLandmarkGroupIds = this.clipboardProvider.findNearbyLandmarkGroupIds(
+      Set<String> nearbyLandmarkCloneKeys = this.clipboardProvider.findNearbyLandmarkCloneKeys(
               this.generator.worldName, this.root.X, this.root.Y, landmarkCloneRadius);
       int beforeLandmarkDuplicateFilter = clips.size();
-      clips.removeIf(c -> nearbyLandmarkGroupIds.contains(c.getGroupId())
+      clips.removeIf(c -> nearbyLandmarkCloneKeys.contains(c.getGroupId())
               || (c.getConfig().getCloneRadiusVariantKey() != null
-              && nearbyLandmarkGroupIds.contains(c.getConfig().getCloneRadiusVariantKey())));
+              && nearbyLandmarkCloneKeys.contains(c.getConfig().getCloneRadiusVariantKey())));
       Minions.dLandmark("LANDMARK CLONE FILTER tile=(%d,%d) landmarkCloneRadius=%d tiles, clone keys already placed nearby=%s, candidates %d -> %d",
-              this.root.X, this.root.Y, landmarkCloneRadius, nearbyLandmarkGroupIds, beforeLandmarkDuplicateFilter, clips.size());
+              this.root.X, this.root.Y, landmarkCloneRadius, nearbyLandmarkCloneKeys, beforeLandmarkDuplicateFilter, clips.size());
       if (clips.isEmpty()) {
          Minions.dLandmark("LANDMARK ALL CANDIDATES DUPLICATE (landmarkCloneRadius=%d tiles) context='%s' base=%s landmarkSize=%s (%d -> 0) -- abandoning, falling back to normal carving",
                  landmarkCloneRadius, context, base, landmarkSize, beforeLandmarkDuplicateFilter);
