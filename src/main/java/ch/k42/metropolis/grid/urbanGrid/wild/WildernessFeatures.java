@@ -507,7 +507,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
 
 
    private List<WaterTarget> findTargets(int startX,int startZ) {
-      int radius=this.streamRange;
+      int radius=CREEK_CONVERGENCE_REACH;
       int minX=startX-radius,maxX=startX+radius,minZ=startZ-radius,maxZ=startZ+radius;
       Map<HydrologyConvergenceKey,WaterTarget> unique=new LinkedHashMap<>();
       addRiverTargets(this.water.mainRiver(),false,startX,startZ,minX,maxX,minZ,maxZ,unique);
@@ -589,7 +589,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    }
 
    private RouteResult route(int startX,int startZ,List<WaterTarget> targets) {
-      int radius=this.streamRange,minX=startX-radius,maxX=startX+radius,minZ=startZ-radius,maxZ=startZ+radius;
+      int radius=CREEK_CONVERGENCE_REACH,minX=startX-radius,maxX=startX+radius,minZ=startZ-radius,maxZ=startZ+radius;
       Map<Long,WaterTarget> goals=new HashMap<>();
       for(WaterTarget t:targets)goals.putIfAbsent(cellKey(t.x,t.z),t);
       if(goals.isEmpty())return null;
