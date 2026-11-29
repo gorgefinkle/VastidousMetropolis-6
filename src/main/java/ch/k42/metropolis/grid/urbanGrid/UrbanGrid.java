@@ -4005,11 +4005,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
          double d = Math.abs(signed) - creek.getHalfWidthBlocks();
          if (d < nearest) nearest = d;
       }
-      RiverProvider stream = this.planWater().streamCarrierAt(blockX >> 4, blockZ >> 4);
-      if (stream != null) {
-         double signed = stream.distanceFromCenterBlock(blockX, blockZ);
-         if (Double.isFinite(signed)) nearest = Math.min(nearest, Math.abs(signed) - stream.getHalfWidthBlocks());
-      }
       return nearest;
    }
 
@@ -4057,11 +4052,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
       for (RiverProvider creek : this.creekCarriers) {
          double d = creek.distanceFromCenterBlock(blockX, blockZ);
          if (!Double.isNaN(d) && Math.abs(d) <= creek.getHalfWidthBlocks()) return creek;
-      }
-      RiverProvider stream = this.planWater().streamCarrierAt(blockX >> 4, blockZ >> 4);
-      if (stream != null) {
-         double d = stream.distanceFromCenterBlock(blockX, blockZ);
-         if (Double.isFinite(d) && Math.abs(d) <= stream.getHalfWidthBlocks()) return stream;
       }
       return null;
    }
@@ -4130,13 +4120,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
             smallest = fromWater;
             best = creek;
          }
-      }
-      RiverProvider stream = this.planWater().streamCarrierAt(blockX >> 4, blockZ >> 4);
-      if (stream != null) {
-         double signed = stream.distanceFromCenterBlock(blockX, blockZ);
-         double fromWater = Math.abs(signed) - stream.getHalfWidthBlocks();
-         if (Double.isFinite(signed) && fromWater <= stream.getFallbackBankMarginBlocks() && fromWater < smallest)
-            best = stream;
       }
       return best;
    }
