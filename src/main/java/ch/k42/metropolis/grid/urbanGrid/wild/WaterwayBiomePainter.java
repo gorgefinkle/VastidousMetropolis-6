@@ -57,8 +57,6 @@ public final class WaterwayBiomePainter {
                 break;
             case RIVER:
             case CREEK:
-            case LAKE:
-            case STREAM:
                 biome = Biome.RIVER;
                 break;
             default:
