@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.31-R14.9-VariantGroup-CloneRadius-DEV
+version: 0.1.32-R14.10-NoLakes-Streams-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
@@ -25,10 +25,6 @@ commands:
   creek:
     description: Finds the nearest creek-origin landmark
     usage: /creek [tp]
-    permission: metropolis.command
-  lake:
-    description: Finds the nearest planned wilderness lake and teleports to its shoreline
-    usage: /lake [tp]
     permission: metropolis.command
   massif:
     description: Finds and teleports to separately planned named mountain massifs
