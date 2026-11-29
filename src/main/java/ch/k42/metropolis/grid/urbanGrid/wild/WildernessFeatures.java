@@ -33,7 +33,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private static final int MOUNTAIN_CLEARANCE = 18;
-   private static final int MAX_STREAM_RANGE = 300;
    private static final int MAX_ROUTE_EXPANSIONS = 500000;
    private static final int MAX_HIGHWAY_CROSSING_CHUNKS = 2;
    private static final int MOUNTAIN_THRESHOLD = 2;
@@ -57,7 +56,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private final long seed;
    private final int spacing;
    private final int cellSize;
-   private final int streamRange;
+   private final int streamRange = 192; // retained only by dormant QA helpers
    private int lastRouteExpansionsForProbe;
    private int lastRouteFrontierForProbe;
    private int lastRouteCityBlocksForProbe;
@@ -79,12 +78,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
            new LinkedHashMap<Long, FeatureCell>(96, 0.75f, true) {
               @Override protected boolean removeEldestEntry(Map.Entry<Long, FeatureCell> eldest) {
                  return size() > 256;
-              }
-           };
-   private final Map<Long, RiverProvider> streamChunkCache =
-           new LinkedHashMap<Long, RiverProvider>(512, 0.75f, true) {
-              @Override protected boolean removeEldestEntry(Map.Entry<Long, RiverProvider> eldest) {
-                 return size() > 8192;
               }
            };
 
@@ -133,7 +126,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          creekSource.prepareForConvergenceArea(tileMinChunkX-creekReach-64,tileMinChunkZ-creekReach-64,
                  tileMinChunkX+63+creekReach+64,tileMinChunkZ+63+creekReach+64);
       }
-      int reach = Math.max(1, (int)Math.ceil((this.streamRange + this.cellSize / 2.0) / this.cellSize));
+      // The old extension radius existed only to prepare lake outlet routes.
+      int reach = 0;
       int minGX = Math.floorDiv(tileMinChunkX - 128, this.cellSize) - reach;
       int maxGX = Math.floorDiv(tileMinChunkX + 63 + 128, this.cellSize) + reach;
       int minGZ = Math.floorDiv(tileMinChunkZ - 128, this.cellSize) - reach;
@@ -148,7 +142,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       }
       // A prior tile may have cached a negative lookup before these cells
       // became part of the resolved window. Re-read against the new snapshot.
-      this.streamChunkCache.clear();
    }
 
    private WildernessFeatures(long seed, int spacing, WaterField water, HighwayNetwork highways) {
@@ -159,12 +152,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       // real gap between their maximum 17-chunk radii while making them much
       // more discoverable than the former 416-chunk lattice.
       this.cellSize = 192;
-      // An unanchored main river's cross-axis baseline may be anywhere inside
-      // OceanConfig.maxDistanceFromSpawn. A lake can sit near the far edge of
-      // the adjacent two landmark cells, so the route window must account for
-      // both that baseline range and the actual feature-cell placement span.
-      this.streamRange = Math.max(MAX_STREAM_RANGE,
-              OceanConfig.getOceanMaxDistanceFromSpawn() + this.cellSize * 2 + 64);
       this.water = water;
       this.highways = highways;
       this.cities = new CityRingField(seed);
@@ -214,64 +201,24 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private FeatureCell buildCell(int gx, int gz) {
       long h = cellHash(gx, gz);
       int kind = (int)Math.floor(unit(h) * 100.0);
-      if (kind >= LAKE_THRESHOLD) return FeatureCell.EMPTY;
-
-
+      // Lakes and their routed outlet streams are disabled. Keep rare mountains.
+      if (kind >= MOUNTAIN_THRESHOLD) return FeatureCell.EMPTY;
       int idealX = gx * this.cellSize + this.cellSize / 2;
       int idealZ = gz * this.cellSize + this.cellSize / 2;
-      int mountainAttempts = 4;
-      // Inland seas have a larger but bounded envelope, leaving open wilderness between basins.
-      int lakeReach = Math.max(24, this.cellSize / 2 - 44);
-      int maskReach = lakeReach + 24;
+      int maskReach = 64;
       HighwayNetwork.Snapshot highwayMask = this.highways.snapshot(
               idealX - maskReach, idealZ - maskReach, idealX + maskReach, idealZ + maskReach);
-
-      if (kind < MOUNTAIN_THRESHOLD) {
-         int radius = 34 + (int)(mix(h ^ 0x4D4F554E5441494EL) >>> 60);
-         for (int attempt = 0; attempt < mountainAttempts; attempt++) {
-            int[] offset = candidateOffset(h, attempt, 22);
-            int x = idealX + offset[0], z = idealZ + offset[1];
-            if (!footprintClear(x, z, radius, radius, highwayMask, 3)) continue;
-            if (!footprintClear(x, z, radius, radius, highwayMask, 1)) continue;
-            int peakDrop = 2 + (int)(mix(h ^ 0x5045414B4C494E45L) >>> 61);
-            MountainSite site = new MountainSite(this.seed, gx, gz, x * 16.0 + 8.0, z * 16.0 + 8.0,
-                    radius * 16.0, radius * 16.0, unit(mix(h ^ 0x524944474553L)) * Math.PI,
-                    MOUNTAIN_CLEARANCE + peakDrop);
-            return new FeatureCell(site, null);
-         }
-         return FeatureCell.EMPTY;
-      }
-
-      // 4-8 chunk major-axis radii fit compact natural hollows without forcing their scale.
-      // Placement reserves the noisy coast and its full finite natural bank.
-      int radius = 4 + (int)(mix(h ^ 0x4C414B4553495A45L) >>> 61);
-      double ratio = 0.70 + unit(mix(h ^ 0x454C4C49505345L)) * 0.20;
-      double angle = unit(mix(h ^ 0x4C414B45414E474CL)) * Math.PI;
-      double radiusX=radius*16.0,radiusZ=radius*ratio*16.0;
-      // Search the existing wilderness surface for closed depressions rather
-      // than stamping a predetermined ellipse at a random offset. Candidate
-      // basins are returned in deterministic suitability order; city, water,
-      // creek and highway reservations still veto the final footprint.
-      List<WildernessTerrainProfile.BasinCandidate> basins=this.terrainProfile.findNearbyBasins(
-              idealX*16.0+8.0,idealZ*16.0+8.0,lakeReach*16.0,
-              radiusX,radiusZ,angle,24);
-      for(WildernessTerrainProfile.BasinCandidate candidate:basins) {
-         // Reserve the actual accepted basin contour and its rendered bank.
-         // Candidate radii are already scaled to the natural closed rim; using
-         // the larger search radius here was vetoing otherwise valid locations.
-         int footprint=(int)Math.ceil((Math.max(candidate.radiusX,candidate.radiusZ)*1.13
-                 +LakeSite.SHORE_WIDTH_BLOCKS)/16.0)+1;
-         int x=(int)Math.floor(candidate.centerX/16.0),z=(int)Math.floor(candidate.centerZ/16.0);
-
-         LakeSite lake=new LakeSite(this.seed,gx,gz,candidate.centerX,candidate.centerZ,
-                 candidate.radiusX,candidate.radiusZ,candidate.angle,candidate.fit.waterY,this.terrainProfile,candidate.fit);
-         // A basin remains a freshwater lake even when it has no legal outlet.
-         // Accepted outlets converge through an exact keyed ocean, river or creek endpoint.
-         if(RiverConfig.isRiverEnabled()) {
-            List<WaterTarget> targets=findTargets(x,z);
-            if(!targets.isEmpty())lake.stream=this.buildOutlet(lake,h,targets);
-         }
-         return new FeatureCell(null,lake);
+      int radius = 34 + (int)(mix(h ^ 0x4D4F554E5441494EL) >>> 60);
+      for (int attempt = 0; attempt < 4; attempt++) {
+         int[] offset = candidateOffset(h, attempt, 22);
+         int x = idealX + offset[0], z = idealZ + offset[1];
+         if (!footprintClear(x, z, radius, radius, highwayMask, 3)) continue;
+         if (!footprintClear(x, z, radius, radius, highwayMask, 1)) continue;
+         int peakDrop = 2 + (int)(mix(h ^ 0x5045414B4C494E45L) >>> 61);
+         MountainSite site = new MountainSite(this.seed, gx, gz, x * 16.0 + 8.0, z * 16.0 + 8.0,
+                 radius * 16.0, radius * 16.0, unit(mix(h ^ 0x524944474553L)) * Math.PI,
+                 MOUNTAIN_CLEARANCE + peakDrop);
+         return new FeatureCell(site, null);
       }
       return FeatureCell.EMPTY;
    }
@@ -305,8 +252,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    /** Package-visible deterministic seam for lake/stream coverage QA. */
    int featureCellSizeForProbe() { return this.cellSize; }
 
-   /** Package-visible deterministic seam for lake/stream coverage QA. */
-   LakeSite lakeForCellProbe(int gx, int gz) { return cell(gx, gz).lake; }
+   /** No lake sites are generated. */
+   LakeSite lakeForCellProbe(int gx, int gz) { return null; }
 
    /**
     * Diagnostic tuple for a planned lake: [raw receiving-water chunks,
@@ -361,44 +308,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    }
 
    /**
-    * Find the nearest planned named lake without scanning or generating terrain.
-    * Feature cells are widely spaced, so search outward by cell rings and inspect
-    * one ring beyond the first hit before choosing the closest lake centre.
-    */
-   /**
-    * Find the nearest planned named lake with no arbitrary search-radius cap.
-    * Search complete feature-cell rings and one extra ring after the first hit
-    * so a nearer site at the edge cannot be overlooked. Run asynchronously:
-    * candidate planning may calculate a connected outlet route.
-    */
-   public LakeSite nearestLake(int blockX, int blockZ) {
-      int chunkX = Math.floorDiv(blockX, 16);
-      int chunkZ = Math.floorDiv(blockZ, 16);
-      int originGX = Math.floorDiv(chunkX, this.cellSize);
-      int originGZ = Math.floorDiv(chunkZ, this.cellSize);
-      int firstHitRing = -1;
-      LakeSite best = null;
-      double bestDistance = Double.POSITIVE_INFINITY;
-      for (int ring = 0; ; ring++) {
-         for (int dx = -ring; dx <= ring; dx++) {
-            for (int dz = -ring; dz <= ring; dz++) {
-               if (ring > 0 && Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
-               LakeSite lake = cell(originGX + dx, originGZ + dz).lake;
-               if (lake == null) continue;
-               double ox = lake.centerX - (blockX + 0.5), oz = lake.centerZ - (blockZ + 0.5);
-               double distance = ox * ox + oz * oz;
-               if (distance < bestDistance) { bestDistance = distance; best = lake; }
-            }
-         }
-         if (best != null) {
-            if (firstHitRing < 0) firstHitRing = ring;
-            else if (ring > firstHitRing) return best;
-         }
-         if (ring == Integer.MAX_VALUE) return best;
-      }
-   }
-
-   /**
     * Find a separately planned named massif. This search is independent of the
     * broad /metrobiome mountains field.
     */
@@ -437,13 +346,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       return site != null && site.contains(blockX, blockZ) ? site : null;
    }
 
-   public LakeSite lakeAt(int chunkX, int chunkZ) {
-      int gx = Math.floorDiv(chunkX, this.cellSize);
-      int gz = Math.floorDiv(chunkZ, this.cellSize);
-      FeatureCell resolved = resolvedCell(gx, gz);
-      LakeSite lake = resolved == null ? null : resolved.lake;
-      return lake != null && lake.intersectsChunk(chunkX, chunkZ) ? lake : null;
-   }
+   public LakeSite lakeAt(int chunkX, int chunkZ) { return null; }
+   public LakeSite nearestLake(int blockX, int blockZ) { return null; }
 
    @Override
    public HydrologySample sampleAt(WaterField water,int blockX,int blockZ) {
@@ -503,89 +407,27 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          if(open)return creekCandidate;
       }
 
-      HydrologySample lakeCandidate=null;
-      LakeSite lake=this.lakeAt(chunkX,chunkZ);
-      if(lake!=null) {
-         double signed=lake.distanceInsideShoreBlock(px,pz);
-         boolean open=signed>0.0;
-         int depth=open?lake.depthAt(blockX,blockZ):0;
-         lakeCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.LAKE,
-                 HydrologySample.Feature.LAKE,open,signed,lake.waterY,depth,null,null);
-         if(open)return lakeCandidate;
-      }
-
-      HydrologySample streamCandidate=null;
-      RiverProvider stream=this.streamCarrierAt(chunkX,chunkZ);
-      if(stream!=null) {
-         double signed=stream.distanceFromCenterBlock(px,pz);
-         HydrologyConvergenceKey key=stream instanceof WildernessStreamCourse course
-                 ?course.convergenceKey():null;
-         boolean open=Double.isFinite(signed)&&Math.abs(signed)<=stream.getHalfWidthBlocks();
-         int streamWaterY=stream instanceof WildernessStreamCourse course
-                 ?course.waterYAt(px,pz):RiverConfig.getRiverBuildHeight();
-         streamCandidate=new HydrologySample(blockX,blockZ,WaterField.Kind.STREAM,
-                 HydrologySample.Feature.STREAM,open,signed,streamWaterY,0,stream,key);
-         if(open)return streamCandidate;
-      }
-
       // If this is only a bank column, retain the planner's primary owner.
       // Open-water ownership above is always decided at exact block scale.
       if(base==WaterField.Kind.OCEAN&&oceanCandidate!=null)return oceanCandidate;
       if(base==WaterField.Kind.RIVER&&riverCandidate!=null)return riverCandidate;
       if(creekCandidate!=null)return creekCandidate;
-      if(lakeCandidate!=null)return lakeCandidate;
-      if(streamCandidate!=null)return streamCandidate;
       if(oceanCandidate!=null)return oceanCandidate;
       if(riverCandidate!=null)return riverCandidate;
       return HydrologySample.none(blockX,blockZ);
    }
 
    @Override
-   public boolean lakeOrBankAt(int chunkX, int chunkZ) {
-      return lakeAt(chunkX, chunkZ) != null;
-   }
+   public boolean lakeOrBankAt(int chunkX, int chunkZ) { return false; }
 
    @Override
-   public boolean streamOrBankAt(int chunkX, int chunkZ) {
-      return streamCarrierAt(chunkX, chunkZ) != null;
-   }
+   public boolean streamOrBankAt(int chunkX, int chunkZ) { return false; }
 
    @Override
-   public RiverProvider carrierAt(int chunkX, int chunkZ) {
-      return streamCarrierAt(chunkX, chunkZ);
-   }
+   public RiverProvider carrierAt(int chunkX, int chunkZ) { return null; }
 
-   /** The nearest stream segment whose water/bank intersects this chunk. */
-   public synchronized RiverProvider streamCarrierAt(int chunkX, int chunkZ) {
-      long key = cellKey(chunkX, chunkZ);
-      if (this.streamChunkCache.containsKey(key)) return this.streamChunkCache.get(key);
-      int gx = Math.floorDiv(chunkX, this.cellSize);
-      int gz = Math.floorDiv(chunkZ, this.cellSize);
-      RiverProvider best = null;
-      double bestDistance = Double.POSITIVE_INFINITY;
-      int cellReach = Math.max(1, (int)Math.ceil((this.streamRange + this.cellSize / 2.0) / this.cellSize));
-      for (int dx = -cellReach; dx <= cellReach; dx++) {
-         for (int dz = -cellReach; dz <= cellReach; dz++) {
-            FeatureCell resolved = this.featureCells.get(cellKey(gx + dx, gz + dz));
-            LakeSite lake = resolved == null ? null : resolved.lake;
-            if (lake == null || lake.stream == null) continue;
-            WildernessStreamCourse carrier = lake.stream;
-            // The terminal cell belongs to the ocean/river/creek receiver.
-            // Keeping stream parcel ownership out of that cell prevents the
-            // tributary from repainting the receiving network at the junction.
-            if (carrier.terminatesAt(chunkX,chunkZ)) continue;
-            if (!carrier.isRiverOrBank(chunkX, chunkZ)) continue;
-            double signed = carrier.distanceFromCenterBlock(chunkX * 16.0 + 8.0, chunkZ * 16.0 + 8.0);
-            double distance = Math.max(0.0, Math.abs(signed) - carrier.getHalfWidthBlocks());
-            if (distance < bestDistance) {
-               bestDistance = distance;
-               best = carrier;
-            }
-         }
-      }
-      this.streamChunkCache.put(key, best);
-      return best;
-   }
+   /** Wilderness tributary streams are disabled; no per-chunk feature scan. */
+   public RiverProvider streamCarrierAt(int chunkX, int chunkZ) { return null; }
 
    private WildernessStreamCourse buildOutlet(LakeSite lake,long featureHash,List<WaterTarget> targets) {
       if(targets.isEmpty())return null;
