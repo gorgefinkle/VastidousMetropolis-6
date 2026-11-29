@@ -47,7 +47,6 @@ import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.parcel.HighwayParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.Parcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanParcel;
-import ch.k42.metropolis.grid.urbanGrid.parcel.LakeParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.RiverParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.RoadParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
@@ -68,7 +67,6 @@ import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverReclaim;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
-import ch.k42.metropolis.grid.urbanGrid.wild.WildernessStreamCourse;
 import ch.k42.metropolis.grid.urbanGrid.statistics.AthmosStat;
 import ch.k42.metropolis.grid.urbanGrid.statistics.GridStatistics;
 import ch.k42.metropolis.minions.Cartesian2D;
@@ -902,10 +900,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
                }
                if (k == WaterField.Kind.RIVER) {
                   best = k;                      // Main rivers remain ahead of minor outlets and lakes
-               } else if (k == WaterField.Kind.STREAM && best != WaterField.Kind.RIVER) {
-                  best = k;
-               } else if (k == WaterField.Kind.LAKE && best == WaterField.Kind.NONE) {
-                  best = k;
                } else if (k == WaterField.Kind.CREEK && best == WaterField.Kind.NONE) {
                   best = k;
                }
@@ -932,9 +926,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // Registration was moved to prepareWorldPlan(), before any domain lookup.
       prepareWorldPlan(this.generator);
       this.registerCreeks();
-      // Resolve bounded creeks, lakes and their outlet streams as a complete
-      // tile planning phase. WorldLayout/WaterField lookups below are read-only;
-      // they cannot create new hydrology routes while the domain is being solved.
+      // Resolve bounded creeks as a complete tile planning phase. Lakes and
+      // wilderness outlet streams are disabled; creek reservations remain active.
       WildernessFeatures.prepareForTile(seed, this.root.X, this.root.Y);
 
       this.placeNetworkHighways();   // the lanes
@@ -966,11 +959,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
                this.placeRiverParcel(x, z);
             } else if (kind == WaterField.Kind.CREEK) {
                this.placeCreekAt(x, z);
-            } else if (kind == WaterField.Kind.LAKE) {
-               WildernessFeatures.LakeSite lake = WildernessFeatures.forSeed(seed).lakeAt(x, z);
-               if (lake != null) new LakeParcel(this, new Cartesian2D(x, z), lake);
-            } else if (kind == WaterField.Kind.STREAM) {
-               this.placeStreamAt(x, z);
             } else if (layout.kindAt(x, z) == WorldLayout.NATURAL) {
                this.assignPlannedInterfluveGround(x,z);
             } else if (layout.kindAt(x, z) == WorldLayout.ZONE) {
@@ -1000,11 +988,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
                      this.assignCreekNaturalGround(x,z);
                      this.boundedShoreWithoutCarrier++;
                   } else this.placeCreekAt(x,z);
-               } else if (shore == WaterField.Kind.LAKE) {
-                  WildernessFeatures.LakeSite lake = WildernessFeatures.forSeed(seed).lakeAt(x, z);
-                  if (lake != null) new LakeParcel(this, new Cartesian2D(x, z), lake);
-               } else if (shore == WaterField.Kind.STREAM) {
-                  this.placeStreamAt(x, z);
                } else {
                   // not beside any water: a pocket between highway lanes too narrow for a block (see the notes)
                   this.placeGroundFallback(x, z, "zone-pocket");
@@ -3988,34 +3971,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
       } else if (this.isLaneOverCreek(creek, chunkX - 1, chunkZ)) {
          parcel.markHighwayBoundaryX(true);
       } else if (this.isLaneOverCreek(creek, chunkX + 1, chunkZ)) {
-         parcel.markHighwayBoundaryX(false);
-      }
-   }
-
-   /** A named-lake outlet is a narrow bounded tributary, not a city creek site.
-    * It uses the same river parcel and highway-wall handoff, but is never
-    * registered in creekCarriers (which would enroll it in the creek-origin
-    * park, road-pruning, and lifecycle-audit systems). */
-   private void placeStreamAt(int chunkX, int chunkZ) {
-      RiverProvider planned = this.planWater().streamCarrierAt(chunkX, chunkZ);
-      if (planned == null) {
-         Minions.w("WILDERNESS STREAM CARRIER MISSING chunk=(%d,%d)", chunkX, chunkZ);
-         return;
-      }
-      // The stream has a single continuous polyline, but highway walls need
-      // the local segment axis at this chunk rather than a world-wide axis.
-      RiverProvider stream = planned instanceof WildernessStreamCourse
-              ? ((WildernessStreamCourse) planned).forChunk(chunkX, chunkZ) : planned;
-      RiverParcel parcel = new RiverParcel(this, new Cartesian2D(chunkX, chunkZ), stream);
-      if (stream.isZBound()) {
-         if (this.isLaneOverCreek(stream, chunkX, chunkZ - 1)) {
-            parcel.markHighwayCrossingZ(true);
-         } else if (this.isLaneOverCreek(stream, chunkX, chunkZ + 1)) {
-            parcel.markHighwayCrossingZ(false);
-         }
-      } else if (this.isLaneOverCreek(stream, chunkX - 1, chunkZ)) {
-         parcel.markHighwayBoundaryX(true);
-      } else if (this.isLaneOverCreek(stream, chunkX + 1, chunkZ)) {
          parcel.markHighwayBoundaryX(false);
       }
    }
