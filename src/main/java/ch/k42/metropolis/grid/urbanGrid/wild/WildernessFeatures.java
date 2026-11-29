@@ -37,10 +37,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private static final int MAX_HIGHWAY_CROSSING_CHUNKS = 2;
    private static final int MOUNTAIN_THRESHOLD = 2;
    // Keep lakes frequent enough to encounter in ordinary wilderness exploration.
-   // With 58% of feature cells assigned to lakes, empty cells remain common
-   // while inland water is no longer a once-per-large-region rarity.
-   private static final int LAKE_THRESHOLD = 60;
-
    private static final Map<String, WildernessFeatures> CACHE = new HashMap<>();
    private static final Set<String> ANNOUNCED = ConcurrentHashMap.newKeySet();
    private static final String[] ROOTS = {
@@ -56,7 +52,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private final long seed;
    private final int spacing;
    private final int cellSize;
-   private final int streamRange = 192; // retained only by dormant QA helpers
+   /** Creek-origin convergence preflight reach, in chunks; not a stream-generation radius. */
+   private static final int CREEK_CONVERGENCE_REACH = 192;
    private int lastRouteExpansionsForProbe;
    private int lastRouteFrontierForProbe;
    private int lastRouteCityBlocksForProbe;
@@ -67,9 +64,9 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private int lastRouteHighwayTurnBlocksForProbe;
    private final WaterField water;
    private final HighwayNetwork highways;
-   /** Installed once, after bounded creek reservations and before layout solving.
-    * This direct source avoids the recursive composed WaterField -> stream planner
-    * -> WaterField creek lookup edge. */
+   /** The accepted CreekOrigin river-invocation source, captured before layout solving.
+    * It is used only for creek reservations and convergence; wilderness outlet
+    * streams are disabled. */
    private volatile WaterField.CreekSource routeCreeks;
    private final CityRingField cities;
    private final WildernessTerrainProfile terrainProfile;
@@ -104,16 +101,16 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    public static void install(long seed) {
       if (!PluginConfig.isCityRingsEnabled() || !PluginConfig.isForestGenerationEnabled()) return;
       WildernessFeatures features = forSeed(seed);
-      // Capture the already-installed bounded creek source exactly once.
-      // Outlet routing is allowed to consult this base reservation directly,
-      // but never to call back through WaterField.isCreek()/kindAt().
+      // Capture the already-installed CreekOrigin river-invocation source.
+      // Query this base reservation directly, not recursively through the
+      // composed WaterField kindAt()/isCreek() methods.
       features.routeCreeks = features.water.creekSource();
       features.water.setHydrologyLayer(features);
    }
 
-   /** Resolve the hydrology cells relevant to a 64x64-chunk tile, plus a
-    * one-tile layout halo, as a single planning phase before WorldLayout asks
-    * WaterField any zoning questions. Later WaterField lookups are read-only. */
+   /** Resolve rare wilderness massif cells for a 64x64-chunk tile and its
+    * layout halo. CreekOrigin rivers have their own separate preflight below;
+    * no lake or wilderness-stream outlet planning occurs here. */
    public static void prepareForTile(long seed, int tileMinChunkX, int tileMinChunkZ) {
       if (!PluginConfig.isCityRingsEnabled() || !PluginConfig.isForestGenerationEnabled()) return;
       forSeed(seed).prepareForTile(tileMinChunkX, tileMinChunkZ);
@@ -122,7 +119,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private synchronized void prepareForTile(int tileMinChunkX, int tileMinChunkZ) {
       WaterField.CreekSource creekSource=this.routeCreeks;
       if(creekSource!=null) {
-         int creekReach=Math.min(this.streamRange,192);
+         int creekReach=CREEK_CONVERGENCE_REACH;
          creekSource.prepareForConvergenceArea(tileMinChunkX-creekReach-64,tileMinChunkZ-creekReach-64,
                  tileMinChunkX+63+creekReach+64,tileMinChunkZ+63+creekReach+64);
       }
@@ -132,25 +129,20 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       int maxGX = Math.floorDiv(tileMinChunkX + 63 + 128, this.cellSize) + reach;
       int minGZ = Math.floorDiv(tileMinChunkZ - 128, this.cellSize) - reach;
       int maxGZ = Math.floorDiv(tileMinChunkZ + 63 + 128, this.cellSize) + reach;
-      // FeatureCell construction may route an outlet, but all its inputs are
-      // now base water, highways, city rings and the captured creek source.
-      // It cannot invoke the composed WaterField or start another plan phase.
+      // FeatureCell construction now selects only rare massif landmarks.
+      // CreekOrigin river invocations remain separately registered above.
       for (int gx = minGX; gx <= maxGX; gx++) {
          for (int gz = minGZ; gz <= maxGZ; gz++) {
             this.cell(gx, gz);
          }
       }
-      // A prior tile may have cached a negative lookup before these cells
-      // became part of the resolved window. Re-read against the new snapshot.
    }
 
    private WildernessFeatures(long seed, int spacing, WaterField water, HighwayNetwork highways) {
       this.seed = seed;
       this.spacing = Math.max(16, spacing);
-      // A 192-chunk cell is 3,072 blocks wide. Candidate lakes stay at least
-      // 40 chunks apart at their closest possible opposing offsets, leaving a
-      // real gap between their maximum 17-chunk radii while making them much
-      // more discoverable than the former 416-chunk lattice.
+      // A 192-chunk cell is 3,072 blocks wide; it remains the lattice for
+      // rare massif selection and is independent of CreekOrigin river sites.
       this.cellSize = 192;
       this.water = water;
       this.highways = highways;
@@ -249,17 +241,13 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       return true;
    }
 
-   /** Package-visible deterministic seam for lake/stream coverage QA. */
+   /** Package-visible deterministic seam for wilderness landmark coverage QA. */
    int featureCellSizeForProbe() { return this.cellSize; }
 
    /** No lake sites are generated. */
    LakeSite lakeForCellProbe(int gx, int gz) { return null; }
 
-   /**
-    * Diagnostic tuple for a planned lake: [raw receiving-water chunks,
-    * city-safe receiving-water targets, route points]. This is only used by
-    * the deterministic regression and does not mutate the plan.
-    */
+   /** Legacy outlet-planning diagnostic retained for source compatibility; no outlets are generated. */
    int[] outletDiagnosticsForProbe(LakeSite lake) {
       int cx=(int)Math.floor(lake.centerX/16.0),cz=(int)Math.floor(lake.centerZ/16.0);
       List<WaterTarget> targets=findTargets(cx,cz);
@@ -275,7 +263,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    }
 
    private int countReceivingRiverChunksForProbe(int startX, int startZ) {
-      int radius = this.streamRange;
+      int radius = CREEK_CONVERGENCE_REACH;
       int minX = startX - radius, maxX = startX + radius;
       int minZ = startZ - radius, maxZ = startZ + radius;
       int count = 0;
