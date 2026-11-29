@@ -33,7 +33,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private static final int MOUNTAIN_CLEARANCE = 18;
-   private static final int MAX_STREAM_RANGE = 300;
    private static final int MAX_ROUTE_EXPANSIONS = 500000;
    private static final int MAX_HIGHWAY_CROSSING_CHUNKS = 2;
    private static final int MOUNTAIN_THRESHOLD = 2;
@@ -57,7 +56,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    private final long seed;
    private final int spacing;
    private final int cellSize;
-   private final int streamRange;
+   private final int streamRange = 192; // retained only for dormant QA helpers
    private int lastRouteExpansionsForProbe;
    private int lastRouteFrontierForProbe;
    private int lastRouteCityBlocksForProbe;
@@ -79,12 +78,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
            new LinkedHashMap<Long, FeatureCell>(96, 0.75f, true) {
               @Override protected boolean removeEldestEntry(Map.Entry<Long, FeatureCell> eldest) {
                  return size() > 256;
-              }
-           };
-   private final Map<Long, RiverProvider> streamChunkCache =
-           new LinkedHashMap<Long, RiverProvider>(512, 0.75f, true) {
-              @Override protected boolean removeEldestEntry(Map.Entry<Long, RiverProvider> eldest) {
-                 return size() > 8192;
               }
            };
 
@@ -133,7 +126,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
          creekSource.prepareForConvergenceArea(tileMinChunkX-creekReach-64,tileMinChunkZ-creekReach-64,
                  tileMinChunkX+63+creekReach+64,tileMinChunkZ+63+creekReach+64);
       }
-      int reach = Math.max(1, (int)Math.ceil((this.streamRange + this.cellSize / 2.0) / this.cellSize));
+      // The old extension radius existed only to prepare lake outlet routes.
+      int reach = 0;
       int minGX = Math.floorDiv(tileMinChunkX - 128, this.cellSize) - reach;
       int maxGX = Math.floorDiv(tileMinChunkX + 63 + 128, this.cellSize) + reach;
       int minGZ = Math.floorDiv(tileMinChunkZ - 128, this.cellSize) - reach;
@@ -148,7 +142,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       }
       // A prior tile may have cached a negative lookup before these cells
       // became part of the resolved window. Re-read against the new snapshot.
-      this.streamChunkCache.clear();
    }
 
    private WildernessFeatures(long seed, int spacing, WaterField water, HighwayNetwork highways) {
@@ -159,12 +152,6 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       // real gap between their maximum 17-chunk radii while making them much
       // more discoverable than the former 416-chunk lattice.
       this.cellSize = 192;
-      // An unanchored main river's cross-axis baseline may be anywhere inside
-      // OceanConfig.maxDistanceFromSpawn. A lake can sit near the far edge of
-      // the adjacent two landmark cells, so the route window must account for
-      // both that baseline range and the actual feature-cell placement span.
-      this.streamRange = Math.max(MAX_STREAM_RANGE,
-              OceanConfig.getOceanMaxDistanceFromSpawn() + this.cellSize * 2 + 64);
       this.water = water;
       this.highways = highways;
       this.cities = new CityRingField(seed);
