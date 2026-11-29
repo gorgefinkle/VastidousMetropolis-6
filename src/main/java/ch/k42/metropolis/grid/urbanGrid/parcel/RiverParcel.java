@@ -13,7 +13,6 @@ import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
 import ch.k42.metropolis.grid.urbanGrid.wild.HydrologySample;
-import ch.k42.metropolis.grid.urbanGrid.wild.WildernessStreamCourse;
 import ch.k42.metropolis.grid.urbanGrid.wild.WaterwayBiomePainter;
 import ch.k42.metropolis.grid.urbanGrid.river.WaterCourseCarver;
 import ch.k42.metropolis.grid.urbanGrid.river.ConfluenceBed;
@@ -214,16 +213,7 @@ public class RiverParcel extends Parcel {
          for (int lz = 0; lz < 16; lz++) {
             int x=baseX+lx,z=baseZ+lz;
             HydrologySample sample=hydrology==null?null:hydrology.hydrologySampleAt(x,z);
-            RiverProvider columnRiver=river;
-            if(river instanceof WildernessStreamCourse) {
-               // Wilderness tributaries are rendered only where the shared
-               // city-aware biome layer grants STREAM ownership. At a keyed
-               // confluence the receiving ocean/river/creek keeps its parcel.
-               if(sample==null||sample.feature()!=HydrologySample.Feature.STREAM
-                       ||!(sample.carrier() instanceof WildernessStreamCourse))continue;
-               columnRiver=sample.carrier();
-            }
-            carveColumnWithCreeks(world,columnRiver,this.grid,rand,x,z);
+            carveColumnWithCreeks(world,river,this.grid,rand,x,z);
             // Use the exact same owner sample for aquatic biome painting.
             WaterwayBiomePainter.paintOpenWaterColumn(world,sample);
          }
@@ -365,11 +355,6 @@ public class RiverParcel extends Parcel {
             RiverProvider creek = this.grid.creekBankAt(x, z);
             return creek != null && (creek.isCreek()
                     || creek instanceof ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSegment) ? creek : null;
-         }
-         if (kind == WaterField.Kind.STREAM) {
-            // The polyline course also owns its dry bank; the allows() and
-            // groundAt() checks below keep vegetation out of open water.
-            return this.grid.creekBankAt(x, z);
          }
          // Bounded tributaries classify only their WET chunks as creek water;
          // their dry banks are separately reserved in the planning zone.
@@ -950,12 +935,6 @@ public class RiverParcel extends Parcel {
       // different heights.
       int buildHeight = RiverConfig.getRiverBuildHeight();
       int waterY = buildHeight - RiverConfig.getRiverDepth();
-      if(river instanceof WildernessStreamCourse stream) {
-         // Tributary water follows its planned downstream profile. This is a
-         // generation-plan property, not a post-paint slope correction.
-         waterY=stream.waterYAt(blockX,blockZ);
-         buildHeight=waterY+RiverConfig.getRiverDepth();
-      }
       double halfWidth = river.widthAtBlock(river.isZBound() ? blockZ : blockX) / 2.0;
       double signed = river.distanceFromCenterBlock(blockX, blockZ);
       // A bounded creek has a finite along-axis span. Road-approach chunks
