@@ -270,8 +270,8 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    /** Package-visible deterministic seam for lake/stream coverage QA. */
    int featureCellSizeForProbe() { return this.cellSize; }
 
-   /** Package-visible deterministic seam for lake/stream coverage QA. */
-   LakeSite lakeForCellProbe(int gx, int gz) { return cell(gx, gz).lake; }
+   /** Package-visible deterministic seam: no lake sites are generated. */
+   LakeSite lakeForCellProbe(int gx, int gz) { return null; }
 
    /**
     * Diagnostic tuple for a planned lake: [raw receiving-water chunks,
@@ -402,8 +402,13 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       return site != null && site.contains(blockX, blockZ) ? site : null;
    }
 
-   /** Lakes are disabled; retain this compatibility seam as an always-empty lookup. */
+   /** Lakes are disabled; this lookup is permanently empty. */
    public LakeSite lakeAt(int chunkX, int chunkZ) {
+      return null;
+   }
+
+   /** Lake discovery is disabled; never enter an unbounded nearest-site search. */
+   public LakeSite nearestLake(int blockX, int blockZ) {
       return null;
    }
 
@@ -416,7 +421,7 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
       // Keep a candidate for every planned owner in this chunk, but give
       // first priority to the owner whose exact block geometry says OPEN
       // WATER. Chunk-level zone ownership alone must not hide a creek or
-      // stream channel that crosses a river-bank/ocean-zone chunk.
+      // creek channel that crosses a river-bank/ocean-zone chunk.
       HydrologySample oceanCandidate=null;
       if(base==WaterField.Kind.OCEAN) {
          ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider ocean=water.ocean();
