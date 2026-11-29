@@ -25,29 +25,33 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Verify lake/stream removal and CreekOrigin preservation
+      - name: Verify R15 lake and waterway removal; preserve CreekOrigin
         run: python3 QA/R15/no_lakes_waterways_source_audit.py
       - name: Build plugin JAR
         run: mvn --batch-mode --no-transfer-progress clean package
       - name: Verify embedded plugin version
         run: |
-          expected='0.1.32-R15-NoLakes-Streams-DEV'
-          jar='target/Metropolis_R15_NoLakes_Streams_DEV.jar'
+          expected='0.1.33-R15-NoLakes-Waterways-DEV'
+          jar='target/Metropolis_R15_NoLakes_Waterways_DEV.jar'
           test -f "$jar"
           actual="$(unzip -p "$jar" plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
       - name: Assemble full-source test delivery
         run: |
-          mkdir -p delivery
-          cp target/Metropolis_R15_NoLakes_Streams_DEV.jar delivery/
-          git archive --format=zip --output=delivery/Metropolis_R15_FullSource.zip HEAD
-          (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
+          mkdir -p delivery/contents
+          cp target/Metropolis_R15_NoLakes_Waterways_DEV.jar delivery/contents/
+          git archive --format=zip --output=delivery/contents/Metropolis_R15_FullSource.zip HEAD
+          (cd delivery/contents && sha256sum *.jar *.zip > SHA256SUMS.txt)
+          (cd delivery/contents && zip -q -r ../Metropolis_R15_Delivery.zip *.jar *.zip SHA256SUMS.txt)
+          sha256sum delivery/Metropolis_R15_Delivery.zip > delivery/Metropolis_R15_Delivery.zip.sha256
           ls -lh delivery
       - name: Upload JAR and full source
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R15_NoLakes_Streams
-          path: delivery/*
+          name: Metropolis_R15_NoLakes_Waterways
+          path: |
+            delivery/Metropolis_R15_Delivery.zip
+            delivery/Metropolis_R15_Delivery.zip.sha256
           if-no-files-found: error
           retention-days: 14
