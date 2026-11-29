@@ -22,3 +22,6 @@ mvn --batch-mode --no-transfer-progress clean package
 ```
 
 The source audit checks that lakes and wilderness outlet streams cannot enter active generation while independently checking the CreekOrigin schematic-to-`BoundedRiverSegment` path.
+
+
+Build delivery note: the workflow is attached to the R14.10 branch push and pull-request checks. Do not install an artifact until the Java 25 package job succeeds and the embedded plugin version is verified.
