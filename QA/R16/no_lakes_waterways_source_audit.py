@@ -71,10 +71,12 @@ require("new RiverParcel(this, new Cartesian2D(chunkX, chunkZ), creek)" in urban
         "CreekOrigin remains an independent bounded-river/CreekSource feature, not part of the removed lake-waterway planner")
 require('getCommand("lake")' not in plugin and "\n  lake:\n" not in plugin_yml,
         "retired /lake command is no longer registered or advertised")
-maven_version = re.search(r"(?m)^\\s*<version>([^<]+)</version>", pom)
-embedded_version = re.search(r"(?m)^version:\\s*(\\S+)", plugin_yml)
+maven_version = next((line.strip()[9:-10] for line in pom.splitlines()
+                      if line.strip().startswith("<version>") and line.strip().endswith("</version>")), None)
+embedded_version = next((line.split(":", 1)[1].strip() for line in plugin_yml.splitlines()
+                         if line.strip().startswith("version:")), None)
 require(maven_version is not None and embedded_version is not None
-        and maven_version.group(1) == embedded_version.group(1),
+        and maven_version == embedded_version,
         "Maven and embedded plugin versions agree")
 
 print("R15NoLakesWaterwaysSourceAudit PASS")
