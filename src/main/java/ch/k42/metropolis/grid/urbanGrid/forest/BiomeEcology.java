@@ -418,16 +418,11 @@ public final class BiomeEcology {
         }
         return true;
     }
+    /** The root must be in Bloomlands, but the crown may naturally overhang
+     * neighbouring wilderness biomes. Requiring a 780-block-wide uninterrupted
+     * Bloomlands patch made the landmark effectively impossible to select. */
     static boolean hasMotherWillowFootprint(Object wild,int x,int z,long seed) {
-        if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)return false;
-        int[] radii={100,195,290,390};
-        for(int radius:radii)for(int a=0;a<24;a++){
-            double angle=a*(Math.PI*2.0/24.0);
-            int tx=x+(int)Math.round(Math.cos(angle)*radius);
-            int tz=z+(int)Math.round(Math.sin(angle)*radius);
-            if(pick(wild,tx,tz,seed)!=WildBiome.BLOOMLANDS)return false;
-        }
-        return true;
+        return pick(wild,x,z,seed)==WildBiome.BLOOMLANDS;
     }
     static boolean hasMotherWillowFootprint(Object wild,ForestGenerator.TreeSite site,
                                                int x,int z,long seed) {
