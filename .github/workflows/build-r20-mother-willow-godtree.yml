@@ -36,6 +36,18 @@ jobs:
       - name: Verify R20 no-dither voxel volume and root-only Bloomlands eligibility
         run: python3 QA/R19/check_mother_willow_reach.py
 
+      - name: Verify deterministic Bloomlands province anchors
+        run: |
+          mkdir -p target/qa-r20-provinces
+          javac -d target/qa-r20-provinces \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildBiome.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/Noise2D.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildBiomes.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildLayers.java \
+            QA/R20/BloomlandsProvinceProbe.java
+          java -Xmx2g -cp target/qa-r20-provinces ch.k42.metropolis.grid.urbanGrid.wild.BloomlandsProvinceProbe
+          python3 QA/R20/check_mother_willow_province_election.py
+
       - name: Verify GodTree trunk, bough hierarchy and weeping canopy form
         run: python3 QA/R20/check_mother_willow_godtree_structure.py
 
