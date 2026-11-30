@@ -65,6 +65,11 @@ public final class WildBiomes {
    public double calibrationError() { return layers.calibrationError(); }
    public int label(int x, int z) { return layers.label(x, z); }
 
+   /** Stable interior anchor of the 2x2 rare Bloomlands province at this column. */
+   public int[] bloomlandsProvinceCenter(int x, int z) {
+      return layers.bloomlandsProvinceCenter(x, z);
+   }
+
    /** R30ea center plus two eight-direction rings, normalization 3+8+8. */
    public void weights(int x, int z, double[] out) {
       Arrays.fill(out, 0.0);

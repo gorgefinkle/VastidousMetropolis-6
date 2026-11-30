@@ -355,6 +355,10 @@ public final class ForestGenerator {
        * another, as before; but the two dry biomes, mesa and desert, are told apart by a border that waves (see mesaOrDesert),
        * not by a spray of single columns.
        */
+      int[] bloomlandsProvinceCenter(int x, int z) {
+         return this.biomes.bloomlandsProvinceCenter(x, z);
+      }
+
       WildBiome pick(int x, int z, double u) {
          if (PluginConfig.isWildHardBorders()) {
             // generator.wilderness.hardBorders: whichever biome holds most of the column at the waved point wins, so EVERY border

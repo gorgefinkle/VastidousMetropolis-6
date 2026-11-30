@@ -27,6 +27,8 @@ public final class MotherWillowGeometry {
 
   static final double NOMINAL_VERTICAL_ENVELOPE = 230.0;
   static final int BUILD_CEILING_CLEARANCE = 12;
+  /** Furthest chunk distance needed to draw the fully scaled GodTree crown. */
+  static final int MAX_HORIZONTAL_REACH_BLOCKS = 400;
   static double verticalScaleFor(int groundY,int buildMaxHeight) {
     double available = buildMaxHeight - BUILD_CEILING_CLEARANCE - (groundY + 1.0);
     if (available <= 0.0) return 0.0;
@@ -37,7 +39,7 @@ public final class MotherWillowGeometry {
   }
   static double trunkRadiusAtNode(int node) {
     double t = clamp(node / 19.0, 0.0, 1.0);
-    return 17.0 * Math.pow(1.0 - 0.82 * t, 0.82);
+    return 20.5 * Math.pow(1.0 - 0.82 * t, 0.82);
   }
   static double pipeRadiusAt(double rootRadius,double tipRadius,double t) {
     t = clamp(t, 0.0, 1.0);
@@ -105,7 +107,7 @@ public final class MotherWillowGeometry {
     long leafBlocks,woodBlocks;
     int minX=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,minY=Integer.MAX_VALUE,maxY=Integer.MIN_VALUE;
     int minZ=Integer.MAX_VALUE,maxZ=Integer.MIN_VALUE;
-    double horizontalScale,verticalScale;
+    double horizontalScale,verticalScale,maxRadius;
     int targetTopY;
   }
   private static class Maker {
@@ -119,24 +121,42 @@ public final class MotherWillowGeometry {
       this.out=out;this.land=land;this.seed=seed;this.x0=x0;this.x1=x1;this.z0=z0;this.z1=z1;this.stats=stats;
       this.centerX=centerX;this.centerZ=centerZ;this.anchorY=anchorY;this.buildMaxHeight=buildMaxHeight;
       this.horizontalScale=horizontalScale;this.verticalScale=verticalScale;
-      this.scanX0=x0==Integer.MIN_VALUE?x0:(int)Math.ceil(centerX+((double)x0-.5-centerX)/horizontalScale);
-      this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+.5-centerX)/horizontalScale);
-      this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-.5-centerZ)/horizontalScale);
-      this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+.5-centerZ)/horizontalScale);
+      // Invert the transformed voxel footprint, not just its center.
+      double half=(horizontalScale+1.0)*.5;
+      this.scanX0=x0==Integer.MIN_VALUE?x0:(int)Math.ceil(centerX+((double)x0-half-centerX)/horizontalScale)-1;
+      this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+half-centerX)/horizontalScale)+1;
+      this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-half-centerZ)/horizontalScale)-1;
+      this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+half-centerZ)/horizontalScale)+1;
       if(stats!=null){stats.horizontalScale=horizontalScale;stats.verticalScale=verticalScale;stats.targetTopY=buildMaxHeight-BUILD_CEILING_CLEARANCE;}
     }
     static long key(int x,int y,int z){return ((((long)x+1048576)&0x1fffffL)<<42)|(((((long)z+1048576)&0x1fffffL)<<21))|(((long)y+1048576)&0x1fffffL);}
     void putState(int x,int y,int z,String state,boolean priority,boolean root) {
-      int wx=(int)Math.round(centerX+(x-centerX)*horizontalScale);
-      int wz=(int)Math.round(centerZ+(z-centerZ)*horizontalScale);
-      int wy=root?y:(int)Math.round(anchorY+(y-anchorY)*verticalScale);
-      if(wx<x0||wx>x1||wz<z0||wz>z1||wy< -1048576||wy>1048576)return;
-      if(buildMaxHeight>0 && wy>=buildMaxHeight)return;
-      if(!land.allows(wx,wz))return;
-      int surface=land.groundAt(wx,wz);
-      if(wy<=surface && (!root || wy<surface-24))return;
-      long k=key(wx,wy,wz);
-      if(priority||!blocks.containsKey(k))blocks.put(k,state);
+      // Transform the full source voxel volume. Rounding each voxel center
+      // after horizontal enlargement leaves regular gaps in every log and
+      // leaf surface. Coverage rasterization fills every target block cube
+      // intersected by the scaled source cube, preserving face connectivity.
+      double tx=centerX+(x-centerX)*horizontalScale;
+      double tz=centerZ+(z-centerZ)*horizontalScale;
+      double ty=anchorY+(y-anchorY)*verticalScale;
+      double hx=(horizontalScale+1.0)*.5;
+      double hy=(verticalScale+1.0)*.5;
+      int minX=(int)Math.ceil(tx-hx-1.0e-9),maxX=(int)Math.floor(tx+hx+1.0e-9);
+      int minY=(int)Math.ceil(ty-hy-1.0e-9),maxY=(int)Math.floor(ty+hy+1.0e-9);
+      int minZ=(int)Math.ceil(tz-hx-1.0e-9),maxZ=(int)Math.floor(tz+hx+1.0e-9);
+      for(int wx=minX;wx<=maxX;wx++) {
+        if(wx<x0||wx>x1)continue;
+        for(int wz=minZ;wz<=maxZ;wz++) {
+          if(wz<z0||wz>z1||!land.allows(wx,wz))continue;
+          int surface=land.groundAt(wx,wz);
+          for(int wy=minY;wy<=maxY;wy++) {
+            if(wy< -1048576||wy>1048576)continue;
+            if(buildMaxHeight>0 && wy>=buildMaxHeight)continue;
+            if(wy<=surface && (!root || wy<surface-24))continue;
+            long k=key(wx,wy,wz);
+            if(priority||!blocks.containsKey(k))blocks.put(k,state);
+          }
+        }
+      }
     }
     void put(int x,int y,int z,boolean wood,String axis,boolean root) {
       putState(x,y,z,wood?(axis.equals("none")?"minecraft:poplar_wood":"minecraft:poplar_log[axis="+axis+"]"):"minecraft:yellow_poplar_leaves[persistent=true]",wood,root);
@@ -152,7 +172,8 @@ public final class MotherWillowGeometry {
         if(xx*xx+zz*zz>rr)continue;
         int yr=(int)Math.floor(Math.sqrt(rr-xx*xx-zz*zz));
         for(int y=(int)Math.round(c.y)-yr;y<=(int)Math.round(c.y)+yr;y++){
-          if(!wood&&rand(hash(seed^salt,(((long)x)<<34)^(((long)y)<<17)^z))<.14)continue;
+          // Leaf volumes stay continuous; voxel dropout creates a dithered,
+          // disconnected silhouette instead of a dense hanging canopy.
           put(x,y,z,wood,axis,root);
         }
       }
@@ -189,65 +210,65 @@ public final class MotherWillowGeometry {
       }
     }
     /**
-     * GodTree-style canopy: broad, layered foliage curtains attached to the
-     * outer woody scaffold. Each curtain begins as a visible twig, sweeps
-     * outward, then hangs under gravity. Leaf masses are arranged as irregular
-     * overlapping lobes along both sides of the twig, not as the old repeated
-     * narrow 4-7-shoot Mother Willow tassels.
+     * Weeping willow foliage is carried by fine pendant twigs, not continuous
+     * leaf tubes. Leave long visible gaps between small leaf clusters so the
+     * branch scaffold and individual hanging strands remain legible at scale.
+     */
+    /**
+     * GodTreePack-style hanging canopy. Several layered curtains grow from
+     * each outer scaffold twig. Every pendant is a continuous woody strand;
+     * rounded leaf clusters are complete, overlapping volumes attached to
+     * that strand and its short side sprays. There is no per-voxel dropout
+     * or random dither: variation changes cluster size/placement, never
+     * whether individual voxels inside a cluster exist.
      */
     void foliage(P from,long salt,double maturity) {
-      int curtains=3+(int)(rand(hash(salt,1))*4);
+      int curtains=1+(int)(rand(hash(salt,1))*2); // one or two distinct weeping strands
       if(stats!=null)stats.foliageShoots+=curtains;
       for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2.0;
-        double length=23.0+rand(hash(sh,3))*31.0*maturity;
-        double spread=5.0+rand(hash(sh,4))*9.0*maturity;
-        double drop=12.0+rand(hash(sh,5))*17.0*maturity;
+        double length=32.0+rand(hash(sh,3))*22.0*maturity;
+        double spread=4.0+rand(hash(sh,4))*8.0*maturity;
+        double drop=58.0+rand(hash(sh,5))*40.0*maturity;
         double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        int samples=Math.max(12,(int)Math.ceil(length/1.65));
+        int samples=Math.max(36,(int)Math.ceil((length+drop)/1.8));
         for(int k=1;k<=samples;k++){
           double t=k/(double)samples;
-          double outward=spread*(.20*t+.80*t*t);
-          double sway=Math.sin(phase+t*5.2)*(.35+1.8*t);
-          double lateral=Math.cos(phase+t*3.8)*(.22+1.15*t);
+          double outward=spread*(.12*t+.88*t*t);
+          double sway=Math.sin(phase+t*5.0)*(.25+1.5*t);
+          double lateral=Math.cos(phase+t*3.6)*(.18+1.05*t);
           P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
-                  from.y+1.25*t-drop*t*t+sway*.30,
+                  from.y+.25*t-drop*Math.pow(t,1.10),
                   from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
-          double r0=.62-.20*(k-1.0)/samples;
-          double r1=.62-.20*t;
-          branchSegment(prev,cur,Math.max(.34,r0),Math.max(.30,r1));
-
-          // Rounded, uneven leaf lobes form a continuous but breathable curtain.
-          if(k%2==0 || k==samples){
-            double fullness=.78+.42*Math.sin(Math.PI*t);
-            double cluster=1.38+rand(hash(sh,k+101))*.58;
-            bulb(cur,cluster*fullness,false,hash(sh,k+201),"y");
-            if(k%4==0){
-              double side=1.10+rand(hash(sh,k+301))*.85;
-              P left=cur.add(-Math.sin(a)*side,.15+rand(hash(sh,k+302))*.75,Math.cos(a)*side);
-              P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.70,-Math.cos(a)*side);
-              bulb(left,1.12+rand(hash(sh,k+304))*.55,false,hash(sh,k+401),"y");
-              bulb(right,1.10+rand(hash(sh,k+305))*.58,false,hash(sh,k+402),"y");
-            }
+          // A single continuous twig reaches from the parent scaffold to
+          // each pendant's tip. No disconnected puffs or voxel dropout.
+          branchSegment(prev,cur,.48-.16*t,.26);
+          if(k%4==0){
+            double radius=1.12+rand(hash(sh,k+101))*.34;
+            bulb(cur,radius,false,hash(sh,k+201),"y");
           }
-          // Short side sprays thicken the curtain edges without hiding the wood.
-          if(k%samples==0 || (k%7==0 && rand(hash(sh,k+501))>.28)){
-            double sign=rand(hash(sh,k+502))<.5?-1.0:1.0;
-            double sideLength=2.8+rand(hash(sh,k+503))*4.8;
-            P tip=cur.add(-Math.sin(a)*sign*sideLength,
-                          -1.8-rand(hash(sh,k+504))*3.8,
-                          Math.cos(a)*sign*sideLength);
-            branchSegment(cur,tip,.48,.30);
-            bulb(tip,1.45+rand(hash(sh,k+505))*.65,false,hash(sh,k+506),"y");
-            P mid=lerp(cur,tip,.55);
-            bulb(mid,1.20+rand(hash(sh,k+507))*.55,false,hash(sh,k+508),"y");
+          if(k%10==0){
+            double side=.92+rand(hash(sh,k+301))*.34;
+            P left=cur.add(-Math.sin(a)*side,.08+rand(hash(sh,k+302))*.30,Math.cos(a)*side);
+            P right=cur.add(Math.sin(a)*side,.08+rand(hash(sh,k+303))*.30,-Math.cos(a)*side);
+            bulb(left,1.02+rand(hash(sh,k+304))*.27,false,hash(sh,k+401),"y");
+            bulb(right,1.02+rand(hash(sh,k+305))*.27,false,hash(sh,k+402),"y");
+          }
+          if(k%16==0){
+            double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
+            double side=.9+rand(hash(sh,k+502))*1.2;
+            P twig=cur.add(-Math.sin(a)*sign*side,-2.0-rand(hash(sh,k+503))*3.5,
+                           Math.cos(a)*sign*side);
+            P mid=lerp(cur,twig,.55);
+            branchSegment(cur,mid,.32,.25);
+            branchSegment(mid,twig,.25,.20);
+            bulb(twig,1.12+rand(hash(sh,k+504))*.28,false,hash(sh,k+505),"y");
           }
           prev=cur;
         }
-        // A heavier rounded terminal tuft closes each hanging curtain.
-        bulb(prev,1.55+rand(hash(sh,601))*.72,false,hash(sh,602),"y");
+        bulb(prev,1.28+rand(hash(sh,601))*.30,false,hash(sh,602),"y");
       }
     }
     /**
@@ -262,10 +283,10 @@ public final class MotherWillowGeometry {
       P[] pts=new P[steps+1];pts[0]=origin;
       double bend=(rand(hash(tag,19))-.5)*.34;
       double drift=(rand(hash(tag,20))-.5)*.38;
-      double sag=order==0?.08+rand(hash(tag,23))*.16
-              :order==1?.24+rand(hash(tag,24))*.18
-              :order==2?.48+rand(hash(tag,25))*.18
-              :.78+rand(hash(tag,26))*.16;
+      double sag=order==0?.16+rand(hash(tag,23))*.16
+              :order==1?.36+rand(hash(tag,24))*.18
+              :order==2?.62+rand(hash(tag,25))*.18
+              :.90+rand(hash(tag,26))*.18;
       for(int k=1;k<=steps;k++){
         double t=k/(double)steps;
         double bearing=azimuth+bend*t+drift*t*t+Math.sin(t*3.6+rand(hash(tag,32))*6.283)*.10*t;
@@ -280,24 +301,14 @@ public final class MotherWillowGeometry {
       }
 
       if(order>=3){
-        // Final branchlets carry the foliage, not the thick scaffold. Keep
-        // their wood visible through the leaves, with the densest leaf detail
-        // on the outermost hanging half.
-        int first=(int)(steps*.42);
-        for(int k=first;k<=steps;k+=Math.max(2,steps/6)){
-          P tip=pts[k];
-          if(rand(hash(tag,k+301))<.72)
-            bulb(tip,.82+rand(hash(tag,k+302))*.40,false,tag+k,"y");
-          // A second generation of pendant shoots hangs from the middle of
-          // each outer branchlet as well as its split tip. This gives the
-          // canopy its layered willow curtain without filling the inner bole.
-          if(k>=steps*.55 && k<steps-1 && rand(hash(tag,k+303))<.72)
-            foliage(tip,hash(tag,k),.72+rand(hash(tag,k+304))*.42);
-          if(k>=steps-2 && rand(hash(tag,k+305))<.92)
-            foliage(tip,hash(tag,k+1),.76+rand(hash(tag,k+306))*.42);
+        // Keep the distal skeleton clear: one long, connected weeping pendant
+        // grows from each terminal twig. Avoid stacking several curtains on
+        // every branchlet, which turns a tree into a solid umbrella wall.
+        for(int k=Math.max(2,(int)(steps*.58));k<steps;k+=Math.max(2,steps/3)){
+          P bud=pts[k];
+          bulb(bud,.68+rand(hash(tag,k+301))*.22,false,tag+k,"y");
         }
-        // Ensure each outer terminal twig ends in its own leaf-bearing pendant shoot.
-        foliage(pts[steps],hash(tag,999001),.82+rand(hash(tag,999002))*.30);
+        foliage(pts[steps],hash(tag,999001),.84+rand(hash(tag,999002))*.16);
         return;
       }
 
@@ -370,6 +381,7 @@ public final class MotherWillowGeometry {
           stats.minX=Math.min(stats.minX,x);stats.maxX=Math.max(stats.maxX,x);
           stats.minY=Math.min(stats.minY,y);stats.maxY=Math.max(stats.maxY,y);
           stats.minZ=Math.min(stats.minZ,z);stats.maxZ=Math.max(stats.maxZ,z);
+          stats.maxRadius=Math.max(stats.maxRadius,Math.hypot(x-centerX,z-centerZ));
           if(e.getValue().contains("_leaves"))stats.leafBlocks++;else stats.woodBlocks++;
         }
         out.set(x,y,z,e.getValue());
@@ -425,7 +437,7 @@ public final class MotherWillowGeometry {
       double h=180*t+12*Math.sin(t*1.8);
       P q=p(cx+Math.cos(wind)*14*t*t+Math.sin(k*.48)*3.0*t,ground+1+h,
             cz+Math.sin(wind)*12*t*t+Math.cos(k*.39)*2.2*t);
-      m.segment(last,q,17*Math.pow(1-.82*(t-1.0/19),.82),17*Math.pow(1-.82*t,.82));
+      m.segment(last,q,20.5*Math.pow(1-.82*(t-1.0/19),.82),20.5*Math.pow(1-.82*t,.82));
       nodes[k]=q;last=q;
     }
     // Willows do NOT make one enormous central taproot. Let the fused bole
@@ -512,10 +524,10 @@ public final class MotherWillowGeometry {
       double a=wind+i*(Math.PI*2.0/boughAttachNodes.length)
               +(.5-rand(hash(bh,3)))*.52;
       double parentRadius=trunkRadiusAtNode(attach);
-      double rootRadius=boughRootRadius(attach,.39+rand(hash(bh,6))*.06);
+      double rootRadius=boughRootRadius(attach,.44+rand(hash(bh,6))*.05);
       double len=132+rand(hash(bh,7))*56;
       double lift=.06+rand(hash(bh,8))*.20;
-      m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.48),0,bh);
+      m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.50),0,bh);
       if(stats!=null)stats.primaryBoughs++;
     }
 
@@ -531,6 +543,9 @@ public final class MotherWillowGeometry {
       if(i==3) m.smoothLeaderJunction(p0,mid,nodes[attach-1],nodes[attach+1],leaderRoot,leaderMid);
       else m.branchSegment(p0,mid,leaderRoot,leaderMid);
       m.branchSegment(mid,top,leaderMid,leaderTip);
+      // Each leader continues into a forked crown rather than ending as a bald peg.
+      m.branch(top,a+(.5-rand(hash(sh,88)))*.42,.06+rand(hash(sh,89))*.12,
+              58+rand(hash(sh,90))*26,Math.max(1.45,leaderTip*.74),0,hash(sh,91));
       // Three scaffolds join the leaders at known positions. Each child's
       // diameter is a share of the parent pipe radius at that exact junction.
       for(int j=0;j<3;j++){
@@ -551,6 +566,9 @@ public final class MotherWillowGeometry {
         m.branch(start,angle,.08+rand(hash(bh,8))*.30,len,radius,0,bh);
       }
     }
+    // The main bole itself also resolves into a broad forked crown instead of
+    // stopping bluntly below the competing leaders.
+    m.branch(nodes[19],wind+.83,.08,54,3.8,0,hash(s,0x41504943414cL));
     // Younger replacement shoots on the main crown, and a handful of
     // storm-broken stubs. Their positions vary by seed and have real parents.
     for(int j=0;j<3;j++){

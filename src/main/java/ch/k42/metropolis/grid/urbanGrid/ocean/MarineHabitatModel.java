@@ -93,14 +93,9 @@ public final class MarineHabitatModel {
             return KELP_FOREST;
         }
 
-        // Deeper sponge fields add a different silhouette without turning the
-        // whole abyss into vegetation.
-        if (depth >= 16 && depth <= 42 && shoreDistance >= 42.0
-                && macro > 0.14 && macro < 0.95
-                && meso < 0.77 && micro > 0.36
-                && roll < 0.78) {
-            return SPONGE_GARDEN;
-        }
+        // Deep water remains natural seabed (sand, gravel, clay and rock).
+        // Sponge gardens are not part of Metropolis marine ecology: they
+        // created broad wet-sponge carpets directly above the ocean floor.
 
         // Broad meadows fill some of the nearshore and shelf gaps.
         if (depth >= 3 && depth <= 23 && shoreDistance >= 8.0

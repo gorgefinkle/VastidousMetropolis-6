@@ -140,21 +140,6 @@ public final class MarineEcology {
         }
     }
 
-    private static void paintSponge(World world, long seed, int x, int z,
-                                    int floorY, int seaY, int depth) {
-        double roll = unit(seed, x, z, SALT_DETAIL);
-        double density = 0.42 + OceanConfig.getOceanSeabedRockPercent() / 100.0 * 0.75;
-        if (roll >= density) return;
-        Block first = world.getBlockAt(x, floorY + 1, z);
-        if (first.getType() != Material.WATER) return;
-        first.setType(Material.WET_SPONGE, false);
-        if (depth >= 22 && unit(seed, x, z, SALT_HEIGHT) < 0.16
-                && floorY + 2 < seaY
-                && world.getBlockAt(x, floorY + 2, z).getType() == Material.WATER) {
-            world.getBlockAt(x, floorY + 2, z).setType(Material.WET_SPONGE, false);
-        }
-    }
-
     private static void paintVent(World world, long seed, int x, int z,
                                   int floorY, int seaY, int depth) {
         final int spacing = 17;
@@ -204,8 +189,6 @@ public final class MarineEcology {
                     paintKelp(world, seed, x, z, floorY, seaY, depth);
             case MarineHabitatModel.CORAL_REEF ->
                     paintCoral(world, seed, x, z, floorY, seaY, depth);
-            case MarineHabitatModel.SPONGE_GARDEN ->
-                    paintSponge(world, seed, x, z, floorY, seaY, depth);
             case MarineHabitatModel.HYDROTHERMAL_VENTS ->
                     paintVent(world, seed, x, z, floorY, seaY, depth);
             default -> { }
