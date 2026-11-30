@@ -28,7 +28,7 @@ public final class MotherWillowGeometry {
   static final double NOMINAL_VERTICAL_ENVELOPE = 230.0;
   static final int BUILD_CEILING_CLEARANCE = 12;
   /** Furthest chunk distance needed to draw the fully scaled GodTree crown. */
-  static final int MAX_HORIZONTAL_REACH_BLOCKS = 360;
+  static final int MAX_HORIZONTAL_REACH_BLOCKS = 400;
   static double verticalScaleFor(int groundY,int buildMaxHeight) {
     double available = buildMaxHeight - BUILD_CEILING_CLEARANCE - (groundY + 1.0);
     if (available <= 0.0) return 0.0;

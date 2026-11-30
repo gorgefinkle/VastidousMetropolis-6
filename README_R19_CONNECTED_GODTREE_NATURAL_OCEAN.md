@@ -6,7 +6,7 @@ R19 follows R18 after visual testing exposed discontinuous scaled voxels, a squa
 - Retains the original root layout and one-material OAK_LOG treatment for roots, trunk and branches.
 - Rasterizes transformed source voxel volumes instead of rounding each voxel center. Adjacent source voxels remain face-connected after scaling.
 - Scales roots and the parent bole through one consistent transform so their junctions cannot split.
-- Extends chunk discovery to the full 360-block tree envelope. Candidate sites are checked around the complete crown and rejected before generation if Bloomlands or forest ownership ends.
+- Extends chunk discovery to the full 400-block tree envelope. Candidate sites are checked around the complete crown and rejected before generation if Bloomlands or forest ownership ends.
 - Replaces dithered leaf blobs with overlapping, long-drooping foliage curtains.
 - Extends upper leaders and the main bole into forked living scaffold branches instead of blunt terminal pegs.
 - Keeps the crown 12 blocks below the world's actual build-height limit.

@@ -420,7 +420,7 @@ public final class BiomeEcology {
     }
     static boolean hasMotherWillowFootprint(Object wild,int x,int z,long seed) {
         if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)return false;
-        int[] radii={120,240,350};
+        int[] radii={100,195,290,390};
         for(int radius:radii)for(int a=0;a<24;a++){
             double angle=a*(Math.PI*2.0/24.0);
             int tx=x+(int)Math.round(Math.cos(angle)*radius);
@@ -432,7 +432,7 @@ public final class BiomeEcology {
     static boolean hasMotherWillowFootprint(Object wild,ForestGenerator.TreeSite site,
                                                int x,int z,long seed) {
         if(!hasMotherWillowFootprint(wild,x,z,seed))return false;
-        int[] radii={175,350};
+        int[] radii={100,195,290,390};
         for(int radius:radii)for(int a=0;a<24;a++){
             double angle=a*(Math.PI*2.0/24.0);
             int tx=x+(int)Math.round(Math.cos(angle)*radius);
