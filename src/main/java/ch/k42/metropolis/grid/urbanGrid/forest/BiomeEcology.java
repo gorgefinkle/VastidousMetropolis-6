@@ -424,15 +424,27 @@ public final class BiomeEcology {
     static boolean hasMotherWillowFootprint(Object wild,int x,int z,long seed) {
         return pick(wild,x,z,seed)==WildBiome.BLOOMLANDS;
     }
+    /**
+     * Deterministic province-scale landmark election. A Bloomlands candidate
+     * wins when its stable hash is the lowest among viable candidates in the
+     * surrounding 7x7 landmark cells. This removes the old 28% lottery and
+     * the impossible requirement that a 780-block ring share one tree owner.
+     * Every chunk evaluates the same world-coordinate election, so the winner
+     * is identical regardless of chunk generation order.
+     */
     static boolean hasMotherWillowFootprint(Object wild,ForestGenerator.TreeSite site,
                                                int x,int z,long seed) {
-        if(!hasMotherWillowFootprint(wild,x,z,seed))return false;
-        int[] radii={100,195,290,390};
-        for(int radius:radii)for(int a=0;a<24;a++){
-            double angle=a*(Math.PI*2.0/24.0);
-            int tx=x+(int)Math.round(Math.cos(angle)*radius);
-            int tz=z+(int)Math.round(Math.sin(angle)*radius);
-            if(!site.allows(tx,tz))return false;
+        if(!hasMotherWillowFootprint(wild,x,z,seed) || !site.allows(x,z))return false;
+        long gx=Math.floorDiv(x,224), gz=Math.floorDiv(z,224);
+        long own=hash(seed,gx,gz,0x57494c4c4f57L);
+        for(int dx=-3;dx<=3;dx++)for(int dz=-3;dz<=3;dz++){
+            if(dx==0&&dz==0)continue;
+            long nx=gx+dx,nz=gz+dz;
+            int tx=decorationCellX(seed,(int)nx,(int)nz,224);
+            int tz=decorationCellZ(seed,(int)nx,(int)nz,224);
+            if(!site.allows(tx,tz) || !hasMotherWillowFootprint(wild,tx,tz,seed))continue;
+            long other=hash(seed,nx,nz,0x57494c4c4f57L);
+            if(Long.compareUnsigned(other,own)<0)return false;
         }
         return true;
     }
@@ -631,7 +643,11 @@ public final class BiomeEcology {
             }
         },new MotherWillowGeometry.Terrain(){
             public int groundAt(int x,int z){return site.groundAt(x,z);}
-            public boolean allows(int x,int z){return site.allows(x,z);}
+            // Generate the complete natural crown/scaffold even where it
+            // crosses a forest-owner seam. The sink above still enforces the
+            // hard parcel mask block-by-block, so roads/cities/farms/water
+            // remain protected without turning biome edges into tree shears.
+            public boolean allows(int x,int z){return true;}
         },cx,cz,seed,c.getX(),c.getZ(),c.getWorld().getMaxHeight());
     }
     /** Varied limestone/tuff boulders anchored on exposed upper rock, never
@@ -717,8 +733,7 @@ public final class BiomeEcology {
                         bloomMushroomWoodland(chunk,cachedSite,wild,x,z,seed,h);
                     }
                 }
-                if(spacing==224 && b==WildBiome.BLOOMLANDS
-                        && decorationCellChance(seed,gx,gz,spacing,3,.28)) {
+                if(spacing==224 && b==WildBiome.BLOOMLANDS) {
                     boolean room=site.groundAt(x,z)+190<chunk.getWorld().getMaxHeight()-3
                             && hasMotherWillowFootprint(wild,site,x,z,seed);
                     if(room)willow(chunk,site,x,z,seed);
