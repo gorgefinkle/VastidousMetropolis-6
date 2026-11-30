@@ -245,18 +245,18 @@ public final class MotherWillowGeometry {
           // A single continuous twig reaches from the parent scaffold to
           // each pendant's tip. No disconnected puffs or voxel dropout.
           branchSegment(prev,cur,.48-.16*t,.26);
-          if(k%6==0){
+          if(k%4==0){
             double radius=1.12+rand(hash(sh,k+101))*.34;
             bulb(cur,radius,false,hash(sh,k+201),"y");
           }
-          if(k%12==0){
+          if(k%10==0){
             double side=.92+rand(hash(sh,k+301))*.34;
             P left=cur.add(-Math.sin(a)*side,.08+rand(hash(sh,k+302))*.30,Math.cos(a)*side);
             P right=cur.add(Math.sin(a)*side,.08+rand(hash(sh,k+303))*.30,-Math.cos(a)*side);
             bulb(left,1.02+rand(hash(sh,k+304))*.27,false,hash(sh,k+401),"y");
             bulb(right,1.02+rand(hash(sh,k+305))*.27,false,hash(sh,k+402),"y");
           }
-          if(k%18==0){
+          if(k%16==0){
             double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
             double side=.9+rand(hash(sh,k+502))*1.2;
             P twig=cur.add(-Math.sin(a)*sign*side,-2.0-rand(hash(sh,k+503))*3.5,
