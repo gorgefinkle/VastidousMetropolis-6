@@ -26,7 +26,7 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Verify R15 water removal and CreekOrigin separation
-        run: python3 QA/R15/no_lakes_waterways_source_audit.py
+        run: python3 QA/R16/no_lakes_waterways_source_audit.py
       - name: Build plugin JAR
         run: mvn --batch-mode --no-transfer-progress clean package
       - name: Verify Bloomlands in discrete and production biome fields
