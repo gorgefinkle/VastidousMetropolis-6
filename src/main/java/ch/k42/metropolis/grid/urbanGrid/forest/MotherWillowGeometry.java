@@ -223,53 +223,52 @@ public final class MotherWillowGeometry {
      * whether individual voxels inside a cluster exist.
      */
     void foliage(P from,long salt,double maturity) {
-      int curtains=2+(int)(rand(hash(salt,1))*2); // two or three substantial pendants
+      int curtains=1+(int)(rand(hash(salt,1))*2); // one or two distinct weeping strands
       if(stats!=null)stats.foliageShoots+=curtains;
       for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2.0;
-        double length=28.0+rand(hash(sh,3))*20.0*maturity;
-        double spread=5.0+rand(hash(sh,4))*7.0*maturity;
-        double drop=50.0+rand(hash(sh,5))*34.0*maturity;
+        double length=32.0+rand(hash(sh,3))*22.0*maturity;
+        double spread=4.0+rand(hash(sh,4))*8.0*maturity;
+        double drop=58.0+rand(hash(sh,5))*40.0*maturity;
         double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        int samples=Math.max(32,(int)Math.ceil((length+drop)/1.8));
+        int samples=Math.max(36,(int)Math.ceil((length+drop)/1.8));
         for(int k=1;k<=samples;k++){
           double t=k/(double)samples;
-          double outward=spread*(.14*t+.86*t*t);
-          double sway=Math.sin(phase+t*5.0)*(.30+1.55*t);
-          double lateral=Math.cos(phase+t*3.6)*(.22+1.15*t);
+          double outward=spread*(.12*t+.88*t*t);
+          double sway=Math.sin(phase+t*5.0)*(.25+1.5*t);
+          double lateral=Math.cos(phase+t*3.6)*(.18+1.05*t);
           P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
-                  from.y+.35*t-drop*Math.pow(t,1.12),
+                  from.y+.25*t-drop*Math.pow(t,1.10),
                   from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
-          // One uninterrupted pendant twig joins the parent branch to every
-          // terminal leaf cluster. No floating puffs and no per-voxel dropout.
-          branchSegment(prev,cur,.52-.17*t,.28);
-          if(k%4==0){
-            double radius=1.20+rand(hash(sh,k+101))*.34;
+          // A single continuous twig reaches from the parent scaffold to
+          // each pendant's tip. No disconnected puffs or voxel dropout.
+          branchSegment(prev,cur,.48-.16*t,.26);
+          if(k%6==0){
+            double radius=1.12+rand(hash(sh,k+101))*.34;
             bulb(cur,radius,false,hash(sh,k+201),"y");
           }
-          if(k%9==0){
-            double side=.92+rand(hash(sh,k+301))*.38;
-            P left=cur.add(-Math.sin(a)*side,.10+rand(hash(sh,k+302))*.36,Math.cos(a)*side);
-            P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.36,-Math.cos(a)*side);
-            bulb(left,1.08+rand(hash(sh,k+304))*.30,false,hash(sh,k+401),"y");
-            bulb(right,1.08+rand(hash(sh,k+305))*.30,false,hash(sh,k+402),"y");
+          if(k%12==0){
+            double side=.92+rand(hash(sh,k+301))*.34;
+            P left=cur.add(-Math.sin(a)*side,.08+rand(hash(sh,k+302))*.30,Math.cos(a)*side);
+            P right=cur.add(Math.sin(a)*side,.08+rand(hash(sh,k+303))*.30,-Math.cos(a)*side);
+            bulb(left,1.02+rand(hash(sh,k+304))*.27,false,hash(sh,k+401),"y");
+            bulb(right,1.02+rand(hash(sh,k+305))*.27,false,hash(sh,k+402),"y");
           }
-          if(k%16==0){
+          if(k%18==0){
             double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
-            double side=1.0+rand(hash(sh,k+502))*1.4;
-            P pendant=cur.add(-Math.sin(a)*sign*side,-2.0-rand(hash(sh,k+503))*3.0,
-                              Math.cos(a)*sign*side);
-            P mid=lerp(cur,pendant,.55);
-            branchSegment(cur,mid,.34,.27);
-            branchSegment(mid,pendant,.27,.22);
-            bulb(mid,1.02+rand(hash(sh,k+504))*.22,false,hash(sh,k+505),"y");
-            bulb(pendant,1.18+rand(hash(sh,k+506))*.28,false,hash(sh,k+507),"y");
+            double side=.9+rand(hash(sh,k+502))*1.2;
+            P twig=cur.add(-Math.sin(a)*sign*side,-2.0-rand(hash(sh,k+503))*3.5,
+                           Math.cos(a)*sign*side);
+            P mid=lerp(cur,twig,.55);
+            branchSegment(cur,mid,.32,.25);
+            branchSegment(mid,twig,.25,.20);
+            bulb(twig,1.12+rand(hash(sh,k+504))*.28,false,hash(sh,k+505),"y");
           }
           prev=cur;
         }
-        bulb(prev,1.35+rand(hash(sh,601))*.30,false,hash(sh,602),"y");
+        bulb(prev,1.28+rand(hash(sh,601))*.30,false,hash(sh,602),"y");
       }
     }
     /**
@@ -302,17 +301,14 @@ public final class MotherWillowGeometry {
       }
 
       if(order>=3){
-        // The outer twig stays visible as connected wood. Small leaf buds run
-        // along it, with only two full pendants: one from the distal third and
-        // one at the natural split tip. This avoids a solid curtain wall.
-        int middle=Math.max(1,Math.min(steps-1,(int)Math.round(steps*.72)));
-        for(int k=Math.max(2,(int)(steps*.52));k<steps;k+=Math.max(2,steps/4)){
+        // Keep the distal skeleton clear: one long, connected weeping pendant
+        // grows from each terminal twig. Avoid stacking several curtains on
+        // every branchlet, which turns a tree into a solid umbrella wall.
+        for(int k=Math.max(2,(int)(steps*.58));k<steps;k+=Math.max(2,steps/3)){
           P bud=pts[k];
-          bulb(bud,.72+rand(hash(tag,k+301))*.22,false,tag+k,"y");
+          bulb(bud,.68+rand(hash(tag,k+301))*.22,false,tag+k,"y");
         }
-        P mid=pts[middle];
-        foliage(mid,hash(tag,middle+303),.72+rand(hash(tag,middle+304))*.28);
-        foliage(pts[steps],hash(tag,999001),.82+rand(hash(tag,999002))*.18);
+        foliage(pts[steps],hash(tag,999001),.84+rand(hash(tag,999002))*.16);
         return;
       }
 
