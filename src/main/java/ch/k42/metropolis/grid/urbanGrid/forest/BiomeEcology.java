@@ -623,7 +623,7 @@ public final class BiomeEcology {
         },new MotherWillowGeometry.Terrain(){
             public int groundAt(int x,int z){return site.groundAt(x,z);}
             public boolean allows(int x,int z){return site.allows(x,z);}
-        },cx,cz,seed,c.getX(),c.getZ());
+        },cx,cz,seed,c.getX(),c.getZ(),c.getWorld().getMaxHeight());
     }
     /** Varied limestone/tuff boulders anchored on exposed upper rock, never
      * detached decorative props and never inside a protected district. */

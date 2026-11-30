@@ -23,6 +23,29 @@ public final class MotherWillowGeometry {
   }
   private static P p(double x,double y,double z){return new P(x,y,z);}
   private static P lerp(P a,P b,double t){return p(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);}
+
+  static final double NOMINAL_VERTICAL_ENVELOPE = 230.0;
+  static final int BUILD_CEILING_CLEARANCE = 12;
+  static double verticalScaleFor(int groundY,int buildMaxHeight) {
+    double available = buildMaxHeight - BUILD_CEILING_CLEARANCE - (groundY + 1.0);
+    if (available <= 0.0) return 0.0;
+    return Math.min(1.80, available / NOMINAL_VERTICAL_ENVELOPE);
+  }
+  static double horizontalScaleFor(double verticalScale) {
+    return clamp(1.25 + Math.max(0.0, verticalScale - 1.0) * 0.22, 1.20, 1.48);
+  }
+  static double trunkRadiusAtNode(int node) {
+    double t = clamp(node / 19.0, 0.0, 1.0);
+    return 17.0 * Math.pow(1.0 - 0.82 * t, 0.82);
+  }
+  static double pipeRadiusAt(double rootRadius,double tipRadius,double t) {
+    t = clamp(t, 0.0, 1.0);
+    return Math.pow((1.0 - t) * Math.pow(rootRadius, 2.35)
+            + t * Math.pow(tipRadius, 2.35), 1.0 / 2.35);
+  }
+  static double boughRootRadius(int attachNode,double areaShare) {
+    return trunkRadiusAtNode(attachNode) * clamp(areaShare, 0.30, 0.52);
+  }
   /**
    * Curved take-off for the highest reiterated leader. Its initial tangent
    * blends the main bole with the outward azimuth, making the branch emerge
@@ -70,31 +93,48 @@ public final class MotherWillowGeometry {
    * own taper, rather than retaining the same near-constant branch radius.
    */
   static double leaderRootRadius(int leaderIndex,int attachNode) {
-    double nominal=5.8-leaderIndex*.56;
-    double trunkAtAttach=15.0*Math.pow(1.0-.80*(attachNode/19.0),.82);
-    return Math.min(nominal,trunkAtAttach*(leaderIndex>=2?.34:.48));
-  }
-  static double leaderScale(int leaderIndex,int attachNode) {
-    return leaderRootRadius(leaderIndex,attachNode)/(5.8-leaderIndex*.56);
+    double nominal = 5.8 - leaderIndex * 0.56;
+    double parentRadius = trunkRadiusAtNode(attachNode);
+    double areaShare = leaderIndex >= 2 ? 0.43 : 0.48;
+    return Math.min(nominal, parentRadius * areaShare);
   }
   private static double clamp(double x,double a,double b){return Math.max(a,Math.min(b,x));}
   static final class GrowthStats {
-    int primaryForks;
-    int secondaryForks;
-    int terminalForks;
-    int terminalBranchlets;
+    int primaryBoughs,primaryForks,secondaryForks,terminalForks,terminalBranchlets,foliageShoots;
+    long leafBlocks,woodBlocks;
+    int minX=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,minY=Integer.MAX_VALUE,maxY=Integer.MIN_VALUE;
+    int minZ=Integer.MAX_VALUE,maxZ=Integer.MIN_VALUE;
+    double horizontalScale,verticalScale;
+    int targetTopY;
   }
   private static class Maker {
     final Sink out;final Terrain land;final long seed;final GrowthStats stats;
-    final int x0,x1,z0,z1;
+    final int x0,x1,z0,z1,centerX,centerZ,anchorY,buildMaxHeight;
+    final double horizontalScale,verticalScale;
+    final int scanX0,scanX1,scanZ0,scanZ1;
     final HashMap<Long,String> blocks=new HashMap<>();
-    Maker(Sink out,Terrain land,long seed,int x0,int x1,int z0,int z1,GrowthStats stats){this.out=out;this.land=land;this.seed=seed;this.x0=x0;this.x1=x1;this.z0=z0;this.z1=z1;this.stats=stats;}
+    Maker(Sink out,Terrain land,long seed,int x0,int x1,int z0,int z1,GrowthStats stats,
+          int centerX,int centerZ,int anchorY,int buildMaxHeight,double horizontalScale,double verticalScale) {
+      this.out=out;this.land=land;this.seed=seed;this.x0=x0;this.x1=x1;this.z0=z0;this.z1=z1;this.stats=stats;
+      this.centerX=centerX;this.centerZ=centerZ;this.anchorY=anchorY;this.buildMaxHeight=buildMaxHeight;
+      this.horizontalScale=horizontalScale;this.verticalScale=verticalScale;
+      this.scanX0=x0==Integer.MIN_VALUE?x0:(int)Math.ceil(centerX+((double)x0-.5-centerX)/horizontalScale);
+      this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+.5-centerX)/horizontalScale);
+      this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-.5-centerZ)/horizontalScale);
+      this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+.5-centerZ)/horizontalScale);
+      if(stats!=null){stats.horizontalScale=horizontalScale;stats.verticalScale=verticalScale;stats.targetTopY=buildMaxHeight-BUILD_CEILING_CLEARANCE;}
+    }
     static long key(int x,int y,int z){return ((((long)x+1048576)&0x1fffffL)<<42)|(((((long)z+1048576)&0x1fffffL)<<21))|(((long)y+1048576)&0x1fffffL);}
     void putState(int x,int y,int z,String state,boolean priority,boolean root) {
-      if(x<x0||x>x1||z<z0||z>z1||!land.allows(x,z))return;
-      int surface=land.groundAt(x,z);
-      if(y<=surface && (!root || y<surface-24))return;
-      long k=key(x,y,z);
+      int wx=(int)Math.round(centerX+(x-centerX)*horizontalScale);
+      int wz=(int)Math.round(centerZ+(z-centerZ)*horizontalScale);
+      int wy=root?y:(int)Math.round(anchorY+(y-anchorY)*verticalScale);
+      if(wx<x0||wx>x1||wz<z0||wz>z1||wy< -1048576||wy>1048576)return;
+      if(buildMaxHeight>0 && wy>=buildMaxHeight)return;
+      if(!land.allows(wx,wz))return;
+      int surface=land.groundAt(wx,wz);
+      if(wy<=surface && (!root || wy<surface-24))return;
+      long k=key(wx,wy,wz);
       if(priority||!blocks.containsKey(k))blocks.put(k,state);
     }
     void put(int x,int y,int z,boolean wood,String axis,boolean root) {
@@ -102,8 +142,8 @@ public final class MotherWillowGeometry {
     }
     void bulb(P c,double r,boolean wood,long salt,String axis) {bulb(c,r,wood,salt,axis,false);}
     void bulb(P c,double r,boolean wood,long salt,String axis,boolean root) {
-      int ax=Math.max(x0,(int)Math.floor(c.x-r)),bx=Math.min(x1,(int)Math.ceil(c.x+r));
-      int az=Math.max(z0,(int)Math.floor(c.z-r)),bz=Math.min(z1,(int)Math.ceil(c.z+r));
+      int ax=Math.max(scanX0,(int)Math.floor(c.x-r)),bx=Math.min(scanX1,(int)Math.ceil(c.x+r));
+      int az=Math.max(scanZ0,(int)Math.floor(c.z-r)),bz=Math.min(scanZ1,(int)Math.ceil(c.z+r));
       if(ax>bx||az>bz)return;
       double rr=r*r;
       for(int x=ax;x<=bx;x++)for(int z=az;z<=bz;z++){
@@ -148,27 +188,26 @@ public final class MotherWillowGeometry {
       }
     }
     void foliage(P from,long salt,double maturity) {
-      // Sparse pendent leaf curtains grow from the outer woody branch tips.
-      // The shoot axis remains wood; leaves are small, spaced clusters rather
-      // than a continuous sleeve or a dense ball around the scaffold.
-      int shoots=1+(int)(rand(hash(salt,1))*2);
+      // Restore the older fuller Mother Willow: 4–7 hanging shoots per
+      // terminal point, frequent leaf clusters, and irregular side buds.
+      int shoots=4+(int)(rand(hash(salt,1))*4);
+      if(stats!=null)stats.foliageShoots+=shoots;
       for(int j=0;j<shoots;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2;
-        int length=16+(int)(rand(hash(sh,3))*22*maturity)+(rand(hash(sh,14))>.91?8:0);
-        double dx=(rand(hash(sh,5))-.5)*.16,dz=(rand(hash(sh,6))-.5)*.16;
-        P at=from.add(Math.cos(a)*1.1,rand(hash(sh,11))*1.2,Math.sin(a)*1.1);
+        int length=20+(int)(rand(hash(sh,3))*34*maturity)+(rand(hash(sh,14))>.78?12:0);
+        double dx=(rand(hash(sh,5))-.5)*.12,dz=(rand(hash(sh,6))-.5)*.12;
+        P at=from.add(Math.cos(a)*1.4,rand(hash(sh,11))*1.9,Math.sin(a)*1.4);
         P prev=from;
         for(int k=0;k<length;k++){
           double t=k/(double)length;
-          double sway=Math.sin(k*.16+rand(hash(sh,7))*6.283)*(.22+1.25*t);
-          P cur=p(at.x+dx*k+Math.cos(a)*sway,at.y-k*(.55+.42*t),at.z+dz*k+Math.sin(a)*sway);
-          // Keep the entire twig woody to its fine tip.
-          branchSegment(prev,cur,Math.max(.44,.68*(1.0-t*.52)),Math.max(.40,.68*(1.0-(t+.035)*.52)));
-          if(k%4==0 || k==length-1)bulb(cur,.72+(1-t)*.38,false,sh+k,"y");
-          if(k%9==3 && rand(hash(sh,k))>.42) {
-            P bud=cur.add(Math.cos(a+1.4)*.95,.18,Math.sin(a+1.4)*.95);
-            bulb(bud,.66+(1-t)*.25,false,sh+k+99,"y");
+          double sway=Math.sin(k*.15+rand(hash(sh,7))*6.283)*(.35+2.1*t);
+          P cur=p(at.x+dx*k+Math.cos(a)*sway,at.y-k*(.50+.56*t),at.z+dz*k+Math.sin(a)*sway);
+          branchSegment(prev,cur,Math.max(.48,.78*(1.0-t*.48)),Math.max(.42,.78*(1.0-(t+.035)*.48)));
+          if(k%2==0 || k==length-1)bulb(cur,1.05+(1-t)*.62,false,sh+k,"y");
+          if(k%4==1 && rand(hash(sh,k))>.22) {
+            P bud=cur.add(Math.cos(a+1.4)*1.35,.25,Math.sin(a+1.4)*1.35);
+            bulb(bud,.95+(1-t)*.35,false,sh+k+99,"y");
           }
           prev=cur;
         }
@@ -226,22 +265,18 @@ public final class MotherWillowGeometry {
       }
 
       if(order==2){
-        // A real willow branch does not finish as a single sharpened spike.
-        // Its distal end opens into a small fan of finer, strongly pendulous
-        // branchlets. The fork sits at the outer tip, not beside the trunk,
-        // avoiding the dense "branching cap" silhouette from earlier drafts.
         P fork=pts[steps];
         int branchlets=3+(rand(hash(tag,401))>.72?1:0);
         if(stats!=null){stats.terminalForks++;stats.terminalBranchlets+=branchlets;}
+        double parentAtFork=pipeRadiusAt(radius,Math.max(.42,radius*Math.pow(.10,.82)),1.0);
+        double childAreaShare=Math.pow(1.0/branchlets,1.0/2.35)*.92;
         double fan=(branchlets==3?.46:.62);
         for(int j=0;j<branchlets;j++){
           long child=hash(tag,4601+j);
           double t=branchlets==3?j-1.0:j-1.5;
           double angle=azimuth+t*fan+(rand(hash(child,4))-.5)*.16;
           double childLength=length*(.32+rand(hash(child,5))*.14);
-          double childRadius=Math.max(.44,radius*(.34+rand(hash(child,6))*.08));
-          // A slightly different initial downward angle gives the fork
-          // irregular, overlapping curtains rather than a symmetric trident.
+          double childRadius=Math.max(.44,parentAtFork*childAreaShare*(.96+rand(hash(child,6))*.08));
           double drop=-.24-rand(hash(child,7))*.22;
           branch(fork,angle,drop,childLength,childRadius,3,child);
         }
@@ -275,13 +310,14 @@ public final class MotherWillowGeometry {
           else stats.secondaryForks++;
         }
         double fan=order==0?.34:.48;
+        double terminalRadius=pipeRadiusAt(radius,Math.max(.42,radius*Math.pow(.10,.82)),1.0);
+        double childAreaShare=Math.pow(1.0/branchlets,1.0/2.35)*.94;
         for(int j=0;j<branchlets;j++) {
           long child=hash(tag,9301+j);
           double centred=j-(branchlets-1)*.5;
           double angle=azimuth+centred*fan+(rand(hash(child,4))-.5)*.14;
           double childLength=length*(order==0?.42:.38)*(.92+rand(hash(child,5))*.16);
-          double childRadius=Math.max(.44,radius*(order==0?.43:.38)
-                  +(rand(hash(child,6))-.5)*radius*.05);
+          double childRadius=Math.max(.44,terminalRadius*childAreaShare*(.96+rand(hash(child,6))*.08));
           double drop=order==0?-.06-rand(hash(child,7))*.14
                   :-.22-rand(hash(child,7))*.18;
           branch(fork,angle,drop,childLength,childRadius,order+1,child);
@@ -292,24 +328,55 @@ public final class MotherWillowGeometry {
       for(Map.Entry<Long,String> e:blocks.entrySet()){
         long key=e.getKey();int x=(int)((key>>>42)&0x1fffffL)-1048576;
         int z=(int)((key>>>21)&0x1fffffL)-1048576;
-        int y=(int)(key&0x1fffffL)-1048576;out.set(x,y,z,e.getValue());
+        int y=(int)(key&0x1fffffL)-1048576;
+        if(stats!=null) {
+          stats.minX=Math.min(stats.minX,x);stats.maxX=Math.max(stats.maxX,x);
+          stats.minY=Math.min(stats.minY,y);stats.maxY=Math.max(stats.maxY,y);
+          stats.minZ=Math.min(stats.minZ,z);stats.maxZ=Math.max(stats.maxZ,z);
+          if(e.getValue().contains("_leaves"))stats.leafBlocks++;else stats.woodBlocks++;
+        }
+        out.set(x,y,z,e.getValue());
       }
     }
   }
-  public static void grow(Sink out,Terrain land,int cx,int cz,long worldSeed){growBounded(out,land,cx,cz,worldSeed,Integer.MIN_VALUE,Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);}
-  public static void growChunk(Sink out,Terrain land,int cx,int cz,long worldSeed,int chunkX,int chunkZ){int x=chunkX<<4,z=chunkZ<<4;growBounded(out,land,cx,cz,worldSeed,x,x+15,z,z+15);}
-  private static void growBounded(Sink out,Terrain land,int cx,int cz,long worldSeed,int x0,int x1,int z0,int z1){
-    growBounded(out,land,cx,cz,worldSeed,x0,x1,z0,z1,null);
+  public static void grow(Sink out,Terrain land,int cx,int cz,long worldSeed) {
+    grow(out,land,cx,cz,worldSeed,320);
+  }
+  public static void grow(Sink out,Terrain land,int cx,int cz,long worldSeed,int buildMaxHeight) {
+    growBounded(out,land,cx,cz,worldSeed,Integer.MIN_VALUE,Integer.MAX_VALUE,
+            Integer.MIN_VALUE,Integer.MAX_VALUE,null,buildMaxHeight);
+  }
+  public static void growChunk(Sink out,Terrain land,int cx,int cz,long worldSeed,int chunkX,int chunkZ) {
+    growChunk(out,land,cx,cz,worldSeed,chunkX,chunkZ,320);
+  }
+  public static void growChunk(Sink out,Terrain land,int cx,int cz,long worldSeed,
+                               int chunkX,int chunkZ,int buildMaxHeight) {
+    int x=chunkX<<4,z=chunkZ<<4;
+    growBounded(out,land,cx,cz,worldSeed,x,x+15,z,z+15,null,buildMaxHeight);
   }
   static GrowthStats growWithStats(Sink out,Terrain land,int cx,int cz,long worldSeed) {
+    return growWithStats(out,land,cx,cz,worldSeed,320);
+  }
+  static GrowthStats growWithStats(Sink out,Terrain land,int cx,int cz,long worldSeed,int buildMaxHeight) {
     GrowthStats stats=new GrowthStats();
-    growBounded(out,land,cx,cz,worldSeed,Integer.MIN_VALUE,Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE,stats);
+    growBounded(out,land,cx,cz,worldSeed,Integer.MIN_VALUE,Integer.MAX_VALUE,
+            Integer.MIN_VALUE,Integer.MAX_VALUE,stats,buildMaxHeight);
     return stats;
   }
+  private static void growBounded(Sink out,Terrain land,int cx,int cz,long worldSeed,int x0,int x1,int z0,int z1) {
+    growBounded(out,land,cx,cz,worldSeed,x0,x1,z0,z1,null,320);
+  }
   private static void growBounded(Sink out,Terrain land,int cx,int cz,long worldSeed,
-                                  int x0,int x1,int z0,int z1,GrowthStats stats){
+                                  int x0,int x1,int z0,int z1,GrowthStats stats,int buildMaxHeight) {
     long s=mix(worldSeed^((long)cx*0x9e3779b97f4a7c15L)^((long)cz*0xc2b2ae3d27d4eb4fL));
-    Maker m=new Maker(out,land,s,x0,x1,z0,z1,stats);double ground=land.groundAt(cx,cz);
+    int groundY=land.groundAt(cx,cz);
+    int anchorY=groundY+1;
+    double verticalScale=verticalScaleFor(groundY,buildMaxHeight);
+    if(verticalScale<=0.0)return;
+    double horizontalScale=horizontalScaleFor(verticalScale);
+    Maker m=new Maker(out,land,s,x0,x1,z0,z1,stats,cx,cz,anchorY,
+            buildMaxHeight,horizontalScale,verticalScale);
+    double ground=groundY;
     P origin=p(cx,ground+1,cz);
     double wind=rand(hash(s,1))*6.283185307179586;
     // Fused old-growth boles: three reiterating leaders emerge at different
@@ -397,6 +464,24 @@ public final class MotherWillowGeometry {
         m.rootSegment(foot,sideAnchor,1.1,.5);
       }
     }
+    // GodTreePack Willow 2-1 / 2-3: a low, broad, co-dominant bough framework.
+    // Five heavy limbs join the bole at different heights and sweep outward
+    // before dividing into smaller living branches and hanging foliage.
+    int[] boughAttachNodes={4,7,10,13,15};
+    for(int i=0;i<boughAttachNodes.length;i++){
+      long bh=hash(s,0x474F445452454500L+i);
+      int attach=boughAttachNodes[i];
+      P start=nodes[attach];
+      double a=wind+i*(Math.PI*2.0/boughAttachNodes.length)
+              +(.5-rand(hash(bh,3)))*.52;
+      double parentRadius=trunkRadiusAtNode(attach);
+      double rootRadius=boughRootRadius(attach,.39+rand(hash(bh,6))*.06);
+      double len=118+rand(hash(bh,7))*52;
+      double lift=.06+rand(hash(bh,8))*.20;
+      m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.48),0,bh);
+      if(stats!=null)stats.primaryBoughs++;
+    }
+
     // Reiterated leaders grow from living trunk nodes, competing for light.
     for(int i=0;i<4;i++){
       long sh=hash(s,900+i);int attach=7+i*3;
@@ -406,18 +491,26 @@ public final class MotherWillowGeometry {
       double leaderRoot=leaderRootRadius(i,attach);
       double leaderMid=leaderRoot*(i>=2?.52:.638);
       double leaderTip=leaderMid*(i>=2?.26:.365);
-      double leaderScale=leaderScale(i,attach);
       if(i==3) m.smoothLeaderJunction(p0,mid,nodes[attach-1],nodes[attach+1],leaderRoot,leaderMid);
       else m.branchSegment(p0,mid,leaderRoot,leaderMid);
       m.branchSegment(mid,top,leaderMid,leaderTip);
-      // Primary scaffolds arise along the leaders at staggered heights;
-      // asymmetric crowding and self-pruning prevent a symmetric umbrella.
+      // Three scaffolds join the leaders at known positions. Each child's
+      // diameter is a share of the parent pipe radius at that exact junction.
       for(int j=0;j<3;j++){
-        long bh=hash(sh,120+j);double angle=a+((j+.3)*2.399963)+(.5-rand(hash(bh,4)))*.83;
-        double height=.28+j*.29+rand(hash(bh,5))*.10;
-        P start=lerp(mid,top,height);
-        double len=72+rand(hash(bh,6))*42-(j==0?8:0);
-        double radius=(3.45+rand(hash(bh,9))*1.10)*leaderScale*(i>=2?.72:1.0);
+        long bh=hash(sh,120+j);
+        double along=j==0?.52:j==1?.86:.68;
+        P start;
+        double parentRadius;
+        if(j<2) {
+          start=lerp(p0,mid,along);
+          parentRadius=pipeRadiusAt(leaderRoot,leaderMid,along);
+        } else {
+          start=lerp(mid,top,along);
+          parentRadius=pipeRadiusAt(leaderMid,leaderTip,along);
+        }
+        double angle=a+((j+.35)*2.399963)+(.5-rand(hash(bh,4)))*.83;
+        double len=92+rand(hash(bh,6))*48;
+        double radius=Math.max(.68,parentRadius*(.54+rand(hash(bh,9))*.07));
         m.branch(start,angle,.08+rand(hash(bh,8))*.30,len,radius,0,bh);
       }
     }

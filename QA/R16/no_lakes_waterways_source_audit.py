@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 ROOT = Path("src/main/java/ch/k42/metropolis")
 wild = (ROOT / "grid/urbanGrid/wild/WildernessFeatures.java").read_text()
@@ -70,8 +71,12 @@ require("new RiverParcel(this, new Cartesian2D(chunkX, chunkZ), creek)" in urban
         "CreekOrigin remains an independent bounded-river/CreekSource feature, not part of the removed lake-waterway planner")
 require('getCommand("lake")' not in plugin and "\n  lake:\n" not in plugin_yml,
         "retired /lake command is no longer registered or advertised")
-require("0.1.34-R16-Bloomlands-Provinces-DEV" in pom
-        and "0.1.34-R16-Bloomlands-Provinces-DEV" in plugin_yml,
-        "Maven and embedded plugin versions agree on R16")
+maven_version = next((line.strip()[9:-10] for line in pom.splitlines()
+                      if line.strip().startswith("<version>") and line.strip().endswith("</version>")), None)
+embedded_version = next((line.split(":", 1)[1].strip() for line in plugin_yml.splitlines()
+                         if line.strip().startswith("version:")), None)
+require(maven_version is not None and embedded_version is not None
+        and maven_version == embedded_version,
+        "Maven and embedded plugin versions agree")
 
 print("R15NoLakesWaterwaysSourceAudit PASS")
