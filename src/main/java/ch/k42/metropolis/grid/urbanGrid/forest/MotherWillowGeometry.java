@@ -213,7 +213,8 @@ public final class MotherWillowGeometry {
         }
       }
     }
-. Primary arms remain continuous
+    /**
+     * A sparse, long-lived woody scaffold. Primary arms remain continuous
      * wood through the secondary orders, then each outer terminal limb forks
      * into fine, pendulous branchlets. These forks stay at the distal crown,
      * avoiding a dense branching cap beside the trunk.
