@@ -24,7 +24,7 @@ public final class MotherWillowGeometry {
   private static P p(double x,double y,double z){return new P(x,y,z);}
   private static P lerp(P a,P b,double t){return p(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);}
 
-  static final double NOMINAL_VERTICAL_ENVELOPE = 250.0;
+  static final double NOMINAL_VERTICAL_ENVELOPE = 230.0;
   static final int BUILD_CEILING_CLEARANCE = 12;
   static double verticalScaleFor(int groundY,int buildMaxHeight) {
     double available = buildMaxHeight - BUILD_CEILING_CLEARANCE - (groundY + 1.0);
