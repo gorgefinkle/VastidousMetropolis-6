@@ -6,7 +6,7 @@ on:
       - fix/r17-mother-willow-godtree-form
   pull_request:
     branches:
-      - fix/r15-remove-wilderness-lakes-streams
+      - fix/r16-restore-bloomlands-provinces
   workflow_dispatch:
 
 permissions:
@@ -61,7 +61,7 @@ jobs:
       - name: Upload R17 delivery
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R16_Bloomlands_Province_Recovery_DEV
+          name: Metropolis_R17_Mother_Willow_Godtree_DEV
           path: |
             delivery/Metropolis_R17_Mother_Willow_Godtree_DEV.zip
             delivery/Metropolis_R17_Mother_Willow_Godtree_DEV.zip.sha256
