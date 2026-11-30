@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Full-voxel connectivity, world-height and crown-extent regression for R19. */
+/** Full-voxel connectivity, world-height and crown-extent regression for R20. */
 public final class MotherWillowConnectedGodTreeProbe {
     private static final long MASK=0x1fffffL;
     private static long key(int x,int y,int z) {
@@ -70,6 +70,11 @@ public final class MotherWillowConnectedGodTreeProbe {
             },land,0,0,-1482741523194359869L,maxHeight);
 
         if(stats.primaryBoughs!=5)throw new AssertionError("five primary boughs expected");
+        if(stats.primaryForks<15)throw new AssertionError("primary boughs/leaders must fork into major branches: "+stats.primaryForks);
+        if(stats.secondaryForks<40)throw new AssertionError("secondary scaffold must split into subordinate limbs: "+stats.secondaryForks);
+        if(stats.terminalForks<100||stats.terminalBranchlets<300)
+            throw new AssertionError("outer branchlets must resolve into fine terminal forks: "
+                    +stats.terminalForks+"/"+stats.terminalBranchlets);
         if(Math.abs(stats.maxY-target)>2||stats.maxY>=maxHeight)
             throw new AssertionError("crown top must be "+target+", actual "+stats.maxY);
         if(stats.maxRadius+12>MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
@@ -94,7 +99,9 @@ public final class MotherWillowConnectedGodTreeProbe {
             +" Y="+stats.minY+".."+stats.maxY+"/"+maxHeight+" target="+target
             +" footprint="+(stats.maxX-stats.minX)+"x"+(stats.maxZ-stats.minZ)
             +" radialExtent="+String.format(java.util.Locale.ROOT,"%.1f",stats.maxRadius)
-            +" boughs="+stats.primaryBoughs+" foliageCurtains="+stats.foliageShoots
+            +" boughs="+stats.primaryBoughs+" forks="+stats.primaryForks+"/"+stats.secondaryForks
+            +"/"+stats.terminalForks+" terminalBranchlets="+stats.terminalBranchlets
+            +" foliageCurtains="+stats.foliageShoots
             +" leaves="+stats.leafBlocks+" wood="+stats.woodBlocks);
     }
 }
