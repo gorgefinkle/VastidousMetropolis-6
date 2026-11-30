@@ -4,6 +4,8 @@ import ch.k42.metropolis.grid.urbanGrid.wild.WildBiome;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildRelief;
 import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import org.bukkit.block.BlockFace;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +27,7 @@ import org.bukkit.block.data.type.Leaves;
 public final class BiomeEcology {
     private BiomeEcology() {}
     private static final Map<Class<?>, Method> PICK = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Method> BLOOMLANDS_PROVINCE_CENTER = new ConcurrentHashMap<>();
 
     /** Memoizes repeated pure terrain/ownership queries within one chunk's decoration pass. */
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
@@ -425,28 +428,58 @@ public final class BiomeEcology {
         return pick(wild,x,z,seed)==WildBiome.BLOOMLANDS;
     }
     /**
-     * Deterministic province-scale landmark election. A Bloomlands candidate
-     * wins when its stable hash is the lowest among viable candidates in the
-     * surrounding 7x7 landmark cells. This removes the old 28% lottery and
-     * the impossible requirement that a 780-block ring share one tree owner.
-     * Every chunk evaluates the same world-coordinate election, so the winner
-     * is identical regardless of chunk generation order.
+     * The canonical WildLayers field owns Bloomlands province identity. This
+     * anchor lookup uses its actual warped 2x2 rare-cell province plan; it does
+     * not infer province identity from a local 224-block neighborhood.
      */
-    static boolean hasMotherWillowFootprint(Object wild,ForestGenerator.TreeSite site,
-                                               int x,int z,long seed) {
-        if(!hasMotherWillowFootprint(wild,x,z,seed) || !site.allows(x,z))return false;
-        long gx=Math.floorDiv(x,224), gz=Math.floorDiv(z,224);
-        long own=hash(seed,gx,gz,0x57494c4c4f57L);
-        for(int dx=-3;dx<=3;dx++)for(int dz=-3;dz<=3;dz++){
-            if(dx==0&&dz==0)continue;
-            long nx=gx+dx,nz=gz+dz;
-            int tx=decorationCellX(seed,(int)nx,(int)nz,224);
-            int tz=decorationCellZ(seed,(int)nx,(int)nz,224);
-            if(!site.allows(tx,tz) || !hasMotherWillowFootprint(wild,tx,tz,seed))continue;
-            long other=hash(seed,nx,nz,0x57494c4c4f57L);
-            if(Long.compareUnsigned(other,own)<0)return false;
+    private static int[] bloomlandsProvinceCenter(Object wild,int x,int z) {
+        if(wild==null)return null;
+        try {
+            Method m=BLOOMLANDS_PROVINCE_CENTER.computeIfAbsent(wild.getClass(),c->{
+                try {
+                    Method found=c.getDeclaredMethod("bloomlandsProvinceCenter",int.class,int.class);
+                    found.setAccessible(true);
+                    return found;
+                } catch(ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            return (int[])m.invoke(wild,x,z);
+        } catch(ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot read Bloomlands province anchor",e);
         }
-        return true;
+    }
+
+    /**
+     * Choose one deterministic safe root site near the real province centre.
+     * The small fallback lattice handles a centre that coincides with a road,
+     * city, farm, or water parcel without imposing a tree-sized biome radius.
+     */
+    private static int[] motherWillowSite(Object wild,ForestGenerator.TreeSite site,
+                                          int centerX,int centerZ,long seed,int maxHeight) {
+        int[][] offsets={
+            {0,0},
+            {128,0},{-128,0},{0,128},{0,-128},
+            {128,128},{128,-128},{-128,128},{-128,-128},
+            {256,0},{-256,0},{0,256},{0,-256},
+            {256,128},{256,-128},{-256,128},{-256,-128},
+            {128,256},{-128,256},{128,-256},{-128,-256},
+            {256,256},{256,-256},{-256,256},{-256,-256}
+        };
+        int[] best=null;
+        long bestScore=0L;
+        for(int i=0;i<offsets.length;i++){
+            int x=centerX+offsets[i][0],z=centerZ+offsets[i][1];
+            if(!hasMotherWillowFootprint(wild,x,z,seed) || !site.allows(x,z))continue;
+            int ground=site.groundAt(x,z);
+            if(ground+190>=maxHeight-3)continue;
+            long score=hash(seed,x,z,0x57494c4c4f575349L);
+            if(best==null || Long.compareUnsigned(score,bestScore)<0){
+                best=new int[]{x,z};
+                bestScore=score;
+            }
+        }
+        return best;
     }
     private static boolean inChunk(Chunk c,int x,int z) {
         return (x>>4)==c.getX() && (z>>4)==c.getZ();
@@ -710,7 +743,7 @@ public final class BiomeEcology {
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
         // Each spatial cell owns at most one landmark, and each chunk clips its own voxels.
         for(int spacing:new int[]{72,224,112,48,32,28}) {
-            int reach=spacing==72?43:spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+16:spacing==112?52:spacing==48?10:spacing==32?26:20;
+            int reach=spacing==72?43:spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200:spacing==112?52:spacing==48?10:spacing==32?26:20;
             int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
             int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
             for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
@@ -718,8 +751,25 @@ public final class BiomeEcology {
                 int x=decorationCellX(seed,gx,gz,spacing);
                 int z=decorationCellZ(seed,gx,gz,spacing);
                 if(Math.abs(x-(bx+8))>reach+9||Math.abs(z-(bz+8))>reach+9)continue;
-                if(!site.allows(x,z))continue;
                 WildBiome b=pick(wild,x,z,seed);
+                if(spacing==224 && b==WildBiome.BLOOMLANDS) {
+                    int[] center=bloomlandsProvinceCenter(wild,x,z);
+                    if(center!=null) {
+                        long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
+                        int[] root;
+                        if(willowSites.containsKey(provinceKey)) {
+                            root=willowSites.get(provinceKey);
+                        } else {
+                            root=motherWillowSite(wild,site,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
+                            willowSites.put(provinceKey,root);
+                        }
+                        if(root!=null && treeNearChunk(chunk,root[0],root[1],MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
+                                && willowDrawn.add(provinceKey)) {
+                            willow(chunk,site,root[0],root[1],seed);
+                        }
+                    }
+                }
+                if(!site.allows(x,z))continue;
                 if(spacing==72 && b==WildBiome.BLOOMLANDS
                         && decorationCellChance(seed,gx,gz,spacing,3,.72)) {
                     boolean room=hasGiantMushroomFootprint(wild,x,z,seed);
@@ -732,11 +782,6 @@ public final class BiomeEcology {
                         mushroom(chunk,site,x,z,seed,(int)(unit(h+9)*6));
                         bloomMushroomWoodland(chunk,cachedSite,wild,x,z,seed,h);
                     }
-                }
-                if(spacing==224 && b==WildBiome.BLOOMLANDS) {
-                    boolean room=site.groundAt(x,z)+190<chunk.getWorld().getMaxHeight()-3
-                            && hasMotherWillowFootprint(wild,site,x,z,seed);
-                    if(room)willow(chunk,site,x,z,seed);
                 }
                 if(spacing==112 && b==WildBiome.BLOOMLANDS && unit(h+3)<.36){
                     boolean room=true;
