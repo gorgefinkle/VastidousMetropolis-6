@@ -741,7 +741,9 @@ public final class BiomeEcology {
         CachedTreeSite cachedSite = new CachedTreeSite(site);
         site = cachedSite;
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
-        // Each spatial cell owns at most one landmark, and each chunk clips its own voxels.
+        Map<Long,int[]> willowSites=new HashMap<>();
+        Set<Long> willowDrawn=new HashSet<>();
+        // Each rare Bloomlands province has one canonical root; intersecting chunks draw only their own slices.
         for(int spacing:new int[]{72,224,112,48,32,28}) {
             int reach=spacing==72?43:spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200:spacing==112?52:spacing==48?10:spacing==32?26:20;
             int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
