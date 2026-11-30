@@ -5,9 +5,10 @@ import java.util.*;
 /**
  * Mother Willow: deterministic reiterating sympodial branching model.
  * The existing biome owns seed, placement, terrain clearance and chunk ownership;
- * this class only grows one accepted tree. Poplar bark/logs and golden poplar foliage give the 26.3 tree a distinct willow palette.
- * Branch diameter follows a pipe-model power taper; reaction to gravity grows with
- * age/span, while young terminals are phototropic and subsequently pendulous.
+ * this class only grows one accepted tree. Its internal poplar state vocabulary
+ * is normalized by the live painter to one OAK_LOG skeleton and OAK_LEAVES canopy.
+ * Branch diameter follows a pipe-model power taper; major limbs sweep outward,
+ * while terminal sprays form layered hanging curtains.
  */
 public final class MotherWillowGeometry {
   public interface Sink { void set(int x,int y,int z,String blockState); }
@@ -187,30 +188,66 @@ public final class MotherWillowGeometry {
         bulb(q,Math.max(.48,r),true,0,axis,root);
       }
     }
+    /**
+     * GodTree-style canopy: broad, layered foliage curtains attached to the
+     * outer woody scaffold. Each curtain begins as a visible twig, sweeps
+     * outward, then hangs under gravity. Leaf masses are arranged as irregular
+     * overlapping lobes along both sides of the twig, not as the old repeated
+     * narrow 4-7-shoot Mother Willow tassels.
+     */
     void foliage(P from,long salt,double maturity) {
-      // Restore the older fuller Mother Willow: 4–7 hanging shoots per
-      // terminal point, frequent leaf clusters, and irregular side buds.
-      int shoots=4+(int)(rand(hash(salt,1))*4);
-      if(stats!=null)stats.foliageShoots+=shoots;
-      for(int j=0;j<shoots;j++){
+      int curtains=3+(int)(rand(hash(salt,1))*4);
+      if(stats!=null)stats.foliageShoots+=curtains;
+      for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
-        double a=rand(hash(sh,2))*Math.PI*2;
-        int length=20+(int)(rand(hash(sh,3))*34*maturity)+(rand(hash(sh,14))>.78?12:0);
-        double dx=(rand(hash(sh,5))-.5)*.12,dz=(rand(hash(sh,6))-.5)*.12;
-        P at=from.add(Math.cos(a)*1.4,rand(hash(sh,11))*1.9,Math.sin(a)*1.4);
+        double a=rand(hash(sh,2))*Math.PI*2.0;
+        double length=23.0+rand(hash(sh,3))*31.0*maturity;
+        double spread=5.0+rand(hash(sh,4))*9.0*maturity;
+        double drop=12.0+rand(hash(sh,5))*17.0*maturity;
+        double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        for(int k=0;k<length;k++){
-          double t=k/(double)length;
-          double sway=Math.sin(k*.15+rand(hash(sh,7))*6.283)*(.35+2.1*t);
-          P cur=p(at.x+dx*k+Math.cos(a)*sway,at.y-k*(.50+.56*t),at.z+dz*k+Math.sin(a)*sway);
-          branchSegment(prev,cur,Math.max(.48,.78*(1.0-t*.48)),Math.max(.42,.78*(1.0-(t+.035)*.48)));
-          if(k%2==0 || k==length-1)bulb(cur,1.05+(1-t)*.62,false,sh+k,"y");
-          if(k%4==1 && rand(hash(sh,k))>.22) {
-            P bud=cur.add(Math.cos(a+1.4)*1.35,.25,Math.sin(a+1.4)*1.35);
-            bulb(bud,.95+(1-t)*.35,false,sh+k+99,"y");
+        int samples=Math.max(12,(int)Math.ceil(length/1.65));
+        for(int k=1;k<=samples;k++){
+          double t=k/(double)samples;
+          double outward=spread*(.20*t+.80*t*t);
+          double sway=Math.sin(phase+t*5.2)*(.35+1.8*t);
+          double lateral=Math.cos(phase+t*3.8)*(.22+1.15*t);
+          P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
+                  from.y+1.25*t-drop*t*t+sway*.30,
+                  from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
+          double r0=.62-.20*(k-1.0)/samples;
+          double r1=.62-.20*t;
+          branchSegment(prev,cur,Math.max(.34,r0),Math.max(.30,r1));
+
+          // Rounded, uneven leaf lobes form a continuous but breathable curtain.
+          if(k%2==0 || k==samples){
+            double fullness=.78+.42*Math.sin(Math.PI*t);
+            double cluster=1.38+rand(hash(sh,k+101))*.58;
+            bulb(cur,cluster*fullness,false,hash(sh,k+201),"y");
+            if(k%4==0){
+              double side=1.10+rand(hash(sh,k+301))*.85;
+              P left=cur.add(-Math.sin(a)*side,.15+rand(hash(sh,k+302))*.75,Math.cos(a)*side);
+              P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.70,-Math.cos(a)*side);
+              bulb(left,1.12+rand(hash(sh,k+304))*.55,false,hash(sh,k+401),"y");
+              bulb(right,1.10+rand(hash(sh,k+305))*.58,false,hash(sh,k+402),"y");
+            }
+          }
+          // Short side sprays thicken the curtain edges without hiding the wood.
+          if(k%samples==0 || (k%7==0 && rand(hash(sh,k+501))>.28)){
+            double sign=rand(hash(sh,k+502))<.5?-1.0:1.0;
+            double sideLength=2.8+rand(hash(sh,k+503))*4.8;
+            P tip=cur.add(-Math.sin(a)*sign*sideLength,
+                          -1.8-rand(hash(sh,k+504))*3.8,
+                          Math.cos(a)*sign*sideLength);
+            branchSegment(cur,tip,.48,.30);
+            bulb(tip,1.45+rand(hash(sh,k+505))*.65,false,hash(sh,k+506),"y");
+            P mid=lerp(cur,tip,.55);
+            bulb(mid,1.20+rand(hash(sh,k+507))*.55,false,hash(sh,k+508),"y");
           }
           prev=cur;
         }
+        // A heavier rounded terminal tuft closes each hanging curtain.
+        bulb(prev,1.55+rand(hash(sh,601))*.72,false,hash(sh,602),"y");
       }
     }
     /**
@@ -467,7 +504,7 @@ public final class MotherWillowGeometry {
     // GodTreePack Willow 2-1 / 2-3: a low, broad, co-dominant bough framework.
     // Five heavy limbs join the bole at different heights and sweep outward
     // before dividing into smaller living branches and hanging foliage.
-    int[] boughAttachNodes={4,7,10,13,15};
+    int[] boughAttachNodes={3,6,9,12,14};
     for(int i=0;i<boughAttachNodes.length;i++){
       long bh=hash(s,0x474F445452454500L+i);
       int attach=boughAttachNodes[i];
@@ -476,7 +513,7 @@ public final class MotherWillowGeometry {
               +(.5-rand(hash(bh,3)))*.52;
       double parentRadius=trunkRadiusAtNode(attach);
       double rootRadius=boughRootRadius(attach,.39+rand(hash(bh,6))*.06);
-      double len=118+rand(hash(bh,7))*52;
+      double len=132+rand(hash(bh,7))*56;
       double lift=.06+rand(hash(bh,8))*.20;
       m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.48),0,bh);
       if(stats!=null)stats.primaryBoughs++;
