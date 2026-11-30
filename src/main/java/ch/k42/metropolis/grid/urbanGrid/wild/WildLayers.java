@@ -48,6 +48,8 @@ final class WildLayers {
    private final double[] realised;
    /** Target-normalized share for the region-scale Karstlands habitat field. */
    private final double karstCellShare;
+   /** Target-normalized share for the region-scale Bloomlands landmark habitat. */
+   private final double bloomlandsCellShare;
    /** Rare-province macro tile; a 16,384-block sector at the default scale. */
    private final int rareGroupsPerSide;
    private final ConcurrentHashMap<Long, byte[]> rareTileMemo = new ConcurrentHashMap<Long, byte[]>();
@@ -82,6 +84,8 @@ final class WildLayers {
       for (double share : target) targetTotal += Math.max(0.0, share);
       this.karstCellShare = targetTotal > 0.0
               ? Math.max(0.0, target[WildBiome.VOLCANIC_BARRENS.ordinal()]) / targetTotal : 0.0;
+      this.bloomlandsCellShare = targetTotal > 0.0
+              ? Math.max(0.0, target[WildBiome.BLOOMLANDS.ordinal()]) / targetTotal : 0.0;
       this.rareGroupsPerSide = Math.max(6, Math.min(32,
               (int)Math.round(16384.0 / (2.0 * this.rareCellBlocks))));
       this.calibrate(target);
@@ -126,10 +130,11 @@ final class WildLayers {
       for (int b = 0; b < this.n; ++b) {
          if (counts[b] > counts[best]) best = b;
       }
-      // Karstlands retains its dedicated broad habitat cells. Bloomlands now
-      // participates in the ordinary wilderness zoom/smoothing grid like every
-      // other biome, so its boundaries inherit the same natural transitions.
-      boolean preserveRareCore = center == WildBiome.VOLCANIC_BARRENS.ordinal();
+      // Karstlands and Bloomlands are both selected as coherent 2x2 rare
+      // provinces. Preserve their cores instead of letting the ordinary 3x3
+      // majority cleanup erase the minimum footprint required by their landforms.
+      boolean preserveRareCore = center == WildBiome.VOLCANIC_BARRENS.ordinal()
+              || center == WildBiome.BLOOMLANDS.ordinal();
       int label = preserveRareCore || counts[center] >= 4 || counts[best] < 3 ? center : best;
       if (regionMemo.size() > 250000) regionMemo.clear();
       regionMemo.put(key, (byte) label);
@@ -185,6 +190,10 @@ final class WildLayers {
               seedHash ^ 0x4b41525354L, slots);
       placeRareGroups(labels, occupied, WildBiome.VOLCANIC_BARRENS.ordinal(),
               karstCount, tileX, tileZ, side, margin, 0x4b415253);
+      int bloomlandsCount = stochasticQuota(this.bloomlandsCellShare * groups * groups,
+              seedHash ^ 0x424C4F4F4D4CL, Math.max(0, slots - karstCount));
+      placeRareGroups(labels, occupied, WildBiome.BLOOMLANDS.ordinal(),
+              bloomlandsCount, tileX, tileZ, side, margin, 0x424C4F4F);
       return labels;
    }
 
@@ -336,11 +345,12 @@ final class WildLayers {
 
    /** Level 0: a random biome per coarse cell, by the (calibrated) priors. */
    private int start(int x, int z) {
-      // Karstlands remains on its dedicated fractured-limestone habitat field.
-      // Bloomlands is intentionally part of this ordinary weighted source grid.
+      // Karstlands and Bloomlands are assigned by the dedicated rare-province
+      // planner after this common weighted source grid is complete.
       double commonTotal = 0.0;
       for (int k = 0; k < this.n; k++) {
-         if (k != WildBiome.VOLCANIC_BARRENS.ordinal()) {
+         if (k != WildBiome.VOLCANIC_BARRENS.ordinal()
+                 && k != WildBiome.BLOOMLANDS.ordinal()) {
             commonTotal += Math.max(0.0, this.prior[k]);
          }
       }
@@ -349,7 +359,8 @@ final class WildLayers {
       double acc = 0.0;
       int last = WildBiome.FOREST.ordinal();
       for (int k = 0; k < this.n; k++) {
-         if (k == WildBiome.VOLCANIC_BARRENS.ordinal()) continue;
+         if (k == WildBiome.VOLCANIC_BARRENS.ordinal()
+                 || k == WildBiome.BLOOMLANDS.ordinal()) continue;
          if (this.prior[k] > 0.0) {
             last = k;
             acc += this.prior[k];
@@ -405,9 +416,10 @@ final class WildLayers {
 
    /** Vanilla's smoothing: a cell whose opposite neighbours agree with each other and not with it takes their value. */
    private int smooth(int level, int x, int z, int cur) {
-      // Karstlands' fractured-limestone habitat cells retain their coherent core.
-      // Bloomlands receives the same smoothing as ordinary wilderness biomes.
-      if (cur == WildBiome.VOLCANIC_BARRENS.ordinal()) return cur;
+      // The dedicated Karstlands and Bloomlands provinces are overlaid after
+      // the common-map smoothing stack, in regionLabel().
+      if (cur == WildBiome.VOLCANIC_BARRENS.ordinal()
+              || cur == WildBiome.BLOOMLANDS.ordinal()) return cur;
       int l = this.stage(level, 0, x - 1, z);
       int r = this.stage(level, 0, x + 1, z);
       int u = this.stage(level, 0, x, z - 1);

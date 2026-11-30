@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.33-R15-NoLakes-Waterways-DEV
+version: 0.1.34-R16-Bloomlands-Provinces-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927)
+description: Metropolis (1927) — R16 Bloomlands province recovery
 softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
