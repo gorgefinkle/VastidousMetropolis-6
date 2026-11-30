@@ -345,8 +345,8 @@ final class WildLayers {
 
    /** Level 0: a random biome per coarse cell, by the (calibrated) priors. */
    private int start(int x, int z) {
-      // Karstlands remains on its dedicated fractured-limestone habitat field.
-      // Bloomlands is intentionally part of this ordinary weighted source grid.
+      // Karstlands and Bloomlands are assigned by the dedicated rare-province
+      // planner after this common weighted source grid is complete.
       double commonTotal = 0.0;
       for (int k = 0; k < this.n; k++) {
          if (k != WildBiome.VOLCANIC_BARRENS.ordinal()
@@ -416,9 +416,10 @@ final class WildLayers {
 
    /** Vanilla's smoothing: a cell whose opposite neighbours agree with each other and not with it takes their value. */
    private int smooth(int level, int x, int z, int cur) {
-      // Karstlands' fractured-limestone habitat cells retain their coherent core.
-      // Bloomlands receives the same smoothing as ordinary wilderness biomes.
-      if (cur == WildBiome.VOLCANIC_BARRENS.ordinal()) return cur;
+      // The dedicated Karstlands and Bloomlands provinces are overlaid after
+      // the common-map smoothing stack, in regionLabel().
+      if (cur == WildBiome.VOLCANIC_BARRENS.ordinal()
+              || cur == WildBiome.BLOOMLANDS.ordinal()) return cur;
       int l = this.stage(level, 0, x - 1, z);
       int r = this.stage(level, 0, x + 1, z);
       int u = this.stage(level, 0, x, z - 1);
