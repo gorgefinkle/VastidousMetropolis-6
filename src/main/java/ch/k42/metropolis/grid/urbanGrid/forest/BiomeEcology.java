@@ -457,6 +457,9 @@ public final class BiomeEcology {
      */
     private static int[] motherWillowSite(Object wild,ForestGenerator.TreeSite site,
                                           int centerX,int centerZ,long seed,int maxHeight) {
+        // The province centre is preferred. Only move outward when that exact
+        // point is protected or too high; this keeps the trunk/crown centred
+        // instead of needlessly pushing a large tree toward the biome edge.
         int[][] offsets={
             {0,0},
             {128,0},{-128,0},{0,128},{0,-128},
@@ -466,20 +469,14 @@ public final class BiomeEcology {
             {128,256},{-128,256},{128,-256},{-128,-256},
             {256,256},{256,-256},{-256,256},{-256,-256}
         };
-        int[] best=null;
-        long bestScore=0L;
-        for(int i=0;i<offsets.length;i++){
-            int x=centerX+offsets[i][0],z=centerZ+offsets[i][1];
+        for(int[] offset:offsets){
+            int x=centerX+offset[0],z=centerZ+offset[1];
             if(!hasMotherWillowFootprint(wild,x,z,seed) || !site.allows(x,z))continue;
             int ground=site.groundAt(x,z);
             if(ground+190>=maxHeight-3)continue;
-            long score=hash(seed,x,z,0x57494c4c4f575349L);
-            if(best==null || Long.compareUnsigned(score,bestScore)<0){
-                best=new int[]{x,z};
-                bestScore=score;
-            }
+            return new int[]{x,z};
         }
-        return best;
+        return null;
     }
     private static boolean inChunk(Chunk c,int x,int z) {
         return (x>>4)==c.getX() && (z>>4)==c.getZ();
