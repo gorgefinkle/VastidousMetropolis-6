@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.36-R18-Mother-Willow-GodTree-Form-DEV</version>
+    <version>0.1.37-R19-Mother-Willow-Connected-GodTree-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R18 Mother Willow GodTree Form)</name>
-    <description>R15 waterway removal and R16 Bloomlands province recovery with R18 GodTree-form Mother Willow</description>
+    <name>Metropolis for Paper 26.2 (R19 Connected GodTree Mother Willow)</name>
+    <description>R15 waterway removal, R16 Bloomlands recovery, connected GodTree-form Mother Willow, and natural ocean floor</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R18_Mother_Willow_GodTree_DEV</finalName>
+        <finalName>Metropolis_R19_Mother_Willow_Connected_GodTree_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
