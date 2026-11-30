@@ -614,8 +614,8 @@ public final class BiomeEcology {
             if(MotherWillowBlockState.isWood(state)) {
                 Axis axis=state.endsWith("axis=x]")?Axis.X:state.endsWith("axis=z]")?Axis.Z:Axis.Y;
                 if(y<=site.groundAt(x,z))willowRoot(c,site,x,y,z,axis);
-                else if(MotherWillowBlockState.isBarkWood(state))
-                    log(c,site,x,y,z,Material.OAK_WOOD,Axis.Y);
+                // One coherent wood material from buried root plate through
+                // bole and every scaffold limb: no separate bark/wood palette.
                 else log(c,site,x,y,z,Material.OAK_LOG,axis);
             } else if(MotherWillowBlockState.isLeaves(state)) {
                 put(c,site,x,y,z,Material.OAK_LEAVES);
