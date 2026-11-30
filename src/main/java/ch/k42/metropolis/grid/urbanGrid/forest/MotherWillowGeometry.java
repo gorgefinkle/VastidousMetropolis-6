@@ -39,7 +39,7 @@ public final class MotherWillowGeometry {
   }
   static double trunkRadiusAtNode(int node) {
     double t = clamp(node / 19.0, 0.0, 1.0);
-    return 17.0 * Math.pow(1.0 - 0.82 * t, 0.82);
+    return 20.5 * Math.pow(1.0 - 0.82 * t, 0.82);
   }
   static double pipeRadiusAt(double rootRadius,double tipRadius,double t) {
     t = clamp(t, 0.0, 1.0);
@@ -223,67 +223,53 @@ public final class MotherWillowGeometry {
      * whether individual voxels inside a cluster exist.
      */
     void foliage(P from,long salt,double maturity) {
-      int curtains=2+(int)(rand(hash(salt,1))*2); // two or three distinct curtains
+      int curtains=2+(int)(rand(hash(salt,1))*2); // two or three substantial pendants
       if(stats!=null)stats.foliageShoots+=curtains;
       for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2.0;
-        double length=36.0+rand(hash(sh,3))*30.0*maturity;
-        double spread=6.0+rand(hash(sh,4))*10.0*maturity;
-        double drop=30.0+rand(hash(sh,5))*30.0*maturity;
+        double length=28.0+rand(hash(sh,3))*20.0*maturity;
+        double spread=5.0+rand(hash(sh,4))*7.0*maturity;
+        double drop=50.0+rand(hash(sh,5))*34.0*maturity;
         double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        int samples=Math.max(24,(int)Math.ceil(length/1.45));
+        int samples=Math.max(32,(int)Math.ceil((length+drop)/1.8));
         for(int k=1;k<=samples;k++){
           double t=k/(double)samples;
-          double outward=spread*(.16*t+.84*t*t);
-          double sway=Math.sin(phase+t*5.0)*(.35+1.8*t);
-          double lateral=Math.cos(phase+t*3.6)*(.25+1.35*t);
+          double outward=spread*(.14*t+.86*t*t);
+          double sway=Math.sin(phase+t*5.0)*(.30+1.55*t);
+          double lateral=Math.cos(phase+t*3.6)*(.22+1.15*t);
           P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
-                  from.y+.65*t-drop*Math.pow(t,1.16),
+                  from.y+.35*t-drop*Math.pow(t,1.12),
                   from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
-
-          // The pendant's wood stays continuous from the parent scaffold to
-          // the terminal leaf cluster; foliage never floats as detached voxels.
-          branchSegment(prev,cur,.58-.18*t,.32);
-
-          // Rounded, irregular lobes form a breathable curtain instead of a
-          // rectangular leaf sheet. Each full lobe intersects the twig core.
-          if(k%3==0){
-            double radius=1.32+rand(hash(sh,k+101))*.38;
+          // One uninterrupted pendant twig joins the parent branch to every
+          // terminal leaf cluster. No floating puffs and no per-voxel dropout.
+          branchSegment(prev,cur,.52-.17*t,.28);
+          if(k%4==0){
+            double radius=1.20+rand(hash(sh,k+101))*.34;
             bulb(cur,radius,false,hash(sh,k+201),"y");
           }
-
-          // Paired side buds create the broad GodTree curtain silhouette.
-          // Their offsets remain inside the parent lobe/twig overlap.
-          if(k%7==0){
-            double side=1.05+rand(hash(sh,k+301))*.42;
-            P left=cur.add(-Math.sin(a)*side,.12+rand(hash(sh,k+302))*.45,
-                           Math.cos(a)*side);
-            P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.45,
-                            -Math.cos(a)*side);
-            bulb(left,1.18+rand(hash(sh,k+304))*.34,false,hash(sh,k+401),"y");
-            bulb(right,1.18+rand(hash(sh,k+305))*.34,false,hash(sh,k+402),"y");
+          if(k%9==0){
+            double side=.92+rand(hash(sh,k+301))*.38;
+            P left=cur.add(-Math.sin(a)*side,.10+rand(hash(sh,k+302))*.36,Math.cos(a)*side);
+            P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.36,-Math.cos(a)*side);
+            bulb(left,1.08+rand(hash(sh,k+304))*.30,false,hash(sh,k+401),"y");
+            bulb(right,1.08+rand(hash(sh,k+305))*.30,false,hash(sh,k+402),"y");
           }
-
-          // Short, connected side pendants break up the curtain edge and
-          // produce small leaf-bearing forks rather than bare cut-off tips.
-          if(k%12==0){
+          if(k%16==0){
             double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
-            double side=1.2+rand(hash(sh,k+502))*1.6;
-            P pendant=cur.add(-Math.sin(a)*sign*side,
-                              -1.5-rand(hash(sh,k+503))*3.2,
+            double side=1.0+rand(hash(sh,k+502))*1.4;
+            P pendant=cur.add(-Math.sin(a)*sign*side,-2.0-rand(hash(sh,k+503))*3.0,
                               Math.cos(a)*sign*side);
             P mid=lerp(cur,pendant,.55);
-            branchSegment(cur,mid,.38,.30);
-            branchSegment(mid,pendant,.30,.24);
-            bulb(mid,1.12+rand(hash(sh,k+504))*.28,false,hash(sh,k+505),"y");
-            bulb(pendant,1.28+rand(hash(sh,k+506))*.32,false,hash(sh,k+507),"y");
+            branchSegment(cur,mid,.34,.27);
+            branchSegment(mid,pendant,.27,.22);
+            bulb(mid,1.02+rand(hash(sh,k+504))*.22,false,hash(sh,k+505),"y");
+            bulb(pendant,1.18+rand(hash(sh,k+506))*.28,false,hash(sh,k+507),"y");
           }
           prev=cur;
         }
-        // Every terminal pendant receives a final rounded leaf tuft.
-        bulb(prev,1.42+rand(hash(sh,601))*.38,false,hash(sh,602),"y");
+        bulb(prev,1.35+rand(hash(sh,601))*.30,false,hash(sh,602),"y");
       }
     }
     /**
@@ -298,10 +284,10 @@ public final class MotherWillowGeometry {
       P[] pts=new P[steps+1];pts[0]=origin;
       double bend=(rand(hash(tag,19))-.5)*.34;
       double drift=(rand(hash(tag,20))-.5)*.38;
-      double sag=order==0?.08+rand(hash(tag,23))*.16
-              :order==1?.24+rand(hash(tag,24))*.18
-              :order==2?.48+rand(hash(tag,25))*.18
-              :.78+rand(hash(tag,26))*.16;
+      double sag=order==0?.16+rand(hash(tag,23))*.16
+              :order==1?.36+rand(hash(tag,24))*.18
+              :order==2?.62+rand(hash(tag,25))*.18
+              :.90+rand(hash(tag,26))*.18;
       for(int k=1;k<=steps;k++){
         double t=k/(double)steps;
         double bearing=azimuth+bend*t+drift*t*t+Math.sin(t*3.6+rand(hash(tag,32))*6.283)*.10*t;
@@ -316,24 +302,17 @@ public final class MotherWillowGeometry {
       }
 
       if(order>=3){
-        // Final branchlets carry the foliage, not the thick scaffold. Keep
-        // their wood visible through the leaves, with the densest leaf detail
-        // on the outermost hanging half.
-        int first=(int)(steps*.42);
-        for(int k=first;k<=steps;k+=Math.max(2,steps/6)){
-          P tip=pts[k];
-          if(rand(hash(tag,k+301))<.72)
-            bulb(tip,.82+rand(hash(tag,k+302))*.40,false,tag+k,"y");
-          // A second generation of pendant shoots hangs from the middle of
-          // each outer branchlet as well as its split tip. This gives the
-          // canopy its layered willow curtain without filling the inner bole.
-          if(k>=steps*.55 && k<steps-1 && rand(hash(tag,k+303))<.72)
-            foliage(tip,hash(tag,k),.72+rand(hash(tag,k+304))*.42);
-          if(k>=steps-2 && rand(hash(tag,k+305))<.92)
-            foliage(tip,hash(tag,k+1),.76+rand(hash(tag,k+306))*.42);
+        // The outer twig stays visible as connected wood. Small leaf buds run
+        // along it, with only two full pendants: one from the distal third and
+        // one at the natural split tip. This avoids a solid curtain wall.
+        int middle=Math.max(1,Math.min(steps-1,(int)Math.round(steps*.72)));
+        for(int k=Math.max(2,(int)(steps*.52));k<steps;k+=Math.max(2,steps/4)){
+          P bud=pts[k];
+          bulb(bud,.72+rand(hash(tag,k+301))*.22,false,tag+k,"y");
         }
-        // Ensure each outer terminal twig ends in its own leaf-bearing pendant shoot.
-        foliage(pts[steps],hash(tag,999001),.82+rand(hash(tag,999002))*.30);
+        P mid=pts[middle];
+        foliage(mid,hash(tag,middle+303),.72+rand(hash(tag,middle+304))*.28);
+        foliage(pts[steps],hash(tag,999001),.82+rand(hash(tag,999002))*.18);
         return;
       }
 
@@ -462,7 +441,7 @@ public final class MotherWillowGeometry {
       double h=180*t+12*Math.sin(t*1.8);
       P q=p(cx+Math.cos(wind)*14*t*t+Math.sin(k*.48)*3.0*t,ground+1+h,
             cz+Math.sin(wind)*12*t*t+Math.cos(k*.39)*2.2*t);
-      m.segment(last,q,17*Math.pow(1-.82*(t-1.0/19),.82),17*Math.pow(1-.82*t,.82));
+      m.segment(last,q,20.5*Math.pow(1-.82*(t-1.0/19),.82),20.5*Math.pow(1-.82*t,.82));
       nodes[k]=q;last=q;
     }
     // Willows do NOT make one enormous central taproot. Let the fused bole
@@ -549,10 +528,10 @@ public final class MotherWillowGeometry {
       double a=wind+i*(Math.PI*2.0/boughAttachNodes.length)
               +(.5-rand(hash(bh,3)))*.52;
       double parentRadius=trunkRadiusAtNode(attach);
-      double rootRadius=boughRootRadius(attach,.39+rand(hash(bh,6))*.06);
+      double rootRadius=boughRootRadius(attach,.44+rand(hash(bh,6))*.05);
       double len=132+rand(hash(bh,7))*56;
       double lift=.06+rand(hash(bh,8))*.20;
-      m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.48),0,bh);
+      m.branch(start,a,lift,len,Math.min(rootRadius,parentRadius*.50),0,bh);
       if(stats!=null)stats.primaryBoughs++;
     }
 
