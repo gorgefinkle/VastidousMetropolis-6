@@ -19,7 +19,8 @@ public final class MarineHabitatProbe {
                     for (int i = 0; i < DEPTHS.length; i++) {
                         int habitat = MarineHabitatModel.habitat(seed, x, z, DEPTHS[i], SHORE[i]);
                         if (habitat < MarineHabitatModel.BARREN
-                                || habitat > MarineHabitatModel.HYDROTHERMAL_VENTS) {
+                                || habitat > MarineHabitatModel.HYDROTHERMAL_VENTS
+                                || habitat == MarineHabitatModel.SPONGE_GARDEN) {
                             throw new AssertionError("Unknown habitat " + habitat);
                         }
                         if (habitat != MarineHabitatModel.habitat(seed, x, z, DEPTHS[i], SHORE[i])) {
@@ -37,7 +38,10 @@ public final class MarineHabitatProbe {
         requireCoverage(counts, MarineHabitatModel.SEAGRASS_MEADOW, 20_000L, "seagrass meadows");
         requireCoverage(counts, MarineHabitatModel.KELP_FOREST, 50_000L, "kelp forests");
         requireCoverage(counts, MarineHabitatModel.CORAL_REEF, 15_000L, "coral reefs");
-        requireCoverage(counts, MarineHabitatModel.SPONGE_GARDEN, 15_000L, "sponge gardens");
+        if (counts[MarineHabitatModel.SPONGE_GARDEN] != 0L) {
+            throw new AssertionError("Sponge gardens are not an approved natural ocean habitat: "
+                    + counts[MarineHabitatModel.SPONGE_GARDEN]);
+        }
         requireCoverage(counts, MarineHabitatModel.HYDROTHERMAL_VENTS, 100L, "hydrothermal vents");
 
         for (long seed : SEEDS) {

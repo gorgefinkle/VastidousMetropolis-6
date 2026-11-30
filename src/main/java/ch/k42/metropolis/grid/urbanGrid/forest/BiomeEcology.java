@@ -420,10 +420,24 @@ public final class BiomeEcology {
     }
     static boolean hasMotherWillowFootprint(Object wild,int x,int z,long seed) {
         if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)return false;
-        for(int a=0;a<16;a++){
-            double angle=a*Math.PI/8;
-            int tx=x+(int)Math.round(Math.cos(angle)*190),tz=z+(int)Math.round(Math.sin(angle)*190);
+        int[] radii={100,195,290,390};
+        for(int radius:radii)for(int a=0;a<24;a++){
+            double angle=a*(Math.PI*2.0/24.0);
+            int tx=x+(int)Math.round(Math.cos(angle)*radius);
+            int tz=z+(int)Math.round(Math.sin(angle)*radius);
             if(pick(wild,tx,tz,seed)!=WildBiome.BLOOMLANDS)return false;
+        }
+        return true;
+    }
+    static boolean hasMotherWillowFootprint(Object wild,ForestGenerator.TreeSite site,
+                                               int x,int z,long seed) {
+        if(!hasMotherWillowFootprint(wild,x,z,seed))return false;
+        int[] radii={100,195,290,390};
+        for(int radius:radii)for(int a=0;a<24;a++){
+            double angle=a*(Math.PI*2.0/24.0);
+            int tx=x+(int)Math.round(Math.cos(angle)*radius);
+            int tz=z+(int)Math.round(Math.sin(angle)*radius);
+            if(!site.allows(tx,tz))return false;
         }
         return true;
     }
@@ -685,7 +699,7 @@ public final class BiomeEcology {
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
         // Each spatial cell owns at most one landmark, and each chunk clips its own voxels.
         for(int spacing:new int[]{72,224,112,48,32,28}) {
-            int reach=spacing==72?43:spacing==224?190:spacing==112?52:spacing==48?10:spacing==32?26:20;
+            int reach=spacing==72?43:spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+16:spacing==112?52:spacing==48?10:spacing==32?26:20;
             int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
             int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
             for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
@@ -711,12 +725,7 @@ public final class BiomeEcology {
                 if(spacing==224 && b==WildBiome.BLOOMLANDS
                         && decorationCellChance(seed,gx,gz,spacing,3,.28)) {
                     boolean room=site.groundAt(x,z)+190<chunk.getWorld().getMaxHeight()-3
-                            && hasMotherWillowFootprint(wild,x,z,seed);
-                    for(int a=0;a<16&&room;a++){
-                        double angle=a*Math.PI/8;
-                        int tx=x+(int)Math.round(Math.cos(angle)*190),tz=z+(int)Math.round(Math.sin(angle)*190);
-                        if(!site.allows(tx,tz))room=false;
-                    }
+                            && hasMotherWillowFootprint(wild,site,x,z,seed);
                     if(room)willow(chunk,site,x,z,seed);
                 }
                 if(spacing==112 && b==WildBiome.BLOOMLANDS && unit(h+3)<.36){

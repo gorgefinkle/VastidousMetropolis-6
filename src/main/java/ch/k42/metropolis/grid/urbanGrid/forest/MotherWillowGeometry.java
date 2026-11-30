@@ -27,6 +27,8 @@ public final class MotherWillowGeometry {
 
   static final double NOMINAL_VERTICAL_ENVELOPE = 230.0;
   static final int BUILD_CEILING_CLEARANCE = 12;
+  /** Furthest chunk distance needed to draw the fully scaled GodTree crown. */
+  static final int MAX_HORIZONTAL_REACH_BLOCKS = 400;
   static double verticalScaleFor(int groundY,int buildMaxHeight) {
     double available = buildMaxHeight - BUILD_CEILING_CLEARANCE - (groundY + 1.0);
     if (available <= 0.0) return 0.0;
@@ -105,7 +107,7 @@ public final class MotherWillowGeometry {
     long leafBlocks,woodBlocks;
     int minX=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,minY=Integer.MAX_VALUE,maxY=Integer.MIN_VALUE;
     int minZ=Integer.MAX_VALUE,maxZ=Integer.MIN_VALUE;
-    double horizontalScale,verticalScale;
+    double horizontalScale,verticalScale,maxRadius;
     int targetTopY;
   }
   private static class Maker {
@@ -119,24 +121,42 @@ public final class MotherWillowGeometry {
       this.out=out;this.land=land;this.seed=seed;this.x0=x0;this.x1=x1;this.z0=z0;this.z1=z1;this.stats=stats;
       this.centerX=centerX;this.centerZ=centerZ;this.anchorY=anchorY;this.buildMaxHeight=buildMaxHeight;
       this.horizontalScale=horizontalScale;this.verticalScale=verticalScale;
-      this.scanX0=x0==Integer.MIN_VALUE?x0:(int)Math.ceil(centerX+((double)x0-.5-centerX)/horizontalScale);
-      this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+.5-centerX)/horizontalScale);
-      this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-.5-centerZ)/horizontalScale);
-      this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+.5-centerZ)/horizontalScale);
+      // Invert the transformed voxel footprint, not just its center.
+      double half=(horizontalScale+1.0)*.5;
+      this.scanX0=x0==Integer.MIN_VALUE?x0:(int)Math.ceil(centerX+((double)x0-half-centerX)/horizontalScale)-1;
+      this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+half-centerX)/horizontalScale)+1;
+      this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-half-centerZ)/horizontalScale)-1;
+      this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+half-centerZ)/horizontalScale)+1;
       if(stats!=null){stats.horizontalScale=horizontalScale;stats.verticalScale=verticalScale;stats.targetTopY=buildMaxHeight-BUILD_CEILING_CLEARANCE;}
     }
     static long key(int x,int y,int z){return ((((long)x+1048576)&0x1fffffL)<<42)|(((((long)z+1048576)&0x1fffffL)<<21))|(((long)y+1048576)&0x1fffffL);}
     void putState(int x,int y,int z,String state,boolean priority,boolean root) {
-      int wx=(int)Math.round(centerX+(x-centerX)*horizontalScale);
-      int wz=(int)Math.round(centerZ+(z-centerZ)*horizontalScale);
-      int wy=root?y:(int)Math.round(anchorY+(y-anchorY)*verticalScale);
-      if(wx<x0||wx>x1||wz<z0||wz>z1||wy< -1048576||wy>1048576)return;
-      if(buildMaxHeight>0 && wy>=buildMaxHeight)return;
-      if(!land.allows(wx,wz))return;
-      int surface=land.groundAt(wx,wz);
-      if(wy<=surface && (!root || wy<surface-24))return;
-      long k=key(wx,wy,wz);
-      if(priority||!blocks.containsKey(k))blocks.put(k,state);
+      // Transform the full source voxel volume. Rounding each voxel center
+      // after horizontal enlargement leaves regular gaps in every log and
+      // leaf surface. Coverage rasterization fills every target block cube
+      // intersected by the scaled source cube, preserving face connectivity.
+      double tx=centerX+(x-centerX)*horizontalScale;
+      double tz=centerZ+(z-centerZ)*horizontalScale;
+      double ty=anchorY+(y-anchorY)*verticalScale;
+      double hx=(horizontalScale+1.0)*.5;
+      double hy=(verticalScale+1.0)*.5;
+      int minX=(int)Math.ceil(tx-hx-1.0e-9),maxX=(int)Math.floor(tx+hx+1.0e-9);
+      int minY=(int)Math.ceil(ty-hy-1.0e-9),maxY=(int)Math.floor(ty+hy+1.0e-9);
+      int minZ=(int)Math.ceil(tz-hx-1.0e-9),maxZ=(int)Math.floor(tz+hx+1.0e-9);
+      for(int wx=minX;wx<=maxX;wx++) {
+        if(wx<x0||wx>x1)continue;
+        for(int wz=minZ;wz<=maxZ;wz++) {
+          if(wz<z0||wz>z1||!land.allows(wx,wz))continue;
+          int surface=land.groundAt(wx,wz);
+          for(int wy=minY;wy<=maxY;wy++) {
+            if(wy< -1048576||wy>1048576)continue;
+            if(buildMaxHeight>0 && wy>=buildMaxHeight)continue;
+            if(wy<=surface && (!root || wy<surface-24))continue;
+            long k=key(wx,wy,wz);
+            if(priority||!blocks.containsKey(k))blocks.put(k,state);
+          }
+        }
+      }
     }
     void put(int x,int y,int z,boolean wood,String axis,boolean root) {
       putState(x,y,z,wood?(axis.equals("none")?"minecraft:poplar_wood":"minecraft:poplar_log[axis="+axis+"]"):"minecraft:yellow_poplar_leaves[persistent=true]",wood,root);
@@ -152,7 +172,8 @@ public final class MotherWillowGeometry {
         if(xx*xx+zz*zz>rr)continue;
         int yr=(int)Math.floor(Math.sqrt(rr-xx*xx-zz*zz));
         for(int y=(int)Math.round(c.y)-yr;y<=(int)Math.round(c.y)+yr;y++){
-          if(!wood&&rand(hash(seed^salt,(((long)x)<<34)^(((long)y)<<17)^z))<.14)continue;
+          // Leaf volumes stay continuous; voxel dropout creates a dithered,
+          // disconnected silhouette instead of a dense hanging canopy.
           put(x,y,z,wood,axis,root);
         }
       }
@@ -195,59 +216,54 @@ public final class MotherWillowGeometry {
      * overlapping lobes along both sides of the twig, not as the old repeated
      * narrow 4-7-shoot Mother Willow tassels.
      */
+    /**
+     * GodTree-inspired weeping canopy: long downward-flowing twigs wrapped
+     * in overlapping leaf masses. The leaf volumes overlap along their full
+     * descent instead of forming isolated puffs.
+     */
     void foliage(P from,long salt,double maturity) {
-      int curtains=3+(int)(rand(hash(salt,1))*4);
+      int curtains=2+(int)(rand(hash(salt,1))*3);
       if(stats!=null)stats.foliageShoots+=curtains;
       for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2.0;
-        double length=23.0+rand(hash(sh,3))*31.0*maturity;
-        double spread=5.0+rand(hash(sh,4))*9.0*maturity;
-        double drop=12.0+rand(hash(sh,5))*17.0*maturity;
+        double length=38.0+rand(hash(sh,3))*30.0*maturity;
+        double spread=7.0+rand(hash(sh,4))*12.0*maturity;
+        double drop=38.0+rand(hash(sh,5))*34.0*maturity;
         double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        int samples=Math.max(12,(int)Math.ceil(length/1.65));
+        int samples=Math.max(24,(int)Math.ceil(length/1.5));
         for(int k=1;k<=samples;k++){
           double t=k/(double)samples;
-          double outward=spread*(.20*t+.80*t*t);
-          double sway=Math.sin(phase+t*5.2)*(.35+1.8*t);
-          double lateral=Math.cos(phase+t*3.8)*(.22+1.15*t);
+          double outward=spread*(.18*t+.82*t*t);
+          double sway=Math.sin(phase+t*5.2)*(.45+2.2*t);
+          double lateral=Math.cos(phase+t*3.8)*(.35+1.6*t);
           P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
-                  from.y+1.25*t-drop*t*t+sway*.30,
+                  from.y+.8*t-drop*Math.pow(t,1.18),
                   from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
-          double r0=.62-.20*(k-1.0)/samples;
-          double r1=.62-.20*t;
-          branchSegment(prev,cur,Math.max(.34,r0),Math.max(.30,r1));
-
-          // Rounded, uneven leaf lobes form a continuous but breathable curtain.
-          if(k%2==0 || k==samples){
-            double fullness=.78+.42*Math.sin(Math.PI*t);
-            double cluster=1.38+rand(hash(sh,k+101))*.58;
-            bulb(cur,cluster*fullness,false,hash(sh,k+201),"y");
-            if(k%4==0){
-              double side=1.10+rand(hash(sh,k+301))*.85;
-              P left=cur.add(-Math.sin(a)*side,.15+rand(hash(sh,k+302))*.75,Math.cos(a)*side);
-              P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.70,-Math.cos(a)*side);
-              bulb(left,1.12+rand(hash(sh,k+304))*.55,false,hash(sh,k+401),"y");
-              bulb(right,1.10+rand(hash(sh,k+305))*.58,false,hash(sh,k+402),"y");
-            }
+          branchSegment(prev,cur,.70-.22*t,.42);
+          double fullness=.88+.24*Math.sin(Math.PI*t);
+          double radius=(2.35+rand(hash(sh,k+101))*.75)*fullness;
+          bulb(cur,radius,false,hash(sh,k+201),"y");
+          if(k%3==0){
+            double side=1.5+rand(hash(sh,k+301))*1.6;
+            P left=cur.add(-Math.sin(a)*side,.15+rand(hash(sh,k+302))*.8,Math.cos(a)*side);
+            P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.8,-Math.cos(a)*side);
+            bulb(left,2.0+rand(hash(sh,k+304))*.65,false,hash(sh,k+401),"y");
+            bulb(right,2.0+rand(hash(sh,k+305))*.65,false,hash(sh,k+402),"y");
           }
-          // Short side sprays thicken the curtain edges without hiding the wood.
-          if(k%samples==0 || (k%7==0 && rand(hash(sh,k+501))>.28)){
-            double sign=rand(hash(sh,k+502))<.5?-1.0:1.0;
-            double sideLength=2.8+rand(hash(sh,k+503))*4.8;
-            P tip=cur.add(-Math.sin(a)*sign*sideLength,
-                          -1.8-rand(hash(sh,k+504))*3.8,
-                          Math.cos(a)*sign*sideLength);
-            branchSegment(cur,tip,.48,.30);
-            bulb(tip,1.45+rand(hash(sh,k+505))*.65,false,hash(sh,k+506),"y");
-            P mid=lerp(cur,tip,.55);
-            bulb(mid,1.20+rand(hash(sh,k+507))*.55,false,hash(sh,k+508),"y");
+          if(k%8==0){
+            double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
+            double side=2.0+rand(hash(sh,k+502))*2.0;
+            P pendant=cur.add(-Math.sin(a)*sign*side,
+                              -2.5-rand(hash(sh,k+503))*4.0,
+                              Math.cos(a)*sign*side);
+            branchSegment(cur,pendant,.48,.32);
+            bulb(pendant,2.05+rand(hash(sh,k+504))*.65,false,hash(sh,k+505),"y");
           }
           prev=cur;
         }
-        // A heavier rounded terminal tuft closes each hanging curtain.
-        bulb(prev,1.55+rand(hash(sh,601))*.72,false,hash(sh,602),"y");
+        bulb(prev,2.7+rand(hash(sh,601))*.8,false,hash(sh,602),"y");
       }
     }
     /**
@@ -370,6 +386,7 @@ public final class MotherWillowGeometry {
           stats.minX=Math.min(stats.minX,x);stats.maxX=Math.max(stats.maxX,x);
           stats.minY=Math.min(stats.minY,y);stats.maxY=Math.max(stats.maxY,y);
           stats.minZ=Math.min(stats.minZ,z);stats.maxZ=Math.max(stats.maxZ,z);
+          stats.maxRadius=Math.max(stats.maxRadius,Math.hypot(x-centerX,z-centerZ));
           if(e.getValue().contains("_leaves"))stats.leafBlocks++;else stats.woodBlocks++;
         }
         out.set(x,y,z,e.getValue());
@@ -531,6 +548,9 @@ public final class MotherWillowGeometry {
       if(i==3) m.smoothLeaderJunction(p0,mid,nodes[attach-1],nodes[attach+1],leaderRoot,leaderMid);
       else m.branchSegment(p0,mid,leaderRoot,leaderMid);
       m.branchSegment(mid,top,leaderMid,leaderTip);
+      // Each leader continues into a forked crown rather than ending as a bald peg.
+      m.branch(top,a+(.5-rand(hash(sh,88)))*.42,.06+rand(hash(sh,89))*.12,
+              58+rand(hash(sh,90))*26,Math.max(1.45,leaderTip*.74),0,hash(sh,91));
       // Three scaffolds join the leaders at known positions. Each child's
       // diameter is a share of the parent pipe radius at that exact junction.
       for(int j=0;j<3;j++){
@@ -551,6 +571,9 @@ public final class MotherWillowGeometry {
         m.branch(start,angle,.08+rand(hash(bh,8))*.30,len,radius,0,bh);
       }
     }
+    // The main bole itself also resolves into a broad forked crown instead of
+    // stopping bluntly below the competing leaders.
+    m.branch(nodes[19],wind+.83,.08,54,3.8,0,hash(s,0x41504943414cL));
     // Younger replacement shoots on the main crown, and a handful of
     // storm-broken stubs. Their positions vary by seed and have real parents.
     for(int j=0;j<3;j++){
