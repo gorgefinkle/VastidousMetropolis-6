@@ -377,6 +377,7 @@ public final class MotherWillowGeometry {
     Maker m=new Maker(out,land,s,x0,x1,z0,z1,stats,cx,cz,anchorY,
             buildMaxHeight,horizontalScale,verticalScale);
     double ground=groundY;
+    P origin=p(cx,ground+1,cz);
     double wind=rand(hash(s,1))*6.283185307179586;
     // Fused old-growth boles: three reiterating leaders emerge at different
     // ages instead of eight limbs hung from a straight central coat hanger.
