@@ -210,60 +210,57 @@ public final class MotherWillowGeometry {
       }
     }
     /**
-     * GodTree-style canopy: broad, layered foliage curtains attached to the
-     * outer woody scaffold. Each curtain begins as a visible twig, sweeps
-     * outward, then hangs under gravity. Leaf masses are arranged as irregular
-     * overlapping lobes along both sides of the twig, not as the old repeated
-     * narrow 4-7-shoot Mother Willow tassels.
-     */
-    /**
-     * GodTree-inspired weeping canopy: long downward-flowing twigs wrapped
-     * in overlapping leaf masses. The leaf volumes overlap along their full
-     * descent instead of forming isolated puffs.
+     * Weeping willow foliage is carried by fine pendant twigs, not continuous
+     * leaf tubes. Leave long visible gaps between small leaf clusters so the
+     * branch scaffold and individual hanging strands remain legible at scale.
      */
     void foliage(P from,long salt,double maturity) {
-      int curtains=2+(int)(rand(hash(salt,1))*3);
+      int curtains=1+(int)(rand(hash(salt,1))*2);
       if(stats!=null)stats.foliageShoots+=curtains;
       for(int j=0;j<curtains;j++){
         long sh=hash(salt,37+j);
         double a=rand(hash(sh,2))*Math.PI*2.0;
-        double length=38.0+rand(hash(sh,3))*30.0*maturity;
-        double spread=7.0+rand(hash(sh,4))*12.0*maturity;
-        double drop=38.0+rand(hash(sh,5))*34.0*maturity;
+        double length=42.0+rand(hash(sh,3))*34.0*maturity;
+        double spread=6.0+rand(hash(sh,4))*14.0*maturity;
+        double drop=42.0+rand(hash(sh,5))*38.0*maturity;
         double phase=rand(hash(sh,6))*Math.PI*2.0;
         P prev=from;
-        int samples=Math.max(24,(int)Math.ceil(length/1.5));
+        int samples=Math.max(28,(int)Math.ceil(length/1.5));
         for(int k=1;k<=samples;k++){
           double t=k/(double)samples;
-          double outward=spread*(.18*t+.82*t*t);
-          double sway=Math.sin(phase+t*5.2)*(.45+2.2*t);
-          double lateral=Math.cos(phase+t*3.8)*(.35+1.6*t);
+          double outward=spread*(.16*t+.84*t*t);
+          double sway=Math.sin(phase+t*5.2)*(.35+1.6*t);
+          double lateral=Math.cos(phase+t*3.8)*(.25+1.2*t);
           P cur=p(from.x+Math.cos(a)*outward-Math.sin(a)*lateral,
-                  from.y+.8*t-drop*Math.pow(t,1.18),
+                  from.y+.6*t-drop*Math.pow(t,1.16),
                   from.z+Math.sin(a)*outward+Math.cos(a)*lateral);
-          branchSegment(prev,cur,.70-.22*t,.42);
-          double fullness=.88+.24*Math.sin(Math.PI*t);
-          double radius=(2.35+rand(hash(sh,k+101))*.75)*fullness;
-          bulb(cur,radius,false,hash(sh,k+201),"y");
-          if(k%3==0){
-            double side=1.5+rand(hash(sh,k+301))*1.6;
-            P left=cur.add(-Math.sin(a)*side,.15+rand(hash(sh,k+302))*.8,Math.cos(a)*side);
-            P right=cur.add(Math.sin(a)*side,.10+rand(hash(sh,k+303))*.8,-Math.cos(a)*side);
-            bulb(left,2.0+rand(hash(sh,k+304))*.65,false,hash(sh,k+401),"y");
-            bulb(right,2.0+rand(hash(sh,k+305))*.65,false,hash(sh,k+402),"y");
+          // The pendant itself remains a slender, face-connected twig.
+          branchSegment(prev,cur,.48-.12*t,.30);
+          // Sparse paired leaflets, deliberately separated along the strand.
+          if(k%4==0){
+            double r=1.15+rand(hash(sh,k+101))*.55;
+            bulb(cur,r,false,hash(sh,k+201),"y");
           }
-          if(k%8==0){
+          if(k%9==0){
+            double side=1.1+rand(hash(sh,k+301))*.9;
+            P left=cur.add(-Math.sin(a)*side,.1+rand(hash(sh,k+302))*.35,Math.cos(a)*side);
+            P right=cur.add(Math.sin(a)*side,.1+rand(hash(sh,k+303))*.35,-Math.cos(a)*side);
+            bulb(left,1.25+rand(hash(sh,k+304))*.45,false,hash(sh,k+401),"y");
+            bulb(right,1.25+rand(hash(sh,k+305))*.45,false,hash(sh,k+402),"y");
+          }
+          if(k%12==0){
             double sign=rand(hash(sh,k+501))<.5?-1.0:1.0;
-            double side=2.0+rand(hash(sh,k+502))*2.0;
+            double side=1.5+rand(hash(sh,k+502))*2.0;
             P pendant=cur.add(-Math.sin(a)*sign*side,
-                              -2.5-rand(hash(sh,k+503))*4.0,
+                              -2.0-rand(hash(sh,k+503))*3.0,
                               Math.cos(a)*sign*side);
-            branchSegment(cur,pendant,.48,.32);
-            bulb(pendant,2.05+rand(hash(sh,k+504))*.65,false,hash(sh,k+505),"y");
+            branchSegment(cur,pendant,.34,.25);
+            bulb(pendant,1.35+rand(hash(sh,k+504))*.45,false,hash(sh,k+505),"y");
           }
           prev=cur;
         }
-        bulb(prev,2.7+rand(hash(sh,601))*.8,false,hash(sh,602),"y");
+        // Keep the terminal tip leaf-bearing; never end a pendant as a bald nub.
+        bulb(prev,1.55+rand(hash(sh,601))*.45,false,hash(sh,602),"y");
       }
     }
     /**
