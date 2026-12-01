@@ -125,6 +125,8 @@ public final class MotherWillowGeometry {
     /** Safe source-space ceiling for branch centre-lines, leaving room for woody radii. */
     final double sourceTopY;
     final int scanX0,scanX1,scanZ0,scanZ1;
+    final int[] surfaceCache;
+    final boolean[] surfaceKnown;
     final HashMap<Long,String> blocks=new HashMap<>();
     Maker(Sink out,Terrain land,long seed,int x0,int x1,int z0,int z1,GrowthStats stats,
           int centerX,int centerZ,int anchorY,int buildMaxHeight,double horizontalScale,double verticalScale) {
@@ -138,10 +140,38 @@ public final class MotherWillowGeometry {
       this.scanX1=x1==Integer.MAX_VALUE?x1:(int)Math.floor(centerX+((double)x1+half-centerX)/horizontalScale)+1;
       this.scanZ0=z0==Integer.MIN_VALUE?z0:(int)Math.ceil(centerZ+((double)z0-half-centerZ)/horizontalScale)-1;
       this.scanZ1=z1==Integer.MAX_VALUE?z1:(int)Math.floor(centerZ+((double)z1+half-centerZ)/horizontalScale)+1;
+      if(x0!=Integer.MIN_VALUE && z0!=Integer.MIN_VALUE && x1-x0>=0 && x1-x0<16 && z1-z0>=0 && z1-z0<16) {
+        this.surfaceCache=new int[(x1-x0+1)*(z1-z0+1)];
+        this.surfaceKnown=new boolean[this.surfaceCache.length];
+      } else {
+        this.surfaceCache=null;
+        this.surfaceKnown=null;
+      }
       if(stats!=null){stats.horizontalScale=horizontalScale;stats.verticalScale=verticalScale;stats.targetTopY=buildMaxHeight-BUILD_CEILING_CLEARANCE;}
+    }
+    boolean sourceAabbIntersects(double minX,double maxX,double minZ,double maxZ) {
+      return maxX>=scanX0 && minX<=scanX1 && maxZ>=scanZ0 && minZ<=scanZ1;
+    }
+    boolean sourceCircleIntersects(double x,double z,double radius) {
+      double dx=x<scanX0?scanX0-x:(x>scanX1?x-scanX1:0.0);
+      double dz=z<scanZ0?scanZ0-z:(z>scanZ1?z-scanZ1:0.0);
+      return dx*dx+dz*dz<=radius*radius;
+    }
+    int surfaceAt(int x,int z) {
+      if(surfaceCache!=null && x>=x0 && x<=x1 && z>=z0 && z<=z1) {
+        int width=x1-x0+1;
+        int index=(z-z0)*width+(x-x0);
+        if(!surfaceKnown[index]) {
+          surfaceCache[index]=land.groundAt(x,z);
+          surfaceKnown[index]=true;
+        }
+        return surfaceCache[index];
+      }
+      return land.groundAt(x,z);
     }
     static long key(int x,int y,int z){return ((((long)x+1048576)&0x1fffffL)<<42)|(((((long)z+1048576)&0x1fffffL)<<21))|(((long)y+1048576)&0x1fffffL);}
     void putState(int x,int y,int z,String state,boolean priority,boolean root) {
+      if(x<scanX0||x>scanX1||z<scanZ0||z>scanZ1)return;
       // Transform the full source voxel volume. Rounding each voxel center
       // after horizontal enlargement leaves regular gaps in every log and
       // leaf surface. Coverage rasterization fills every target block cube
@@ -154,11 +184,13 @@ public final class MotherWillowGeometry {
       int minX=(int)Math.ceil(tx-hx-1.0e-9),maxX=(int)Math.floor(tx+hx+1.0e-9);
       int minY=(int)Math.ceil(ty-hy-1.0e-9),maxY=(int)Math.floor(ty+hy+1.0e-9);
       int minZ=(int)Math.ceil(tz-hx-1.0e-9),maxZ=(int)Math.floor(tz+hx+1.0e-9);
+      minX=Math.max(minX,x0);maxX=Math.min(maxX,x1);
+      minZ=Math.max(minZ,z0);maxZ=Math.min(maxZ,z1);
+      if(minX>maxX||minZ>maxZ)return;
       for(int wx=minX;wx<=maxX;wx++) {
-        if(wx<x0||wx>x1)continue;
         for(int wz=minZ;wz<=maxZ;wz++) {
-          if(wz<z0||wz>z1||!land.allows(wx,wz))continue;
-          int surface=land.groundAt(wx,wz);
+          if(!land.allows(wx,wz))continue;
+          int surface=surfaceAt(wx,wz);
           for(int wy=minY;wy<=maxY;wy++) {
             if(wy< -1048576||wy>1048576)continue;
             if(buildMaxHeight>0 && wy>=buildMaxHeight)continue;
@@ -196,6 +228,9 @@ public final class MotherWillowGeometry {
       segmentInternal(a,b,radA,radB,root,false);
     }
     void segmentInternal(P a,P b,double radA,double radB,boolean root,boolean directionless){
+      double reach=Math.max(radA,radB)+1.5;
+      if(!sourceAabbIntersects(Math.min(a.x,b.x)-reach,Math.max(a.x,b.x)+reach,
+              Math.min(a.z,b.z)-reach,Math.max(a.z,b.z)+reach))return;
       double dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
       double distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
       double minimumRadius=Math.max(.48,Math.min(radA,radB));
@@ -242,6 +277,15 @@ public final class MotherWillowGeometry {
      * independent cylindrical trunk segments at the main fork.
      */
     void trunkPath(P[] path,double[] radii,long salt) {
+      double maxRadius=0.0,minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY;
+      double minZ=Double.POSITIVE_INFINITY,maxZ=Double.NEGATIVE_INFINITY;
+      for(int i=0;i<path.length;i++) {
+        maxRadius=Math.max(maxRadius,radii[Math.min(i,radii.length-1)]);
+        minX=Math.min(minX,path[i].x);maxX=Math.max(maxX,path[i].x);
+        minZ=Math.min(minZ,path[i].z);maxZ=Math.max(maxZ,path[i].z);
+      }
+      if(!sourceAabbIntersects(minX-maxRadius-2.0,maxX+maxRadius+2.0,
+              minZ-maxRadius-2.0,maxZ+maxRadius+2.0))return;
       double firstY=path[0].y,lastY=path[path.length-1].y;
       int y0=(int)Math.floor(firstY),y1=(int)Math.ceil(lastY);
       int intervals=path.length-1;
@@ -327,6 +371,7 @@ public final class MotherWillowGeometry {
      * crown limbs. It is not a thin spike or a drooping branchlet.
      */
     void leaderStem(P start,double azimuth,double height,double lean,double radius,long salt) {
+      if(!sourceCircleIntersects(start.x,start.z,lean+height*.30+105.0))return;
       // Reserve enough headroom for the terminal crown fork. Tall leaders
       // shorten naturally as they approach the world-relative canopy ceiling.
       height=Math.min(height,Math.max(8.0,sourceTopY-start.y-34.0));
@@ -379,6 +424,8 @@ public final class MotherWillowGeometry {
      * it. All downward motion belongs to the canopy, never to the skeleton.
      */
     void leafSegment(P a,P b) {
+      if(!sourceAabbIntersects(Math.min(a.x,b.x)-2.0,Math.max(a.x,b.x)+2.0,
+              Math.min(a.z,b.z)-2.0,Math.max(a.z,b.z)+2.0))return;
       double dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
       double length=Math.sqrt(dx*dx+dy*dy+dz*dz);
       int steps=Math.max(1,(int)Math.ceil(length*Math.max(horizontalScale,verticalScale)*1.25));
@@ -399,7 +446,7 @@ public final class MotherWillowGeometry {
     private void putThinLeaf(int x,int y,int z) {
       if(x<x0||x>x1||z<z0||z>z1||y< -1048576||y>1048576)return;
       if(buildMaxHeight>0&&y>=buildMaxHeight)return;
-      if(!land.allows(x,z)||y<=land.groundAt(x,z))return;
+      if(!land.allows(x,z)||y<=surfaceAt(x,z))return;
       blocks.putIfAbsent(key(x,y,z),"minecraft:yellow_poplar_leaves[persistent=true]");
     }
 
@@ -410,6 +457,7 @@ public final class MotherWillowGeometry {
     }
 
     void foliage(P from,long salt,double maturity) {
+      if(!sourceCircleIntersects(from.x,from.z,25.0))return;
       // Willow foliage is carried by many overlapping sprays, not a few thin
       // strings. Every spray has a complete leaf spine and close-set clusters;
       // varying drop, fan and cluster size makes an irregular hanging curtain.
@@ -459,6 +507,8 @@ public final class MotherWillowGeometry {
      * them. Terminal order-3 wood remains a short living twig, not a finger.
      */
     void branch(P origin,double azimuth,double initialSlope,double length,double radius,int order,long tag) {
+      double recursiveReach=order==0?1.82:order==1?1.62:order==2?1.34:1.14;
+      if(!sourceCircleIntersects(origin.x,origin.z,length*recursiveReach+radius+26.0))return;
       int steps=Math.max(12,(int)Math.ceil(length/4.8));
       P[] pts=new P[steps+1];
       pts[0]=origin;
@@ -637,8 +687,11 @@ public final class MotherWillowGeometry {
       double buttress=0.25*(1.0-ForestFade(t/.42))+.075*ForestFade(t/.42);
       double longitudinal=1.0+.045*Math.sin(t*4.7+wind)+.022*Math.sin(t*9.3+wind*.7);
       int extent=(int)Math.ceil(radius*1.30+3.0);
-      int minX=(int)Math.floor(center.x-extent),maxX=(int)Math.ceil(center.x+extent);
-      int minZ=(int)Math.floor(center.z-extent),maxZ=(int)Math.ceil(center.z+extent);
+      if(!maker.sourceCircleIntersects(center.x,center.z,extent))continue;
+      int minX=Math.max(maker.scanX0,(int)Math.floor(center.x-extent));
+      int maxX=Math.min(maker.scanX1,(int)Math.ceil(center.x+extent));
+      int minZ=Math.max(maker.scanZ0,(int)Math.floor(center.z-extent));
+      int maxZ=Math.min(maker.scanZ1,(int)Math.ceil(center.z+extent));
       for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++) {
         double dx=x-center.x,dy=y-center.y,dz=z-center.z;
         double n=dx*nx+dy*0.0+dz*nz;
