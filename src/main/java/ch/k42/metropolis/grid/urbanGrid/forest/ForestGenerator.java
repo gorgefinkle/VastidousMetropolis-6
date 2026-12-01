@@ -144,6 +144,7 @@ public final class ForestGenerator {
 
       /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
       static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
+      private static final int MAX_BLOOMLANDS_WATER_CACHE = 600000;
       private final MetropolisGenerator generator;
       private boolean waterSetbackReady;
 
@@ -279,7 +280,7 @@ public final class ForestGenerator {
          Boolean blocked = this.bloomlandsWaterBlocked.get(key);
          if (blocked == null) {
             blocked = waterDistance(grid, x, z) < setbackBlocks;
-            if (this.bloomlandsWaterBlocked.size() > MAX_CACHED) {
+            if (this.bloomlandsWaterBlocked.size() > MAX_BLOOMLANDS_WATER_CACHE) {
                this.bloomlandsWaterBlocked.clear();
             }
             Boolean prior = this.bloomlandsWaterBlocked.putIfAbsent(key, blocked);
