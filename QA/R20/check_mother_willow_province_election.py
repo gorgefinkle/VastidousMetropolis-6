@@ -45,3 +45,15 @@ assert "for(int dx=-3;dx<=3;dx++)for(int dz=-3;dz<=3;dz++)" not in ecology
 assert "Long.compareUnsigned(other,own)" not in ecology
 assert "willowDrawn" not in ecology
 print("PASS one cached canonical Bloomlands root per real province; cross-parcel slices resolve that same root")
+
+# A miss from a non-forest cross-parcel callback is temporary; only a
+# successful Bloomlands root may be retained in the province cache.
+cache_start = ecology.index("private static MotherWillowRootPosition cachedMotherWillowSite(")
+cache_end = ecology.index("private static MotherWillowRoot motherWillowSite(", cache_start)
+cache = ecology[cache_start:cache_end]
+assert "if (root == null) return null;" in cache
+assert "NO_MOTHER_WILLOW_ROOT" not in ecology
+assert "int centerX,int centerZ,int preferredX,int preferredZ" in cache
+assert "MotherWillowRootPosition candidate = new MotherWillowRootPosition(root.x(),root.z());" in cache
+assert "motherWillowRootAt(" in ecology
+print("PASS Bloomlands root election cannot be poisoned by an early non-forest chunk miss")
