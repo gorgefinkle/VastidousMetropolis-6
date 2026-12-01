@@ -1,4 +1,4 @@
-name: R22 Mother Willow organic GodTree bole and protected writer
+name: R23 Mother Willow canonical root and chunk-slice placement
 
 on:
   push:
@@ -30,10 +30,10 @@ jobs:
       - name: Verify inherited R15 water removal and CreekOrigin separation
         run: python3 QA/R16/no_lakes_waterways_source_audit.py
 
-      - name: Verify R22 exact GodTree geometry and full voxel connectivity
+      - name: Verify R23 full voxel connectivity and chunk-slice parity
         run: sh QA/R22/run_mother_willow_godtree_probe.sh
 
-      - name: Verify R22 bole, leader, leaf-only pendant and no-dither structure
+      - name: Verify R23 bole, leader, leaf-only pendant and no-dither structure
         run: python3 QA/R22/check_mother_willow_godtree_structure.py
 
       - name: Verify Bloomlands root election and independent hard-owner writer mask
@@ -81,37 +81,37 @@ jobs:
           sh QA/R14_8/run_wild_biome_appearance_probe.sh
           sh QA/R14_13/run_wild_biome_production_picker_probe.sh
 
-      - name: Verify embedded R22 plugin version
+      - name: Verify embedded R23 plugin version
         run: |
-          expected='0.1.40-R22-Mother-Willow-GodTree-DEV'
-          jar='target/Metropolis_R22_Mother_Willow_GodTree_DEV.jar'
+          expected='0.1.41-R23-Mother-Willow-Canonical-Slices-DEV'
+          jar='target/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.jar'
           test -f "$jar"
           actual="$(unzip -p "$jar" plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
 
-      - name: Assemble exact R22 package with one JAR and full source
+      - name: Assemble exact R23 package with one JAR and full source
         run: |
           mkdir -p delivery/contents
-          cp target/Metropolis_R22_Mother_Willow_GodTree_DEV.jar delivery/contents/
-          git archive --format=zip --output=delivery/contents/Metropolis_R22_Mother_Willow_GodTree_FULL_SOURCE.zip HEAD
+          cp target/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.jar delivery/contents/
+          git archive --format=zip --output=delivery/contents/Metropolis_R23_Mother_Willow_Canonical_Slices_FULL_SOURCE.zip HEAD
           (cd delivery/contents && sha256sum *.jar *.zip > SHA256SUMS.txt)
-          (cd delivery/contents && zip -q ../Metropolis_R22_Mother_Willow_GodTree_DEV.zip *.jar *.zip SHA256SUMS.txt)
+          (cd delivery/contents && zip -q ../Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip *.jar *.zip SHA256SUMS.txt)
           printf '%s\n' \
-            Metropolis_R22_Mother_Willow_GodTree_DEV.jar \
-            Metropolis_R22_Mother_Willow_GodTree_FULL_SOURCE.zip \
+            Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.jar \
+            Metropolis_R23_Mother_Willow_Canonical_Slices_FULL_SOURCE.zip \
             SHA256SUMS.txt | sort > expected-files.txt
-          unzip -Z1 delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip | sort > actual-files.txt
+          unzip -Z1 delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip | sort > actual-files.txt
           diff -u expected-files.txt actual-files.txt
-          unzip -t delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip
-          sha256sum delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip > delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip.sha256
+          unzip -t delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip
+          sha256sum delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip > delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip.sha256
 
-      - name: Upload R22 delivery
+      - name: Upload R23 delivery
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R22_Mother_Willow_GodTree_DEV
+          name: Metropolis_R23_Mother_Willow_Canonical_Slices_DEV
           path: |
-            delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip
-            delivery/Metropolis_R22_Mother_Willow_GodTree_DEV.zip.sha256
+            delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip
+            delivery/Metropolis_R23_Mother_Willow_Canonical_Slices_DEV.zip.sha256
           if-no-files-found: error
           retention-days: 14
