@@ -6,9 +6,9 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.41-R23-Mother-Willow-Canonical-Slices-DEV</version>
+    <version>0.1.42-R24-Mother-Willow-Root-Gated-Placement-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R23 Mother Willow Canonical Slices)</name>
+    <name>Metropolis for Paper 26.2 (R24 Mother Willow Root-Gated Placement)</name>
     <description>R15 waterway removal, R16 Bloomlands recovery, organic GodTree Mother Willow bole, co-dominant leaders, protected cross-forest crown writing, and natural ocean floor</description>
 
     <properties>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R23_Mother_Willow_Canonical_Slices_DEV</finalName>
+        <finalName>Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
