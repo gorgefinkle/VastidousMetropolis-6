@@ -716,7 +716,7 @@ public final class MotherWillowGeometry {
       // Keep the final point anchored exactly at the world-relative ceiling;
       // the lateral bole can meander, but vertical noise must die away at the tip.
       double verticalNoise=Math.sin(Math.PI*t);
-      double h=275.0*t+(5.0*Math.sin(t*1.75+wind*.15)
+      double h=272.5*t+(5.0*Math.sin(t*1.75+wind*.15)
               +2.5*Math.sin(t*4.15+wind)*t)*verticalNoise;
       nodes[k]=p(cx+swayX,ground+1+h,cz+swayZ);
     }
