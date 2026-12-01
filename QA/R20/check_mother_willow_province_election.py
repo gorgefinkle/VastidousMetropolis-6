@@ -57,3 +57,11 @@ assert "int centerX,int centerZ,int preferredX,int preferredZ" in cache
 assert "MotherWillowRootPosition candidate = new MotherWillowRootPosition(root.x(),root.z());" in cache
 assert "motherWillowRootAt(" in ecology
 print("PASS Bloomlands root election cannot be poisoned by an early non-forest chunk miss")
+
+# The biome-bearing forest chunk itself is checked for a root candidate,
+# not only sparse samples in neighboring cross-parcel callback windows.
+assert "ForestGenerator.willowRootSite(generator,bx+8,bz+8)" in ecology
+assert "localSearch:" in ecology
+assert "for(int lx=0;lx<16;lx++)for(int lz=0;lz<16;lz++)" in ecology
+assert "center[0],center[1],x,z,seed,maxHeight" in ecology
+print("PASS actual Bloomlands forest chunk participates directly in root election")
