@@ -34,7 +34,6 @@ public final class BiomeEcology {
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
         private final ForestGenerator.TreeSite delegate;
         private final Map<Long, Boolean> allowed = new HashMap<>();
-        private final Map<Long, Boolean> willowAllowed = new HashMap<>();
         private final Map<Long, Integer> ground = new HashMap<>();
         CachedTreeSite(ForestGenerator.TreeSite delegate) { this.delegate = delegate; }
         private static long key(int x, int z) {
@@ -46,14 +45,6 @@ public final class BiomeEcology {
             if (cached != null) return cached;
             boolean result = delegate.allows(x, z);
             allowed.put(key, result);
-            return result;
-        }
-        @Override public boolean allowsWillowBlock(int x, int z) {
-            long key = key(x, z);
-            Boolean cached = willowAllowed.get(key);
-            if (cached != null) return cached;
-            boolean result = delegate.allowsWillowBlock(x, z);
-            willowAllowed.put(key, result);
             return result;
         }
         @Override public int groundAt(int x, int z) {
