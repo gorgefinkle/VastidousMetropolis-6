@@ -36,7 +36,7 @@ jobs:
       - name: Verify R24 bole, leader, leaf-only pendant and no-dither structure
         run: python3 QA/R22/check_mother_willow_godtree_structure.py
 
-      - name: Verify Bloomlands root election and independent hard-owner writer mask
+      - name: Verify root-only Bloomlands election and absence of per-block ownership veto
         run: python3 QA/R22/check_mother_willow_placement_and_writer.py
 
       - name: Verify deterministic Bloomlands province anchors
