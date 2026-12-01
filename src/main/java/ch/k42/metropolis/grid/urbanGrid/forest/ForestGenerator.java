@@ -145,6 +145,7 @@ public final class ForestGenerator {
       /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
       static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
       private final MetropolisGenerator generator;
+      private boolean waterSetbackReady;
 
       WildField(long seed) {
          this(seed, true, null);
@@ -243,6 +244,10 @@ public final class ForestGenerator {
             Minions.i("Wilderness final picker sample (" + (sampleSide * sampleSide)
                     + " points): " + finalField);
          }
+         // Do not instantiate/query thousands of world-grid tiles during the
+         // constructor's diagnostic sample; enable the live water policy only
+         // after that report is complete.
+         this.waterSetbackReady = this.generator != null;
       }
 
       /**
@@ -261,7 +266,7 @@ public final class ForestGenerator {
       private void applyLowBiomeWaterSetback(double[] weights, int biomeOrdinal,
                                              int fallbackOrdinal, int x, int z,
                                              double setbackBlocks) {
-         if (this.generator == null || biomeOrdinal >= weights.length
+         if (!this.waterSetbackReady || this.generator == null || biomeOrdinal >= weights.length
                  || weights[biomeOrdinal] <= 0.0
                  || this.generator.getGridProvider() == null) return;
          ch.k42.metropolis.grid.common.Grid tile =
