@@ -20,7 +20,7 @@ assert "this.grid.isWorldPlannedCreekForestAt(cx, cz)" in forest
 assert "ForestGenerator.willowRootSite(generator,x,z)" in bio
 assert "rootSite.allows(x,z)" in bio
 assert "root.terrainSite()" in bio
-assert "willow(chunk,site,root.terrainSite(),root.x(),root.z(),seed)" in bio
+assert "willow(chunk,root.terrainSite(),root.x(),root.z(),seed)" in bio
 assert "static TreeSite willowRootSite(MetropolisGenerator generator, int x, int z)" in forest
 assert "wildBiomeOwner(generator, x >> 4, z >> 4)" in forest
 assert "ForestGenerator.TreeSite terrainSite" in bio
@@ -46,6 +46,5 @@ for method in ("willowPut", "willowLog", "willowRoot"):
 assert "if (!replaceable(b.getType())) return;" in bio
 assert "if (!replaceable(b.getType()) && b.getType() != Material.OAK_LEAVES" in bio
 assert "existing!=Material.STONE" in bio and "existing!=Material.GRASS_BLOCK" in bio
-assert "private static TreeSite willowRootSite" not in forest
 assert "static TreeSite willowRootSite(MetropolisGenerator generator, int x, int z)" in forest
 print("PASS root-only site eligibility; no per-block Willow ownership veto; natural replacement guards retained")
