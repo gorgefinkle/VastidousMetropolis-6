@@ -539,7 +539,7 @@ public final class BiomeEcology {
         b.setType(mat,false);
         if(b.getBlockData() instanceof Orientable d) {d.setAxis(axis);b.setBlockData(d,false);}
     }
-    /** Mother Willow foliage may cross a soft FOREST-region seam, but only on replaceable natural blocks. */
+    /** Mother Willow foliage is limited by the selected landmark site and natural replaceability, not per-column parcel ownership. */
     private static void willowPut(Chunk c, int x, int y, int z, Material mat) {
         if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())) return;
         Block b = c.getBlock(x & 15, y, z & 15);
@@ -551,7 +551,7 @@ public final class BiomeEcology {
         }
     }
 
-    /** Mother Willow wood can cross a soft FOREST-region seam, never a hard owner boundary. */
+    /** Mother Willow wood uses the selected landmark site and natural replaceability, not a second ownership mask. */
     private static void willowLog(Chunk c, int x, int y, int z, Axis axis) {
         if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())) return;
         Block b = c.getBlock(x & 15, y, z & 15);
@@ -564,9 +564,9 @@ public final class BiomeEcology {
         }
     }
 
-    /** Buried Willow anchors may displace only natural soil or survival-mineable
-     * bedrock-family stone. Never tunnel through authored structures, roadways,
-     * liquids or another world's edited blocks; the separate willow write mask owns cell access. */
+    /** Buried Willow anchors may displace only the natural soil/stone palette
+     * beneath the selected landmark site. The root-site election is the single
+     * parcel/ownership decision; this material gate prevents replacing authored blocks. */
     private static void willowRoot(Chunk c,ForestGenerator.TreeSite terrainSite,
                                    int x,int y,int z,Axis axis) {
         if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight()))return;
