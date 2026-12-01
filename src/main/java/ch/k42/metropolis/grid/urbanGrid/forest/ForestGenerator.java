@@ -675,7 +675,7 @@ public final class ForestGenerator {
               ? ctx : new SharedVegetationSite(generator, grid, ctx.terrain);
       placeTrees(chunk, ctx.terrain, portSafe(roots, grid), PluginConfig.getForestTreeDensity());
       WildDecor.populate(chunk, ctx.terrain.getSeed(), decorEnv(generator, portSafe(ctx, grid), ctx.wild, ctx.terrain.getSeed(), grid), PluginConfig.getWildDecorations(), windOrigins(generator));
-      BiomeEcology.decorate(chunk, portSafe(ctx, grid), ctx.wild, generator.getWorldSeed());
+      BiomeEcology.decorate(chunk, portSafe(ctx, grid), ctx.wild, generator.getWorldSeed(), generator);
       Minions.dDistrict("FOREST chunk=(%d,%d) region=%d", chunk.getX(), chunk.getZ(), region.getId());
    }
 
