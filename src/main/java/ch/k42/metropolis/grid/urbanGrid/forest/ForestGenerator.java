@@ -1648,8 +1648,8 @@ public final class ForestGenerator {
    }
 
    /**
-    * Blocks from this column to the nearest edge of the main water: the merged ocean (with any river converging on it) and each
-    * river's own channel. Negative inside the water. Pure in the column; creeks are not counted.
+    * Blocks from this column to the nearest edge of ocean, river, or creek water. The ocean's connected river mouths share one
+    * surface through OceanProvider; standalone river channels and bounded creeks contribute their own edges. Negative inside water.
     */
    private static double waterDistance(UrbanGrid grid, int x, int z) {
       double[] nearest = new double[2];
