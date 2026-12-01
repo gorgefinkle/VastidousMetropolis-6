@@ -30,7 +30,7 @@ public final class BiomeEcology {
     private static final Map<Class<?>, Method> PICK = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> BLOOMLANDS_PROVINCE_CENTER = new ConcurrentHashMap<>();
     private static final int MAX_MOTHER_WILLOW_ROOT_CACHE = 8192;
-    private static final Map<Long, MotherWillowRootPosition> MOTHER_WILLOW_ROOTS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Long, MotherWillowRootPosition> MOTHER_WILLOW_ROOTS = new ConcurrentHashMap<>();
     private static final MotherWillowRootPosition NO_MOTHER_WILLOW_ROOT =
             new MotherWillowRootPosition(Integer.MIN_VALUE, Integer.MIN_VALUE);
 
@@ -486,8 +486,7 @@ public final class BiomeEcology {
         if (MOTHER_WILLOW_ROOTS.size() >= MAX_MOTHER_WILLOW_ROOT_CACHE) {
             MOTHER_WILLOW_ROOTS.clear();
         }
-        MotherWillowRootPosition prior = ((ConcurrentHashMap<Long,MotherWillowRootPosition>) MOTHER_WILLOW_ROOTS)
-                .putIfAbsent(key,candidate);
+        MotherWillowRootPosition prior = MOTHER_WILLOW_ROOTS.putIfAbsent(key,candidate);
         MotherWillowRootPosition result = prior == null ? candidate : prior;
         return result == NO_MOTHER_WILLOW_ROOT ? null : result;
     }
