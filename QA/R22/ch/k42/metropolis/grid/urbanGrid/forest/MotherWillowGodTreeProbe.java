@@ -96,6 +96,45 @@ public final class MotherWillowGodTreeProbe {
         int allComponents=components(blocks,false);
         if(allComponents!=1)throw new AssertionError("complete tree has "+allComponents+" disconnected components");
 
+        // The production decorator does not write across chunk boundaries:
+        // every target chunk independently asks growChunk() for its own
+        // slice. Prove those slices are byte-for-byte the corresponding
+        // portions of the complete tree, including the scaled voxel envelope.
+        Map<Long,Map<Long,Byte>> expectedByChunk=new HashMap<>();
+        for(Map.Entry<Long,Byte> entry:blocks.entrySet()) {
+            int x=decodeX(entry.getKey()),z=decodeZ(entry.getKey());
+            int chunkX=Math.floorDiv(x,16),chunkZ=Math.floorDiv(z,16);
+            long chunkKey=((long)chunkX<<32)^(chunkZ&0xffffffffL);
+            expectedByChunk.computeIfAbsent(chunkKey,k->new HashMap<>()).put(entry.getKey(),entry.getValue());
+        }
+        int[] chunkXs={Math.floorDiv(stats.minX,16),Math.floorDiv(0,16),Math.floorDiv(stats.maxX,16)};
+        int[] chunkZs={Math.floorDiv(stats.minZ,16),Math.floorDiv(0,16),Math.floorDiv(stats.maxZ,16)};
+        int checkedSlices=0;
+        for(int chunkX:chunkXs)for(int chunkZ:chunkZs) {
+            long chunkKey=((long)chunkX<<32)^(chunkZ&0xffffffffL);
+            Map<Long,Byte> expected=expectedByChunk.get(chunkKey);
+            if(expected==null || expected.isEmpty())continue;
+            Map<Long,Byte> actual=new HashMap<>();
+            MotherWillowGeometry.growChunk((x,y,z,state)->{
+                long k=key(x,y,z);
+                byte kind=(byte)(MotherWillowBlockState.isWood(state)?1:2);
+                Byte old=actual.get(k);
+                actual.put(k,old==null?kind:(byte)(old|kind));
+            },land,0,0,-1482741523194359869L,chunkX,chunkZ,maxHeight);
+            if(!actual.equals(expected)) {
+                Set<Long> missing=new HashSet<>(expected.keySet());
+                missing.removeAll(actual.keySet());
+                Set<Long> extra=new HashSet<>(actual.keySet());
+                extra.removeAll(expected.keySet());
+                throw new AssertionError("chunk slice mismatch at "+chunkX+","+chunkZ
+                        +" expected="+expected.size()+" actual="+actual.size()
+                        +" missing="+missing.size()+" extra="+extra.size());
+            }
+            checkedSlices++;
+        }
+        if(checkedSlices<5)throw new AssertionError("too few representative chunk slices checked: "+checkedSlices);
+        System.out.println("PASS chunkSliceParity representativeSlices="+checkedSlices);
+
         for(int ceiling:new int[]{256,320,384}){
             double scale=MotherWillowGeometry.verticalScaleFor(groundY,ceiling);
             double top=groundY+1+MotherWillowGeometry.NOMINAL_VERTICAL_ENVELOPE*scale;
