@@ -12,17 +12,36 @@ assert "(groupX * 2.0 + 1.0) * this.rareCellBlocks" in layers
 assert "public int[] bloomlandsProvinceCenter(int x, int z)" in biomes
 assert "int[] bloomlandsProvinceCenter(int x, int z)" in forest
 assert "private static int[] bloomlandsProvinceCenter(Object wild,int x,int z)" in ecology
-assert "private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite)" in ecology
+
+# A single canonical root is selected by scanning only points that the real
+# production field identifies as Bloomlands and then consulting root ownership.
+assert "private record MotherWillowRoot(int x, int z)" in ecology
 assert "private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator," in ecology
 assert "ForestGenerator.TreeSite terrainSite,Object wild" in ecology
-assert "Map<Long,MotherWillowRoot> willowSites" in ecology
-assert "ForestGenerator.willowRootSite(generator,x,z)" in ecology
-assert "Set<Long> willowDrawn" in ecology
-assert "willowDrawn.add(provinceKey)" in ecology
 assert "hasMotherWillowFootprint(wild,x,z,seed)" in ecology
-assert "spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200" in ecology
+assert "ForestGenerator.willowRootSite(generator,x,z)" in ecology
+assert "rootSite.allows(x,z)" in ecology
 
-# The previous local-minimum ring election is deliberately gone.
+# Neighboring chunk callbacks reuse the same accepted (or rejected) root.
+assert "private record MotherWillowRootPosition(int x, int z)" in ecology
+assert "MAX_MOTHER_WILLOW_ROOT_CACHE = 8192" in ecology
+assert "MOTHER_WILLOW_ROOTS.putIfAbsent(key,candidate)" in ecology
+assert "cachedMotherWillowSite(" in ecology
+assert "MOTHER_WILLOW_ROOTS.clear()" in ecology
+
+# The cross-parcel decorator discovers the same canonical province center and
+# draws one target-chunk slice after the parcel has populated.
+assert "decorateMotherWillowChunk(Chunk chunk,MetropolisGenerator generator)" in ecology
+assert "bloomlandsProvinceCenter(wild,x,z)" in ecology
+assert "MotherWillowGeometry.horizontalReachFor(rootGround,maxHeight)" in ecology
+assert "willow(chunk,terrainSite,root.x(),root.z(),seed)" in ecology
+assert "int provinceSearchReach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+384;" in ecology
+assert "Set<Long> checkedProvinces=new HashSet<>();" in ecology
+assert "Map<Long,MotherWillowRoot> willowSites" not in ecology
+
+# The previous local-minimum ring election and per-chunk willowDrawn set are
+# deliberately gone: root identity is the canonical province's identity.
 assert "for(int dx=-3;dx<=3;dx++)for(int dz=-3;dz<=3;dz++)" not in ecology
 assert "Long.compareUnsigned(other,own)" not in ecology
-print("PASS one canonical interior root election per actual Bloomlands province")
+assert "willowDrawn" not in ecology
+print("PASS one cached canonical Bloomlands root per real province; cross-parcel slices resolve that same root")
