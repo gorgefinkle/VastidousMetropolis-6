@@ -88,6 +88,8 @@ public final class MotherWillowGodTreeProbe {
         if(Math.abs(stats.maxY-target)>2||stats.maxY>=maxHeight)
             throw new AssertionError("crown top must be "+target+", actual "+stats.maxY);
         if(stats.maxRadius/MotherWillowGeometry.trunkRadiusAtFraction(0.0)<10.0)throw new AssertionError("canopy is not sufficiently wide relative to the bole: canopyRadius="+stats.maxRadius+", trunkRadius="+MotherWillowGeometry.trunkRadiusAtFraction(0.0));
+        int safeReach=MotherWillowGeometry.horizontalReachFor(groundY,maxHeight);
+        if(stats.maxRadius>safeReach)throw new AssertionError("dynamic slice reach clips the full tree: radius="+stats.maxRadius+" reach="+safeReach);
         if(stats.maxX-stats.minX<300||stats.maxZ-stats.minZ<300)throw new AssertionError("canopy footprint is too narrow: "+(stats.maxX-stats.minX)+"x"+(stats.maxZ-stats.minZ));
         if(stats.maxRadius+12>MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
             throw new AssertionError("chunk decoration radius too small: treeRadius="
