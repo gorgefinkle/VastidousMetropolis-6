@@ -692,10 +692,9 @@ public final class BiomeEcology {
                                int cx,int cz,long seed) {
         MotherWillowGeometry.growChunk((x,y,z,state)->{
             if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight()))return;
-            // Geometry and root-height decisions use the one canonical root
-            // context for every slice. Only the final write mask is local to
-            // this target chunk, so tile-specific terrain contexts cannot
-            // move or rescale different pieces of the same tree.
+            // Geometry and root-height decisions use the owning-grid terrain
+            // resolver for every slice. This painter intentionally does not
+            // repeat parcel/road/water ownership checks for individual voxels.
             if(MotherWillowBlockState.isWood(state)) {
                 Axis axis=state.endsWith("axis=x]")?Axis.X:state.endsWith("axis=z]")?Axis.Z:Axis.Y;
                 if(y<=terrainSite.groundAt(x,z))willowRoot(c,terrainSite,x,y,z,axis);
@@ -705,8 +704,8 @@ public final class BiomeEcology {
             }
         },new MotherWillowGeometry.Terrain(){
             public int groundAt(int x,int z){return terrainSite.groundAt(x,z);}
-            // Geometry is proposed in full; only the chunk-local sink applies
-            // protected parcel and hard-owner restrictions.
+            // Geometry is proposed in full. The selected root site is the
+            // ownership gate; this callback only bounds geometry to its plan.
             public boolean allows(int x,int z){return true;}
         },cx,cz,seed,c.getX(),c.getZ(),c.getWorld().getMaxHeight());
     }
