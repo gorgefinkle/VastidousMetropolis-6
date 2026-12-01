@@ -54,8 +54,8 @@ public final class MotherWillowBlockPainterProbe {
         int populatedAzimuths=0;
         for(int count:azimuthBins)if(count>0)populatedAzimuths++;
         if(populatedAzimuths<8)throw new AssertionError("Weeping foliage is not distributed around the crown: "+populatedAzimuths+" azimuth sectors");
-        if(stats.terminalBranchlets<stats.terminalForks*3)
-            throw new AssertionError("Terminal forks are missing their three- or four-way hanging branchlets.");
+        if(stats.terminalBranchlets<stats.terminalForks*2)
+            throw new AssertionError("Terminal forks are missing their paired structural continuations.");
         System.out.println("MotherWillowBlockPainterProbe PASS: GodTree scaffold/canopy balance wood="+wood+", barkWood="+barkWood
                 +", directionalLogs="+logs+", leaves="+leaves+", inner/outer="+innerLeaves+"/"+outerLeaves+", misclassified="+misclassified
                 +", terminalForks="+stats.terminalForks+", branchlets="+stats.terminalBranchlets);

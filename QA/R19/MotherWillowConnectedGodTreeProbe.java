@@ -1,0 +1,107 @@
+package ch.k42.metropolis.grid.urbanGrid.forest;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Full-voxel connectivity, world-height and crown-extent regression for R20. */
+public final class MotherWillowConnectedGodTreeProbe {
+    private static final long MASK=0x1fffffL;
+    private static long key(int x,int y,int z) {
+        return ((((long)x+1048576)&MASK)<<42)
+                |(((((long)z+1048576)&MASK)<<21))
+                |(((long)y+1048576)&MASK);
+    }
+    private static int decodeX(long k){return (int)((k>>>42)&MASK)-1048576;}
+    private static int decodeZ(long k){return (int)((k>>>21)&MASK)-1048576;}
+    private static int decodeY(long k){return (int)(k&MASK)-1048576;}
+
+    private static int components(Map<Long,Byte> blocks,boolean woodOnly) {
+        Set<Long> remaining=new HashSet<>(blocks.size());
+        for(Map.Entry<Long,Byte> e:blocks.entrySet())
+            if(!woodOnly||(e.getValue()&1)!=0)remaining.add(e.getKey());
+        int count=0;
+        ArrayDeque<Long> queue=new ArrayDeque<>();
+        while(!remaining.isEmpty()){
+            long first=remaining.iterator().next();
+            remaining.remove(first);
+            queue.add(first);
+            count++;
+            while(!queue.isEmpty()){
+                long k=queue.removeFirst();
+                int x=decodeX(k),y=decodeY(k),z=decodeZ(k);
+                long[] near={key(x+1,y,z),key(x-1,y,z),key(x,y+1,z),
+                        key(x,y-1,z),key(x,y,z+1),key(x,y,z-1)};
+                for(long n:near)if(remaining.remove(n))queue.addLast(n);
+            }
+        }
+        return count;
+    }
+
+    public static void main(String[] args) {
+        final int groundY=64,maxHeight=320;
+        double vertical=MotherWillowGeometry.verticalScaleFor(groundY,maxHeight);
+        double horizontal=MotherWillowGeometry.horizontalScaleFor(vertical);
+        int target=maxHeight-MotherWillowGeometry.BUILD_CEILING_CLEARANCE;
+        double envelopeTop=groundY+1.0+MotherWillowGeometry.NOMINAL_VERTICAL_ENVELOPE*vertical;
+        if(Math.abs(envelopeTop-target)>1.0)throw new AssertionError("nominal height target mismatch");
+        if(horizontal<1.20)throw new AssertionError("horizontal scale too small");
+
+        int[] attach={3,6,9,12,14};
+        for(int n:attach){
+            double trunk=MotherWillowGeometry.trunkRadiusAtNode(n);
+            double bough=MotherWillowGeometry.boughRootRadius(n,.42);
+            if(!(bough>trunk*.30&&bough<=trunk*.52))throw new AssertionError("bough junction ratio "+n);
+        }
+
+        MotherWillowGeometry.Terrain land=new MotherWillowGeometry.Terrain(){
+            public int groundAt(int x,int z){return groundY;}
+            public boolean allows(int x,int z){return true;}
+        };
+        Map<Long,Byte> blocks=new HashMap<>(1_500_000);
+        MotherWillowGeometry.GrowthStats stats=MotherWillowGeometry.growWithStats(
+            (x,y,z,state)->{
+                long k=key(x,y,z);
+                byte kind=(byte)(MotherWillowBlockState.isWood(state)?1:2);
+                Byte old=blocks.get(k);
+                blocks.put(k,old==null?kind:(byte)(old|kind));
+            },land,0,0,-1482741523194359869L,maxHeight);
+
+        if(stats.primaryBoughs!=5)throw new AssertionError("five primary boughs expected");
+        if(stats.primaryForks<15)throw new AssertionError("primary boughs/leaders must fork into major branches: "+stats.primaryForks);
+        if(stats.secondaryForks<40)throw new AssertionError("secondary scaffold must split into subordinate limbs: "+stats.secondaryForks);
+        if(stats.terminalForks<100||stats.terminalBranchlets<300)
+            throw new AssertionError("outer branchlets must resolve into fine terminal forks: "
+                    +stats.terminalForks+"/"+stats.terminalBranchlets);
+        if(Math.abs(stats.maxY-target)>2||stats.maxY>=maxHeight)
+            throw new AssertionError("crown top must be "+target+", actual "+stats.maxY);
+        if(stats.maxRadius+12>MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
+            throw new AssertionError("chunk decoration radius too small: treeRadius="
+                    +stats.maxRadius+" reach="+MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS);
+        if(stats.foliageShoots<24||stats.leafBlocks<600_000)
+            throw new AssertionError("GodTree hanging foliage is too sparse: "+stats.leafBlocks);
+        if(stats.woodBlocks<500_000)throw new AssertionError("woody scaffold too small: "+stats.woodBlocks);
+
+        int woodComponents=components(blocks,true);
+        if(woodComponents!=1)throw new AssertionError("wood skeleton has "+woodComponents+" disconnected components");
+        int allComponents=components(blocks,false);
+        if(allComponents!=1)throw new AssertionError("complete tree has "+allComponents+" disconnected components");
+
+        for(int ceiling:new int[]{256,320,384}){
+            double scale=MotherWillowGeometry.verticalScaleFor(groundY,ceiling);
+            double top=groundY+1+MotherWillowGeometry.NOMINAL_VERTICAL_ENVELOPE*scale;
+            if(Math.abs(top-(ceiling-MotherWillowGeometry.BUILD_CEILING_CLEARANCE))>1.0)
+                throw new AssertionError("world-relative height target failed for "+ceiling);
+        }
+        System.out.println("PASS connectedTree componentsWood="+woodComponents+" componentsAll="+allComponents
+            +" Y="+stats.minY+".."+stats.maxY+"/"+maxHeight+" target="+target
+            +" footprint="+(stats.maxX-stats.minX)+"x"+(stats.maxZ-stats.minZ)
+            +" radialExtent="+String.format(java.util.Locale.ROOT,"%.1f",stats.maxRadius)
+            +" boughs="+stats.primaryBoughs+" forks="+stats.primaryForks+"/"+stats.secondaryForks
+            +"/"+stats.terminalForks+" terminalBranchlets="+stats.terminalBranchlets
+            +" foliageCurtains="+stats.foliageShoots
+            +" leaves="+stats.leafBlocks+" wood="+stats.woodBlocks);
+    }
+}

@@ -111,6 +111,31 @@ final class WildLayers {
       return this.regionLabel((int) Math.floor(qx / this.cellFinal), (int) Math.floor(qz / this.cellFinal));
    }
 
+
+   /**
+    * Stable interior anchor for the 2x2 rare-cell Bloomlands province that
+    * contains this world column. The province lattice is the same warped
+    * rare-region field used by label(); this is placement identity only, not
+    * a requirement that the tree's entire canopy fit inside the biome.
+    */
+   int[] bloomlandsProvinceCenter(int worldX, int worldZ) {
+      double qx = worldX + this.warpBlocks * clamp1(1.6 * this.warpX.fbm(worldX / 700.0, worldZ / 700.0, 2, 0.5));
+      double qz = worldZ + this.warpBlocks * clamp1(1.6 * this.warpZ.fbm(worldX / 700.0 + 9.0, worldZ / 700.0 - 4.0, 2, 0.5));
+      int cellX = (int)Math.floor(qx / this.cellFinal);
+      int cellZ = (int)Math.floor(qz / this.cellFinal);
+      if (this.regionLabel(cellX, cellZ) != WildBiome.BLOOMLANDS.ordinal()
+              || this.rareRegionLabel(cellX, cellZ) != WildBiome.BLOOMLANDS.ordinal()) return null;
+      int rareX = Math.floorDiv(cellX, this.rareCellDivisor);
+      int rareZ = Math.floorDiv(cellZ, this.rareCellDivisor);
+      int groupX = Math.floorDiv(rareX, 2);
+      int groupZ = Math.floorDiv(rareZ, 2);
+      // The midpoint of the selected 2x2 rare-cell province remains well
+      // inside its core despite the bounded domain warp at its boundary.
+      int centerX = (int)Math.floor((groupX * 2.0 + 1.0) * this.rareCellBlocks);
+      int centerZ = (int)Math.floor((groupZ * 2.0 + 1.0) * this.rareCellBlocks);
+      return new int[] { centerX, centerZ };
+   }
+
    /** R30ea majority protection across a 3x3 neighborhood; do not erase broad core cells. */
    private int regionLabel(int x, int z) {
       long key = ((long) x << 32) ^ (z & 0xffffffffL);
