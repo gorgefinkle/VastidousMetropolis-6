@@ -9,7 +9,7 @@ assert "private static void drawMainBole(Maker maker,P[] nodes,double wind)" in 
 assert "double core=12.8*Math.pow(1.0-t,1.24)+1.35;" in geo
 assert "NOMINAL_VERTICAL_ENVELOPE = 275.0" in geo
 assert "int[] crownAttachNodes={4,6,8,10,12,14,16};" in geo
-assert "double[] crownLengths={178,166,158,151,143,132,120};" in geo
+assert "double[] crownLengths={112,106,101,96,91,86,80};" in geo
 assert "int[] leaderAttach={4,9,14};" in geo
 assert "double[] leaderHeights={190,142,92};" in geo
 assert "void leaderStem(P start,double azimuth,double height,double lean,double radius,long salt)" in geo
@@ -24,9 +24,9 @@ assert "riseFraction=.52+rand(hash(tag,23))*.13" in branch
 assert "riseFraction=.42+rand(hash(tag,24))*.12" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.48))]" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.58))]" in branch
-assert "int strands=3+(int)(rand(hash(salt,1))*4);" in branch
-assert "double drop=96.0+rand(hash(sh,4))*88.0*maturity;" in branch
-assert "if(k%3==0)" in branch
+assert "int strands=1+(int)(rand(hash(salt,1))*2);" in branch
+assert "double drop=78.0+rand(hash(sh,4))*62.0*maturity;" in branch
+assert "if(k%4==0)" in branch
 assert "void leafSegment(P a,P b)" in geo
 assert "putThinLeaf" in geo
 assert '"minecraft:yellow_poplar_leaves[persistent=true]"' in geo
