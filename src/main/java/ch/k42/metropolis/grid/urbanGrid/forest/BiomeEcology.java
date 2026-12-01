@@ -798,7 +798,7 @@ public final class BiomeEcology {
                     int[] center=bloomlandsProvinceCenter(wild,x,z);
                     if(center!=null) {
                         long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
-                        int[] root;
+                        MotherWillowRoot root;
                         if(willowSites.containsKey(provinceKey)) {
                             root=willowSites.get(provinceKey);
                         } else {
