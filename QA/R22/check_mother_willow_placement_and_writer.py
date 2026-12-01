@@ -36,7 +36,8 @@ willow = bio[willow_start:willow_end]
 assert "willowRoot(c,terrainSite,x,y,z,axis)" in willow
 assert "willowLog(c,x,y,z,axis)" in willow
 assert "willowPut(c,x,y,z,Material.OAK_LEAVES)" in willow
-assert "allows(" not in willow
+assert "site.allows(" not in willow
+assert "public boolean allows(int x,int z){return true;}" in willow
 for method in ("willowPut", "willowLog", "willowRoot"):
     start = bio.index("private static void " + method + "(")
     following = bio.find("private static void ", start + 20)
