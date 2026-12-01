@@ -736,7 +736,7 @@ public final class BiomeEcology {
         if(wild==null)return;
         long seed=generator.getWorldSeed();
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
-        int reach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200;
+        int reach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+384;
         int spacing=224;
         int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
         int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
