@@ -705,8 +705,8 @@ public final class MotherWillowGeometry {
       double h=185.0*t+7.0*Math.sin(t*1.75+wind*.15)
               +3.0*Math.sin(t*4.15+wind)*t;
       nodes[k]=p(cx+swayX,ground+1+h,cz+swayZ);
-    drawMainBole(m,nodes,wind);
     }
+    drawMainBole(m,nodes,wind);
     // Willows do NOT make one enormous central taproot. Let the fused bole
     // meet a broad, shallow buttress/root plate; widely separated laterals
     // branch downward into several slim sinkers well AWAY from the trunk.
