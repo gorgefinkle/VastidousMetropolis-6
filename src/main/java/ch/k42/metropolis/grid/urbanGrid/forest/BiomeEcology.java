@@ -752,11 +752,15 @@ public final class BiomeEcology {
             long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
             if(!checkedProvinces.add(provinceKey))continue;
             if(terrainSite==null)terrainSite=ForestGenerator.willowTerrainSite(generator);
+            int maxHeight=chunk.getWorld().getMaxHeight();
             MotherWillowRootPosition root=cachedMotherWillowSite(
-                    generator,terrainSite,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
-            if(root!=null && treeNearChunk(chunk,root.x(),root.z(),
-                    MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)) {
-                willow(chunk,terrainSite,root.x(),root.z(),seed);
+                    generator,terrainSite,wild,center[0],center[1],seed,maxHeight);
+            if(root!=null) {
+                int rootGround=terrainSite.groundAt(root.x(),root.z());
+                int reach=MotherWillowGeometry.horizontalReachFor(rootGround,maxHeight);
+                if(treeNearChunk(chunk,root.x(),root.z(),reach)) {
+                    willow(chunk,terrainSite,root.x(),root.z(),seed);
+                }
             }
         }
     }
