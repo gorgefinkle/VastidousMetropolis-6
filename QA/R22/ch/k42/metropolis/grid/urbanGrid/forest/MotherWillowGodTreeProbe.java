@@ -17,6 +17,10 @@ public final class MotherWillowGodTreeProbe {
     private static int decodeX(long k){return (int)((k>>>42)&MASK)-1048576;}
     private static int decodeZ(long k){return (int)((k>>>21)&MASK)-1048576;}
     private static int decodeY(long k){return (int)(k&MASK)-1048576;}
+    private static long chunkDistanceSquared(long key) {
+        long x=(int)(key>>32),z=(int)key;
+        return x*x+z*z;
+    }
 
     private static int components(Map<Long,Byte> blocks,boolean woodOnly) {
         Set<Long> remaining=new HashSet<>(blocks.size());
@@ -110,18 +114,20 @@ public final class MotherWillowGodTreeProbe {
         Set<Long> targetChunks=new HashSet<>();
         long centerChunk=((long)Math.floorDiv(0,16)<<32)^(Math.floorDiv(0,16)&0xffffffffL);
         if(expectedByChunk.containsKey(centerChunk))targetChunks.add(centerChunk);
-        // Select the farthest actually occupied chunk in each quadrant. The
-        // canopy/root footprint is irregular, so combinations of min/max X
-        // and Z can point at empty corner chunks and invalidate the probe.
-        for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
-            long bestKey=0;long bestDistance=-1;
-            for(long candidate:expectedByChunk.keySet()) {
-                int chunkX=(int)(candidate>>32),chunkZ=(int)candidate;
-                if(Integer.signum(chunkX)!=sx || Integer.signum(chunkZ)!=sz)continue;
-                long distance=(long)chunkX*chunkX+(long)chunkZ*chunkZ;
-                if(distance>bestDistance){bestDistance=distance;bestKey=candidate;}
+        // Select spatially separated occupied chunks, rather than assuming
+        // the irregular crown has blocks at the Cartesian min/max corners.
+        java.util.List<Long> candidates=new java.util.ArrayList<>(expectedByChunk.keySet());
+        candidates.sort((a,b)->Long.compare(chunkDistanceSquared(b),chunkDistanceSquared(a)));
+        for(long candidate:candidates) {
+            int cx=(int)(candidate>>32),cz=(int)candidate;
+            boolean separated=true;
+            for(long selected:targetChunks) {
+                int sx=(int)(selected>>32),sz=(int)selected;
+                long dx=(long)cx-sx,dz=(long)cz-sz;
+                if(dx*dx+dz*dz<64L){separated=false;break;}
             }
-            if(bestDistance>=0)targetChunks.add(bestKey);
+            if(separated)targetChunks.add(candidate);
+            if(targetChunks.size()>=9)break;
         }
         int checkedSlices=0;
         for(long chunkKey:targetChunks) {
