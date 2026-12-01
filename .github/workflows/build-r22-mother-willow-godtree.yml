@@ -39,6 +39,9 @@ jobs:
       - name: Verify root-only Bloomlands election and absence of per-block ownership veto
         run: python3 QA/R22/check_mother_willow_placement_and_writer.py
 
+      - name: Verify Bloomlands low-biome water setback
+        run: python3 QA/R24/check_low_biome_water_setback.py
+
       - name: Verify deterministic Bloomlands province anchors
         run: |
           mkdir -p target/qa-r22-provinces
