@@ -13,7 +13,8 @@ assert "public int[] bloomlandsProvinceCenter(int x, int z)" in biomes
 assert "int[] bloomlandsProvinceCenter(int x, int z)" in forest
 assert "private static int[] bloomlandsProvinceCenter(Object wild,int x,int z)" in ecology
 assert "private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite)" in ecology
-assert "private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,Object wild," in ecology
+assert "private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator," in ecology
+assert "ForestGenerator.TreeSite terrainSite,Object wild" in ecology
 assert "Map<Long,MotherWillowRoot> willowSites" in ecology
 assert "ForestGenerator.willowRootSite(generator,x,z)" in ecology
 assert "Set<Long> willowDrawn" in ecology
