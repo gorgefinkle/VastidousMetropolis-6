@@ -467,7 +467,8 @@ public final class BiomeEcology {
      */
     private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite) {}
 
-    private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,Object wild,
+    private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,
+                                                       ForestGenerator.TreeSite terrainSite,Object wild,
                                                        int centerX,int centerZ,long seed,int maxHeight) {
         // Root selection is resolved against the grid that owns the candidate,
         // never against the unrelated target chunk's local forest context.
@@ -485,9 +486,9 @@ public final class BiomeEcology {
             if(!hasMotherWillowFootprint(wild,x,z,seed))continue;
             ForestGenerator.TreeSite rootSite=ForestGenerator.willowRootSite(generator,x,z);
             if(rootSite==null || !rootSite.allows(x,z))continue;
-            int ground=rootSite.groundAt(x,z);
+            int ground=terrainSite.groundAt(x,z);
             if(ground+190>=maxHeight-3)continue;
-            return new MotherWillowRoot(x,z,rootSite);
+            return new MotherWillowRoot(x,z,terrainSite);
         }
         return null;
     }
@@ -780,6 +781,7 @@ public final class BiomeEcology {
         if(wild==null || site==null)return;
         CachedTreeSite cachedSite = new CachedTreeSite(site);
         site = cachedSite;
+        ForestGenerator.TreeSite willowTerrain = ForestGenerator.willowTerrainSite(generator);
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
         Map<Long,MotherWillowRoot> willowSites=new HashMap<>();
         Set<Long> willowDrawn=new HashSet<>();
@@ -802,7 +804,7 @@ public final class BiomeEcology {
                         if(willowSites.containsKey(provinceKey)) {
                             root=willowSites.get(provinceKey);
                         } else {
-                            root=motherWillowSite(generator,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
+                            root=motherWillowSite(generator,willowTerrain,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
                             willowSites.put(provinceKey,root);
                         }
                         if(root!=null && treeNearChunk(chunk,root.x(),root.z(),MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
