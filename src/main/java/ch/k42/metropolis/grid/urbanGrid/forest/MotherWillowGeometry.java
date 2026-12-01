@@ -130,7 +130,7 @@ public final class MotherWillowGeometry {
           int centerX,int centerZ,int anchorY,int buildMaxHeight,double horizontalScale,double verticalScale) {
       this.out=out;this.land=land;this.seed=seed;this.x0=x0;this.x1=x1;this.z0=z0;this.z1=z1;this.stats=stats;
       this.centerX=centerX;this.centerZ=centerZ;this.anchorY=anchorY;this.buildMaxHeight=buildMaxHeight;
-      this.sourceTopY=anchorY+(buildMaxHeight-BUILD_CEILING_CLEARANCE-anchorY)/verticalScale-1.0;
+      this.sourceTopY=anchorY+(buildMaxHeight-BUILD_CEILING_CLEARANCE-anchorY)/verticalScale-10.0;
       this.horizontalScale=horizontalScale;this.verticalScale=verticalScale;
       // Invert the transformed voxel footprint, not just its center.
       double half=(horizontalScale+1.0)*.5;
@@ -363,8 +363,8 @@ public final class MotherWillowGeometry {
       double sideSign=(rand(hash(salt,32))<.5?-1.0:1.0);
       double bearing=azimuth+sideSign*(.88+rand(hash(child,4))*.34)
               +Math.sin(phase+sideSign)*.15;
-      double childLength=66.0+rand(hash(child,5))*24.0;
-      double childRadius=Math.max(2.4,radius*.46);
+      double childLength=52.0+rand(hash(child,5))*16.0;
+      double childRadius=Math.max(1.9,radius*.42);
       branch(branchStart,bearing,1.02+rand(hash(child,6))*.12,
              childLength,childRadius,0,child);
       // The leader itself continues into a split crown rather than ending in
@@ -413,18 +413,18 @@ public final class MotherWillowGeometry {
       // Willow foliage is carried by many overlapping sprays, not a few thin
       // strings. Every spray has a complete leaf spine and close-set clusters;
       // varying drop, fan and cluster size makes an irregular hanging curtain.
-      int strands=3+(int)(rand(hash(salt,1))*4);
+      int strands=1+(int)(rand(hash(salt,1))*2);
       if(stats!=null)stats.foliageShoots+=strands;
       leafCluster(from,1.7+rand(hash(salt,9))*.7,hash(salt,10));
       for(int j=0;j<strands;j++) {
         long sh=hash(salt,71+j);
         double az=rand(hash(sh,2))*Math.PI*2.0;
-        double outward=3.5+rand(hash(sh,3))*13.0*maturity;
-        double drop=96.0+rand(hash(sh,4))*88.0*maturity;
+        double outward=2.5+rand(hash(sh,3))*8.0*maturity;
+        double drop=78.0+rand(hash(sh,4))*62.0*maturity;
         double sway=rand(hash(sh,5))*Math.PI*2.0;
         double sweep=(rand(hash(sh,6))-.5)*.30;
         P prev=from;
-        int samples=Math.max(54,(int)Math.ceil(drop/1.65));
+        int samples=Math.max(40,(int)Math.ceil(drop/2.1));
         for(int k=1;k<=samples;k++) {
           double t=k/(double)samples;
           double side=Math.sin(sway+t*5.4)*(.35+2.7*t)
@@ -435,22 +435,22 @@ public final class MotherWillowGeometry {
                   from.y-drop*(.70*t+.30*t*t),
                   from.z+Math.sin(az)*(outward*t+side+arc)+Math.cos(az)*fan);
           leafSegment(prev,cur);
-          if(k%3==0) {
-            double cluster=1.75+rand(hash(sh,k+101))*1.15*maturity;
+          if(k%4==0) {
+            double cluster=1.55+rand(hash(sh,k+101))*.72*maturity;
             leafCluster(cur,cluster,hash(sh,k+201));
           }
-          if(k%9==0 && rand(hash(sh,k+301))<.56) {
-            double sideLen=1.2+rand(hash(sh,k+302))*3.2;
+          if(k%14==0 && rand(hash(sh,k+301))<.48) {
+            double sideLen=.9+rand(hash(sh,k+302))*2.2;
             double sign=rand(hash(sh,k+303))<.5?-1.0:1.0;
             P bud=cur.add(-Math.sin(az)*sideLen*sign,
                     -.8-rand(hash(sh,k+304))*2.2,
                     Math.cos(az)*sideLen*sign);
             leafSegment(cur,bud);
-            leafCluster(bud,1.45+rand(hash(sh,k+305))*1.15,hash(sh,k+306));
+            leafCluster(bud,1.25+rand(hash(sh,k+305))*.75,hash(sh,k+306));
           }
           prev=cur;
         }
-        leafCluster(prev,1.8+rand(hash(sh,602))*.9,hash(sh,603));
+        leafCluster(prev,1.45+rand(hash(sh,602))*.65,hash(sh,603));
       }
     }
     /**
@@ -568,7 +568,7 @@ public final class MotherWillowGeometry {
         long child=hash(tag,9301+j);
         double centred=j-(children-1)*.5;
         double angle=azimuth+centred*fan+(rand(hash(child,4))-.5)*.30;
-        double childLength=length*(order==0?.43:.40)*(.82+rand(hash(child,5))*.30);
+        double childLength=length*(order==0?.32:.30)*(.82+rand(hash(child,5))*.30);
         double childRadius=Math.max(.78,parentTip*share*(.90+rand(hash(child,6))*.16));
         branch(pts[steps],angle,.12+rand(hash(child,7))*.17,childLength,childRadius,order+1,child);
       }
@@ -796,7 +796,7 @@ public final class MotherWillowGeometry {
     // the foliage sprays, not the wooden skeleton, supply most of the canopy.
     int[] crownAttachNodes={4,6,8,10,12,14,16};
     double[] crownAzimuths={.18,1.05,1.92,2.79,3.68,4.57,5.43};
-    double[] crownLengths={178,166,158,151,143,132,120};
+    double[] crownLengths={112,106,101,96,91,86,80};
     for(int i=0;i<crownAttachNodes.length;i++){
       long bh=hash(s,0x57494C4C4F5700L+i);
       int attach=crownAttachNodes[i];
@@ -816,8 +816,8 @@ public final class MotherWillowGeometry {
     // rounded top. They are subordinate stems, not trunk-sized wooden forks.
     int[] leaderAttach={4,9,14};
     double[] leaderAzimuths={2.48,5.36,.22};
-    double[] leaderHeights={190,142,92};
-    double[] leaderLeans={36,29,22};
+    double[] leaderHeights={176,130,86};
+    double[] leaderLeans={29,24,18};
     for(int i=0;i<leaderAttach.length;i++){
       long sh=hash(s,900+i);
       int attach=leaderAttach[i];
