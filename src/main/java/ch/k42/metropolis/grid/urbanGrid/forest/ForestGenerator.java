@@ -253,10 +253,6 @@ public final class ForestGenerator {
       }
 
       /**
-       * The biome weights at a column, kept away from the cities and farms and pulled toward the biome cores: the one answer
-       * inland wilderness and the river and ocean shores both read, so the two meet without a seam.
-       */
-      /**
        * Apply the shoreline setback to the one currently identified low-landmark
        * habitat. The policy is deliberately central to sharp(), so terrain relief,
        * surface biome selection, ecology placement and province-root selection all
