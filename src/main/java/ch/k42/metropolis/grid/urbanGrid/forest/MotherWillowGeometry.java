@@ -409,7 +409,6 @@ public final class MotherWillowGeometry {
       bulb(center,radius,false,salt,"y");
     }
 
-     */
     void foliage(P from,long salt,double maturity) {
       int strands=1+(int)(rand(hash(salt,1))*3);
       if(stats!=null)stats.foliageShoots+=strands;
