@@ -37,6 +37,12 @@ public final class MotherWillowGeometry {
   static double horizontalScaleFor(double verticalScale) {
     return clamp(1.25 + Math.max(0.0, verticalScale - 1.0) * 0.22, 1.20, 1.48);
   }
+  /** Conservative world-space radius of the transformed willow envelope. */
+  static int horizontalReachFor(int groundY,int buildMaxHeight) {
+    double vertical=verticalScaleFor(groundY,buildMaxHeight);
+    if(vertical<=0.0)return 0;
+    return (int)Math.ceil(208.0*horizontalScaleFor(vertical)+12.0);
+  }
   static double trunkRadiusAtNode(int node) {
     return trunkRadiusAtFraction(node / 19.0);
   }
@@ -658,6 +664,16 @@ public final class MotherWillowGeometry {
    * around the wood; their strength fades as the trunk tapers into its crown.
    */
   private static void drawMainBole(Maker maker,P[] nodes,double wind) {
+    // The bole is narrow and central. Reject the entire swept-surface pass for
+    // remote chunks before its expensive per-Y centreline inversion.
+    double boleMinX=Double.POSITIVE_INFINITY,boleMaxX=Double.NEGATIVE_INFINITY;
+    double boleMinZ=Double.POSITIVE_INFINITY,boleMaxZ=Double.NEGATIVE_INFINITY;
+    for(P node:nodes) {
+      boleMinX=Math.min(boleMinX,node.x); boleMaxX=Math.max(boleMaxX,node.x);
+      boleMinZ=Math.min(boleMinZ,node.z); boleMaxZ=Math.max(boleMaxZ,node.z);
+    }
+    if(!maker.sourceAabbIntersects(boleMinX-22.0,boleMaxX+22.0,
+            boleMinZ-22.0,boleMaxZ+22.0))return;
     int y0=(int)Math.floor(nodes[0].y),y1=(int)Math.ceil(nodes[nodes.length-1].y);
     for(int y=y0;y<=y1;y++) {
       double lo=0.0,hi=1.0;
@@ -749,6 +765,13 @@ public final class MotherWillowGeometry {
     int anchorY=groundY+1;
     double verticalScale=verticalScaleFor(groundY,buildMaxHeight);
     if(verticalScale<=0.0)return;
+    if(x0!=Integer.MIN_VALUE && z0!=Integer.MIN_VALUE) {
+      int reach=horizontalReachFor(groundY,buildMaxHeight);
+      int nearestX=Math.max(x0,Math.min(x1,cx));
+      int nearestZ=Math.max(z0,Math.min(z1,cz));
+      long dx=(long)nearestX-cx,dz=(long)nearestZ-cz;
+      if(dx*dx+dz*dz>(long)reach*reach)return;
+    }
     double horizontalScale=horizontalScaleFor(verticalScale);
     Maker m=new Maker(out,land,s,x0,x1,z0,z1,stats,cx,cz,anchorY,
             buildMaxHeight,horizontalScale,verticalScale);
