@@ -222,6 +222,7 @@ public final class MotherWillowGeometry {
      * The bole is rendered as an overlapping chain of large, slightly
      * asymmetric volumes along a curved centreline. Bulges at the node
      * junctions create a fused, old-growth trunk rather than stacked rings.
+      */
     static P catmull(P p0,P p1,P p2,P p3,double t) {
       double t2=t*t,t3=t2*t;
       double x=.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
@@ -236,11 +237,12 @@ public final class MotherWillowGeometry {
       P p0=path[Math.max(0,seg-1)],p1=path[seg],p2=path[seg+1],p3=path[Math.min(path.length-1,seg+2)];
       return catmull(p0,p1,p2,p3,t);
     }
-     */
+
     /**
      * Rasterizes one complete curved leader as a continuously swept, tapered
      * cross-section. This avoids the visible joints made by joining several
      * independent cylindrical trunk segments at the main fork.
+     */
     void trunkPath(P[] path,double[] radii,long salt) {
       double firstY=path[0].y,lastY=path[path.length-1].y;
       int y0=(int)Math.floor(firstY),y1=(int)Math.ceil(lastY);
