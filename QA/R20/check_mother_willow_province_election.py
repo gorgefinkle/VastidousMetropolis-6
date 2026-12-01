@@ -65,3 +65,10 @@ assert "localSearch:" in ecology
 assert "for(int lx=0;lx<16;lx++)for(int lz=0;lz<16;lz++)" in ecology
 assert "center[0],center[1],x,z,seed,maxHeight" in ecology
 print("PASS actual Bloomlands forest chunk participates directly in root election")
+
+# The picker may select blended Bloomlands fringe columns outside the discrete
+# rare-cell core; resolve those to the nearest canonical anchor.
+assert "for(int radius=64;radius<=384;radius+=64)" in ecology
+assert "int[] direct=(int[])m.invoke(wild,x,z);" in ecology
+assert "if(direct!=null)return direct;" in ecology
+print("PASS blended Bloomlands fringe selections are not dropped for lacking a local core label")
