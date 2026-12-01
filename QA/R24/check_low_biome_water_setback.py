@@ -4,7 +4,9 @@ source = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/ForestGener
 
 # The production WildField must retain its generator so the actual water plan
 # can be consulted. The seed-only constructors remain available for offline QA.
-assert "private final MetropolisGenerator generator;" in source
+assert "WeakReference<MetropolisGenerator> generatorRef" in source
+assert "this.waterSetbackReady = this.generatorRef != null;" in source
+assert "MetropolisGenerator generator = this.generatorRef == null ? null : this.generatorRef.get();" in source
 assert "WildField(MetropolisGenerator generator)" in source
 assert "f = new WildField(generator);" in source
 assert "WildField(long seed, boolean reportToServerLog)" in source
