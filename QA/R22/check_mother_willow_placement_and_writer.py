@@ -36,7 +36,7 @@ assert "owner.getContext() == ContextType.FOREST" in forest
 willow_start = bio.index("private static void willow(Chunk")
 willow_end = bio.index("/** Varied limestone/tuff boulders", willow_start)
 willow = bio[willow_start:willow_end]
-assert "site.allowsWillowBlock(x,z)" in willow
+assert "writerSite.allowsWillowBlock(x,z)" in willow
 assert "willowRoot(c,writerSite,terrainSite,x,y,z,axis)" in willow
 assert "willowLog(c,writerSite,x,y,z,axis)" in willow
 assert "willowPut(c,writerSite,x,y,z,Material.OAK_LEAVES)" in willow
