@@ -736,16 +736,16 @@ public final class BiomeEcology {
         if(wild==null)return;
         long seed=generator.getWorldSeed();
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
-        int reach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+384;
+        int provinceSearchReach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+384;
         int spacing=224;
-        int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
-        int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
+        int minCX=Math.floorDiv(bx-provinceSearchReach,spacing),maxCX=Math.floorDiv(bx+15+provinceSearchReach,spacing);
+        int minCZ=Math.floorDiv(bz-provinceSearchReach,spacing),maxCZ=Math.floorDiv(bz+15+provinceSearchReach,spacing);
         ForestGenerator.TreeSite terrainSite=null;
         Set<Long> checkedProvinces=new HashSet<>();
         for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
             int x=decorationCellX(seed,gx,gz,spacing);
             int z=decorationCellZ(seed,gx,gz,spacing);
-            if(Math.abs(x-(bx+8))>reach+9||Math.abs(z-(bz+8))>reach+9)continue;
+            if(Math.abs(x-(bx+8))>provinceSearchReach+9||Math.abs(z-(bz+8))>provinceSearchReach+9)continue;
             if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)continue;
             int[] center=bloomlandsProvinceCenter(wild,x,z);
             if(center==null)continue;
