@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.forest;
 
 import ch.k42.metropolis.grid.urbanGrid.wild.WildBiome;
+import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildRelief;
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -464,11 +465,12 @@ public final class BiomeEcology {
      * The small fallback lattice handles a centre that coincides with a road,
      * city, farm, or water parcel without imposing a tree-sized biome radius.
      */
-    private static int[] motherWillowSite(Object wild,ForestGenerator.TreeSite site,
-                                          int centerX,int centerZ,long seed,int maxHeight) {
-        // The province centre is preferred. Only move outward when that exact
-        // point is protected or too high; this keeps the trunk/crown centred
-        // instead of needlessly pushing a large tree toward the biome edge.
+    private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite) {}
+
+    private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,Object wild,
+                                                       int centerX,int centerZ,long seed,int maxHeight) {
+        // Root selection is resolved against the grid that owns the candidate,
+        // never against the unrelated target chunk's local forest context.
         int[][] offsets={
             {0,0},
             {128,0},{-128,0},{0,128},{0,-128},
@@ -480,10 +482,12 @@ public final class BiomeEcology {
         };
         for(int[] offset:offsets){
             int x=centerX+offset[0],z=centerZ+offset[1];
-            if(!hasMotherWillowFootprint(wild,x,z,seed) || !site.allows(x,z))continue;
-            int ground=site.groundAt(x,z);
+            if(!hasMotherWillowFootprint(wild,x,z,seed))continue;
+            ForestGenerator.TreeSite rootSite=ForestGenerator.willowRootSite(generator,x,z);
+            if(rootSite==null || !rootSite.allows(x,z))continue;
+            int ground=rootSite.groundAt(x,z);
             if(ground+190>=maxHeight-3)continue;
-            return new int[]{x,z};
+            return new MotherWillowRoot(x,z,rootSite);
         }
         return null;
     }
@@ -573,9 +577,12 @@ public final class BiomeEcology {
     /** Buried Willow anchors may displace only natural soil or survival-mineable
      * bedrock-family stone. Never tunnel through authored structures, roadways,
      * liquids or another world's edited blocks; the separate willow write mask owns cell access. */
-    private static void willowRoot(Chunk c,ForestGenerator.TreeSite site,int x,int y,int z,Axis axis) {
-        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allowsWillowBlock(x,z))return;
-        if(y>site.groundAt(x,z) || y<site.groundAt(x,z)-24)return;
+    private static void willowRoot(Chunk c,ForestGenerator.TreeSite writerSite,
+                                   ForestGenerator.TreeSite terrainSite,int x,int y,int z,Axis axis) {
+        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
+                ||!writerSite.allowsWillowBlock(x,z))return;
+        int ground=terrainSite.groundAt(x,z);
+        if(y>ground || y<ground-24)return;
         Block b=c.getBlock(x&15,y,z&15);
         Material existing=b.getType();
         if(existing!=Material.STONE && existing!=Material.DIORITE && existing!=Material.ANDESITE
@@ -692,27 +699,26 @@ public final class BiomeEcology {
         return false;
     }
 
-    private static void willow(Chunk c,ForestGenerator.TreeSite site,int cx,int cz,long seed) {
+    private static void willow(Chunk c,ForestGenerator.TreeSite writerSite,
+                               ForestGenerator.TreeSite terrainSite,int cx,int cz,long seed) {
         MotherWillowGeometry.growChunk((x,y,z,state)->{
-            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allowsWillowBlock(x,z))return;
-            // MotherWillowGeometry emits poplar_log/poplar_wood states.
-            // Treating only the obsolete oak_log prefix as wood silently
-            // converted every trunk and branch voxel into OAK_LEAVES.
+            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
+                    ||!writerSite.allowsWillowBlock(x,z))return;
+            // Geometry and root-height decisions use the one canonical root
+            // context for every slice. Only the final write mask is local to
+            // this target chunk, so tile-specific terrain contexts cannot
+            // move or rescale different pieces of the same tree.
             if(MotherWillowBlockState.isWood(state)) {
                 Axis axis=state.endsWith("axis=x]")?Axis.X:state.endsWith("axis=z]")?Axis.Z:Axis.Y;
-                if(y<=site.groundAt(x,z))willowRoot(c,site,x,y,z,axis);
-                // One coherent wood material from buried root plate through
-                // bole and every scaffold limb: no separate bark/wood palette.
-                else willowLog(c,site,x,y,z,axis);
+                if(y<=terrainSite.groundAt(x,z))willowRoot(c,writerSite,terrainSite,x,y,z,axis);
+                else willowLog(c,writerSite,x,y,z,axis);
             } else if(MotherWillowBlockState.isLeaves(state)) {
-                willowPut(c,site,x,y,z,Material.OAK_LEAVES);
+                willowPut(c,writerSite,x,y,z,Material.OAK_LEAVES);
             }
         },new MotherWillowGeometry.Terrain(){
-            public int groundAt(int x,int z){return site.groundAt(x,z);}
-            // Generate the complete natural crown/scaffold even where it
-            // crosses a forest-owner seam. The sink above still enforces the
-            // hard parcel mask block-by-block, so roads/cities/farms/water
-            // remain protected without turning biome edges into tree shears.
+            public int groundAt(int x,int z){return terrainSite.groundAt(x,z);}
+            // Geometry is proposed in full; only the chunk-local sink applies
+            // protected parcel and hard-owner restrictions.
             public boolean allows(int x,int z){return true;}
         },cx,cz,seed,c.getX(),c.getZ(),c.getWorld().getMaxHeight());
     }
@@ -769,12 +775,13 @@ public final class BiomeEcology {
         },cx,cz,seed,c.getX(),c.getZ());
     }
     /** Uses the already-decided wild biome, never registers or reallocates regions. */
-    public static void decorate(Chunk chunk,ForestGenerator.TreeSite site,Object wild,long seed) {
+    public static void decorate(Chunk chunk,ForestGenerator.TreeSite site,Object wild,long seed,
+                                MetropolisGenerator generator) {
         if(wild==null || site==null)return;
         CachedTreeSite cachedSite = new CachedTreeSite(site);
         site = cachedSite;
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
-        Map<Long,int[]> willowSites=new HashMap<>();
+        Map<Long,MotherWillowRoot> willowSites=new HashMap<>();
         Set<Long> willowDrawn=new HashSet<>();
         // Each rare Bloomlands province has one canonical root; intersecting chunks draw only their own slices.
         for(int spacing:new int[]{72,224,112,48,32,28}) {
@@ -795,12 +802,12 @@ public final class BiomeEcology {
                         if(willowSites.containsKey(provinceKey)) {
                             root=willowSites.get(provinceKey);
                         } else {
-                            root=motherWillowSite(wild,site,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
+                            root=motherWillowSite(generator,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
                             willowSites.put(provinceKey,root);
                         }
-                        if(root!=null && treeNearChunk(chunk,root[0],root[1],MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
+                        if(root!=null && treeNearChunk(chunk,root.x(),root.z(),MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
                                 && willowDrawn.add(provinceKey)) {
-                            willow(chunk,site,root[0],root[1],seed);
+                            willow(chunk,site,root.terrainSite(),root.x(),root.z(),seed);
                         }
                     }
                 }
