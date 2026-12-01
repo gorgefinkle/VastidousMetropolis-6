@@ -713,8 +713,11 @@ public final class MotherWillowGeometry {
               +5.5*Math.sin(k*.31+wind*.7)*t+1.8*Math.sin(k*.67+wind);
       double swayZ=14.0*Math.cos(wind*.8+t*2.75)*Math.sin(Math.PI*t)
               +4.5*Math.cos(k*.28+wind)*t+1.6*Math.cos(k*.59+wind*.4);
-      double h=275.0*t+5.0*Math.sin(t*1.75+wind*.15)
-              +2.5*Math.sin(t*4.15+wind)*t;
+      // Keep the final point anchored exactly at the world-relative ceiling;
+      // the lateral bole can meander, but vertical noise must die away at the tip.
+      double verticalNoise=Math.sin(Math.PI*t);
+      double h=275.0*t+(5.0*Math.sin(t*1.75+wind*.15)
+              +2.5*Math.sin(t*4.15+wind)*t)*verticalNoise;
       nodes[k]=p(cx+swayX,ground+1+h,cz+swayZ);
     }
     drawMainBole(m,nodes,wind);
