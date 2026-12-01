@@ -139,12 +139,26 @@ public final class ForestGenerator {
       private static final int NODE = 16;
       private final java.util.concurrent.ConcurrentHashMap<Long, double[]> nodes = new java.util.concurrent.ConcurrentHashMap<Long, double[]>();
 
+      /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
+      static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
+      private final MetropolisGenerator generator;
+
       WildField(long seed) {
-         this(seed, true);
+         this(seed, true, null);
+      }
+
+      /** Production field retains the generator so the biome picker can consult the actual local water plan. */
+      WildField(MetropolisGenerator generator) {
+         this(generator.getWorldSeed(), true, generator);
       }
 
       /** Offline QA constructor; it builds the identical field but suppresses Bukkit logger access. */
       WildField(long seed, boolean reportToServerLog) {
+         this(seed, reportToServerLog, null);
+      }
+
+      private WildField(long seed, boolean reportToServerLog, MetropolisGenerator generator) {
+         this.generator = generator;
          this.smoothBlocks = PluginConfig.getWildSmoothBlocks();
          this.mergeBlocks = PluginConfig.getWildMesaDesertMerge();
          this.mergeX = new Noise2D(seed ^ 0x4D45524745584CL);
@@ -232,10 +246,42 @@ public final class ForestGenerator {
        * The biome weights at a column, kept away from the cities and farms and pulled toward the biome cores: the one answer
        * inland wilderness and the river and ocean shores both read, so the two meet without a seam.
        */
+      /**
+       * Apply the shoreline setback to the one currently identified low-landmark
+       * habitat. The policy is deliberately central to sharp(), so terrain relief,
+       * surface biome selection, ecology placement and province-root selection all
+       * see the same inland-shifted Bloomlands field.
+       *
+       * Keep this helper biome-parameterized for future low biomes, but only
+       * Bloomlands is registered here until another habitat is explicitly identified.
+       */
+      private void applyLowBiomeWaterSetback(double[] weights, int biomeOrdinal,
+                                             int fallbackOrdinal, int x, int z,
+                                             double setbackBlocks) {
+         if (this.generator == null || biomeOrdinal >= weights.length
+                 || weights[biomeOrdinal] <= 0.0
+                 || this.generator.getGridProvider() == null) return;
+         ch.k42.metropolis.grid.common.Grid tile =
+                 this.generator.getGridProvider().getGrid(x >> 4, z >> 4);
+         if (!(tile instanceof UrbanGrid grid)) return;
+         // waterDistance() is signed from the actual ocean/river/creek edge;
+         // requiring the distance to exceed the setback moves the low biome
+         // inland instead of changing the water's height or painting its bank.
+         if (waterDistance(grid, x, z) < setbackBlocks) {
+            weights[fallbackOrdinal] += weights[biomeOrdinal];
+            weights[biomeOrdinal] = 0.0;
+         }
+      }
+
       double[] sharp(int x, int z) {
          double[] raw = this.kept(x, z);
          double[] out = new double[raw.length];
          WildBiomes.sharpen(raw, out);
+         // Current shoreline-height conflict: Bloomlands only. Future low
+         // biomes can be added to the same helper with their own fallback and
+         // clearance once they are identified; do not blanket-shift all biomes.
+         this.applyLowBiomeWaterSetback(out, WildBiome.BLOOMLANDS.ordinal(),
+                 WildBiome.FOREST.ordinal(), x, z, BLOOMLANDS_WATER_SETBACK_BLOCKS);
          return out;
       }
 
@@ -441,7 +487,7 @@ public final class ForestGenerator {
       }
       WildField f = WILDS.get(generator);
       if (f == null) {
-         f = new WildField(generator.getWorldSeed());
+         f = new WildField(generator);
          WILDS.put(generator, f);
          configureWildTerrain(f,terrainFor(generator));
       }
