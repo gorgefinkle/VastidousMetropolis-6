@@ -138,6 +138,9 @@ public final class ForestGenerator {
       final int smoothBlocks;
       private static final int NODE = 16;
       private final java.util.concurrent.ConcurrentHashMap<Long, double[]> nodes = new java.util.concurrent.ConcurrentHashMap<Long, double[]>();
+      /** Cache the small Bloomlands-only water-clearance decision per world column. */
+      private final java.util.concurrent.ConcurrentHashMap<Long, Boolean> bloomlandsWaterBlocked =
+              new java.util.concurrent.ConcurrentHashMap<Long, Boolean>();
 
       /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
       static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
@@ -267,7 +270,17 @@ public final class ForestGenerator {
          // waterDistance() is signed from the actual ocean/river/creek edge;
          // requiring the distance to exceed the setback moves the low biome
          // inland instead of changing the water's height or painting its bank.
-         if (waterDistance(grid, x, z) < setbackBlocks) {
+         long key = SpatialCache.key(x, z);
+         Boolean blocked = this.bloomlandsWaterBlocked.get(key);
+         if (blocked == null) {
+            blocked = waterDistance(grid, x, z) < setbackBlocks;
+            if (this.bloomlandsWaterBlocked.size() > MAX_CACHED) {
+               this.bloomlandsWaterBlocked.clear();
+            }
+            Boolean prior = this.bloomlandsWaterBlocked.putIfAbsent(key, blocked);
+            if (prior != null) blocked = prior;
+         }
+         if (blocked) {
             weights[fallbackOrdinal] += weights[biomeOrdinal];
             weights[biomeOrdinal] = 0.0;
          }
