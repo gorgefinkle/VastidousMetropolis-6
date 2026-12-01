@@ -55,8 +55,21 @@ assert "if (!replaceable(b.getType()) && b.getType() != Material.OAK_LEAVES" in 
 assert "existing!=Material.STONE" in bio and "existing!=Material.GRASS_BLOCK" in bio
 
 # The old forest-only tree invocation must not remain in decorate().
+# Find the end of this Java method by balancing braces; the central dispatcher
+# is intentionally declared earlier in the source file.
 decorate_start = bio.index("public static void decorate(Chunk")
-decorate_end = bio.index("public static void decorateMotherWillowChunk", decorate_start)
+decorate_open = bio.index("{", decorate_start)
+depth = 0
+decorate_end = None
+for pos in range(decorate_open, len(bio)):
+    if bio[pos] == "{":
+        depth += 1
+    elif bio[pos] == "}":
+        depth -= 1
+        if depth == 0:
+            decorate_end = pos + 1
+            break
+assert decorate_end is not None
 ordinary = bio[decorate_start:decorate_end]
 assert "willow(" not in ordinary
 print("PASS Bloomlands-only root election; cross-parcel canopy dispatch after parcel completion; no canopy owner/biome mask; natural replacement guards retained")
