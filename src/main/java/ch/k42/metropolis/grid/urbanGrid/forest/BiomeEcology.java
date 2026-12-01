@@ -32,8 +32,6 @@ public final class BiomeEcology {
     private static final Map<Class<?>, Method> BLOOMLANDS_PROVINCE_CENTER = new ConcurrentHashMap<>();
     private static final int MAX_MOTHER_WILLOW_ROOT_CACHE = 8192;
     private static final ConcurrentHashMap<Long, MotherWillowRootPosition> MOTHER_WILLOW_ROOTS = new ConcurrentHashMap<>();
-    private static final MotherWillowRootPosition NO_MOTHER_WILLOW_ROOT =
-            new MotherWillowRootPosition(Integer.MIN_VALUE, Integer.MIN_VALUE);
 
     /** Memoizes repeated pure terrain/ownership queries within one chunk's decoration pass. */
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
@@ -476,25 +474,32 @@ public final class BiomeEcology {
 
     private static MotherWillowRootPosition cachedMotherWillowSite(
             MetropolisGenerator generator,ForestGenerator.TreeSite terrainSite,Object wild,
-            int centerX,int centerZ,long seed,int maxHeight) {
+            int centerX,int centerZ,int preferredX,int preferredZ,long seed,int maxHeight) {
         long key = motherWillowRootKey(generator,centerX,centerZ,seed,maxHeight);
         MotherWillowRootPosition saved = MOTHER_WILLOW_ROOTS.get(key);
-        if (saved != null) return saved == NO_MOTHER_WILLOW_ROOT ? null : saved;
+        if (saved != null) return saved;
+
+        // A null result is NOT permanent. Cross-parcel chunk callbacks can
+        // encounter a province while loading a road/farm/other non-forest
+        // target chunk before any of its real Bloomlands forest chunks have
+        // supplied a usable root. Caching that temporary miss used to poison
+        // the entire province for the rest of the server lifetime.
         MotherWillowRoot root = motherWillowSite(
-                generator,terrainSite,wild,centerX,centerZ,seed,maxHeight);
-        MotherWillowRootPosition candidate = root == null
-                ? NO_MOTHER_WILLOW_ROOT : new MotherWillowRootPosition(root.x(),root.z());
+                generator,terrainSite,wild,centerX,centerZ,preferredX,preferredZ,seed,maxHeight);
+        if (root == null) return null;
+
+        MotherWillowRootPosition candidate = new MotherWillowRootPosition(root.x(),root.z());
         if (MOTHER_WILLOW_ROOTS.size() >= MAX_MOTHER_WILLOW_ROOT_CACHE) {
             MOTHER_WILLOW_ROOTS.clear();
         }
         MotherWillowRootPosition prior = MOTHER_WILLOW_ROOTS.putIfAbsent(key,candidate);
-        MotherWillowRootPosition result = prior == null ? candidate : prior;
-        return result == NO_MOTHER_WILLOW_ROOT ? null : result;
+        return prior == null ? candidate : prior;
     }
 
     private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,
                                                        ForestGenerator.TreeSite terrainSite,Object wild,
-                                                       int centerX,int centerZ,long seed,int maxHeight) {
+                                                       int centerX,int centerZ,int preferredX,int preferredZ,
+                                                       long seed,int maxHeight) {
         // Root selection is resolved against the grid that owns the candidate,
         // never against the unrelated target chunk's local forest context.
         int[][] offsets={
@@ -506,16 +511,32 @@ public final class BiomeEcology {
             {128,256},{-128,256},{128,-256},{-128,-256},
             {256,256},{256,-256},{-256,256},{-256,-256}
         };
+        // Prefer the exact Bloomlands column that caused this province to
+        // be discovered. That is especially important when the province core
+        // crosses a grid/parcel seam: the old centre-only candidate set could
+        // miss the forest-owned portion while repeatedly testing only roads.
+        MotherWillowRoot preferred = motherWillowRootAt(
+                generator,terrainSite,wild,preferredX,preferredZ,seed,maxHeight);
+        if (preferred != null) return preferred;
+
         for(int[] offset:offsets){
             int x=centerX+offset[0],z=centerZ+offset[1];
-            if(!hasMotherWillowFootprint(wild,x,z,seed))continue;
-            ForestGenerator.TreeSite rootSite=ForestGenerator.willowRootSite(generator,x,z);
-            if(rootSite==null || !rootSite.allows(x,z))continue;
-            int ground=terrainSite.groundAt(x,z);
-            if(ground+190>=maxHeight-3)continue;
-            return new MotherWillowRoot(x,z);
+            MotherWillowRoot candidate = motherWillowRootAt(
+                    generator,terrainSite,wild,x,z,seed,maxHeight);
+            if(candidate!=null)return candidate;
         }
         return null;
+    }
+
+    private static MotherWillowRoot motherWillowRootAt(MetropolisGenerator generator,
+                                                         ForestGenerator.TreeSite terrainSite,Object wild,
+                                                         int x,int z,long seed,int maxHeight) {
+        if(!hasMotherWillowFootprint(wild,x,z,seed))return null;
+        ForestGenerator.TreeSite rootSite=ForestGenerator.willowRootSite(generator,x,z);
+        if(rootSite==null || !rootSite.allows(x,z))return null;
+        int ground=terrainSite.groundAt(x,z);
+        if(ground+190>=maxHeight-3)return null;
+        return new MotherWillowRoot(x,z);
     }
     private static boolean inChunk(Chunk c,int x,int z) {
         return (x>>4)==c.getX() && (z>>4)==c.getZ();
@@ -754,7 +775,7 @@ public final class BiomeEcology {
             if(terrainSite==null)terrainSite=ForestGenerator.willowTerrainSite(generator);
             int maxHeight=chunk.getWorld().getMaxHeight();
             MotherWillowRootPosition root=cachedMotherWillowSite(
-                    generator,terrainSite,wild,center[0],center[1],seed,maxHeight);
+                    generator,terrainSite,wild,center[0],center[1],x,z,seed,maxHeight);
             if(root!=null) {
                 int rootGround=terrainSite.groundAt(root.x(),root.z());
                 int reach=MotherWillowGeometry.horizontalReachFor(rootGround,maxHeight);
