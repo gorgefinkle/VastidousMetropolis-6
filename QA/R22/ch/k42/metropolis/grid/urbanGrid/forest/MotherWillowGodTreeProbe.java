@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Full-voxel connectivity, world-height and GodTree scaffold/foliage regression for R22. */
+/** Full-voxel connectivity, world-height and canopy-to-bole proportion regression for R26. */
 public final class MotherWillowGodTreeProbe {
     private static final long MASK=0x1fffffL;
     private static long key(int x,int y,int z) {
@@ -53,16 +53,16 @@ public final class MotherWillowGodTreeProbe {
         if(Math.abs(envelopeTop-target)>1.0)throw new AssertionError("nominal height target mismatch");
         if(horizontal<1.20)throw new AssertionError("horizontal scale too small");
 
-        int[] boughAttach={2,9};
+        int[] boughAttach={4,6,8,10,12,14};
         for(int n:boughAttach){
             double trunk=MotherWillowGeometry.trunkRadiusAtNode(n);
             double bough=MotherWillowGeometry.boughRootRadius(n,.61);
             if(!(bough>trunk*.30&&bough<=trunk*.66))throw new AssertionError("bough junction ratio "+n);
         }
-        int[] leaderAttach={5,11,16};
+        int[] leaderAttach={4,9,14};
         for(int n:leaderAttach){
             double trunk=MotherWillowGeometry.trunkRadiusAtNode(n);
-            if(!(trunk>8.0))throw new AssertionError("co-dominant leader has no substantial parent bole at "+n);
+            if(!(trunk>3.0))throw new AssertionError("co-dominant leader has no substantial parent bole at "+n);
         }
 
         MotherWillowGeometry.Terrain land=new MotherWillowGeometry.Terrain(){
@@ -79,7 +79,7 @@ public final class MotherWillowGodTreeProbe {
             },land,0,0,-1482741523194359869L,maxHeight);
 
         System.out.println("DEBUG Y="+stats.minY+".."+stats.maxY+" radial="+stats.maxRadius+" wood="+stats.woodBlocks+" leaves="+stats.leafBlocks+" forks="+stats.primaryForks+"/"+stats.secondaryForks+"/"+stats.terminalForks+" shoots="+stats.foliageShoots);
-        if(stats.primaryBoughs!=5)throw new AssertionError("five primary boughs expected");
+        if(stats.primaryBoughs<10)throw new AssertionError("radial crown plus subordinate leaders expected: "+stats.primaryBoughs);
         if(stats.primaryForks<8)throw new AssertionError("primary boughs/leaders must fork into major branches: "+stats.primaryForks);
         if(stats.secondaryForks<30)throw new AssertionError("secondary scaffold must split into subordinate limbs: "+stats.secondaryForks);
         if(stats.terminalForks<100||stats.terminalBranchlets<200)
@@ -87,13 +87,15 @@ public final class MotherWillowGodTreeProbe {
                     +stats.terminalForks+"/"+stats.terminalBranchlets);
         if(Math.abs(stats.maxY-target)>2||stats.maxY>=maxHeight)
             throw new AssertionError("crown top must be "+target+", actual "+stats.maxY);
+        if(stats.maxRadius/MotherWillowGeometry.trunkRadiusAtFraction(0.0)<10.0)throw new AssertionError("canopy is not sufficiently wide relative to the bole: canopyRadius="+stats.maxRadius+", trunkRadius="+MotherWillowGeometry.trunkRadiusAtFraction(0.0));
+        if(stats.maxX-stats.minX<300||stats.maxZ-stats.minZ<300)throw new AssertionError("canopy footprint is too narrow: "+(stats.maxX-stats.minX)+"x"+(stats.maxZ-stats.minZ));
         if(stats.maxRadius+12>MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
             throw new AssertionError("chunk decoration radius too small: treeRadius="
                     +stats.maxRadius+" reach="+MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS);
-        if(stats.foliageShoots<24||stats.leafBlocks<100_000)
-            throw new AssertionError("GodTree hanging foliage is too sparse: "+stats.leafBlocks);
-        if(stats.woodBlocks<500_000)throw new AssertionError("woody scaffold too small: "+stats.woodBlocks);
-        if(stats.woodBlocks<=stats.leafBlocks)throw new AssertionError("permanent wood framework must outweigh the leaf tendrils");
+        if(stats.foliageShoots<350||stats.leafBlocks<300_000)
+            throw new AssertionError("weeping canopy foliage is too sparse: "+stats.leafBlocks);
+        if(stats.woodBlocks<60_000||stats.woodBlocks>500_000)throw new AssertionError("wood scaffold outside deliberate lightweight range: "+stats.woodBlocks);
+        if(stats.leafBlocks<stats.woodBlocks*1.25)throw new AssertionError("foliage must outweigh the wooden framework: wood="+stats.woodBlocks+", leaves="+stats.leafBlocks);
 
         int woodComponents=components(blocks,true);
         if(woodComponents!=1)throw new AssertionError("wood skeleton has "+woodComponents+" disconnected components");
