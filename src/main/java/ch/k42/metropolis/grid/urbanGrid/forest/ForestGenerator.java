@@ -536,6 +536,62 @@ public final class ForestGenerator {
       return portSafe(rootContext, owner.grid());
    }
 
+   static TreeSite willowTerrainSite(MetropolisGenerator generator) {
+      final ForestTerrain terrain = terrainFor(generator);
+      return new TreeSite() {
+         private final Map<Long, Ctx> byChunk = new HashMap<>();
+         private final Map<UrbanGrid, Map<MorphomosRegion, Ctx>> byOwner =
+                 new java.util.IdentityHashMap<>();
+         private final MorphomosRegion plannedNaturalRegion =
+                 new MorphomosRegion(Integer.MIN_VALUE, ContextType.FOREST);
+
+         private Ctx contextAt(int x, int z) {
+            int cx = x >> 4, cz = z >> 4;
+            long key = ((long) cx << 32) ^ (cz & 0xffffffffL);
+            if (byChunk.containsKey(key)) return byChunk.get(key);
+            if (generator == null || generator.getGridProvider() == null) {
+               byChunk.put(key, null);
+               return null;
+            }
+            ch.k42.metropolis.grid.common.Grid tile = generator.getGridProvider().getGrid(cx, cz);
+            if (!(tile instanceof UrbanGrid grid)) {
+               byChunk.put(key, null);
+               return null;
+            }
+            MorphomosRegion region = grid.getMorphomosRegionAt(cx, cz);
+            if (region == null) region = grid.localCreekNaturalForestAt(cx, cz);
+            boolean plannedNatural = region == null
+                    && (grid.isPlannedNaturalWildernessAt(cx, cz)
+                        || grid.isWorldPlannedCreekForestAt(cx, cz));
+            if (region == null && plannedNatural) region = plannedNaturalRegion;
+            if (region == null || region.getContext() != ContextType.FOREST) {
+               byChunk.put(key, null);
+               return null;
+            }
+            Map<MorphomosRegion, Ctx> contexts = byOwner.computeIfAbsent(
+                    grid, ignored -> new java.util.IdentityHashMap<>());
+            Ctx context = contexts.get(region);
+            if (context == null) {
+               context = new Ctx(generator, grid, region, terrain, plannedNatural);
+               contexts.put(region, context);
+            }
+            byChunk.put(key, context);
+            return context;
+         }
+
+         @Override public boolean allows(int x, int z) { return true; }
+         @Override public boolean allowsWillowBlock(int x, int z) { return true; }
+         @Override public double fade(int x, int z) { return 1.0; }
+         @Override public double edgeDistance(int x, int z, int reach) { return Double.MAX_VALUE; }
+         @Override public int groundAt(int x, int z) {
+            Ctx context = contextAt(x, z);
+            return context == null
+                    ? PluginConfig.getBuildHeight() + PluginConfig.getForestSurfaceOffset()
+                    : context.groundAt(x, z);
+         }
+      };
+   }
+
    /** True when this named biome can be selected by the world's canonical field. */
    public static boolean isWildBiomeSearchAvailable(MetropolisGenerator generator, WildBiome biome) {
       if (generator == null || generator.getWorld() == null || biome == null
@@ -1492,7 +1548,8 @@ public final class ForestGenerator {
                // A naturalized road fringe has no ordinary PlanRegions region.
                // It is still wilderness, not a hard edge to flatten against.
                v = ((r != null && r.getContext() == ContextType.FOREST)
-                       || this.grid.isPlannedNaturalWildernessAt(cx, cz)) ? CELL_WILD : CELL_HARD;
+                       || this.grid.isPlannedNaturalWildernessAt(cx, cz)
+                       || this.grid.isWorldPlannedCreekForestAt(cx, cz)) ? CELL_WILD : CELL_HARD;
             }
             known = v;
             this.cache.put(key, known);
