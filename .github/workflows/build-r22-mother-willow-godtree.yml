@@ -1,4 +1,4 @@
-name: R24 Mother Willow root-gated placement without per-block ownership veto
+name: R25 Mother Willow root-gated placement and Bloomlands inland setback
 
 on:
   push:
@@ -30,10 +30,10 @@ jobs:
       - name: Verify inherited R15 water removal and CreekOrigin separation
         run: python3 QA/R16/no_lakes_waterways_source_audit.py
 
-      - name: Verify R24 full voxel connectivity and chunk-slice parity
+      - name: Verify R25 full voxel connectivity and chunk-slice parity
         run: sh QA/R22/run_mother_willow_godtree_probe.sh
 
-      - name: Verify R24 bole, leader, leaf-only pendant and no-dither structure
+      - name: Verify R25 bole, leader, leaf-only pendant and no-dither structure
         run: python3 QA/R22/check_mother_willow_godtree_structure.py
 
       - name: Verify root-only Bloomlands election and absence of per-block ownership veto
@@ -84,37 +84,37 @@ jobs:
           sh QA/R14_8/run_wild_biome_appearance_probe.sh
           sh QA/R14_13/run_wild_biome_production_picker_probe.sh
 
-      - name: Verify embedded R24 plugin version
+      - name: Verify embedded R25 plugin version
         run: |
-          expected='0.1.42-R24-Mother-Willow-Root-Gated-Placement-DEV'
-          jar='target/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.jar'
+          expected='0.1.43-R25-Mother-Willow-Bloomlands-Inland-Setback-DEV'
+          jar='target/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.jar'
           test -f "$jar"
           actual="$(unzip -p "$jar" plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
 
-      - name: Assemble exact R24 package with one JAR and full source
+      - name: Assemble exact R25 package with one JAR and full source
         run: |
           mkdir -p delivery/contents
-          cp target/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.jar delivery/contents/
-          git archive --format=zip --output=delivery/contents/Metropolis_R24_Mother_Willow_Root_Gated_Placement_FULL_SOURCE.zip HEAD
+          cp target/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.jar delivery/contents/
+          git archive --format=zip --output=delivery/contents/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_FULL_SOURCE.zip HEAD
           (cd delivery/contents && sha256sum *.jar *.zip > SHA256SUMS.txt)
-          (cd delivery/contents && zip -q ../Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip *.jar *.zip SHA256SUMS.txt)
+          (cd delivery/contents && zip -q ../Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip *.jar *.zip SHA256SUMS.txt)
           printf '%s\n' \
-            Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.jar \
-            Metropolis_R24_Mother_Willow_Root_Gated_Placement_FULL_SOURCE.zip \
+            Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.jar \
+            Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_FULL_SOURCE.zip \
             SHA256SUMS.txt | sort > expected-files.txt
-          unzip -Z1 delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip | sort > actual-files.txt
+          unzip -Z1 delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip | sort > actual-files.txt
           diff -u expected-files.txt actual-files.txt
-          unzip -t delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip
-          sha256sum delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip > delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip.sha256
+          unzip -t delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip
+          sha256sum delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip > delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip.sha256
 
-      - name: Upload R24 delivery
+      - name: Upload R25 delivery
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV
+          name: Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV
           path: |
-            delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip
-            delivery/Metropolis_R24_Mother_Willow_Root_Gated_Placement_DEV.zip.sha256
+            delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip
+            delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip.sha256
           if-no-files-found: error
           retention-days: 14
