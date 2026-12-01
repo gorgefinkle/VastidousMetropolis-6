@@ -107,11 +107,25 @@ public final class MotherWillowGodTreeProbe {
             long chunkKey=((long)chunkX<<32)^(chunkZ&0xffffffffL);
             expectedByChunk.computeIfAbsent(chunkKey,k->new HashMap<>()).put(entry.getKey(),entry.getValue());
         }
-        int[] chunkXs={Math.floorDiv(stats.minX,16),Math.floorDiv(0,16),Math.floorDiv(stats.maxX,16)};
-        int[] chunkZs={Math.floorDiv(stats.minZ,16),Math.floorDiv(0,16),Math.floorDiv(stats.maxZ,16)};
+        Set<Long> targetChunks=new HashSet<>();
+        long centerChunk=((long)Math.floorDiv(0,16)<<32)^(Math.floorDiv(0,16)&0xffffffffL);
+        if(expectedByChunk.containsKey(centerChunk))targetChunks.add(centerChunk);
+        // Select the farthest actually occupied chunk in each quadrant. The
+        // canopy/root footprint is irregular, so combinations of min/max X
+        // and Z can point at empty corner chunks and invalidate the probe.
+        for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
+            long bestKey=0;long bestDistance=-1;
+            for(long candidate:expectedByChunk.keySet()) {
+                int chunkX=(int)(candidate>>32),chunkZ=(int)candidate;
+                if(Integer.signum(chunkX)!=sx || Integer.signum(chunkZ)!=sz)continue;
+                long distance=(long)chunkX*chunkX+(long)chunkZ*chunkZ;
+                if(distance>bestDistance){bestDistance=distance;bestKey=candidate;}
+            }
+            if(bestDistance>=0)targetChunks.add(bestKey);
+        }
         int checkedSlices=0;
-        for(int chunkX:chunkXs)for(int chunkZ:chunkZs) {
-            long chunkKey=((long)chunkX<<32)^(chunkZ&0xffffffffL);
+        for(long chunkKey:targetChunks) {
+            int chunkX=(int)(chunkKey>>32),chunkZ=(int)chunkKey;
             Map<Long,Byte> expected=expectedByChunk.get(chunkKey);
             if(expected==null || expected.isEmpty())continue;
             Map<Long,Byte> actual=new HashMap<>();
@@ -132,7 +146,7 @@ public final class MotherWillowGodTreeProbe {
             }
             checkedSlices++;
         }
-        if(checkedSlices<5)throw new AssertionError("too few representative chunk slices checked: "+checkedSlices);
+        if(checkedSlices<5)throw new AssertionError("too few occupied representative chunk slices checked: "+checkedSlices);
         System.out.println("PASS chunkSliceParity representativeSlices="+checkedSlices);
 
         for(int ceiling:new int[]{256,320,384}){
