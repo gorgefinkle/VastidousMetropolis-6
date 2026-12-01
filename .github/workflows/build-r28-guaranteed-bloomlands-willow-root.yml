@@ -3,7 +3,7 @@ name: R28 guaranteed Bloomlands Mother Willow root and cross-parcel canopy
 on:
   push:
     branches:
-      - fix/r28-mother-willow-cross-parcel-slices-and-throughput
+      - fix/r28-guaranteed-bloomlands-willow-root
   pull_request:
     branches:
       - fix/r18-godtree-trueform-mother-willow
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'fix/r28-mother-willow-cross-parcel-slices-and-throughput' || github.ref_name == 'fix/r28-mother-willow-cross-parcel-slices-and-throughput'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'fix/r28-guaranteed-bloomlands-willow-root' || github.ref_name == 'fix/r28-guaranteed-bloomlands-willow-root'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
