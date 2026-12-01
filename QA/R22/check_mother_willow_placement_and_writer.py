@@ -73,3 +73,17 @@ assert decorate_end is not None
 ordinary = bio[decorate_start:decorate_end]
 assert "willow(" not in ordinary
 print("PASS Bloomlands-only root election; cross-parcel canopy dispatch after parcel completion; no canopy owner/biome mask; natural replacement guards retained")
+
+# Regression: a failed root lookup can be temporary. A road/farm callback may
+# discover a province before its actual Bloomlands forest chunk is considered;
+# it must never permanently memoize that miss for the whole province.
+cache_start = bio.index("private static MotherWillowRootPosition cachedMotherWillowSite(")
+cache_end = bio.index("private static MotherWillowRoot motherWillowSite(", cache_start)
+cache = bio[cache_start:cache_end]
+assert "if (root == null) return null;" in cache
+assert "NO_MOTHER_WILLOW_ROOT" not in bio
+assert "int centerX,int centerZ,int preferredX,int preferredZ" in cache
+assert "centerX,centerZ,preferredX,preferredZ,seed,maxHeight" in cache
+assert "motherWillowRootAt(" in bio
+assert "preferredX,preferredZ" in bio
+print("PASS temporary root misses are retried; the discovered Bloomlands column is tested first")
