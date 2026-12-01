@@ -96,3 +96,10 @@ assert "for(int lx=0;lx<16;lx++)for(int lz=0;lz<16;lz++)" in bio
 assert "if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)continue;" in bio
 assert "center[0],center[1],x,z,seed,maxHeight" in bio
 print("PASS a forest-owned Bloomlands chunk elects its Godtree from its own biome columns")
+
+# Production-pick Bloomlands fringe columns must resolve to a nearby canonical
+# rare-cell province rather than being silently skipped at the edge.
+assert "for(int radius=64;radius<=384;radius+=64)" in bio
+assert "int[] direct=(int[])m.invoke(wild,x,z);" in bio
+assert "int[] nearby=(int[])m.invoke(" in bio
+print("PASS selected Bloomlands fringe columns resolve back to a canonical province")
