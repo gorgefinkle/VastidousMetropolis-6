@@ -11,7 +11,7 @@ assert "NOMINAL_VERTICAL_ENVELOPE = 275.0" in geo
 assert "int[] crownAttachNodes={4,6,8,10,12,14,16};" in geo
 assert "double[] crownLengths={112,106,101,96,91,86,80};" in geo
 assert "int[] leaderAttach={4,9,14};" in geo
-assert "double[] leaderHeights={190,142,92};" in geo
+assert "double[] leaderHeights={176,130,86};" in geo
 assert "void leaderStem(P start,double azimuth,double height,double lean,double radius,long salt)" in geo
 assert "trunkPath(leaderPath,leaderRadii,salt);" in geo
 
