@@ -21,11 +21,12 @@ public final class MotherWillowSliceBudgetProbe {
         int slowX=0,slowZ=0;
         for(int cx=-20;cx<=20;cx++) {
             for(int cz=-20;cz<=20;cz++) {
+                final int targetX=cx,targetZ=cz;
                 AtomicLong chunkWrites=new AtomicLong();
                 long chunkStarted=System.nanoTime();
                 MotherWillowGeometry.growChunk((x,y,z,state)->{
-                    if((x>>4)!=cx || (z>>4)!=cz)
-                        throw new AssertionError("slice wrote outside target chunk ["+cx+","+cz+"] at "+x+","+z);
+                    if((x>>4)!=targetX || (z>>4)!=targetZ)
+                        throw new AssertionError("slice wrote outside target chunk ["+targetX+","+targetZ+"] at "+x+","+z);
                     chunkWrites.incrementAndGet();
                 },land,rootX,rootZ,seed,cx,cz,maxHeight);
                 double ms=(System.nanoTime()-chunkStarted)/1_000_000.0;
