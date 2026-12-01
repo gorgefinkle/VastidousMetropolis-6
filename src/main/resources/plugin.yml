@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.36-R18-Mother-Willow-GodTree-Form-DEV
+version: 0.1.45-R27-Mother-Willow-Cross-Parcel-Slices-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch

@@ -138,13 +138,33 @@ public final class ForestGenerator {
       final int smoothBlocks;
       private static final int NODE = 16;
       private final java.util.concurrent.ConcurrentHashMap<Long, double[]> nodes = new java.util.concurrent.ConcurrentHashMap<Long, double[]>();
+      /** Cache the small Bloomlands-only water-clearance decision per world column. */
+      private final java.util.concurrent.ConcurrentHashMap<Long, Boolean> bloomlandsWaterBlocked =
+              new java.util.concurrent.ConcurrentHashMap<Long, Boolean>();
+
+      /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
+      static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
+      private static final int MAX_BLOOMLANDS_WATER_CACHE = 600000;
+      // Weak reference preserves the per-generator WILDS cache's weak-key lifetime.
+      private final java.lang.ref.WeakReference<MetropolisGenerator> generatorRef;
+      private boolean waterSetbackReady;
 
       WildField(long seed) {
-         this(seed, true);
+         this(seed, true, null);
+      }
+
+      /** Production field retains the generator so the biome picker can consult the actual local water plan. */
+      WildField(MetropolisGenerator generator) {
+         this(generator.getWorldSeed(), true, generator);
       }
 
       /** Offline QA constructor; it builds the identical field but suppresses Bukkit logger access. */
       WildField(long seed, boolean reportToServerLog) {
+         this(seed, reportToServerLog, null);
+      }
+
+      private WildField(long seed, boolean reportToServerLog, MetropolisGenerator generator) {
+         this.generatorRef = generator == null ? null : new java.lang.ref.WeakReference<>(generator);
          this.smoothBlocks = PluginConfig.getWildSmoothBlocks();
          this.mergeBlocks = PluginConfig.getWildMesaDesertMerge();
          this.mergeX = new Noise2D(seed ^ 0x4D45524745584CL);
@@ -226,16 +246,59 @@ public final class ForestGenerator {
             Minions.i("Wilderness final picker sample (" + (sampleSide * sampleSide)
                     + " points): " + finalField);
          }
+         // Do not instantiate/query thousands of world-grid tiles during the
+         // constructor's diagnostic sample; enable the live water policy only
+         // after that report is complete.
+         this.waterSetbackReady = this.generatorRef != null;
       }
 
       /**
-       * The biome weights at a column, kept away from the cities and farms and pulled toward the biome cores: the one answer
-       * inland wilderness and the river and ocean shores both read, so the two meet without a seam.
+       * Apply the shoreline setback to the one currently identified low-landmark
+       * habitat. The policy is deliberately central to sharp(), so terrain relief,
+       * surface biome selection, ecology placement and province-root selection all
+       * see the same inland-shifted Bloomlands field.
+       *
+       * Keep this helper biome-parameterized for future low biomes, but only
+       * Bloomlands is registered here until another habitat is explicitly identified.
        */
+      private void applyLowBiomeWaterSetback(double[] weights, int biomeOrdinal,
+                                             int fallbackOrdinal, int x, int z,
+                                             double setbackBlocks) {
+         MetropolisGenerator generator = this.generatorRef == null ? null : this.generatorRef.get();
+         if (!this.waterSetbackReady || generator == null || biomeOrdinal >= weights.length
+                 || weights[biomeOrdinal] <= 0.0) return;
+         // waterDistance() is signed from the actual ocean/river/creek edge;
+         // requiring the distance to exceed the setback moves the low biome
+         // inland instead of changing the water's height or painting its bank.
+         long key = SpatialCache.key(x, z);
+         Boolean blocked = this.bloomlandsWaterBlocked.get(key);
+         if (blocked == null) {
+            if (generator.getGridProvider() == null) return;
+            ch.k42.metropolis.grid.common.Grid tile =
+                    generator.getGridProvider().getGrid(x >> 4, z >> 4);
+            if (!(tile instanceof UrbanGrid grid)) return;
+            blocked = waterDistance(grid, x, z) < setbackBlocks;
+            if (this.bloomlandsWaterBlocked.size() > MAX_BLOOMLANDS_WATER_CACHE) {
+               this.bloomlandsWaterBlocked.clear();
+            }
+            Boolean prior = this.bloomlandsWaterBlocked.putIfAbsent(key, blocked);
+            if (prior != null) blocked = prior;
+         }
+         if (blocked) {
+            weights[fallbackOrdinal] += weights[biomeOrdinal];
+            weights[biomeOrdinal] = 0.0;
+         }
+      }
+
       double[] sharp(int x, int z) {
          double[] raw = this.kept(x, z);
          double[] out = new double[raw.length];
          WildBiomes.sharpen(raw, out);
+         // Current shoreline-height conflict: Bloomlands only. Future low
+         // biomes can be added to the same helper with their own fallback and
+         // clearance once they are identified; do not blanket-shift all biomes.
+         this.applyLowBiomeWaterSetback(out, WildBiome.BLOOMLANDS.ordinal(),
+                 WildBiome.FOREST.ordinal(), x, z, BLOOMLANDS_WATER_SETBACK_BLOCKS);
          return out;
       }
 
@@ -355,6 +418,10 @@ public final class ForestGenerator {
        * another, as before; but the two dry biomes, mesa and desert, are told apart by a border that waves (see mesaOrDesert),
        * not by a spray of single columns.
        */
+      int[] bloomlandsProvinceCenter(int x, int z) {
+         return this.biomes.bloomlandsProvinceCenter(x, z);
+      }
+
       WildBiome pick(int x, int z, double u) {
          if (PluginConfig.isWildHardBorders()) {
             // generator.wilderness.hardBorders: whichever biome holds most of the column at the waved point wins, so EVERY border
@@ -430,14 +497,14 @@ public final class ForestGenerator {
    }
 
    /** The wilderness fields of this world, or null when generator.wilderness.biomes is off. */
-   private static synchronized WildField wildFor(MetropolisGenerator generator) {
+   static synchronized WildField wildFor(MetropolisGenerator generator) {
       // With the vanilla wilderness on there is no desert / mesa / mountain biome inland to meet, so shores plant plain forest
       if (!PluginConfig.isWildBiomesEnabled() || PluginConfig.isWildVanillaEnabled()) {
          return null;
       }
       WildField f = WILDS.get(generator);
       if (f == null) {
-         f = new WildField(generator.getWorldSeed());
+         f = new WildField(generator);
          WILDS.put(generator, f);
          configureWildTerrain(f,terrainFor(generator));
       }
@@ -516,6 +583,75 @@ public final class ForestGenerator {
       if (region == null) region = grid.localCreekNaturalForestAt(chunkX, chunkZ);
       if (region == null || region.getContext() != ContextType.FOREST) return null;
       return new WildBiomeOwner(grid, region);
+   }
+
+   /**
+    * Resolve the canonical Mother Willow root through the grid that actually
+    * owns the root coordinate. A target chunk's local Ctx cannot reliably
+    * resolve a root in a neighbouring 64-chunk UrbanGrid tile; using that
+    * target-local site made different chunks elect different answers and
+    * silently skip otherwise-valid slices.
+    */
+   static TreeSite willowRootSite(MetropolisGenerator generator, int x, int z) {
+      WildBiomeOwner owner = wildBiomeOwner(generator, x >> 4, z >> 4);
+      if (owner == null) return null;
+      Ctx rootContext = new Ctx(generator, owner.grid(), owner.region(), terrainFor(generator));
+      return portSafe(rootContext, owner.grid());
+   }
+
+   static TreeSite willowTerrainSite(MetropolisGenerator generator) {
+      final ForestTerrain terrain = terrainFor(generator);
+      return new TreeSite() {
+         private final Map<Long, Ctx> byChunk = new HashMap<>();
+         private final Map<UrbanGrid, Map<MorphomosRegion, Ctx>> byOwner =
+                 new java.util.IdentityHashMap<>();
+         private final MorphomosRegion plannedNaturalRegion =
+                 new MorphomosRegion(Integer.MIN_VALUE, ContextType.FOREST);
+
+         private Ctx contextAt(int x, int z) {
+            int cx = x >> 4, cz = z >> 4;
+            long key = ((long) cx << 32) ^ (cz & 0xffffffffL);
+            if (byChunk.containsKey(key)) return byChunk.get(key);
+            if (generator == null || generator.getGridProvider() == null) {
+               byChunk.put(key, null);
+               return null;
+            }
+            ch.k42.metropolis.grid.common.Grid tile = generator.getGridProvider().getGrid(cx, cz);
+            if (!(tile instanceof UrbanGrid grid)) {
+               byChunk.put(key, null);
+               return null;
+            }
+            MorphomosRegion region = grid.getMorphomosRegionAt(cx, cz);
+            if (region == null) region = grid.localCreekNaturalForestAt(cx, cz);
+            boolean plannedNatural = region == null
+                    && (grid.isPlannedNaturalWildernessAt(cx, cz)
+                        || grid.isWorldPlannedCreekForestAt(cx, cz));
+            if (region == null && plannedNatural) region = plannedNaturalRegion;
+            if (region == null || region.getContext() != ContextType.FOREST) {
+               byChunk.put(key, null);
+               return null;
+            }
+            Map<MorphomosRegion, Ctx> contexts = byOwner.computeIfAbsent(
+                    grid, ignored -> new java.util.IdentityHashMap<>());
+            Ctx context = contexts.get(region);
+            if (context == null) {
+               context = new Ctx(generator, grid, region, terrain, plannedNatural);
+               contexts.put(region, context);
+            }
+            byChunk.put(key, context);
+            return context;
+         }
+
+         @Override public boolean allows(int x, int z) { return true; }
+         @Override public double fade(int x, int z) { return 1.0; }
+         @Override public double edgeDistance(int x, int z, int reach) { return Double.MAX_VALUE; }
+         @Override public int groundAt(int x, int z) {
+            Ctx context = contextAt(x, z);
+            return context == null
+                    ? PluginConfig.getBuildHeight() + PluginConfig.getForestSurfaceOffset()
+                    : context.groundAt(x, z);
+         }
+      };
    }
 
    /** True when this named biome can be selected by the world's canonical field. */
@@ -657,7 +793,7 @@ public final class ForestGenerator {
               ? ctx : new SharedVegetationSite(generator, grid, ctx.terrain);
       placeTrees(chunk, ctx.terrain, portSafe(roots, grid), PluginConfig.getForestTreeDensity());
       WildDecor.populate(chunk, ctx.terrain.getSeed(), decorEnv(generator, portSafe(ctx, grid), ctx.wild, ctx.terrain.getSeed(), grid), PluginConfig.getWildDecorations(), windOrigins(generator));
-      BiomeEcology.decorate(chunk, portSafe(ctx, grid), ctx.wild, generator.getWorldSeed());
+      BiomeEcology.decorate(chunk, portSafe(ctx, grid), ctx.wild, generator.getWorldSeed(), generator);
       Minions.dDistrict("FOREST chunk=(%d,%d) region=%d", chunk.getX(), chunk.getZ(), region.getId());
    }
 
@@ -1466,7 +1602,8 @@ public final class ForestGenerator {
                // A naturalized road fringe has no ordinary PlanRegions region.
                // It is still wilderness, not a hard edge to flatten against.
                v = ((r != null && r.getContext() == ContextType.FOREST)
-                       || this.grid.isPlannedNaturalWildernessAt(cx, cz)) ? CELL_WILD : CELL_HARD;
+                       || this.grid.isPlannedNaturalWildernessAt(cx, cz)
+                       || this.grid.isWorldPlannedCreekForestAt(cx, cz)) ? CELL_WILD : CELL_HARD;
             }
             known = v;
             this.cache.put(key, known);
@@ -1511,8 +1648,8 @@ public final class ForestGenerator {
    }
 
    /**
-    * Blocks from this column to the nearest edge of the main water: the merged ocean (with any river converging on it) and each
-    * river's own channel. Negative inside the water. Pure in the column; creeks are not counted.
+    * Blocks from this column to the nearest edge of ocean, river, or creek water. The ocean's connected river mouths share one
+    * surface through OceanProvider; standalone river channels and bounded creeks contribute their own edges. Negative inside water.
     */
    private static double waterDistance(UrbanGrid grid, int x, int z) {
       double[] nearest = new double[2];
