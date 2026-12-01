@@ -763,6 +763,40 @@ public final class BiomeEcology {
         int minCZ=Math.floorDiv(bz-provinceSearchReach,spacing),maxCZ=Math.floorDiv(bz+15+provinceSearchReach,spacing);
         ForestGenerator.TreeSite terrainSite=null;
         Set<Long> checkedProvinces=new HashSet<>();
+
+        // A Bloomlands biome is painted only from a forest-owned chunk. Give
+        // that actual chunk first claim on its own Godtree: inspect its complete
+        // 16x16 column field and use a real Bloomlands column as the preferred
+        // root. This prevents a sparse neighboring-chunk discovery point from
+        // being the only opportunity to elect the province's landmark.
+        ForestGenerator.TreeSite localRootSite =
+                ForestGenerator.willowRootSite(generator,bx+8,bz+8);
+        if(localRootSite!=null && localRootSite.allows(bx+8,bz+8)) {
+            terrainSite=ForestGenerator.willowTerrainSite(generator);
+            int maxHeight=chunk.getWorld().getMaxHeight();
+            localSearch:
+            for(int lx=0;lx<16;lx++)for(int lz=0;lz<16;lz++) {
+                int x=bx+lx,z=bz+lz;
+                if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)continue;
+                int[] center=bloomlandsProvinceCenter(wild,x,z);
+                if(center==null)continue;
+                long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
+                if(!checkedProvinces.add(provinceKey))continue;
+                MotherWillowRootPosition root=cachedMotherWillowSite(
+                        generator,terrainSite,wild,center[0],center[1],x,z,seed,maxHeight);
+                if(root!=null) {
+                    int rootGround=terrainSite.groundAt(root.x(),root.z());
+                    if(treeNearChunk(chunk,root.x(),root.z(),
+                            MotherWillowGeometry.horizontalReachFor(rootGround,maxHeight))) {
+                        willow(chunk,terrainSite,root.x(),root.z(),seed);
+                    }
+                }
+                // One chunk cannot contain two distinct 2x2 rare-cell
+                // Bloomlands provinces at the configured minimum province size.
+                break localSearch;
+            }
+        }
+
         for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
             int x=decorationCellX(seed,gx,gz,spacing);
             int z=decorationCellZ(seed,gx,gz,spacing);
