@@ -448,7 +448,25 @@ public final class BiomeEcology {
                     throw new IllegalStateException(e);
                 }
             });
-            return (int[])m.invoke(wild,x,z);
+            int[] direct=(int[])m.invoke(wild,x,z);
+            if(direct!=null)return direct;
+
+            // The production picker can select Bloomlands from its smoothed
+            // edge weights even where this exact column is outside the discrete
+            // rare-cell core. Such a visible Bloomlands fringe still belongs
+            // to the nearest canonical province and must not be left treeless.
+            final int[][] directions={
+                {1,0},{-1,0},{0,1},{0,-1},
+                {1,1},{1,-1},{-1,1},{-1,-1}
+            };
+            for(int radius=64;radius<=384;radius+=64) {
+                for(int[] direction:directions) {
+                    int[] nearby=(int[])m.invoke(
+                            wild,x+direction[0]*radius,z+direction[1]*radius);
+                    if(nearby!=null)return nearby;
+                }
+            }
+            return null;
         } catch(ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot read Bloomlands province anchor",e);
         }
