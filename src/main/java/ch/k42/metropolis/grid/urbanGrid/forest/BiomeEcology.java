@@ -2,6 +2,7 @@ package ch.k42.metropolis.grid.urbanGrid.forest;
 
 import ch.k42.metropolis.grid.urbanGrid.wild.WildBiome;
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildRelief;
 import java.lang.reflect.Method;
 import java.util.HashMap;
