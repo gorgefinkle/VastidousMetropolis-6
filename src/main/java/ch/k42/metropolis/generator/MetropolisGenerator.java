@@ -25,6 +25,7 @@ import ch.k42.metropolis.plugin.MetropolisPlugin;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.common.Grid;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
+import ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcology;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanBoatParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanBoatTailParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanParcel;
@@ -567,6 +568,12 @@ public class MetropolisGenerator extends ChunkGenerator {
             Grid grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
             grid.populate(chunk);
             grid.postPopulate(chunk);
+            // Mother Willow is a cross-parcel landmark. Run its bounded chunk
+            // slice only after this chunk's own parcel has painted, regardless
+            // of whether the target chunk is forest, farm, road or another owner.
+            if (grid instanceof UrbanGrid) {
+               BiomeEcology.decorateMotherWillowChunk(chunk, MetropolisGenerator.this);
+            }
             ContextType cityContext = null;
             if (grid instanceof UrbanGrid urbanGrid) {
                Parcel cityParcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());
