@@ -12,8 +12,10 @@ assert "(groupX * 2.0 + 1.0) * this.rareCellBlocks" in layers
 assert "public int[] bloomlandsProvinceCenter(int x, int z)" in biomes
 assert "int[] bloomlandsProvinceCenter(int x, int z)" in forest
 assert "private static int[] bloomlandsProvinceCenter(Object wild,int x,int z)" in ecology
-assert "private static int[] motherWillowSite(" in ecology
-assert "Map<Long,int[]> willowSites" in ecology
+assert "private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite)" in ecology
+assert "private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,Object wild," in ecology
+assert "Map<Long,MotherWillowRoot> willowSites" in ecology
+assert "ForestGenerator.willowRootSite(generator,x,z)" in ecology
 assert "Set<Long> willowDrawn" in ecology
 assert "willowDrawn.add(provinceKey)" in ecology
 assert "hasMotherWillowFootprint(wild,x,z,seed)" in ecology
