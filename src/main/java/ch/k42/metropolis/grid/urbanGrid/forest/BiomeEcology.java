@@ -549,9 +549,8 @@ public final class BiomeEcology {
         if(b.getBlockData() instanceof Orientable d) {d.setAxis(axis);b.setBlockData(d,false);}
     }
     /** Mother Willow foliage may cross a soft FOREST-region seam, but only on replaceable natural blocks. */
-    private static void willowPut(Chunk c, ForestGenerator.TreeSite site, int x, int y, int z, Material mat) {
-        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
-                || !site.allowsWillowBlock(x,z)) return;
+    private static void willowPut(Chunk c, int x, int y, int z, Material mat) {
+        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())) return;
         Block b = c.getBlock(x & 15, y, z & 15);
         if (!replaceable(b.getType())) return;
         b.setType(mat, false);
@@ -562,9 +561,8 @@ public final class BiomeEcology {
     }
 
     /** Mother Willow wood can cross a soft FOREST-region seam, never a hard owner boundary. */
-    private static void willowLog(Chunk c, ForestGenerator.TreeSite site, int x, int y, int z, Axis axis) {
-        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
-                || !site.allowsWillowBlock(x,z)) return;
+    private static void willowLog(Chunk c, int x, int y, int z, Axis axis) {
+        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())) return;
         Block b = c.getBlock(x & 15, y, z & 15);
         if (!replaceable(b.getType()) && b.getType() != Material.OAK_LEAVES
                 && b.getType() != Material.DARK_OAK_LEAVES && b.getType() != Material.SPRUCE_LEAVES) return;
@@ -578,10 +576,9 @@ public final class BiomeEcology {
     /** Buried Willow anchors may displace only natural soil or survival-mineable
      * bedrock-family stone. Never tunnel through authored structures, roadways,
      * liquids or another world's edited blocks; the separate willow write mask owns cell access. */
-    private static void willowRoot(Chunk c,ForestGenerator.TreeSite writerSite,
-                                   ForestGenerator.TreeSite terrainSite,int x,int y,int z,Axis axis) {
-        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
-                ||!writerSite.allowsWillowBlock(x,z))return;
+    private static void willowRoot(Chunk c,ForestGenerator.TreeSite terrainSite,
+                                   int x,int y,int z,Axis axis) {
+        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight()))return;
         int ground=terrainSite.groundAt(x,z);
         if(y>ground || y<ground-24)return;
         Block b=c.getBlock(x&15,y,z&15);
@@ -700,21 +697,20 @@ public final class BiomeEcology {
         return false;
     }
 
-    private static void willow(Chunk c,ForestGenerator.TreeSite writerSite,
-                               ForestGenerator.TreeSite terrainSite,int cx,int cz,long seed) {
+    private static void willow(Chunk c,ForestGenerator.TreeSite terrainSite,
+                               int cx,int cz,long seed) {
         MotherWillowGeometry.growChunk((x,y,z,state)->{
-            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
-                    ||!writerSite.allowsWillowBlock(x,z))return;
+            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight()))return;
             // Geometry and root-height decisions use the one canonical root
             // context for every slice. Only the final write mask is local to
             // this target chunk, so tile-specific terrain contexts cannot
             // move or rescale different pieces of the same tree.
             if(MotherWillowBlockState.isWood(state)) {
                 Axis axis=state.endsWith("axis=x]")?Axis.X:state.endsWith("axis=z]")?Axis.Z:Axis.Y;
-                if(y<=terrainSite.groundAt(x,z))willowRoot(c,writerSite,terrainSite,x,y,z,axis);
-                else willowLog(c,writerSite,x,y,z,axis);
+                if(y<=terrainSite.groundAt(x,z))willowRoot(c,terrainSite,x,y,z,axis);
+                else willowLog(c,x,y,z,axis);
             } else if(MotherWillowBlockState.isLeaves(state)) {
-                willowPut(c,writerSite,x,y,z,Material.OAK_LEAVES);
+                willowPut(c,x,y,z,Material.OAK_LEAVES);
             }
         },new MotherWillowGeometry.Terrain(){
             public int groundAt(int x,int z){return terrainSite.groundAt(x,z);}
@@ -809,7 +805,7 @@ public final class BiomeEcology {
                         }
                         if(root!=null && treeNearChunk(chunk,root.x(),root.z(),MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
                                 && willowDrawn.add(provinceKey)) {
-                            willow(chunk,site,root.terrainSite(),root.x(),root.z(),seed);
+                            willow(chunk,root.terrainSite(),root.x(),root.z(),seed);
                         }
                     }
                 }
