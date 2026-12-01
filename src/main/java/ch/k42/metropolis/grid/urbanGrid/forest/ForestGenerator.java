@@ -497,7 +497,7 @@ public final class ForestGenerator {
    }
 
    /** The wilderness fields of this world, or null when generator.wilderness.biomes is off. */
-   private static synchronized WildField wildFor(MetropolisGenerator generator) {
+   static synchronized WildField wildFor(MetropolisGenerator generator) {
       // With the vanilla wilderness on there is no desert / mesa / mountain biome inland to meet, so shores plant plain forest
       if (!PluginConfig.isWildBiomesEnabled() || PluginConfig.isWildVanillaEnabled()) {
          return null;
