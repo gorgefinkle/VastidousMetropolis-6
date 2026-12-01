@@ -844,7 +844,6 @@ public final class BiomeEcology {
         CachedTreeSite cachedSite = new CachedTreeSite(site);
         site = cachedSite;
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
-        Map<Long,MotherWillowRoot> willowSites=new HashMap<>();
         // Ordinary Bloomlands ecology remains local to forest-owned chunks.
         // Mother Willow itself is dispatched after every parcel has populated
         // its target chunk, from MetropolisBlockPopulator, so farm/road-side
