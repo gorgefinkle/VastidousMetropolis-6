@@ -266,17 +266,17 @@ public final class ForestGenerator {
                                              double setbackBlocks) {
          MetropolisGenerator generator = this.generatorRef == null ? null : this.generatorRef.get();
          if (!this.waterSetbackReady || generator == null || biomeOrdinal >= weights.length
-                 || weights[biomeOrdinal] <= 0.0
-                 || generator.getGridProvider() == null) return;
-         ch.k42.metropolis.grid.common.Grid tile =
-                 generator.getGridProvider().getGrid(x >> 4, z >> 4);
-         if (!(tile instanceof UrbanGrid grid)) return;
+                 || weights[biomeOrdinal] <= 0.0) return;
          // waterDistance() is signed from the actual ocean/river/creek edge;
          // requiring the distance to exceed the setback moves the low biome
          // inland instead of changing the water's height or painting its bank.
          long key = SpatialCache.key(x, z);
          Boolean blocked = this.bloomlandsWaterBlocked.get(key);
          if (blocked == null) {
+            if (generator.getGridProvider() == null) return;
+            ch.k42.metropolis.grid.common.Grid tile =
+                    generator.getGridProvider().getGrid(x >> 4, z >> 4);
+            if (!(tile instanceof UrbanGrid grid)) return;
             blocked = waterDistance(grid, x, z) < setbackBlocks;
             if (this.bloomlandsWaterBlocked.size() > MAX_BLOOMLANDS_WATER_CACHE) {
                this.bloomlandsWaterBlocked.clear();
