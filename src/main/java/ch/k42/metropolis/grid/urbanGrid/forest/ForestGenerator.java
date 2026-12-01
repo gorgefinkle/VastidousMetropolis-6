@@ -675,6 +675,14 @@ public final class ForestGenerator {
       /** May a tree take root at this column? */
       boolean allows(int x, int z);
 
+      /**
+       * May a Mother Willow block be written in this column? Root ownership and
+       * feature-write ownership are deliberately separate: a willow rooted in
+       * Bloomlands may cross a seam between adjacent FOREST regions, but it may
+       * never write through a road, city/farm block, highway lane, port, or water.
+       */
+      default boolean allowsWillowBlock(int x, int z) { return allows(x, z); }
+
       /** 0..1 factor on tree density at this column (the forest's tree line); 0 or less means no tree. */
       double fade(int x, int z);
 
@@ -2180,6 +2188,9 @@ public final class ForestGenerator {
             @Override public boolean allows(int x, int z) {
                return root.allows(x, z) && portDistance(x, z, grid) >= 14;
             }
+            @Override public boolean allowsWillowBlock(int x, int z) {
+               return root.allowsWillowBlock(x, z) && portDistance(x, z, grid) >= 14;
+            }
             @Override public double fade(int x, int z) { return root.fade(x, z); }
             @Override public int groundAt(int x, int z) { return root.groundAt(x, z); }
             @Override public double edgeDistance(int x, int z, int reach) {
@@ -2190,6 +2201,9 @@ public final class ForestGenerator {
       return new TreeSite() {
          @Override public boolean allows(int x, int z) {
             return site.allows(x, z) && portDistance(x, z, grid) >= 14;
+         }
+         @Override public boolean allowsWillowBlock(int x, int z) {
+            return site.allowsWillowBlock(x, z) && portDistance(x, z, grid) >= 14;
          }
          @Override public double fade(int x, int z) { return site.fade(x, z); }
          @Override public int groundAt(int x, int z) { return site.groundAt(x, z); }
@@ -2321,6 +2335,8 @@ public final class ForestGenerator {
       final double[] scratch = new double[ForestType.ALL.length];
       /** Whether a chunk cell counts as this wilderness (see sameKind), remembered for the life of this chunk's work. */
       private final Map<Long, Boolean> kindCache = new HashMap<Long, Boolean>();
+      /** Separate stable write mask for Mother Willow's overhanging crown. */
+      private final Map<Long, Boolean> willowWriteCache = new HashMap<Long, Boolean>();
       /** Cache strict chunk-footprint ownership checks for natural arches. */
       private final Map<Long, Boolean> karstBridgeOwnerCache = new HashMap<Long, Boolean>();
       /** The relief fade's view of the plan: wilderness, shore and hard cells (null without the wilderness biomes). */
@@ -2430,6 +2446,59 @@ public final class ForestGenerator {
       @Override
       public boolean allows(int x, int z) {
          return this.sameKind(x >> 4, z >> 4);
+      }
+
+      /**
+       * Mother Willow is a single landmark whose crown can cross the seam
+       * between two adjacent FOREST owners. Do not reuse sameKind() as its
+       * per-block writer mask: that mask is appropriate for ordinary trees,
+       * but it can shear a large pre-elected willow inside a Bloomlands patch.
+       * This mask relaxes only the soft forest-region boundary. It still
+       * rejects roads/highway lanes, city blocks, farms, ports and water/banks.
+       */
+      @Override
+      public boolean allowsWillowBlock(int x, int z) {
+         int cx = x >> 4;
+         int cz = z >> 4;
+         long key = ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+         Boolean cached = this.willowWriteCache.get(key);
+         if (cached != null) return cached;
+
+         boolean allowed = false;
+         if (this.grid != null && this.region != null
+                 && this.region.getContext() == ContextType.FOREST
+                 && !this.grid.isPortConstructionCell(cx, cz)
+                 && !this.grid.isPortGradedCell(cx, cz)
+                 && !this.grid.isPlanStreet(cx, cz)) {
+            WorldLayout layout = this.grid.cityLayout();
+            int layoutKind = layout == null ? WorldLayout.UNCLAIMED : layout.kindAt(cx, cz);
+            // BLOCK is not synonymous with a developed parcel: WorldLayout
+            // also uses BLOCK for FOREST and FARM ownership rectangles. Permit
+            // continuation only into another FOREST block; FARM and authored
+            // city / industrial / residential blocks remain hard boundaries.
+            ContextType blockContext = layoutKind == WorldLayout.BLOCK && layout != null
+                    ? layout.contextAt(cx, cz) : null;
+            boolean hardLayout = layoutKind == WorldLayout.LANE
+                    || layoutKind == WorldLayout.STREET
+                    || (layoutKind == WorldLayout.BLOCK && blockContext != ContextType.FOREST);
+            WaterField water = this.grid.planWater();
+            WaterField.Kind waterKind = water == null ? WaterField.Kind.NONE : water.kindAt(cx, cz);
+            if (waterKind == WaterField.Kind.NONE && water != null && layoutKind == WorldLayout.ZONE) {
+               waterKind = water.zoneKind(cx, cz);
+            }
+            if (!hardLayout && waterKind == WaterField.Kind.NONE) {
+               MorphomosRegion owner = this.grid.getMorphomosRegionAt(cx, cz);
+               boolean forestOwner = owner != null && owner.getContext() == ContextType.FOREST;
+               boolean sameLocalRegion = this.region.contains(cx, cz);
+               boolean plannedNatural = this.grid.isPlannedNaturalWildernessAt(cx, cz);
+               boolean plannedCreekForest = this.grid.isWorldPlannedCreekForestAt(cx, cz)
+                       || (this.grid.isCreekNaturalForestRegion(this.region)
+                           && this.grid.isPlannedCreekNaturalForestAt(cx, cz));
+               allowed = forestOwner || sameLocalRegion || plannedNatural || plannedCreekForest;
+            }
+         }
+         this.willowWriteCache.put(key, allowed);
+         return allowed;
       }
 
       /**

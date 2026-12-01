@@ -33,6 +33,7 @@ public final class BiomeEcology {
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
         private final ForestGenerator.TreeSite delegate;
         private final Map<Long, Boolean> allowed = new HashMap<>();
+        private final Map<Long, Boolean> willowAllowed = new HashMap<>();
         private final Map<Long, Integer> ground = new HashMap<>();
         CachedTreeSite(ForestGenerator.TreeSite delegate) { this.delegate = delegate; }
         private static long key(int x, int z) {
@@ -44,6 +45,14 @@ public final class BiomeEcology {
             if (cached != null) return cached;
             boolean result = delegate.allows(x, z);
             allowed.put(key, result);
+            return result;
+        }
+        @Override public boolean allowsWillowBlock(int x, int z) {
+            long key = key(x, z);
+            Boolean cached = willowAllowed.get(key);
+            if (cached != null) return cached;
+            boolean result = delegate.allowsWillowBlock(x, z);
+            willowAllowed.put(key, result);
             return result;
         }
         @Override public int groundAt(int x, int z) {
@@ -534,11 +543,38 @@ public final class BiomeEcology {
         b.setType(mat,false);
         if(b.getBlockData() instanceof Orientable d) {d.setAxis(axis);b.setBlockData(d,false);}
     }
+    /** Mother Willow foliage may cross a soft FOREST-region seam, but only on replaceable natural blocks. */
+    private static void willowPut(Chunk c, ForestGenerator.TreeSite site, int x, int y, int z, Material mat) {
+        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
+                || !site.allowsWillowBlock(x,z)) return;
+        Block b = c.getBlock(x & 15, y, z & 15);
+        if (!replaceable(b.getType())) return;
+        b.setType(mat, false);
+        if (b.getBlockData() instanceof Leaves d) {
+            d.setPersistent(true);
+            b.setBlockData(d, false);
+        }
+    }
+
+    /** Mother Willow wood can cross a soft FOREST-region seam, never a hard owner boundary. */
+    private static void willowLog(Chunk c, ForestGenerator.TreeSite site, int x, int y, int z, Axis axis) {
+        if (!inChunk(c,x,z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
+                || !site.allowsWillowBlock(x,z)) return;
+        Block b = c.getBlock(x & 15, y, z & 15);
+        if (!replaceable(b.getType()) && b.getType() != Material.OAK_LEAVES
+                && b.getType() != Material.DARK_OAK_LEAVES && b.getType() != Material.SPRUCE_LEAVES) return;
+        b.setType(Material.OAK_LOG, false);
+        if (b.getBlockData() instanceof Orientable d) {
+            d.setAxis(axis);
+            b.setBlockData(d, false);
+        }
+    }
+
     /** Buried Willow anchors may displace only natural soil or survival-mineable
      * bedrock-family stone. Never tunnel through authored structures, roadways,
-     * liquids or another world's edited blocks; TreeSite also owns cell access. */
+     * liquids or another world's edited blocks; the separate willow write mask owns cell access. */
     private static void willowRoot(Chunk c,ForestGenerator.TreeSite site,int x,int y,int z,Axis axis) {
-        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allows(x,z))return;
+        if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allowsWillowBlock(x,z))return;
         if(y>site.groundAt(x,z) || y<site.groundAt(x,z)-24)return;
         Block b=c.getBlock(x&15,y,z&15);
         Material existing=b.getType();
@@ -658,7 +694,7 @@ public final class BiomeEcology {
 
     private static void willow(Chunk c,ForestGenerator.TreeSite site,int cx,int cz,long seed) {
         MotherWillowGeometry.growChunk((x,y,z,state)->{
-            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allows(x,z))return;
+            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allowsWillowBlock(x,z))return;
             // MotherWillowGeometry emits poplar_log/poplar_wood states.
             // Treating only the obsolete oak_log prefix as wood silently
             // converted every trunk and branch voxel into OAK_LEAVES.
@@ -667,9 +703,9 @@ public final class BiomeEcology {
                 if(y<=site.groundAt(x,z))willowRoot(c,site,x,y,z,axis);
                 // One coherent wood material from buried root plate through
                 // bole and every scaffold limb: no separate bark/wood palette.
-                else log(c,site,x,y,z,Material.OAK_LOG,axis);
+                else willowLog(c,site,x,y,z,axis);
             } else if(MotherWillowBlockState.isLeaves(state)) {
-                put(c,site,x,y,z,Material.OAK_LEAVES);
+                willowPut(c,site,x,y,z,Material.OAK_LEAVES);
             }
         },new MotherWillowGeometry.Terrain(){
             public int groundAt(int x,int z){return site.groundAt(x,z);}
