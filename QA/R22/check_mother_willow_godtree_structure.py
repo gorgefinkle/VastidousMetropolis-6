@@ -34,7 +34,7 @@ assert "void leafSegment(P a,P b)" in geo
 assert "putThinLeaf" in geo
 assert '"minecraft:yellow_poplar_leaves[persistent=true]"' in geo
 assert "branchSegment(prev,cur" not in geo[geo.index("void leafSegment(P a,P b)"):geo.index("void foliage(P from")]
-assert "leafSegment(prev,cur)" in branch
+assert "leafSegment(prev,cur)" in foliage
 assert "rand(" not in geo[geo.index("void bulb(P c,double r,boolean wood,long salt,String axis,boolean root)"):geo.index("void segment(P a,P b")]
 assert "MAX_HORIZONTAL_REACH_BLOCKS = 416" in geo
 assert 'state.startsWith("minecraft:poplar_log[")' in adapter
