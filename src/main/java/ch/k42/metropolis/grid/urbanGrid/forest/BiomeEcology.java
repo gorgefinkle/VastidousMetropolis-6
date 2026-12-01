@@ -29,6 +29,10 @@ public final class BiomeEcology {
     private BiomeEcology() {}
     private static final Map<Class<?>, Method> PICK = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> BLOOMLANDS_PROVINCE_CENTER = new ConcurrentHashMap<>();
+    private static final int MAX_MOTHER_WILLOW_ROOT_CACHE = 8192;
+    private static final Map<Long, MotherWillowRootPosition> MOTHER_WILLOW_ROOTS = new ConcurrentHashMap<>();
+    private static final MotherWillowRootPosition NO_MOTHER_WILLOW_ROOT =
+            new MotherWillowRootPosition(Integer.MIN_VALUE, Integer.MIN_VALUE);
 
     /** Memoizes repeated pure terrain/ownership queries within one chunk's decoration pass. */
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
@@ -456,7 +460,37 @@ public final class BiomeEcology {
      * The small fallback lattice handles a centre that coincides with a road,
      * city, farm, or water parcel without imposing a tree-sized biome radius.
      */
-    private record MotherWillowRoot(int x, int z, ForestGenerator.TreeSite terrainSite) {}
+    private record MotherWillowRoot(int x, int z) {}
+    private record MotherWillowRootPosition(int x, int z) {}
+
+    private static long motherWillowRootKey(MetropolisGenerator generator,
+                                             int centerX,int centerZ,long seed,int maxHeight) {
+        long worldSalt = seed;
+        if (generator != null && generator.getWorld() != null) {
+            java.util.UUID id = generator.getWorld().getUID();
+            worldSalt ^= id.getMostSignificantBits() ^ Long.rotateLeft(id.getLeastSignificantBits(), 19);
+        }
+        return hash(worldSalt ^ maxHeight, centerX, centerZ, 0x57494C4C4F57524FL);
+    }
+
+    private static MotherWillowRootPosition cachedMotherWillowSite(
+            MetropolisGenerator generator,ForestGenerator.TreeSite terrainSite,Object wild,
+            int centerX,int centerZ,long seed,int maxHeight) {
+        long key = motherWillowRootKey(generator,centerX,centerZ,seed,maxHeight);
+        MotherWillowRootPosition saved = MOTHER_WILLOW_ROOTS.get(key);
+        if (saved != null) return saved == NO_MOTHER_WILLOW_ROOT ? null : saved;
+        MotherWillowRoot root = motherWillowSite(
+                generator,terrainSite,wild,centerX,centerZ,seed,maxHeight);
+        MotherWillowRootPosition candidate = root == null
+                ? NO_MOTHER_WILLOW_ROOT : new MotherWillowRootPosition(root.x(),root.z());
+        if (MOTHER_WILLOW_ROOTS.size() >= MAX_MOTHER_WILLOW_ROOT_CACHE) {
+            MOTHER_WILLOW_ROOTS.clear();
+        }
+        MotherWillowRootPosition prior = ((ConcurrentHashMap<Long,MotherWillowRootPosition>) MOTHER_WILLOW_ROOTS)
+                .putIfAbsent(key,candidate);
+        MotherWillowRootPosition result = prior == null ? candidate : prior;
+        return result == NO_MOTHER_WILLOW_ROOT ? null : result;
+    }
 
     private static MotherWillowRoot motherWillowSite(MetropolisGenerator generator,
                                                        ForestGenerator.TreeSite terrainSite,Object wild,
@@ -479,7 +513,7 @@ public final class BiomeEcology {
             if(rootSite==null || !rootSite.allows(x,z))continue;
             int ground=terrainSite.groundAt(x,z);
             if(ground+190>=maxHeight-3)continue;
-            return new MotherWillowRoot(x,z,terrainSite);
+            return new MotherWillowRoot(x,z);
         }
         return null;
     }
@@ -688,6 +722,45 @@ public final class BiomeEcology {
         return false;
     }
 
+    /**
+     * Called by the world's central chunk populator after the chunk's own parcel
+     * has finished. This is deliberately not inside ForestGenerator.populateChunk:
+     * a Mother Willow crown can cross from its Bloomlands root into farm, road or
+     * other parcel chunks, and each of those chunks must paint its own slice.
+     */
+    public static void decorateMotherWillowChunk(Chunk chunk,MetropolisGenerator generator) {
+        if(chunk==null || generator==null || generator.getWorldSeed()==null
+                || !PluginConfig.isForestGenerationEnabled()
+                || !PluginConfig.isWildBiomesEnabled() || PluginConfig.isWildVanillaEnabled())return;
+        Object wild=ForestGenerator.wildFor(generator);
+        if(wild==null)return;
+        long seed=generator.getWorldSeed();
+        int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
+        int reach=MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200;
+        int spacing=224;
+        int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
+        int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
+        ForestGenerator.TreeSite terrainSite=null;
+        Set<Long> checkedProvinces=new HashSet<>();
+        for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
+            int x=decorationCellX(seed,gx,gz,spacing);
+            int z=decorationCellZ(seed,gx,gz,spacing);
+            if(Math.abs(x-(bx+8))>reach+9||Math.abs(z-(bz+8))>reach+9)continue;
+            if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)continue;
+            int[] center=bloomlandsProvinceCenter(wild,x,z);
+            if(center==null)continue;
+            long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
+            if(!checkedProvinces.add(provinceKey))continue;
+            if(terrainSite==null)terrainSite=ForestGenerator.willowTerrainSite(generator);
+            MotherWillowRootPosition root=cachedMotherWillowSite(
+                    generator,terrainSite,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
+            if(root!=null && treeNearChunk(chunk,root.x(),root.z(),
+                    MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)) {
+                willow(chunk,terrainSite,root.x(),root.z(),seed);
+            }
+        }
+    }
+
     private static void willow(Chunk c,ForestGenerator.TreeSite terrainSite,
                                int cx,int cz,long seed) {
         MotherWillowGeometry.growChunk((x,y,z,state)->{
@@ -767,13 +840,14 @@ public final class BiomeEcology {
         if(wild==null || site==null)return;
         CachedTreeSite cachedSite = new CachedTreeSite(site);
         site = cachedSite;
-        ForestGenerator.TreeSite willowTerrain = ForestGenerator.willowTerrainSite(generator);
         int bx=chunk.getX()<<4,bz=chunk.getZ()<<4;
         Map<Long,MotherWillowRoot> willowSites=new HashMap<>();
-        Set<Long> willowDrawn=new HashSet<>();
-        // Each rare Bloomlands province has one canonical root; intersecting chunks draw only their own slices.
-        for(int spacing:new int[]{72,224,112,48,32,28}) {
-            int reach=spacing==72?43:spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200:spacing==112?52:spacing==48?10:spacing==32?26:20;
+        // Ordinary Bloomlands ecology remains local to forest-owned chunks.
+        // Mother Willow itself is dispatched after every parcel has populated
+        // its target chunk, from MetropolisBlockPopulator, so farm/road-side
+        // canopy slices are not silently omitted.
+        for(int spacing:new int[]{72,112,48,32,28}) {
+            int reach=spacing==72?43:spacing==112?52:spacing==48?10:spacing==32?26:20;
             int minCX=Math.floorDiv(bx-reach,spacing),maxCX=Math.floorDiv(bx+15+reach,spacing);
             int minCZ=Math.floorDiv(bz-reach,spacing),maxCZ=Math.floorDiv(bz+15+reach,spacing);
             for(int gx=minCX;gx<=maxCX;gx++)for(int gz=minCZ;gz<=maxCZ;gz++) {
@@ -782,23 +856,6 @@ public final class BiomeEcology {
                 int z=decorationCellZ(seed,gx,gz,spacing);
                 if(Math.abs(x-(bx+8))>reach+9||Math.abs(z-(bz+8))>reach+9)continue;
                 WildBiome b=pick(wild,x,z,seed);
-                if(spacing==224 && b==WildBiome.BLOOMLANDS) {
-                    int[] center=bloomlandsProvinceCenter(wild,x,z);
-                    if(center!=null) {
-                        long provinceKey=ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.key(center[0],center[1]);
-                        MotherWillowRoot root;
-                        if(willowSites.containsKey(provinceKey)) {
-                            root=willowSites.get(provinceKey);
-                        } else {
-                            root=motherWillowSite(generator,willowTerrain,wild,center[0],center[1],seed,chunk.getWorld().getMaxHeight());
-                            willowSites.put(provinceKey,root);
-                        }
-                        if(root!=null && treeNearChunk(chunk,root.x(),root.z(),MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS)
-                                && willowDrawn.add(provinceKey)) {
-                            willow(chunk,root.terrainSite(),root.x(),root.z(),seed);
-                        }
-                    }
-                }
                 if(!site.allows(x,z))continue;
                 if(spacing==72 && b==WildBiome.BLOOMLANDS
                         && decorationCellChance(seed,gx,gz,spacing,3,.72)) {
