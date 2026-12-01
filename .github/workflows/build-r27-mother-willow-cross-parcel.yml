@@ -95,7 +95,7 @@ jobs:
 
       - name: Verify embedded R27 plugin version
         run: |
-          expected='0.1.44-R27-Mother-Willow-Cross-Parcel-Slices-DEV'
+          expected='0.1.45-R27-Mother-Willow-Cross-Parcel-Slices-DEV'
           jar='target/Metropolis_R27_Mother_Willow_Cross_Parcel_Slices_DEV.jar'
           test -f "$jar"
           actual="$(unzip -p "$jar" plugin.yml | sed -n 's/^version: //p')"
