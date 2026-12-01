@@ -581,6 +581,7 @@ public final class MotherWillowGeometry {
         out.set(x,y,z,e.getValue());
       }
     }
+  }
   private static P mainBolePoint(P[] nodes,double t) {
     double scaled=clamp(t,0.0,1.0)*(nodes.length-1);
     int seg=Math.min(nodes.length-2,(int)Math.floor(scaled));
