@@ -12,7 +12,15 @@ assert "spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200" in bi
 assert "static final int MAX_HORIZONTAL_REACH_BLOCKS = 416" in geo
 assert "int[] bloomlandsProvinceCenter(int worldX, int worldZ)" in layers
 assert "willowDrawn.add(provinceKey)" in bio
-assert "motherWillowSite(wild,site,center[0],center[1]" in bio
+assert "motherWillowSite(generator,wild,center[0],center[1]" in bio
+assert "ForestGenerator.willowRootSite(generator,x,z)" in bio
+assert "rootSite.allows(x,z)" in bio
+assert "root.terrainSite()" in bio
+assert "willow(chunk,site,root.terrainSite(),root.x(),root.z(),seed)" in bio
+assert "static TreeSite willowRootSite(MetropolisGenerator generator, int x, int z)" in forest
+assert "wildBiomeOwner(generator, x >> 4, z >> 4)" in forest
+assert "ForestGenerator.TreeSite terrainSite" in bio
+assert "groundAt(int x,int z){return terrainSite.groundAt(x,z);}" in bio
 assert "default boolean allowsWillowBlock(int x, int z) { return allows(x, z); }" in forest
 assert "public boolean allowsWillowBlock(int x, int z)" in forest
 assert "layoutKind == WorldLayout.LANE" in forest
@@ -29,15 +37,15 @@ willow_start = bio.index("private static void willow(Chunk")
 willow_end = bio.index("/** Varied limestone/tuff boulders", willow_start)
 willow = bio[willow_start:willow_end]
 assert "site.allowsWillowBlock(x,z)" in willow
-assert "willowRoot(c,site,x,y,z,axis)" in willow
-assert "willowLog(c,site,x,y,z,axis)" in willow
-assert "willowPut(c,site,x,y,z,Material.OAK_LEAVES)" in willow
+assert "willowRoot(c,writerSite,terrainSite,x,y,z,axis)" in willow
+assert "willowLog(c,writerSite,x,y,z,axis)" in willow
+assert "willowPut(c,writerSite,x,y,z,Material.OAK_LEAVES)" in willow
 assert "!site.allows(x,z)" not in willow
 for method in ("willowPut", "willowLog", "willowRoot"):
     start = bio.index("private static void " + method + "(")
     following = bio.find("private static void ", start + 20)
     body = bio[start:following if following >= 0 else len(bio)]
-    assert "site.allowsWillowBlock(x,z)" in body, method
+    assert "site.allowsWillowBlock(x,z)" in body or "writerSite.allowsWillowBlock(x,z)" in body, method
 assert "public boolean allows(int x, int z)" in forest
 assert "return this.sameKind(x >> 4, z >> 4);" in forest
 print("PASS deterministic Bloomlands province placement and Willow-only soft-seam writer protections")
