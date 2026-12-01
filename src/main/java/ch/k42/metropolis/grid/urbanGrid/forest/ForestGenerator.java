@@ -145,7 +145,8 @@ public final class ForestGenerator {
       /** Current low-relief habitat that needs an inland buffer from raised water surfaces. */
       static final double BLOOMLANDS_WATER_SETBACK_BLOCKS = 64.0;
       private static final int MAX_BLOOMLANDS_WATER_CACHE = 600000;
-      private final MetropolisGenerator generator;
+      // Weak reference preserves the per-generator WILDS cache's weak-key lifetime.
+      private final java.lang.ref.WeakReference<MetropolisGenerator> generatorRef;
       private boolean waterSetbackReady;
 
       WildField(long seed) {
@@ -163,7 +164,7 @@ public final class ForestGenerator {
       }
 
       private WildField(long seed, boolean reportToServerLog, MetropolisGenerator generator) {
-         this.generator = generator;
+         this.generatorRef = generator == null ? null : new java.lang.ref.WeakReference<>(generator);
          this.smoothBlocks = PluginConfig.getWildSmoothBlocks();
          this.mergeBlocks = PluginConfig.getWildMesaDesertMerge();
          this.mergeX = new Noise2D(seed ^ 0x4D45524745584CL);
@@ -248,7 +249,7 @@ public final class ForestGenerator {
          // Do not instantiate/query thousands of world-grid tiles during the
          // constructor's diagnostic sample; enable the live water policy only
          // after that report is complete.
-         this.waterSetbackReady = this.generator != null;
+         this.waterSetbackReady = this.generatorRef != null;
       }
 
       /**
@@ -267,11 +268,12 @@ public final class ForestGenerator {
       private void applyLowBiomeWaterSetback(double[] weights, int biomeOrdinal,
                                              int fallbackOrdinal, int x, int z,
                                              double setbackBlocks) {
-         if (!this.waterSetbackReady || this.generator == null || biomeOrdinal >= weights.length
+         MetropolisGenerator generator = this.generatorRef == null ? null : this.generatorRef.get();
+         if (!this.waterSetbackReady || generator == null || biomeOrdinal >= weights.length
                  || weights[biomeOrdinal] <= 0.0
-                 || this.generator.getGridProvider() == null) return;
+                 || generator.getGridProvider() == null) return;
          ch.k42.metropolis.grid.common.Grid tile =
-                 this.generator.getGridProvider().getGrid(x >> 4, z >> 4);
+                 generator.getGridProvider().getGrid(x >> 4, z >> 4);
          if (!(tile instanceof UrbanGrid grid)) return;
          // waterDistance() is signed from the actual ocean/river/creek edge;
          // requiring the distance to exceed the setback moves the low biome
