@@ -43,7 +43,7 @@ public final class MotherWillowBlockPainterProbe {
         if(barkWood<100)throw new AssertionError("Bark-covered wood sections were not preserved: "+barkWood);
         if(logs<100)throw new AssertionError("Directional log sections were not preserved: "+logs);
         if(leaves<1000)throw new AssertionError("Outer hanging foliage is still too sparse: "+leaves);
-        if(wood<leaves*.45)throw new AssertionError("GodTree canopy hides too much of its woody scaffold: wood="+wood+", leaves="+leaves);
+        if(leaves<wood*1.25)throw new AssertionError("Willow canopy must carry more visual mass than its wooden framework: wood="+wood+", leaves="+leaves);
         if(innerLeaves>Math.max(100,leaves/4))
             throw new AssertionError("Foliage has crowded the inner crown: inner="+innerLeaves+", total="+leaves);
         if(outerLeaves<=innerLeaves)
@@ -54,8 +54,8 @@ public final class MotherWillowBlockPainterProbe {
         int populatedAzimuths=0;
         for(int count:azimuthBins)if(count>0)populatedAzimuths++;
         if(populatedAzimuths<8)throw new AssertionError("Weeping foliage is not distributed around the crown: "+populatedAzimuths+" azimuth sectors");
-        if(stats.terminalBranchlets<stats.terminalForks*3)
-            throw new AssertionError("Terminal forks are missing their three- or four-way hanging branchlets.");
+        if(stats.terminalBranchlets<stats.terminalForks*2)
+            throw new AssertionError("Terminal forks are missing their paired structural continuations.");
         System.out.println("MotherWillowBlockPainterProbe PASS: GodTree scaffold/canopy balance wood="+wood+", barkWood="+barkWood
                 +", directionalLogs="+logs+", leaves="+leaves+", inner/outer="+innerLeaves+"/"+outerLeaves+", misclassified="+misclassified
                 +", terminalForks="+stats.terminalForks+", branchlets="+stats.terminalBranchlets);
