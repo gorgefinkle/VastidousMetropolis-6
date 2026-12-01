@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.43-R25-Mother-Willow-Bloomlands-Inland-Setback-DEV</version>
+    <version>0.1.44-R26-Mother-Willow-Canopy-First-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R25 Mother Willow and Bloomlands Inland Setback)</name>
-    <description>R15 waterway removal, R16 Bloomlands recovery, organic GodTree Mother Willow bole, co-dominant leaders, protected cross-forest crown writing, and natural ocean floor</description>
+    <name>Metropolis for Paper 26.2 (R26 Mother Willow canopy-first redesign)</name>
+    <description>R16 Bloomlands recovery, R25 root-gated Mother Willow placement and shoreline setback, R26 broad canopy-first weeping willow geometry</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV</finalName>
+        <finalName>Metropolis_R26_Mother_Willow_Canopy_First_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
