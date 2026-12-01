@@ -522,6 +522,20 @@ public final class ForestGenerator {
       return new WildBiomeOwner(grid, region);
    }
 
+   /**
+    * Resolve the canonical Mother Willow root through the grid that actually
+    * owns the root coordinate. A target chunk's local Ctx cannot reliably
+    * resolve a root in a neighbouring 64-chunk UrbanGrid tile; using that
+    * target-local site made different chunks elect different answers and
+    * silently skip otherwise-valid slices.
+    */
+   static TreeSite willowRootSite(MetropolisGenerator generator, int x, int z) {
+      WildBiomeOwner owner = wildBiomeOwner(generator, x >> 4, z >> 4);
+      if (owner == null) return null;
+      Ctx rootContext = new Ctx(generator, owner.grid(), owner.region(), terrainFor(generator));
+      return portSafe(rootContext, owner.grid());
+   }
+
    /** True when this named biome can be selected by the world's canonical field. */
    public static boolean isWildBiomeSearchAvailable(MetropolisGenerator generator, WildBiome biome) {
       if (generator == null || generator.getWorld() == null || biome == null
