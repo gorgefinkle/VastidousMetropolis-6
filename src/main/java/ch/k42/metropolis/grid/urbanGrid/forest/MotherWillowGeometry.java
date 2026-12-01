@@ -42,14 +42,12 @@ public final class MotherWillowGeometry {
   }
   static double trunkRadiusAtFraction(double t) {
     t=clamp(t,0.0,1.0);
-    // Keep the bole substantial through its middle instead of making a huge
-    // root-stump that pinches sharply into a skinny pole. The lower flare is
-    // broad but restrained; the mid-bole carries enough mass to feed leaders.
-    double core=31.5*Math.pow(1.0-.48*t,.88)+2.2*Math.exp(-t*7.0);
-    double mid=(t-.43)/.25;
-    double rootFlare=1.0+.18*Math.exp(-t*4.2);
-    double middleMass=1.0+.17*Math.exp(-mid*mid);
-    return core*rootFlare*middleMass;
+    // A willow's crown, not its bole, carries the visual mass. Keep a modest
+    // old trunk at ground level and taper quickly into a light upper framework.
+    double core=12.8*Math.pow(1.0-t,1.24)+1.35;
+    double rootFlare=1.0+.13*Math.exp(-t*7.0);
+    double lowerShoulder=1.0+.045*Math.exp(-Math.pow((t-.18)/.16,2.0));
+    return core*rootFlare*lowerShoulder;
   }
   static double pipeRadiusAt(double rootRadius,double tipRadius,double t) {
     t = clamp(t, 0.0, 1.0);
@@ -57,7 +55,7 @@ public final class MotherWillowGeometry {
             + t * Math.pow(tipRadius, 2.35), 1.0 / 2.35);
   }
   static double boughRootRadius(int attachNode,double areaShare) {
-    return trunkRadiusAtNode(attachNode) * clamp(areaShare, 0.30, 0.66);
+    return trunkRadiusAtNode(attachNode) * clamp(areaShare, 0.24, 0.52);
   }
   /**
    * Curved take-off for the highest reiterated leader. Its initial tangent
@@ -106,9 +104,9 @@ public final class MotherWillowGeometry {
    * own taper, rather than retaining the same near-constant branch radius.
    */
   static double leaderRootRadius(int leaderIndex,int attachNode) {
-    double nominal = 6.8 - leaderIndex * 0.42;
+    double nominal = 5.8 - leaderIndex * 0.28;
     double parentRadius = trunkRadiusAtNode(attachNode);
-    double areaShare = leaderIndex >= 2 ? 0.52 : 0.58;
+    double areaShare = leaderIndex >= 2 ? 0.34 : 0.42;
     return Math.min(nominal, parentRadius * areaShare);
   }
   private static double clamp(double x,double a,double b){return Math.max(a,Math.min(b,x));}
@@ -365,14 +363,14 @@ public final class MotherWillowGeometry {
       double sideSign=(rand(hash(salt,32))<.5?-1.0:1.0);
       double bearing=azimuth+sideSign*(.88+rand(hash(child,4))*.34)
               +Math.sin(phase+sideSign)*.15;
-      double childLength=88.0+rand(hash(child,5))*24.0;
-      double childRadius=Math.max(5.4,radius*.58);
+      double childLength=66.0+rand(hash(child,5))*24.0;
+      double childRadius=Math.max(2.4,radius*.46);
       branch(branchStart,bearing,1.02+rand(hash(child,6))*.12,
              childLength,childRadius,0,child);
       // The leader itself continues into a split crown rather than ending in
       // a bare peg. The final split is asymmetric so no two tips line up.
-      branch(top,azimuth+(.5-rand(hash(salt,51)))*.52,1.02,
-              48+rand(hash(salt,52))*12,Math.max(4.8,radius*.40),0,hash(salt,53));
+      branch(top,azimuth+(.5-rand(hash(salt,51)))*.52,.58,
+              34+rand(hash(salt,52))*14,Math.max(1.8,radius*.30),0,hash(salt,53));
     }
 
     /**
@@ -412,41 +410,48 @@ public final class MotherWillowGeometry {
     }
 
     void foliage(P from,long salt,double maturity) {
-      int strands=1+(int)(rand(hash(salt,1))*3);
+      // Willow foliage is carried by many overlapping sprays, not a few thin
+      // strings. Every spray has a complete leaf spine and close-set clusters;
+      // varying drop, fan and cluster size makes an irregular hanging curtain.
+      int strands=3+(int)(rand(hash(salt,1))*4);
       if(stats!=null)stats.foliageShoots+=strands;
+      leafCluster(from,1.7+rand(hash(salt,9))*.7,hash(salt,10));
       for(int j=0;j<strands;j++) {
         long sh=hash(salt,71+j);
         double az=rand(hash(sh,2))*Math.PI*2.0;
-        // Fine, long, independent pendants: one continuous leaf strand
-        // carries widely spaced complete clusters. Variable drop lengths
-        // create several canopy levels rather than a flat leaf wall.
-        double outward=3.0+rand(hash(sh,3))*8.0*maturity;
-        double drop=76.0+rand(hash(sh,4))*72.0*maturity;
+        double outward=3.5+rand(hash(sh,3))*13.0*maturity;
+        double drop=96.0+rand(hash(sh,4))*88.0*maturity;
         double sway=rand(hash(sh,5))*Math.PI*2.0;
+        double sweep=(rand(hash(sh,6))-.5)*.30;
         P prev=from;
-        int samples=Math.max(38,(int)Math.ceil(drop/1.9));
+        int samples=Math.max(54,(int)Math.ceil(drop/1.65));
         for(int k=1;k<=samples;k++) {
           double t=k/(double)samples;
-          double side=Math.sin(sway+t*6.3)*(.30+1.55*t);
-          double fan=Math.cos(sway+t*4.6)*(.25+1.10*t);
-          P cur=p(from.x+Math.cos(az)*(outward*t+side)-Math.sin(az)*fan,
-                  from.y-drop*(.76*t+.24*t*t),
-                  from.z+Math.sin(az)*(outward*t+side)+Math.cos(az)*fan);
+          double side=Math.sin(sway+t*5.4)*(.35+2.7*t)
+                  +Math.sin(sway*.63+t*10.2)*.55;
+          double fan=Math.cos(sway+t*4.1)*(.35+2.0*t);
+          double arc=Math.sin(Math.PI*t)*sweep*outward;
+          P cur=p(from.x+Math.cos(az)*(outward*t+side+arc)-Math.sin(az)*fan,
+                  from.y-drop*(.70*t+.30*t*t),
+                  from.z+Math.sin(az)*(outward*t+side+arc)+Math.cos(az)*fan);
           leafSegment(prev,cur);
-          if(k%8==0)leafCluster(cur,.74+rand(hash(sh,k+101))*.36,hash(sh,k+201));
-          if(k%15==0 && rand(hash(sh,k+301))<.42) {
-            double sideLen=.8+rand(hash(sh,k+302))*1.8;
+          if(k%3==0) {
+            double cluster=1.75+rand(hash(sh,k+101))*1.15*maturity;
+            leafCluster(cur,cluster,hash(sh,k+201));
+          }
+          if(k%9==0 && rand(hash(sh,k+301))<.56) {
+            double sideLen=1.2+rand(hash(sh,k+302))*3.2;
             double sign=rand(hash(sh,k+303))<.5?-1.0:1.0;
-            P bud=cur.add(-Math.sin(az)*sideLen*sign,-.6-rand(hash(sh,k+304))*1.5,
-                           Math.cos(az)*sideLen*sign);
+            P bud=cur.add(-Math.sin(az)*sideLen*sign,
+                    -.8-rand(hash(sh,k+304))*2.2,
+                    Math.cos(az)*sideLen*sign);
             leafSegment(cur,bud);
-            leafCluster(bud,.70+rand(hash(sh,k+305))*.30,hash(sh,k+306));
+            leafCluster(bud,1.45+rand(hash(sh,k+305))*1.15,hash(sh,k+306));
           }
           prev=cur;
         }
-        leafCluster(prev,.82+rand(hash(sh,601))*.32,hash(sh,602));
+        leafCluster(prev,1.8+rand(hash(sh,602))*.9,hash(sh,603));
       }
-
     }
     /**
      * Structural branch hierarchy. Primary and secondary limbs are thick,
@@ -461,15 +466,15 @@ public final class MotherWillowGeometry {
       double drift=(rand(hash(tag,20))-.5)*.88;
       double phase=rand(hash(tag,21))*Math.PI*2.0;
       double riseFraction;
-      if(order==0)riseFraction=1.10+rand(hash(tag,23))*.10;
-      else if(order==1)riseFraction=.96+rand(hash(tag,24))*.08;
-      else if(order==2)riseFraction=.80+rand(hash(tag,25))*.08;
-      else riseFraction=.62+rand(hash(tag,26))*.08;
-      riseFraction=Math.max(riseFraction,Math.max(0.0,initialSlope)*.34);
-      double archFraction=order==0?.060+rand(hash(tag,27))*.025
-              :order==1?.050+rand(hash(tag,28))*.020
-              :order==2?.038+rand(hash(tag,29))*.015
-              :.026+rand(hash(tag,30))*.010;
+      if(order==0)riseFraction=.52+rand(hash(tag,23))*.13;
+      else if(order==1)riseFraction=.42+rand(hash(tag,24))*.12;
+      else if(order==2)riseFraction=.31+rand(hash(tag,25))*.10;
+      else riseFraction=.20+rand(hash(tag,26))*.10;
+      riseFraction=Math.max(riseFraction,Math.max(0.0,initialSlope)*.24);
+      double archFraction=order==0?.075+rand(hash(tag,27))*.025
+              :order==1?.062+rand(hash(tag,28))*.023
+              :order==2?.050+rand(hash(tag,29))*.020
+              :.036+rand(hash(tag,30))*.015;
       // Prevent stacked branch orders from growing above the intended top.
       // This changes branch elevation before voxelization; it is not a crop
       // or a post-generation cleanup pass.
@@ -508,8 +513,8 @@ public final class MotherWillowGeometry {
       if(order>=3) {
         // A few leaf-only pendants hang from outward branchlets. No long log
         // segments descend from the scaffold.
-        if(rand(hash(tag,301))<.55)foliage(pts[Math.max(1,(int)(steps*.56))],hash(tag,302),.64+rand(hash(tag,303))*.20);
-        if(rand(hash(tag,304))<.94)foliage(pts[steps],hash(tag,305),.76+rand(hash(tag,306))*.20);
+        foliage(pts[Math.max(1,(int)(steps*.52))],hash(tag,302),.88+rand(hash(tag,303))*.18);
+        foliage(pts[steps],hash(tag,305),1.02+rand(hash(tag,306))*.18);
         return;
       }
 
@@ -528,6 +533,8 @@ public final class MotherWillowGeometry {
           double childRadius=Math.max(.72,parentAtFork*share*(.92+rand(hash(child,6))*.12));
           branch(fork,angle,.18+rand(hash(child,7))*.14,childLength,childRadius,3,child);
         }
+        foliage(pts[Math.max(1,(int)(steps*.58))],hash(tag,4701),.78+rand(hash(tag,4702))*.18);
+        foliage(pts[steps],hash(tag,4703),.92+rand(hash(tag,4704))*.18);
         return;
       }
 
@@ -554,16 +561,20 @@ public final class MotherWillowGeometry {
         if(order==0)stats.primaryForks++;
         else stats.secondaryForks++;
       }
-      double fan=order==0?.58:.72;
-      double parentTip=pipeRadiusAt(radius,Math.max(.62,radius*Math.pow(.13,.82)),1.0);
-      double share=Math.pow(1.0/children,1.0/2.20)*.96;
+      double fan=order==0?.66:.78;
+      double parentTip=pipeRadiusAt(radius,Math.max(.58,radius*Math.pow(.13,.82)),1.0);
+      double share=Math.pow(1.0/children,1.0/2.20)*.92;
       for(int j=0;j<children;j++) {
         long child=hash(tag,9301+j);
         double centred=j-(children-1)*.5;
-        double angle=azimuth+centred*fan+(rand(hash(child,4))-.5)*.20;
-        double childLength=length*(order==0?.41:.39)*(.86+rand(hash(child,5))*.28);
-        double childRadius=Math.max(.86,parentTip*share*(.92+rand(hash(child,6))*.14));
-        branch(pts[steps],angle,.25+rand(hash(child,7))*.18,childLength,childRadius,order+1,child);
+        double angle=azimuth+centred*fan+(rand(hash(child,4))-.5)*.30;
+        double childLength=length*(order==0?.43:.40)*(.82+rand(hash(child,5))*.30);
+        double childRadius=Math.max(.78,parentTip*share*(.90+rand(hash(child,6))*.16));
+        branch(pts[steps],angle,.12+rand(hash(child,7))*.17,childLength,childRadius,order+1,child);
+      }
+      if(order<=1) {
+        foliage(pts[Math.max(1,(int)(steps*.48))],hash(tag,9601),.76+rand(hash(tag,9602))*.16);
+        foliage(pts[Math.max(1,(int)(steps*.78))],hash(tag,9603),.88+rand(hash(tag,9604))*.16);
       }
     }
     void flush(){
@@ -698,12 +709,12 @@ public final class MotherWillowGeometry {
       double t=k/(double)(nodes.length-1);
       // The bole meanders in three dimensions as it climbs, not as a stack
       // of independently angled log cylinders.
-      double swayX=27.0*Math.sin(wind+t*2.45)*Math.sin(Math.PI*t)
-              +9.0*Math.sin(k*.31+wind*.7)*t+3.0*Math.sin(k*.67+wind);
-      double swayZ=20.0*Math.cos(wind*.8+t*2.75)*Math.sin(Math.PI*t)
-              +6.5*Math.cos(k*.28+wind)*t+2.5*Math.cos(k*.59+wind*.4);
-      double h=185.0*t+7.0*Math.sin(t*1.75+wind*.15)
-              +3.0*Math.sin(t*4.15+wind)*t;
+      double swayX=16.0*Math.sin(wind+t*2.45)*Math.sin(Math.PI*t)
+              +5.5*Math.sin(k*.31+wind*.7)*t+1.8*Math.sin(k*.67+wind);
+      double swayZ=14.0*Math.cos(wind*.8+t*2.75)*Math.sin(Math.PI*t)
+              +4.5*Math.cos(k*.28+wind)*t+1.6*Math.cos(k*.59+wind*.4);
+      double h=218.0*t+5.0*Math.sin(t*1.75+wind*.15)
+              +2.5*Math.sin(t*4.15+wind)*t;
       nodes[k]=p(cx+swayX,ground+1+h,cz+swayZ);
     }
     drawMainBole(m,nodes,wind);
@@ -719,8 +730,8 @@ public final class MotherWillowGeometry {
     for(int r=0;r<14;r++){
       long rh=hash(s,420+r);
       double a=wind+2.399963*r+(rand(hash(rh,3))-.5)*1.12;
-      double reach=28+rand(hash(rh,4))*41;
-      double spread=reach*(.23+rand(hash(rh,15))*.10);
+      double reach=26+rand(hash(rh,4))*36;
+      double spread=reach*(.22+rand(hash(rh,15))*.11);
       P base=nodes[Math.min(5,1+r%4)];
       int fx=cx+(int)Math.round(Math.cos(a)*spread);
       int fz=cz+(int)Math.round(Math.sin(a)*spread);
@@ -733,16 +744,16 @@ public final class MotherWillowGeometry {
               land.groundAt(cx+(int)Math.round(Math.cos(a+bend)*reach),
                             cz+(int)Math.round(Math.sin(a+bend)*reach))-7.0,
               cz+Math.sin(a+bend)*reach);
-      double baseRadius=15.0+rand(hash(rh,18))*4.5;
-      m.rootSegment(base,flare,baseRadius,8.0+rand(hash(rh,19))*2.0);
+      double baseRadius=8.2+rand(hash(rh,18))*2.8;
+      m.rootSegment(base,flare,baseRadius,5.0+rand(hash(rh,19))*1.6);
       double curve=(rand(hash(rh,23))-.5)*.54;
       double midR=reach*(.61+rand(hash(rh,24))*.12);
       P knee=p(cx+Math.cos(a+curve)*midR,
                land.groundAt(cx+(int)Math.round(Math.cos(a+curve)*midR),
                              cz+(int)Math.round(Math.sin(a+curve)*midR))+2.8,
                cz+Math.sin(a+curve)*midR);
-      m.rootSegment(flare,knee,8.0+rand(hash(rh,19))*2.0,4.0);
-      m.rootSegment(knee,toe,4.0,1.15);
+      m.rootSegment(flare,knee,5.0+rand(hash(rh,19))*1.6,2.8);
+      m.rootSegment(knee,toe,2.8,.92);
       // Thin, widely spaced sinker roots cross the soil/rock interface 10-18
       // blocks beneath each LOCAL surface; no single centreline taproot.
       int tx=(int)Math.round(toe.x),tz=(int)Math.round(toe.z);
@@ -750,7 +761,7 @@ public final class MotherWillowGeometry {
       P sinker=p(toe.x+Math.cos(a+bend)*2.5,
                  land.groundAt(tx,tz)-sinkDepth,
                  toe.z+Math.sin(a+bend)*2.5);
-      m.rootSegment(knee,sinker,1.55,.48);
+      m.rootSegment(knee,sinker,1.05,.42);
       // An independent, slimmer sinker emerges at an intermediate distance.
       // Every sinker is at least a third of the parent lateral reach from the
       // trunk; the deep volume is spread across hillside rock, not piled
@@ -762,7 +773,7 @@ public final class MotherWillowGeometry {
       P midSinker=p(mx+Math.cos(midAngle)*1.7,
                     land.groundAt(mx,mz)-(15+rand(hash(rh,61))*8),
                     mz+Math.sin(midAngle)*1.7);
-      m.rootSegment(knee,midSinker,1.55,.53);
+      m.rootSegment(knee,midSinker,1.05,.46);
       // Rough, angled secondary roots grow from the main root wood and return
       // to the actual terrain rather than ending at a common radial radius.
       if(r%3!=2){
@@ -772,60 +783,57 @@ public final class MotherWillowGeometry {
                  land.groundAt(cx+(int)Math.round(Math.cos(a+side)*sideReach),
                                cz+(int)Math.round(Math.sin(a+side)*sideReach))+1.35,
                  cz+Math.sin(a+side)*sideReach);
-        m.rootSegment(flare,foot,2.3,.48);
+        m.rootSegment(flare,foot,1.65,.46);
         int sx=(int)Math.round(foot.x),sz=(int)Math.round(foot.z);
         P sideAnchor=p(foot.x+Math.cos(a+side)*2.0,
                        land.groundAt(sx,sz)-(7+rand(hash(rh,53))*8),
                        foot.z+Math.sin(a+side)*2.0);
-        m.rootSegment(foot,sideAnchor,1.1,.5);
+        m.rootSegment(foot,sideAnchor,.90,.42);
       }
     }
-    // Two broad lower/mid lateral boughs leave the bole at different heights.
-    // Three co-dominant leaders continue upward from separate junctions below;
-    // together those five arms carry the broad crown without making one flat
-    // radial shelf or hanging any structural logwood downward.
-    int[] boughAttachNodes={2,9};
-    double[] boughAzimuths={1.02,4.05};
-    for(int i=0;i<boughAttachNodes.length;i++){
-      long bh=hash(s,0x474F445452454500L+i);
-      int attach=boughAttachNodes[i];
+    // Seven elevated, relatively light primary limbs distribute the crown
+    // around the bole. Their shallow outward arcs create a broad umbrella frame;
+    // the foliage sprays, not the wooden skeleton, supply most of the canopy.
+    int[] crownAttachNodes={4,6,8,10,12,14,16};
+    double[] crownAzimuths={.18,1.05,1.92,2.79,3.68,4.57,5.43};
+    double[] crownLengths={178,166,158,151,143,132,120};
+    for(int i=0;i<crownAttachNodes.length;i++){
+      long bh=hash(s,0x57494C4C4F5700L+i);
+      int attach=crownAttachNodes[i];
       P start=nodes[attach];
-      double a=wind+boughAzimuths[i]+(.5-rand(hash(bh,3)))*.36;
+      double a=wind+crownAzimuths[i]+(.5-rand(hash(bh,3)))*.34;
       double parentRadius=trunkRadiusAtNode(attach);
-      double rootRadius=boughRootRadius(attach,.60+rand(hash(bh,6))*.06);
-      double rawLen=i==0?164+rand(hash(bh,7))*20:112+rand(hash(bh,7))*18;
-      double len=rawLen*(1.0-.12*attach/19.0);
-      double lift=1.28+rand(hash(bh,8))*.22;
-      P boughStart=start.add(Math.cos(a)*parentRadius*.46,0.0,Math.sin(a)*parentRadius*.46);
-      m.bulb(boughStart,rootRadius*1.20,true,hash(bh,9),"none");
-      m.branch(boughStart,a,lift,len,Math.min(rootRadius,parentRadius*.68),0,bh);
+      double rootRadius=Math.max(2.5,Math.min(5.8,parentRadius*.43));
+      double len=crownLengths[i]+rand(hash(bh,7))*13.0;
+      double lift=.34+rand(hash(bh,8))*.18;
+      P armStart=start.add(Math.cos(a)*parentRadius*.66,1.0,Math.sin(a)*parentRadius*.66);
+      m.bulb(armStart,rootRadius*1.18,true,hash(bh,9),"none");
+      m.branch(armStart,a,lift,len,rootRadius,0,bh);
       if(stats!=null)stats.primaryBoughs++;
     }
 
-    // Three co-dominant leaders rise from different bole junctions.
-    // Their thick curved lower stems are fused into the trunk before they
-    // divide into upward/outward secondary scaffolds.
-    int[] leaderAttach={5,11,16};
+    // A small number of narrow ascending leaders lift the crown into its
+    // rounded top. They are subordinate stems, not trunk-sized wooden forks.
+    int[] leaderAttach={4,9,14};
+    double[] leaderAzimuths={2.48,5.36,.22};
+    double[] leaderHeights={190,142,92};
+    double[] leaderLeans={36,29,22};
     for(int i=0;i<leaderAttach.length;i++){
       long sh=hash(s,900+i);
       int attach=leaderAttach[i];
       P start=nodes[attach];
-      double[] leaderAzimuths={2.55,5.35,.08};
-      double a=wind+leaderAzimuths[i]+(.5-rand(hash(sh,3)))*.42;
+      double a=wind+leaderAzimuths[i]+(.5-rand(hash(sh,3)))*.38;
       double parent=trunkRadiusAtNode(attach);
-      double radius=Math.min(20.0,parent*.76);
-      double[] heights={200,125,55};
-      double[] leans={49,37,24};
-      double height=heights[i]+rand(hash(sh,6))*10.0;
-      double lean=leans[i]+rand(hash(sh,7))*7.0;
+      double radius=Math.max(2.4,Math.min(6.3,parent*.44));
+      double height=leaderHeights[i]+rand(hash(sh,6))*9.0;
+      double lean=leaderLeans[i]+rand(hash(sh,7))*6.0;
       m.leaderStem(start,a,height,lean,radius,hash(sh,8));
       if(stats!=null)stats.primaryBoughs++;
-    // The main bole itself resolves into a modest ascending fork, below the co-dominant stems.
-    m.branch(nodes[19],wind+.64,1.00,40,Math.max(5.8,trunkRadiusAtNode(19)*.38),
-            0,hash(s,0x41504943414cL));
-    // No dangling log stubs are added; all structural growth belongs to the main bole,
-    // the two heavy lower boughs, or the three co-dominant upper leaders.
     }
+    // The fine upper continuation keeps the crown from resolving into a flat
+    // ring while remaining slimmer than the surrounding primary limbs.
+    m.branch(nodes[19],wind+.64,.48,42,Math.max(1.8,trunkRadiusAtNode(19)*.72),
+            0,hash(s,0x41504943414CL));
     m.flush();
   }
 }
