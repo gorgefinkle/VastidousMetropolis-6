@@ -12,7 +12,11 @@ assert "spacing==224?MotherWillowGeometry.MAX_HORIZONTAL_REACH_BLOCKS+200" in bi
 assert "static final int MAX_HORIZONTAL_REACH_BLOCKS = 416" in geo
 assert "int[] bloomlandsProvinceCenter(int worldX, int worldZ)" in layers
 assert "willowDrawn.add(provinceKey)" in bio
-assert "motherWillowSite(generator,wild,center[0],center[1]" in bio
+assert "motherWillowSite(generator,willowTerrain,wild,center[0],center[1]" in bio
+assert "ForestGenerator.willowTerrainSite(generator)" in bio
+assert "static TreeSite willowTerrainSite(MetropolisGenerator generator)" in forest
+assert "grid.getMorphomosRegionAt(cx, cz)" in forest
+assert "this.grid.isWorldPlannedCreekForestAt(cx, cz)" in forest
 assert "ForestGenerator.willowRootSite(generator,x,z)" in bio
 assert "rootSite.allows(x,z)" in bio
 assert "root.terrainSite()" in bio
