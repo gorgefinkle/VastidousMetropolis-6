@@ -87,3 +87,12 @@ assert "centerX,centerZ,preferredX,preferredZ,seed,maxHeight" in cache
 assert "motherWillowRootAt(" in bio
 assert "preferredX,preferredZ" in bio
 print("PASS temporary root misses are retried; the discovered Bloomlands column is tested first")
+
+# The real biome-generating forest chunk must be able to nominate its own
+# exact Bloomlands column, independently of the wider neighbor-slice scan.
+assert "ForestGenerator.willowRootSite(generator,bx+8,bz+8)" in bio
+assert "localSearch:" in bio
+assert "for(int lx=0;lx<16;lx++)for(int lz=0;lz<16;lz++)" in bio
+assert "if(pick(wild,x,z,seed)!=WildBiome.BLOOMLANDS)continue;" in bio
+assert "center[0],center[1],x,z,seed,maxHeight" in bio
+print("PASS a forest-owned Bloomlands chunk elects its Godtree from its own biome columns")
