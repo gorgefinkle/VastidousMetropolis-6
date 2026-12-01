@@ -107,7 +107,7 @@ jobs:
           unzip -Z1 delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip | sort > actual-files.txt
           diff -u expected-files.txt actual-files.txt
           unzip -t delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip
-          sha256sum delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip > delivery/Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip.sha256
+          (cd delivery && sha256sum Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip > Metropolis_R25_Mother_Willow_Bloomlands_Inland_Setback_DEV.zip.sha256)
 
       - name: Upload R25 delivery
         uses: actions/upload-artifact@v4
