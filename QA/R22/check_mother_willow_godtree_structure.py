@@ -24,9 +24,12 @@ assert "riseFraction=.52+rand(hash(tag,23))*.13" in branch
 assert "riseFraction=.42+rand(hash(tag,24))*.12" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.48))]" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.58))]" in branch
-assert "int strands=1+(int)(rand(hash(salt,1))*2);" in branch
-assert "double drop=78.0+rand(hash(sh,4))*62.0*maturity;" in branch
-assert "if(k%4==0)" in branch
+foliage_start = geo.index("void foliage(P from")
+foliage_end = geo.index("void branch(P origin", foliage_start)
+foliage = geo[foliage_start:foliage_end]
+assert "int strands=1+(int)(rand(hash(salt,1))*2);" in foliage
+assert "double drop=78.0+rand(hash(sh,4))*62.0*maturity;" in foliage
+assert "if(k%4==0)" in foliage
 assert "void leafSegment(P a,P b)" in geo
 assert "putThinLeaf" in geo
 assert '"minecraft:yellow_poplar_leaves[persistent=true]"' in geo
