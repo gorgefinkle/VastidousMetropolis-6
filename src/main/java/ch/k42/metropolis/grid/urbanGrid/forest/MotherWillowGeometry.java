@@ -651,7 +651,6 @@ public final class MotherWillowGeometry {
     return t*t*(3.0-2.0*t);
   }
 
-  }
   public static void grow(Sink out,Terrain land,int cx,int cz,long worldSeed) {
     grow(out,land,cx,cz,worldSeed,320);
   }
