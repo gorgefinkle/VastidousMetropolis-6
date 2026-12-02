@@ -16,7 +16,7 @@ final class FarmAbandonedSiloGeometry {
     }
 
     enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }
-    enum FacilityType { LABORATORY, FALLOUT_SHELTER }
+    enum FacilityType { LABORATORY, FALLOUT_SHELTER, NONE }
 
     static final int EXTENT = 63;
 
@@ -33,6 +33,7 @@ final class FarmAbandonedSiloGeometry {
     private static final int TERRACOTTA = 159, HAY = 170, HOPPER = 154;
     private static final int BREWING_STAND = 117, REDSTONE_BLOCK = 152;
     private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59;
+    private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
 
     private final Sink out;
     private final int cx, cz, groundY, minY;
@@ -75,7 +76,6 @@ final class FarmAbandonedSiloGeometry {
 
     private void paint() {
         clearShaft();
-        clearFacility();
         paintShaftShell();
         paintShaftButtresses();
         paintMissileRemnant();
@@ -84,11 +84,14 @@ final class FarmAbandonedSiloGeometry {
         paintCatwalk(shaftBottom + 40, 180, 360);
         paintCatwalk(shaftBottom + 54, 270, 450);
         paintProtectedAccessLanding();
-        paintFacilityShell();
-        paintFacilityPartitions();
-        paintFacilityVerticalAccess();
-        paintFacilityFurnishings();
-        paintLowerConnector();
+        if (this.facilityType != FacilityType.NONE) {
+            clearFacility();
+            paintFacilityShell();
+            paintFacilityPartitions();
+            paintFacilityVerticalAccess();
+            paintFacilityFurnishings();
+            paintLowerConnector();
+        }
         if (flooded) paintFlooding();
         paintMonumentalHatch();
     }
@@ -536,7 +539,7 @@ final class FarmAbandonedSiloGeometry {
         table(57, entry, -15);
         chair(57, entry, -13, 0);
         table(57, entry, -12);
-        chest(58, entry + 1, -17, 4, 810, FarmPainter.TIER_TOP);
+        chest(58, entry + 1, -17, 4, 810, TIER_TOP);
         put(60, entry + 1, -17, BOOKSHELF, 0);
         locker(60, entry, -13);
         roomLight(58, entry, -14);
@@ -544,7 +547,7 @@ final class FarmAbandonedSiloGeometry {
         for (int u : new int[]{40,43,46,49}) rack(u, entry, -15);
         table(46, entry, -13);
         chair(46, entry, -12, 0);
-        chest(50, entry + 1, -14, 4, 811, FarmPainter.TIER_MID);
+        chest(50, entry + 1, -14, 4, 811, TIER_MID);
         roomLight(45, entry, -14);
         // Briefing and communications rooms.
         table(42, entry, 15);
@@ -580,7 +583,7 @@ final class FarmAbandonedSiloGeometry {
             chair(u - 1, habitation, -7, 2);
             chair(u + 1, habitation, -7, 3);
         }
-        chest(60, habitation + 1, -16, 4, 822, FarmPainter.TIER_LOW);
+        chest(60, habitation + 1, -16, 4, 822, TIER_LOW);
         roomLight(53, habitation, -10);
         // Infirmary: three treatment beds, supply cabinets and wash basin.
         bed(30, habitation, 7, 0);
