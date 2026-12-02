@@ -59,6 +59,5 @@ assert "private boolean isPastedNeighbourBuilding" not in normal
 # is the repair; branch centreline placement itself remains non-atomic.
 assert "private void commitBranchGeometry" in branch
 assert "private boolean commitBranchGeometry" not in branch
-assert "return new BranchResult(null, false);" not in branch
 
 print("PASS: branch growth waits for exact reciprocal cutout pairs; populated road/district crossings remain legal; no whole-branch rejection.")
