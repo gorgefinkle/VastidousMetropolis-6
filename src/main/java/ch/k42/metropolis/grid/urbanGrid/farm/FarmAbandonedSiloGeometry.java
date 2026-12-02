@@ -34,7 +34,6 @@ final class FarmAbandonedSiloGeometry {
     private static final int BREWING_STAND = 117, REDSTONE_BLOCK = 152;
     private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59;
     private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
-    private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
 
     private final Sink out;
     private final int cx, cz, groundY, minY;
