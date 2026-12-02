@@ -6,6 +6,7 @@ on:
       - feature/r30-abandoned-dark-eco-silo-rebuild
       - rework/r30-cutout-first-growth-and-optional-facility
       - fix/port-selection-after-road-dissolution
+      - fix/greenhouse-research-decoration-y-offset
   pull_request:
     branches:
       - fix/r28-guaranteed-bloomlands-willow-root
@@ -16,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution' || github.head_ref == 'fix/greenhouse-research-decoration-y-offset' || github.ref_name == 'fix/greenhouse-research-decoration-y-offset'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -36,6 +37,9 @@ jobs:
 
       - name: Verify port planning follows all road dissolution
         run: python3 QA/R31/check_port_selection_after_road_dissolution.py
+
+      - name: Verify research greenhouse decoration coordinates
+        run: python3 QA/R32/check_greenhouse_decoration_coordinates.py
 
       - name: Verify new silo planner and road-free surface design
         run: python3 QA/R30/check_abandoned_silo_source.py
@@ -58,9 +62,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R31_Port_After_Road_Dissolution_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R31_Port_After_Road_Dissolution_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R31_Port_After_Road_Dissolution_Source.zip"
+          JAR="target/Metropolis_R32_Greenhouse_Decoration_Fix_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R32_Greenhouse_Decoration_Fix_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R32_Greenhouse_Decoration_Fix_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -70,23 +74,23 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R31_Port_After_Road_Dissolution_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R32_Greenhouse_Decoration_Fix_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R31_Port_After_Road_Dissolution_DEV.zip"
+          archive = "target/Metropolis_R32_Greenhouse_Decoration_Fix_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R31_Port_After_Road_Dissolution_DEV.jar"], entries
+          assert entries == ["Metropolis_R32_Greenhouse_Decoration_Fix_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R31-DEV
+          name: Metropolis-R32-DEV
           path: |
-            target/Metropolis_R31_Port_After_Road_Dissolution_DEV.zip
-            target/Metropolis_R31_Port_After_Road_Dissolution_Source.zip
+            target/Metropolis_R32_Greenhouse_Decoration_Fix_DEV.zip
+            target/Metropolis_R32_Greenhouse_Decoration_Fix_Source.zip
           if-no-files-found: error
           compression-level: 0
