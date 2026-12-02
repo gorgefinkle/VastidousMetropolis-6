@@ -258,6 +258,8 @@ final class FarmMissileSiloGeometry {
         this.fillBox(-14, -8, floor, floor, -4, 4, STONE_BRICKS, 0);
         this.fillBox(-14, -14, floor + 1, floor + 6, -4, 4, STONE_BRICKS, 0);
         this.fillBox(-8, -8, floor + 1, floor + 6, -4, 4, STONE_BRICKS, 0);
+        this.fillBox(-13, -9, floor + 1, floor + 6, -4, -4, STONE_BRICKS, 0);
+        this.fillBox(-13, -9, floor + 1, floor + 6, 4, 4, STONE_BRICKS, 0);
         this.fillBox(-13, -9, floor + 7, floor + 7, -4, 4, STONE_BRICKS, 0);
         this.clearBox(-13, -9, floor + 1, floor + 6, -3, 3);
         this.doorX(-8, floor + 1, 0, 0);
@@ -333,15 +335,25 @@ final class FarmMissileSiloGeometry {
 
         // Panel ribs and sliding tracks are continuous with the collar.
         for (int sector = 0; sector < 8; sector++) {
-            double angle = sector * Math.PI / 4.0;
-            int px = (int)Math.round(Math.cos(angle));
-            int pz = (int)Math.round(Math.sin(angle));
-            for (int r = 3; r <= 19; r++) {
-                int dx = px * r, dz = pz * r;
-                if (Math.hypot(dx, dz) <= 20.0) {
+            // A leaf rib runs through the middle of each panel that is still
+            // present; an open sector remains a genuinely unobstructed view.
+            double angle = (sector + 0.5) * Math.PI / 4.0;
+            int px = (int)Math.round(Math.cos(angle) * 1000.0);
+            int pz = (int)Math.round(Math.sin(angle) * 1000.0);
+            int divisor = Math.max(1, Math.max(Math.abs(px), Math.abs(pz)));
+            px /= divisor;
+            pz /= divisor;
+            if (!this.hatchPanelOpen(sector)) {
+                for (int r = 3; r <= 14; r++) {
+                    int dx = px * r, dz = pz * r;
                     this.put(dx, this.groundY, dz, IRON_BLOCK, 0);
-                    if (r >= 15) this.put(dx, this.groundY + 1, dz, IRON_BLOCK, 0);
                 }
+            }
+            // Radial tracks sit only in the thick outer collar.
+            for (int r = 15; r <= 19; r++) {
+                int dx = px * r, dz = pz * r;
+                this.put(dx, this.groundY, dz, IRON_BLOCK, 0);
+                this.put(dx, this.groundY + 1, dz, IRON_BLOCK, 0);
             }
         }
 
@@ -511,10 +523,16 @@ final class FarmMissileSiloGeometry {
             this.put(25, f + 1, dz, IRON_DOOR, 0);
             this.put(25, f + 2, dz, IRON_DOOR, 8);
             this.put(25, f + 3, dz, IRON_BLOCK, 0);
+            // A second sealed leaf sits one wall-thickness inside, creating
+            // an airlock rather than leaving a solid wall behind the blast door.
+            this.put(26, f + 1, dz, IRON_DOOR, 0);
+            this.put(26, f + 2, dz, IRON_DOOR, 8);
         }
         for (int y = f + 1; y <= f + 3; y++) {
             this.put(25, y, -2, IRON_BLOCK, 0);
             this.put(25, y, 2, IRON_BLOCK, 0);
+            this.put(26, y, -2, IRON_BLOCK, 0);
+            this.put(26, y, 2, IRON_BLOCK, 0);
         }
         this.put(25, f + 4, 0, IRON_BLOCK, 0);
         this.put(25, f + 4, -1, TERRACOTTA, RUST_ORANGE);
