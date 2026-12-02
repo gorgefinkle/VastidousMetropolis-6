@@ -633,12 +633,15 @@ final class FarmMissileSiloGeometry {
     private void paintLivingQuarters() {
         int f = this.facilityFloor;
         // Four separate bunks with lockers, personal storage and a shared bench.
-        this.put(28, f + 1, -10, BED, 0);
-        this.put(29, f + 1, -10, BED, 8);
-        this.put(28, f + 1, -17, BED, 0);
-        this.put(29, f + 1, -17, BED, 8);
-        this.put(31, f + 1, -10, CHEST, 2);
+        for (int x : new int[]{28, 30}) {
+            // Each bunk is a real two-block bed; two rows provide four beds.
+            this.put(x, f + 1, -18, BED, 0);
+            this.put(x, f + 1, -17, BED, 8);
+            this.put(x, f + 1, -11, BED, 0);
+            this.put(x, f + 1, -10, BED, 8);
+        }
         this.put(31, f + 1, -17, CHEST, 2);
+        this.put(31, f + 1, -10, CHEST, 2);
         this.put(27, f + 1, -12, IRON_BLOCK, 0);
         this.put(27, f + 1, -14, IRON_BLOCK, 0);
         this.put(27, f + 1, -16, IRON_BLOCK, 0);
@@ -667,6 +670,7 @@ final class FarmMissileSiloGeometry {
         this.put(44, f + 2, -15, GLASS, 0);
         this.put(44, f + 3, -15, GLASS, 0);
         this.put(37, f + 1, -15, BED, 0);
+        this.put(37, f + 1, -14, BED, 8);
         this.put(37, f + 1, -18, BOOKSHELF, 0);
         this.lamp(40, -19);
         this.lamp(42, -10);
@@ -677,7 +681,7 @@ final class FarmMissileSiloGeometry {
         // The shelter variant keeps the same full facility plan, but this wing
         // is stocked as a clinic, ration store and water-treatment room.
         this.put(37, f + 1, -10, BED, 0);
-        this.put(38, f + 1, -10, BED, 8);
+        this.put(37, f + 1, -9, BED, 8);
         this.put(43, f + 1, -10, CHEST, 2);
         this.put(43, f + 1, -12, CHEST, 2);
         this.put(43, f + 1, -14, CHEST, 2);
