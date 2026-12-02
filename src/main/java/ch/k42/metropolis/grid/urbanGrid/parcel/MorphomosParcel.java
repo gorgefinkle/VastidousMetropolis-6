@@ -68,19 +68,17 @@ public class MorphomosParcel extends Parcel {
       }
    }
 
-   /**
-    * Called by a StreetParcel next to this chunk once that road has been fully
-    * built (the same hook buildings use, see ClipboardParcel.makeCutoutsToward).
-    * If one of this farm's dirt roads runs into that road, the road's kerb and
-    * sidewalk are cut open for it with the shared cutout code, the width of the
-    * dirt road. The street surface is left alone.
-    */
    /** True when this farm cell has an authored dirt-road opening into this road chunk. */
    public boolean hasCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
       return road != null && this.isFarm() && FarmGenerator.roadOpening(generator, this.grid, this.region,
               this.chunkX, this.chunkZ, road.getChunkX(), road.getChunkZ()) != null;
    }
 
+   /**
+    * Called by a StreetParcel next to this chunk once that road has been fully
+    * built. If one of this farm's dirt roads runs into that road, the road's kerb
+    * and sidewalk are cut open without altering the street surface.
+    */
    public void makeCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
       if (!this.isFarm()) {
          return;
