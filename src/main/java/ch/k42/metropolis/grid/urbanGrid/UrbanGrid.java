@@ -712,11 +712,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
             Minions.dOcean("tile root=(%d,%d) -- placed %d boat(s)", this.root.X, this.root.Y, boatsPlaced);
          }
       }
-      // Optional, rare, street-connected ports are chosen only after boats and city
-      // parcels are final. No continuous waterfront is generated or reinstated.
-      if (planOcean && OceanConfig.isOceanPortsEnabled()) {
-         OceanPortPlanner.place(this, this.generator, this.root.X, this.root.Y);
-      }
       // Roads/highways are placed on a fixed rectilinear lattice with zero
       // awareness of the river (see recSetDistricts()' river-strip check
       // for why that's fine, not a bug) -- so whichever of them ended up
@@ -730,6 +725,14 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // which lead to water but cannot support a valid district. Retire the
       // WHOLE empty branch, then re-resolve the adjacent street geometry.
       this.retireCreekRoadBranches();
+      // Port candidate discovery and commitment must see the FINAL road grid.
+      // Morphomos dissolution ran above, and creek bridge conversion plus its
+      // dead-branch retirement are the last road-parcel mutations in this plan.
+      // Select ports only after those stages so no port can reserve a shore run
+      // against a road that is subsequently dissolved/retired.
+      if (planOcean && OceanConfig.isOceanPortsEnabled()) {
+         OceanPortPlanner.place(this, this.generator, this.root.X, this.root.Y);
+      }
       // Finalize bank geometry after the pre-paint road ownership handoff.
       // Rejected creek-side roads must not become competing forest terrain.
       for (RiverProvider creek : this.creekCarriers) {
