@@ -45,6 +45,6 @@ print("PASS facility entry, central commons, director, habitation and variant de
 print("PASS flooded state and protected underground ladder landing are present")
 print("PASS legacy fence, road, apron and old missile-silo geometry are absent from the new painter")
 
-assert "0.1.47-R30-Abandoned-Silo-Cutout-First-DEV" in Path("pom.xml").read_text()
-assert "0.1.47-R30-Abandoned-Silo-Cutout-First-DEV" in Path("src/main/resources/plugin.yml").read_text()
-assert "Metropolis_R30_Abandoned_Silo_Cutout_First_DEV" in Path("pom.xml").read_text()
+assert "0.1.48-R31-Port-After-Road-Dissolution-DEV" in Path("pom.xml").read_text()
+assert "0.1.48-R31-Port-After-Road-Dissolution-DEV" in Path("src/main/resources/plugin.yml").read_text()
+assert "Metropolis_R31_Port_After_Road_Dissolution_DEV" in Path("pom.xml").read_text()
