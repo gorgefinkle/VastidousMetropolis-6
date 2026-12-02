@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.46-R28-Guaranteed-Bloomlands-Willow-Root-DEV</version>
+    <version>0.1.47-R30-Abandoned-Silo-Cutout-First-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R28 guaranteed Bloomlands Mother Willow root)</name>
-    <description>R27 cross-parcel canopy dispatch and chunk-pruned slices; R28 retries temporary root misses and prioritizes the discovered Bloomlands root site</description>
+    <name>Metropolis for Paper 26.2 (R30 abandoned silo and cutout-first branch growth)</name>
+    <description>R30 monumental abandoned silo, fully furnished optional underground facility, and cutout-first cross-parcel branch growth</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R28_Guaranteed_Bloomlands_Willow_Root_DEV</finalName>
+        <finalName>Metropolis_R30_Abandoned_Silo_Cutout_First_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
