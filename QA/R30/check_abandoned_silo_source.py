@@ -8,6 +8,8 @@ assert "private void planAbandonedSilo" in layout
 assert "final int footprint = 8;" in layout
 assert "new FarmAbandonedSilo(" in layout
 assert "new FarmMissileSilo(" not in layout
+assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSilo.java").exists()
+assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java").exists()
 assert "enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }" in geometry
 assert "enum FacilityType { LABORATORY, FALLOUT_SHELTER }" in geometry
 assert "paintMonumentalHatch();" in geometry
@@ -23,6 +25,8 @@ assert "FarmAbandonedSiloGeometry.paint(" in feature
 assert "paintPerimeterFence" not in geometry
 assert "paintSurfaceApron" not in geometry
 assert "paintVehicle" not in geometry
+assert "doorU(28, f, 0, IRON_DOOR" in geometry
+assert "wallU(37, -8, 8" in geometry
 assert "FarmMissileSilo" not in layout
 assert "offsets = switch (this.hatchState)" in geometry
 assert "new int[]{7,5,9,6,10,5}" in geometry

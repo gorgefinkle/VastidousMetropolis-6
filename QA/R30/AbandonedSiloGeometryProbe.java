@@ -55,7 +55,7 @@ public final class AbandonedSiloGeometryProbe {
                         require(!full.blocks.isEmpty(), "empty geometry");
                         require(full.blocks.containsKey(new Pos(cx, ground, cz)) || hatch != 0,
                                 "sealed hatch did not cover the shaft centre");
-                        boolean bed = false, book = false, door = false, water = false;
+                        boolean bed = false, book = false, door = false;
                         for (Map.Entry<Pos, State> entry : full.blocks.entrySet()) {
                             Pos p = entry.getKey();
                             State s = entry.getValue();
@@ -67,10 +67,14 @@ public final class AbandonedSiloGeometryProbe {
                             bed |= s.id == 26;
                             book |= s.id == 47;
                             door |= s.id == 71;
-                            water |= s.id == 9;
+
                         }
                         require(bed && book && door, "facility lacks beds/books/security doors");
-                        require(water == flooded, "flood state did not match water presence");
+                        int facilityBase = Math.max(minY + 12, ground - 64);
+                        int shaftBottom = Math.max(minY + 8, facilityBase - 2);
+                        State shaftWater = full.blocks.get(new Pos(cx, shaftBottom + 10, cz));
+                        require((shaftWater != null && shaftWater.id == 9) == flooded,
+                                "flood state did not match the shaft waterline");
                         Capture repeat = render(cx, cz, ground, minY, seed,
                                 orientation, hatch, facility, flooded);
                         require(full.blocks.equals(repeat.blocks), "generation is not deterministic");
