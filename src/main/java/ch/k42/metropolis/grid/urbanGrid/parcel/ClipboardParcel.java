@@ -393,13 +393,94 @@ public class ClipboardParcel extends Parcel {
    }
 
    /**
+    * True only when this exact adjacent road chunk intersects one of this
+    * schematic's authored cutout spans. Growth waits for these pairs, not for
+    * unrelated streets elsewhere around the parcel.
+    */
+   public boolean hasCutoutsToward(StreetParcel road) {
+      if (this.clipboard == null || this.clipboard.getConfig() == null || road == null) return false;
+      int sizeX = this.clipboard.getSize().X;
+      int sizeZ = this.clipboard.getSize().Z;
+      int roadX = road.getChunkX();
+      int roadZ = road.getChunkZ();
+      AbstractSchematicConfig.RoadCutout[][] localCuts = {
+              this.clipboard.getConfig().getCutoutN(),
+              this.clipboard.getConfig().getCutoutE(),
+              this.clipboard.getConfig().getCutoutS(),
+              this.clipboard.getConfig().getCutoutW()
+      };
+      Direction[] localSides = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+      for (int i = 0; i < localCuts.length; i++) {
+         Direction worldSide = rotateSide(localSides[i], this.direction);
+         if (this.cutoutSpanTouchesRoad(worldSide, localCuts[i], roadX, roadZ, sizeX, sizeZ)) return true;
+      }
+      return this.cutoutSpanTouchesRoad(this.direction, this.clipboard.getConfig().getCutouts(),
+              roadX, roadZ, sizeX, sizeZ);
+   }
+
+   private boolean cutoutSpanTouchesRoad(Direction side, AbstractSchematicConfig.RoadCutout[] cuts,
+                                         int roadX, int roadZ, int sizeX, int sizeZ) {
+      if (cuts == null || cuts.length == 0) return false;
+      int baseX = this.chunkX << 4;
+      int baseZ = this.chunkZ << 4;
+      for (AbstractSchematicConfig.RoadCutout cut : cuts) {
+         switch (side) {
+            case NORTH: {
+               if (this.chunkZ - 1 != roadZ) break;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseX + sizeX - effectiveStart;
+               int span = -cut.length;
+               if (this.spanTouchesChunk(start, span, roadX)) return true;
+               break;
+            }
+            case EAST: {
+               if (this.chunkX + (sizeX >> 4) != roadX) break;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseZ + sizeZ - effectiveStart;
+               int span = -cut.length;
+               if (this.spanTouchesChunk(start, span, roadZ)) return true;
+               break;
+            }
+            case SOUTH: {
+               if (this.chunkZ + (sizeZ >> 4) != roadZ) break;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseX + effectiveStart - 1;
+               if (this.spanTouchesChunk(start, cut.length, roadX)) return true;
+               break;
+            }
+            case WEST: {
+               if (this.chunkX - 1 != roadX) break;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseZ + effectiveStart - 1;
+               if (this.spanTouchesChunk(start, cut.length, roadZ)) return true;
+               break;
+            }
+            default:
+               break;
+         }
+      }
+      return false;
+   }
+
+   private boolean spanTouchesChunk(int startBlock, int signedLength, int chunkCoordinate) {
+      int count = Math.abs(signedLength);
+      if (count == 0) return false;
+      int endBlock = startBlock + Integer.signum(signedLength) * (count - 1);
+      int minChunk = Math.floorDiv(Math.min(startBlock, endBlock), 16);
+      int maxChunk = Math.floorDiv(Math.max(startBlock, endBlock), 16);
+      return chunkCoordinate >= minChunk && chunkCoordinate <= maxChunk;
+   }
+
+   /**
     * Called by a StreetParcel neighbour from its postPopulate(), after
     * that road's paste + decay + sidewalk passes are all fully complete.
     * Runs only the cutout faces of this building that point toward the
     * given road chunk -- skipping any faces that point in other directions.
-    * This is what guarantees the cutout always lands on top of the finished
-    * road rather than into raw pregenerated terrain: the road drives the
-    * timing, the building owns the geometry.
+    * The road controls timing and the building owns the cutout geometry.
     */
    public void makeCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
       if (this.clipboard == null) {
