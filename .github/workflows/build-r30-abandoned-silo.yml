@@ -68,9 +68,14 @@ jobs:
 
           git archive --format=zip --prefix=Metropolis_R30_Abandoned_Silo_Cutout_First_Source/ HEAD > "$SOURCE_ZIP"
 
-          ZIP_ENTRIES="$(unzip -Z1 "$RELEASE_ZIP")"
-          test "$(printf '%s\\n' "$ZIP_ENTRIES" | wc -l)" -eq 1
-          printf '%s\\n' "$ZIP_ENTRIES" | grep -Eq '^Metropolis_R30_Abandoned_Silo_Cutout_First_DEV\\.jar
+          python3 - <<'PY'
+          import zipfile
+          archive = "target/Metropolis_R30_Abandoned_Silo_Cutout_First_DEV.zip"
+          with zipfile.ZipFile(archive) as zf:
+              entries = zf.namelist()
+          assert entries == ["Metropolis_R30_Abandoned_Silo_Cutout_First_DEV.jar"], entries
+          print("Release ZIP contains exactly one correctly named JAR.")
+          PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
