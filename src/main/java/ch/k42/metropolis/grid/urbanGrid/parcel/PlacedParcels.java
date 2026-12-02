@@ -43,6 +43,51 @@ public final class PlacedParcels {
         return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
+    private static String cutKey(int roadX, int roadZ, int buildingX, int buildingZ) {
+        return roadX + "," + roadZ + ">" + buildingX + "," + buildingZ;
+    }
+
+    /**
+     * Returns true only after every known road edge touching this parcel has
+     * completed its reciprocal cutout. A missing marker is a timing dependency,
+     * not a reason to truncate or reject branch geometry.
+     */
+    public boolean areAdjacentCutoutsComplete(Parcel parcel) {
+        if (parcel == null || parcel.grid == null) return true;
+
+        int x0 = parcel.getChunkX();
+        int z0 = parcel.getChunkZ();
+        int x1 = x0 + Math.max(1, parcel.getChunkSizeX()) - 1;
+        int z1 = z0 + Math.max(1, parcel.getChunkSizeZ()) - 1;
+
+        if (parcel instanceof StreetParcel) {
+            for (int d = 0; d < DX.length; d++) {
+                int bx = x0 + DX[d], bz = z0 + DZ[d];
+                Parcel neighbour = parcel.grid.peekParcel(bx, bz);
+                if (neighbour != null && !(neighbour instanceof StreetParcel)
+                        && !this.cut.contains(cutKey(x0, z0, bx, bz))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (x != x0 && x != x1 && z != z0 && z != z1) continue;
+                for (int d = 0; d < DX.length; d++) {
+                    int rx = x + DX[d], rz = z + DZ[d];
+                    Parcel neighbour = parcel.grid.peekParcel(rx, rz);
+                    if (neighbour instanceof StreetParcel
+                            && !this.cut.contains(cutKey(rx, rz, x, z))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /** A completed road may satisfy already-completed adjacent building chunks. */
     public void roadFinished(StreetParcel road, MetropolisGenerator generator) {
         long roadKey = key(road.getChunkX(), road.getChunkZ());
@@ -123,8 +168,9 @@ public final class PlacedParcels {
         Parcel parcel = finished.get(key(x, z));
         if (parcel instanceof StreetParcel && generator.getWorld() != null &&
                 generator.getWorld().isChunkLoaded(x, z)) {
-            building.makeCutoutsToward((StreetParcel) parcel, generator);
-            LodCompletionSync.changed(generator, x, z);
+            // Overflow may paste into this chunk after its first cutout pass;
+            // force the same pair again, then publish the completion event.
+            applyCutout(building, (StreetParcel) parcel, x, z, generator, true);
         }
     }
 
@@ -155,16 +201,30 @@ public final class PlacedParcels {
 
     private void cutOnce(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
                          MetropolisGenerator generator) {
+        applyCutout(building, road, buildingChunkX, buildingChunkZ, generator, false);
+    }
+
+    private void applyCutout(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
+                             MetropolisGenerator generator, boolean force) {
         if (generator.getWorld() == null ||
             !generator.getWorld().isChunkLoaded(road.getChunkX(), road.getChunkZ()) ||
             !generator.getWorld().isChunkLoaded(buildingChunkX, buildingChunkZ)) return;
-        String pair = road.getChunkX() + "," + road.getChunkZ() + ">" + buildingChunkX + "," + buildingChunkZ;
-        if (!cut.add(pair)) return;
+
+        String pair = cutKey(road.getChunkX(), road.getChunkZ(), buildingChunkX, buildingChunkZ);
+        if (!force && this.cut.contains(pair)) return;
+
         if (building instanceof ClipboardParcel) {
             ((ClipboardParcel) building).makeCutoutsToward(road, generator);
         } else if (building instanceof MorphomosParcel) {
             ((MorphomosParcel) building).makeCutoutsToward(road, generator);
         }
+        this.cut.add(pair);
+
+        // Either side may have its own cached branch growth waiting for these
+        // cutouts. Release only after the destructive opening has completed.
+        generator.getDecayProvider().onCutoutsCompleted(building);
+        generator.getDecayProvider().onCutoutsCompleted(road);
+
         LodCompletionSync.changed(generator, buildingChunkX, buildingChunkZ);
         LodCompletionSync.changed(generator, road.getChunkX(), road.getChunkZ());
     }
