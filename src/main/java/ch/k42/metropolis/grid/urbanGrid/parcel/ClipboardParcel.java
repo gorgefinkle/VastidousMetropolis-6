@@ -393,15 +393,6 @@ public class ClipboardParcel extends Parcel {
    }
 
    /**
-    * Called by a StreetParcel neighbour from its postPopulate(), after
-    * that road's paste + decay + sidewalk passes are all fully complete.
-    * Runs only the cutout faces of this building that point toward the
-    * given road chunk -- skipping any faces that point in other directions.
-    * This is what guarantees the cutout always lands on top of the finished
-    * road rather than into raw pregenerated terrain: the road drives the
-    * timing, the building owns the geometry.
-    */
-   /**
     * True only when this exact adjacent road chunk intersects one of this
     * schematic's authored cutout spans. Growth waits for these pairs, not for
     * unrelated streets elsewhere around the parcel.
@@ -484,6 +475,13 @@ public class ClipboardParcel extends Parcel {
       return chunkCoordinate >= minChunk && chunkCoordinate <= maxChunk;
    }
 
+   /**
+    * Called by a StreetParcel neighbour from its postPopulate(), after
+    * that road's paste + decay + sidewalk passes are all fully complete.
+    * Runs only the cutout faces of this building that point toward the
+    * given road chunk -- skipping any faces that point in other directions.
+    * The road controls timing and the building owns the cutout geometry.
+    */
    public void makeCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
       if (this.clipboard == null) {
          return;
