@@ -1,0 +1,30 @@
+name: Branch growth after reciprocal cutouts
+
+on:
+  push:
+    branches:
+      - rework/complete-silo-and-atomic-branching
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Verify cutout-before-growth lifecycle
+        run: python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
+
+      - name: Build plugin
+        run: mvn --batch-mode --no-transfer-progress clean package
