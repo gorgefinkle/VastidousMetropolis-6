@@ -23,7 +23,7 @@ final class FarmAbandonedSiloGeometry {
     // 1.12 legacy palette, resolved by FarmPainter/LegacyBlocks.
     private static final int AIR = 0, STONE = 1, DIRT = 3, COBBLE = 4;
     private static final int PLANKS = 5, WATER = 9, GLASS = 20, BED = 26;
-    private static final int COBWEB = 30, WOOL = 35, LOG = 17, BOOKSHELF = 47;
+    private static final int COBWEB = 30, WOOL = 35, IRON_BLOCK = 42, LOG = 17, BOOKSHELF = 47;
     private static final int OBSIDIAN = 49, TORCH = 50, CHEST = 54;
     private static final int FURNACE = 61, WOOD_DOOR = 64, LADDER = 65;
     private static final int STAIRS = 67, IRON_DOOR = 71, STONE_BUTTON = 77;
@@ -378,26 +378,29 @@ final class FarmAbandonedSiloGeometry {
         clearBox(-18, -10, landingY + 1, this.groundY - 3, -4, 4);
         fill(-18, -10, landingY, landingY, -4, 4, STONE_BRICKS, 0);
         wallU(-18, -4, 4, landingY + 1, this.groundY - 4,
-                STONE_BRICKS, 0, 0, 1);
+                STONE_BRICKS, 0, 0, 0);
         wallU(-10, -4, 4, landingY + 1, this.groundY - 4,
-                STONE_BRICKS, 0, 0, 2);
+                STONE_BRICKS, 0, 0, 1);
+        doorU(-10, landingY, 0, IRON_DOOR, 1);
         wallV(-4, -18, -10, landingY + 1, this.groundY - 4,
                 STONE_BRICKS, 0, -14, 1);
         wallV(4, -18, -10, landingY + 1, this.groundY - 4,
                 STONE_BRICKS, 0, -14, 1);
         doorV(4, landingY, -14, IRON_DOOR, 1);
-        for (int y = this.shaftBottom + 2; y <= landingY; y++) {
+        // Continuous ladder reaches the protected landing and the underside
+        // of the hatch; the ceiling ring leaves only the enclosed ladder throat.
+        for (int y = this.shaftBottom + 2; y <= this.groundY - 3; y++) {
             put(-14, y, 0, LADDER, 4);
             put(-15, y, 0, STONE_BRICKS, 0);
         }
-        // Small internal step-up to the underside of the hatch, still enclosed.
-        for (int y = landingY + 1; y <= this.groundY - 3; y++) {
-            put(-14, y, 2, LADDER, 4);
-            put(-15, y, 2, STONE_BRICKS, 0);
+        for (int u = -17; u <= -11; u++) {
+            for (int v = -3; v <= 3; v++) {
+                if (u == -14 && v == 0) continue;
+                put(u, this.groundY - 2, v, IRON_BLOCK, 0);
+            }
         }
-        fill(-17, -11, this.groundY - 2, this.groundY - 2, -3, 3, IRON_BLOCK, 0);
-        put(-14, this.groundY - 2, 0, WOOD_SLAB, 5);
-        roomLight(-14, landingY, 0);
+        put(-12, landingY + 8, 0, REDSTONE_LAMP_ON, 0);
+        put(-16, landingY + 8, 0, REDSTONE_LAMP_ON, 0);
     }
 
     private void paintFacilityShell() {
@@ -406,7 +409,7 @@ final class FarmAbandonedSiloGeometry {
             fill(28, 62, floor + 9, floor + 9, -18, 18, STONE_BRICKS, 0);
             wallU(28, -18, 18, floor + 1, floor + 8, STONE_BRICKS, 0,
                     floor == this.floors[1] ? 0 : Integer.MIN_VALUE,
-                    floor == this.floors[1] ? 2 : 0);
+                    floor == this.floors[1] ? 1 : 0);
             wallU(62, -18, 18, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
             wallV(-18, 28, 62, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
             wallV(18, 28, 62, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
@@ -414,7 +417,7 @@ final class FarmAbandonedSiloGeometry {
         // The lower connector enters through the lower section of the silo and
         // reaches the separate building at its middle/entry floor.
         int f = this.floors[1];
-        clearBox(28, 28, f + 1, f + 2, -1, 0);
+        clearBox(28, 28, f + 1, f + 2, 0, 0);
         for (int v : new int[]{-2, 1}) {
             put(28, f + 1, v, IRON_BLOCK, 0);
             put(28, f + 2, v, IRON_BLOCK, 0);
@@ -438,9 +441,9 @@ final class FarmAbandonedSiloGeometry {
         y0 = entry + 1; y1 = entry + 7;
         wallV(-3, 29, 37, y0, y1, STONE_BRICKS, 0, 33, 1);
         wallV(3, 29, 37, y0, y1, STONE_BRICKS, 0, 33, 1);
-        wallU(37, -8, 8, y0, y1, STONE_BRICKS, 0, 0, 2);
+        wallU(37, -8, 8, y0, y1, STONE_BRICKS, 0, 0, 1);
         doorU(37, entry, 0, IRON_DOOR, 1);
-        wallU(44, -10, 10, y0, y1, STONE_BRICKS, 0, 0, 2);
+        wallU(44, -10, 10, y0, y1, STONE_BRICKS, 0, 0, 1);
         doorU(44, entry, 0, WOOD_DOOR, 1);
         wallV(-11, 38, 62, y0, y1, STONE_BRICKS, 0, 47, 1);
         doorV(-11, entry, 47, WOOD_DOOR, 0);
@@ -486,17 +489,15 @@ final class FarmAbandonedSiloGeometry {
         // A protected internal ladder shaft connects all three facility levels.
         // Its floor openings are deliberate, and the landing remains beside
         // the circulation corridor rather than in the middle of a room.
-        for (int floor : new int[]{this.floors[1], this.floors[2]})
+        for (int floor : new int[]{this.floors[1], this.floors[2]}) {
+            // Open a deliberate 3x3 shaft through each intermediate floor.
             clearBox(41, 43, floor, floor, -1, 1);
+            fill(39, 40, floor, floor, -1, 1, STONE_BRICKS, 0);
+        }
         clearBox(41, 43, this.facilityBase + 1, this.facilityBase + 29, -1, 1);
         for (int y = this.facilityBase + 1; y <= this.facilityBase + 28; y++) {
             put(42, y, 0, LADDER, 4);
             put(43, y, 0, STONE_BRICKS, 0);
-        }
-        for (int floor : this.floors) {
-            fill(41, 43, floor + 1, floor + 1, -1, 1, STONE_SLAB, 5);
-            put(41, floor + 1, 0, AIR, 0);
-            put(42, floor + 1, 0, LADDER, 4);
         }
     }
 
@@ -755,7 +756,7 @@ final class FarmAbandonedSiloGeometry {
         }
         // A second inner security door after the arrival hall establishes a
         // controlled entry sequence rather than opening directly into a room.
-        wallU(37, -8, 8, floor + 1, floor + 7, STONE_BRICKS, 0, 0, 2);
+        wallU(37, -8, 8, floor + 1, floor + 7, STONE_BRICKS, 0, 0, 1);
         doorU(37, floor, 0, IRON_DOOR, 1);
         for (int u = 30; u <= 37; u++) {
             for (int v : new int[]{-3,3}) {
@@ -804,12 +805,12 @@ final class FarmAbandonedSiloGeometry {
             }
         }
 
-        int[][] offsets = switch (this.hatchState) {
-            case SEALED -> new int[][]{{0,0,0,0,0,0}};
-            case AJAR -> new int[][]{{0,1,0,2,0,1}};
-            case HALF_OPEN -> new int[][]{{7,5,9,6,10,5}};
-            case JAMMED -> new int[][]{{2,10,4,13,1,8}};
-        }[0];
+        int[] offsets = switch (this.hatchState) {
+            case SEALED -> new int[]{0,0,0,0,0,0};
+            case AJAR -> new int[]{0,1,0,2,0,1};
+            case HALF_OPEN -> new int[]{7,5,9,6,10,5};
+            case JAMMED -> new int[]{2,10,4,13,1,8};
+        };
         double[] angles = new double[6];
         for (int i = 0; i < 6; i++) angles[i] = -Math.PI + (i + .5) * (Math.PI / 3.0);
         for (int u = -18; u <= 18; u++) {
@@ -852,6 +853,5 @@ final class FarmAbandonedSiloGeometry {
         }
     }
 
-    private static final int IRON_BLOCK = 42;
-    private static final int REDSTONE_BLOCK = 152;
+
 }
