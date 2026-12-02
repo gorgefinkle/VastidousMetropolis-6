@@ -46,13 +46,18 @@ meant to read as a once-occupied facility, not empty rooms with a few blocks.
 
 ## Variability and placement
 
-- Facility type is selected independently from hatch state and flood condition.
+- A lower facility is independently optional (65% selection chance). When
+  present, its type is selected separately as either a laboratory or a
+  fallout shelter; when absent, the shaft and protected landing still build.
+- Hatch state, facility presence/type and flood condition use separate rolls.
 - The flooded state raises water through the lower silo only; the entry and
   inhabited floors remain above the waterline.
 - The original 6x6-chunk surface reservation and centre calculation are kept.
   The planner additionally verifies an 8x8 same-height subsurface envelope, but
   does not mark its outer two-chunk ring used. Existing fields may remain on the
   surface above the detached lower facility, with no road or security overlay.
+- The surface remains road-free: no access spur, paved approach, fence, gate,
+  guard post, floodlight line or security road is painted around the hatch.
 - The existing farm painter remains chunk-clipped; the new geometry is a pure
   deterministic function of world seed, site position and selected states.
 
@@ -62,4 +67,6 @@ This is an initial geometry implementation, not visually approved. The Java
 build and geometry probes must pass, then the structure must be inspected in a
 generated Paper 26.2 world. The hatch state silhouettes, shaft visibility,
 protected ladder landing, room connectivity, facility furnishing, flooding,
-and surrounding farm-field preservation all require inspection.
+and surrounding farm-field preservation all require inspection. Branch growth
+is staged until the exact adjacent road/building cutout pairs have completed;
+branches are not rejected or shortened to work around late cutout edits.
