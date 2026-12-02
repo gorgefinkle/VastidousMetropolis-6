@@ -6,7 +6,7 @@ on:
       - fix/r29-mother-willow-organic-crown-and-silo-complex
   pull_request:
     branches:
-      - main
+      - fix/r28-guaranteed-bloomlands-willow-root
   workflow_dispatch:
 
 permissions:
@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
