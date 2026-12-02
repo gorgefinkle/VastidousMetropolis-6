@@ -65,7 +65,11 @@ final class FarmMissileSiloGeometry {
         this.variant = variant == null ? Variant.NONE : variant;
         // Four distinct mechanical conditions, selected independently of the
         // facility type so one site can be closed, ajar, open or jammed.
-        this.hatchState = (int)(FarmRandom.unit(seed, cx, cz, 902) * 4.0);
+        this.hatchState = hatchStateFor(seed, cx, cz);
+    }
+
+    static int hatchStateFor(long seed, int cx, int cz) {
+        return Math.min(3, (int)(FarmRandom.unit(seed, cx, cz, 902) * 4.0));
     }
 
     static void paint(Sink out, int cx, int cz, int groundY, int minY,
