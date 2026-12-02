@@ -48,7 +48,7 @@ public final class AbandonedSiloGeometryProbe {
         int states = 0;
         for (int orientation = 0; orientation < 4; orientation++) {
             for (int hatch = 0; hatch < 4; hatch++) {
-                for (int facility = 0; facility < 2; facility++) {
+                for (int facility = 0; facility < 3; facility++) {
                     for (boolean flooded : new boolean[]{false, true}) {
                         Capture full = render(cx, cz, ground, minY, seed,
                                 orientation, hatch, facility, flooded);
@@ -69,7 +69,23 @@ public final class AbandonedSiloGeometryProbe {
                             door |= s.id == 71;
 
                         }
-                        require(bed && book && door, "facility lacks beds/books/security doors");
+                        if (facility < 2) {
+                            require(bed && book && door, "facility lacks beds/books/security doors");
+                        } else {
+                            require(!bed && !book, "NONE facility roll still painted occupied rooms");
+                        }
+                        // A road-free hatch surrounds the surface; no driveway,
+                        // gate, road material or ladder reaches the exterior.
+                        for (Map.Entry<Pos, State> entry : full.blocks.entrySet()) {
+                            Pos p = entry.getKey();
+                            State block = entry.getValue();
+                            if (p.y >= ground - 1) {
+                                require(block.id != 13 && block.id != 208 && block.id != 107,
+                                        "surface road / path / vehicle gate found: " + p);
+                                require(block.id != 85, "surface fence found: " + p);
+                                require(block.id != 65, "ladder reaches the surface: " + p);
+                            }
+                        }
                         int facilityBase = Math.max(minY + 12, ground - 64);
                         int shaftBottom = Math.max(minY + 8, facilityBase - 2);
                         State shaftWater = full.blocks.get(new Pos(cx, shaftBottom + 10, cz));
@@ -83,6 +99,13 @@ public final class AbandonedSiloGeometryProbe {
                 }
             }
         }
+
+        // A no-facility roll still retains the shaft but leaves the detached
+        // building's blast-door position untouched.
+        int facilityBase = Math.max(minY + 12, ground - 64);
+        Capture noFacility = render(cx, cz, ground, minY, seed, 0, 0, 2, false);
+        require(!noFacility.blocks.containsKey(new Pos(cx + 28, facilityBase + 11, cz)),
+                "optional NONE roll still constructed the lower facility entrance");
 
         // Surface aperture states must materially differ: sealed covers the
         // shaft centre, half-open exposes it.
@@ -108,7 +131,7 @@ public final class AbandonedSiloGeometryProbe {
         }
         require(expected.equals(slice.blocks), "chunk-slice replay differs from full render");
         System.out.println("PASS silo variants=" + states
-                + " hatch=4 facilityTypes=2 floodStates=2 orientations=4");
+                + " hatch=4 facilityTypes=2 optionalFacility=true floodStates=2 orientations=4");
         System.out.println("PASS sealed/half-open aperture, full facility furnishings and door states");
         System.out.println("PASS deterministic render, bounds, flood state, chunk-slice parity");
     }
