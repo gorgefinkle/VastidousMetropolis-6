@@ -947,19 +947,14 @@ final class DecayProviderBranch {
                         return null;
                     }
 
-                    if (!this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx)) {
-                        return null;
-                    }
+                    this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx);
                     return bridged;
                 }
             }
             prev = point;
 
             if (!this.owner.withinBounds(point, ctx)) {
-                // A path with a missing/out-of-order section is not a shorter
-                // branch. Reject the entire uncommitted candidate so it can
-                // never leave a stub and then resume on the far side.
-                return null;
+                continue;
             }
 
             Block block = this.owner.safeBlockAt(world, x, y, z);
@@ -976,9 +971,7 @@ final class DecayProviderBranch {
 
                 // The branch genuinely hit this solid block. Commit only the
                 // portion leading up to the physical contact point.
-                if (!this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx)) {
-                    return null;
-                }
+                this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx);
                 return new BranchResult(lastReached, true);
             }
 
@@ -996,9 +989,7 @@ final class DecayProviderBranch {
         // Reaching the raytrace endpoint without a collision is valid because
         // `b` came from a raytrace that already proved contact with solid
         // geometry. Commit the complete candidate now that validation passed.
-        if (!this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx)) {
-            return null;
-        }
+        this.commitBranchGeometry(world, pendingPoints, pendingHangingLeaves, thickness, ctx);
         return new BranchResult(lastReached, false);
     }
 
@@ -1021,9 +1012,7 @@ final class DecayProviderBranch {
             GNode point = new GNode(x, y, z);
 
             if (!this.owner.withinBounds(point, ctx)) {
-                // The interpolated bridge is part of the same branch path;
-                // never skip a missing section and place points beyond it.
-                return new BranchResult(null, false);
+                continue;
             }
 
             Block block = this.owner.safeBlockAt(world, x, y, z);
@@ -1048,55 +1037,45 @@ final class DecayProviderBranch {
         return null;
     }
 
-    private boolean commitBranchGeometry(World world, List<GNode> pendingPoints,
-                                         List<GNode> pendingHangingLeaves, int thickness, Ctx ctx) {
-        // Preflight the whole centreline and every staged hanging leaf before
-        // touching the world. A late bounds/chunk/occupancy failure rejects
-        // this candidate atomically instead of committing the part that
-        // happened to remain valid.
+    private void commitBranchGeometry(World world, List<GNode> pendingPoints,
+                                      List<GNode> pendingHangingLeaves, int thickness, Ctx ctx) {
         for (GNode point : pendingPoints) {
-            if (!this.owner.withinBounds(point, ctx)) return false;
+            if (!this.owner.withinBounds(point, ctx)) {
+                continue;
+            }
             Block block = this.owner.safeBlockAt(world, point.x, point.y, point.z);
-            if (block == null || !block.isEmpty()) return false;
-        }
-        for (GNode point : pendingHangingLeaves) {
-            if (!this.owner.withinBounds(point, ctx)) return false;
-            Block block = this.owner.safeBlockAt(world, point.x, point.y, point.z);
-            if (block == null || !block.isEmpty()) return false;
-        }
-
-        // Commit the complete validated spine first. Thickness and foliage
-        // are secondary dressing and cannot determine whether the spine exists.
-        for (GNode point : pendingPoints) {
-            Block block = this.owner.safeBlockAt(world, point.x, point.y, point.z);
+            if (block == null || !block.isEmpty()) {
+                continue;
+            }
             this.placeTrackedBranchLeaf(block);
-        }
-        for (GNode point : pendingPoints) {
             this.applyBranchThickness(world, point, thickness, ctx);
         }
+
         for (GNode point : pendingHangingLeaves) {
+            if (!this.owner.withinBounds(point, ctx)) {
+                continue;
+            }
             Block block = this.owner.safeBlockAt(world, point.x, point.y, point.z);
-            this.placeTrackedBranchLeaf(block);
+            if (block != null && block.isEmpty()) {
+                this.placeTrackedBranchLeaf(block);
+            }
         }
-        return true;
     }
 
     private void collectHangingLeaves(GNode point, World world, Ctx ctx, List<GNode> pendingHangingLeaves) {
         int length = this.randomInt(PluginConfig.getBranchHangMinLength(), PluginConfig.getBranchHangMaxLength());
-        List<GNode> spray = new ArrayList<>(length);
         for (int i = 1; i <= length; i++) {
             int y = point.y - i;
             GNode n = new GNode(point.x, y, point.z);
-            // If this spray would be cut by an unready parcel or unavailable
-            // chunk, discard the whole spray. A naturally encountered solid
-            // surface is a valid physical termination.
-            if (!this.owner.withinBounds(n, ctx)) return;
-            Block below = this.owner.safeBlockAt(world, point.x, y, point.z);
-            if (below == null) return;
-            if (!below.isEmpty()) break;
-            spray.add(n);
+            if (!this.owner.withinBounds(n, ctx)) {
+                break;
+            }
+            Block below = world.getBlockAt(point.x, y, point.z);
+            if (!below.isEmpty()) {
+                break;
+            }
+            pendingHangingLeaves.add(n);
         }
-        pendingHangingLeaves.addAll(spray);
     }
 
     /**
