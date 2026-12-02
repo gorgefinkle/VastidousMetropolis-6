@@ -26,5 +26,17 @@ jobs:
       - name: Verify cutout-before-growth lifecycle
         run: python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
 
+      - name: Compile and run the redesigned silo geometry probe
+        run: |
+          mkdir -p target/qa-silo-redesign
+          javac -d target/qa-silo-redesign \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmRandom.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java \
+            QA/SiloRedesign/MissileSiloRedesignProbe.java
+          java -cp target/qa-silo-redesign ch.k42.metropolis.grid.urbanGrid.farm.MissileSiloRedesignProbe
+
+      - name: Verify silo surface and farm-field planner invariants
+        run: python3 QA/SiloRedesign/check_silo_redesign_source.py
+
       - name: Build plugin
         run: mvn --batch-mode --no-transfer-progress clean package
