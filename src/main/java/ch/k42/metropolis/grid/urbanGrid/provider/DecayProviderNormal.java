@@ -576,25 +576,28 @@ public class DecayProviderNormal extends DecayProvider {
    }
 
    /**
-    * Growth is intentionally the stage AFTER reciprocal road/building cutouts.
-    * Cutouts are allowed to clear their authored volume; branches are then
-    * placed into the final opened space and cannot be erased by a late cutout.
+    * Growth is the next stage after reciprocal road/building cutouts. The
+    * cutout painter is destructive by design; branches must be placed only
+    * after the exact adjacent cutout pairs have finished, not rejected or
+    * shortened to work around their late edits.
     */
    private void flushBuild(Parcel build, PendingBuild pending) {
       if (!pending.growthReady) return;
       if (!pending.cutoutsReady) {
-         pending.cutoutsReady = PlacedParcels.of(this.generator).areAdjacentCutoutsComplete(build, this.generator);
+         pending.cutoutsReady = PlacedParcels.of(this.generator)
+                 .areAdjacentCutoutsComplete(build, this.generator);
          if (!pending.cutoutsReady) {
-            Minions.dNodeVerbose("[BUILD][WAIT-CUTOUTS] %s -- branch placement held until adjacent cutouts finish.",
+            Minions.dNodeVerbose("[BUILD][WAIT-CUTOUTS] %s -- holding branch placement until adjacent cutouts finish.",
                     this.describeBuild(build));
             return;
          }
-         Minions.dNode("[BUILD][CUTOUTS-READY] %s -- branch placement released after cutouts.",
+         Minions.dNode("[BUILD][CUTOUTS-READY] %s -- releasing branch placement after cutouts.",
                  this.describeBuild(build));
       }
       BranchGrowthDrain.enqueue(this, build, pending);
    }
 
+   /** Cutout completion releases a build whose growth is already ready. */
    @Override
    public void onCutoutsCompleted(Parcel parcel) {
       if (parcel == null) return;
@@ -1026,15 +1029,23 @@ public class DecayProviderNormal extends DecayProvider {
               && point.z >= ctx.boundsMinZ && point.z <= ctx.boundsMaxZ) {
          return true;
       }
-      return this.isPastedNeighbourBuilding(ctx.grid, point.x, point.z);
+      return this.isPopulatedNeighbourParcel(ctx.grid, point.x, point.z);
    }
 
-   private boolean isPastedNeighbourBuilding(UrbanGrid grid, int worldX, int worldZ) {
+   /**
+    * District and parcel boundaries are not physical branch barriers.
+    * Once the destination parcel is populated, branches may cross through
+    * it—including a street gap—to reach a supported endpoint on the far side.
+    * Unpopulated or unknown parcels are still rejected by the branch's
+    * all-or-nothing path validation, so no partial span is painted while
+    * generation is out of order.
+    */
+   private boolean isPopulatedNeighbourParcel(UrbanGrid grid, int worldX, int worldZ) {
       if (grid == null) {
          return false;
       }
       Parcel neighbour = grid.peekParcel(worldX >> 4, worldZ >> 4);
-      return neighbour != null && neighbour.isPopulated() && !Parcel.isStreet(neighbour);
+      return neighbour != null && neighbour.isPopulated();
    }
 
    void placeLeaf(Block block) {
