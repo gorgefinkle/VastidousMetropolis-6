@@ -436,27 +436,35 @@ public class ClipboardParcel extends Parcel {
          switch (side) {
             case NORTH: {
                if (this.chunkZ - 1 != roadZ) break;
-               int start = baseX + sizeX - cut.startPoint;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseX + sizeX - effectiveStart;
                int span = -cut.length;
                if (this.spanTouchesChunk(start, span, roadX)) return true;
                break;
             }
             case EAST: {
                if (this.chunkX + (sizeX >> 4) != roadX) break;
-               int start = baseZ + sizeZ - cut.startPoint;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseZ + sizeZ - effectiveStart;
                int span = -cut.length;
                if (this.spanTouchesChunk(start, span, roadZ)) return true;
                break;
             }
             case SOUTH: {
                if (this.chunkZ + (sizeZ >> 4) != roadZ) break;
-               int start = baseX + cut.startPoint - 1;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseX + effectiveStart - 1;
                if (this.spanTouchesChunk(start, cut.length, roadX)) return true;
                break;
             }
             case WEST: {
                if (this.chunkX - 1 != roadX) break;
-               int start = baseZ + cut.startPoint - 1;
+               int effectiveStart = this.clipboard.isMirrored()
+                       ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length) : cut.startPoint;
+               int start = baseZ + effectiveStart - 1;
                if (this.spanTouchesChunk(start, cut.length, roadZ)) return true;
                break;
             }
