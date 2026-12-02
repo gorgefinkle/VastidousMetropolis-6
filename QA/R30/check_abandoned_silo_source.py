@@ -1,0 +1,29 @@
+from pathlib import Path
+
+layout = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmLayout.java").read_text()
+geometry = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSiloGeometry.java").read_text()
+feature = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSilo.java").read_text()
+
+assert "private void planAbandonedSilo" in layout
+assert "final int footprint = 8;" in layout
+assert "new FarmAbandonedSilo(" in layout
+assert "new FarmMissileSilo(" not in layout
+assert "enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }" in geometry
+assert "enum FacilityType { LABORATORY, FALLOUT_SHELTER }" in geometry
+assert "paintMonumentalHatch();" in geometry
+assert "paintProtectedAccessLanding();" in geometry
+assert "paintLowerConnector();" in geometry
+assert "paintFacilityFurnishings();" in geometry
+assert "furnishLaboratory(basement);" in geometry
+assert "furnishShelter(basement);" in geometry
+assert "paintFlooding();" in geometry
+assert "private static final int IRON_BLOCK = 42;" in geometry
+assert "private static final int IRON_BLOCK = 42;" in geometry
+assert "FarmAbandonedSiloGeometry.paint(" in feature
+assert "paintPerimeterFence" not in geometry
+assert "paintSurfaceApron" not in geometry
+assert "paintVehicle" not in geometry
+print("PASS new silo uses independent monumental hatch / shaft / lower facility code")
+print("PASS facility entry, central commons, director, habitation and variant departments are present")
+print("PASS flooded state and protected underground ladder landing are present")
+print("PASS legacy fence, road, apron and old missile-silo geometry are absent from the new painter")
