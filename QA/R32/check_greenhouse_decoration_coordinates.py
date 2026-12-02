@@ -8,6 +8,7 @@ source = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmGreenhous
 # FarmGreenhouse.put(p, u, v, dy, id, data): assert each research-room
 # fixture's vertical coordinate is 1 or 2, never derived from building width.
 assert "this.put(p, u, 1, 1, PLANKS, 1);" in source
+assert "this.put(p, u, width - 2, 1, PLANKS, 1);" in source
 assert "this.put(p, u, 2, 1, 58, 0);" in source
 assert "this.put(p, u, width - 2, 2, 47, 0);" in source
 
