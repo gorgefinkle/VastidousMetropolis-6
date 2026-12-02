@@ -25,8 +25,8 @@ import java.util.Set;
  * doors toward the road, with a silage bunker, silos, a machine shed and yard.
  * Some farmsteads also receive a small family farmhouse with an optional
  * earth-sheltered root cellar. Rare cells can contain one of three concealed
- * survival bunkers or a sealed underground missile silo; those footprints are
- * reserved before field rectangles are planned. Some cells also get a NURSERY
+ * survival bunkers or a derelict monumental silo with a detached lower facility;
+ * those complete footprints are reserved before field rectangles are planned. Some cells also get a NURSERY
  * in a free corner (glasshouses, polytunnels, a potting shed; see FarmGreenhouse),
  * and some fields are overgrown ORCHARDS.
  * generator.farm.modernBarnPercent, greenhousePercent, orchardShare,
@@ -163,9 +163,7 @@ final class FarmLayout {
     * reference's meadow painter before road strips and cover are painted. */
    boolean reserved(int x, int z) {
       for (FarmFeature f : this.features) {
-         if (x >= f.minX && x <= f.maxX && z >= f.minZ && z <= f.maxZ) {
-            return true;
-         }
+         if (f.reserves(x, z)) return true;
       }
       return false;
    }
@@ -206,7 +204,7 @@ final class FarmLayout {
          this.planNursery(gy, used);
       }
       this.planHiddenBunker(gy, used);
-      this.planMissileSilo(gy, used);
+      this.planAbandonedSilo(gy, used);
       this.planFields(r, gy, used);
    }
 
@@ -369,21 +367,35 @@ final class FarmLayout {
       }
    }
 
-   /** Rare full-scale missile installation; reserve its complete 6x6-chunk footprint before fields. */
-   private void planMissileSilo(int[][] gy, boolean[][] used) {
+   /** Rare abandoned silo; keep the original 6x6 surface reservation while requiring an 8x8 same-height subsurface envelope. */
+   private void planAbandonedSilo(int[][] gy, boolean[][] used) {
       if (this.extra.nextInt(100) >= 4) return;
-      final int footprint = 6;
-      final int side = CELL_CHUNKS - footprint + 1;
+      final int surfaceFootprint = 6;
+      final int subsurfaceFootprint = 8;
+      // Keep the original 6x6 selection stream and centre calculation. The
+      // two-chunk ring around it is checked for underground paint eligibility,
+      // but is deliberately NOT marked used: fields may remain above the
+      // detached lower facility exactly as before.
+      final int side = CELL_CHUNKS - surfaceFootprint + 1;
       int startX = this.extra.nextInt(side), startZ = this.extra.nextInt(side);
       for (int n = 0; n < side * side; n++) {
          int a = (startX + n) % side;
          int c = (startZ + (startX + n) / side) % side;
-         if (!this.rectFree(gy, used, a, a + footprint - 1, c, c + footprint - 1)) continue;
-         int cx = this.x0 + a * 16 + footprint * 8;
-         int cz = this.z0 + c * 16 + footprint * 8;
-         int variant = this.extra.nextInt(3);
-         this.features.add(new FarmMissileSilo(cx, cz, gy[a][c], this.seed, variant));
-         this.markUsed(used, a, a + footprint - 1, c, c + footprint - 1);
+         if (a < 1 || c < 1 || a + subsurfaceFootprint - 1 >= CELL_CHUNKS
+                 || c + subsurfaceFootprint - 1 >= CELL_CHUNKS) continue;
+         if (!this.rectFree(gy, used, a - 1, a + subsurfaceFootprint - 2,
+                 c - 1, c + subsurfaceFootprint - 2)) continue;
+         int cx = this.x0 + a * 16 + surfaceFootprint * 8;
+         int cz = this.z0 + c * 16 + surfaceFootprint * 8;
+         int orientation = this.extra.nextInt(4);
+         int hatchState = this.extra.nextInt(4);
+         int facilityType = this.extra.nextInt(2);
+         boolean flooded = this.extra.nextInt(100) < 24;
+         this.features.add(new FarmAbandonedSilo(cx, cz, gy[a][c], this.seed,
+                 orientation, hatchState, facilityType, flooded));
+         // Only the original surface silo plot is withheld from crops.
+         this.markUsed(used, a, a + surfaceFootprint - 1,
+                 c, c + surfaceFootprint - 1);
          return;
       }
    }
