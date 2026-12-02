@@ -532,8 +532,11 @@ final class FarmGreenhouse extends FarmFeature {
          if (v == half) continue;
          this.put(p, start + 2, v, 1, WALL, 0);
       }
-      this.put(p, start + 3, 1, half, FarmPainter.CAULDRON, 3);
-      this.put(p, start + 5, 1, half, FarmPainter.TORCH, 5);
+      // put() takes (u, v, dy): keep both fixtures at floor level (dy=1).
+      // The previous argument order used `half` as dy, lifting them several blocks
+      // above the greenhouse and swapping their across-building coordinate.
+      this.put(p, start + 3, half, 1, FarmPainter.CAULDRON, 3);
+      this.put(p, start + 5, half, 1, FarmPainter.TORCH, 5);
    }
 
    /**
