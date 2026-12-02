@@ -9,7 +9,7 @@
     <version>0.1.49-R32-Greenhouse-Decoration-Fix-DEV</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R32 greenhouse decoration fix)</name>
-    <description>R32 grounded greenhouse fixtures; retains R31 port ordering, R30 silo and cutout-first branch growth; retains the R30 silo and cutout-first branch growth</description>
+    <description>R32 grounded greenhouse fixtures; retains R31 port ordering, R30 silo and cutout-first branch growth</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
