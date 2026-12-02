@@ -52,7 +52,7 @@ public final class PlacedParcels {
      * completed its reciprocal cutout. A missing marker is a timing dependency,
      * not a reason to truncate or reject branch geometry.
      */
-    public boolean areAdjacentCutoutsComplete(Parcel parcel) {
+    public boolean areAdjacentCutoutsComplete(Parcel parcel, MetropolisGenerator generator) {
         if (parcel == null || parcel.grid == null) return true;
 
         int x0 = parcel.getChunkX();
@@ -65,6 +65,7 @@ public final class PlacedParcels {
                 int bx = x0 + DX[d], bz = z0 + DZ[d];
                 Parcel neighbour = parcel.grid.peekParcel(bx, bz);
                 if (neighbour != null && !(neighbour instanceof StreetParcel)
+                        && this.hasCutoutsToward(neighbour, (StreetParcel) parcel, generator)
                         && !this.cut.contains(cutKey(x0, z0, bx, bz))) {
                     return false;
                 }
@@ -79,6 +80,7 @@ public final class PlacedParcels {
                     int rx = x + DX[d], rz = z + DZ[d];
                     Parcel neighbour = parcel.grid.peekParcel(rx, rz);
                     if (neighbour instanceof StreetParcel
+                            && this.hasCutoutsToward(parcel, (StreetParcel) neighbour, generator)
                             && !this.cut.contains(cutKey(rx, rz, x, z))) {
                         return false;
                     }
@@ -86,6 +88,16 @@ public final class PlacedParcels {
             }
         }
         return true;
+    }
+
+    private boolean hasCutoutsToward(Parcel building, StreetParcel road, MetropolisGenerator generator) {
+        if (building instanceof ClipboardParcel) {
+            return ((ClipboardParcel) building).hasCutoutsToward(road);
+        }
+        if (building instanceof MorphomosParcel) {
+            return ((MorphomosParcel) building).hasCutoutsToward(road, generator);
+        }
+        return false;
     }
 
     /** A completed road may satisfy already-completed adjacent building chunks. */
