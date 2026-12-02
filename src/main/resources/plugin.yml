@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.48-R31-Port-After-Road-Dissolution-DEV
+version: 0.1.49-R32-Greenhouse-Decoration-Fix-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R31 port selection after road dissolution
+description: Metropolis (1927) — R32 grounded greenhouse decorations
 softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
