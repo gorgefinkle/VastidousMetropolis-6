@@ -22,6 +22,8 @@ branch_end = geo.index("void flush()", branch_start)
 branch = geo[branch_start:branch_end]
 assert "riseFraction=.52+rand(hash(tag,23))*.13" in branch
 assert "riseFraction=.42+rand(hash(tag,24))*.12" in branch
+assert "double radialOffset=Math.hypot(origin.x-centerX,origin.z-centerZ);" in branch
+assert "double domeDrop=Math.min(30.0,radialOffset*.16);" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.48))]" in branch
 assert "foliage(pts[Math.max(1,(int)(steps*.58))]" in branch
 foliage_start = geo.index("void foliage(P from")
@@ -29,14 +31,18 @@ foliage_end = geo.index("void branch(P origin", foliage_start)
 foliage = geo[foliage_start:foliage_end]
 assert "int strands=1+(int)(rand(hash(salt,1))*2);" in foliage
 assert "double drop=78.0+rand(hash(sh,4))*62.0*maturity;" in foliage
-assert "if(k%4==0)" in foliage
+assert "int nextCluster=3+(int)(rand(hash(sh,8))*5);" in foliage
+assert "nextCluster=k+3+(int)(rand(hash(sh,k+202))*5);" in foliage
 assert "void leafSegment(P a,P b)" in geo
 assert "putThinLeaf" in geo
+assert "double lobe=1.0+.075*Math.sin(angle*3.0+phase)" in geo
+assert "if(nx*nx+nz*nz+ny*ny<=1.0) put(x,y,z,false,\"y\",false);" in geo
 assert '"minecraft:yellow_poplar_leaves[persistent=true]"' in geo
 assert "branchSegment(prev,cur" not in geo[geo.index("void leafSegment(P a,P b)"):geo.index("void foliage(P from")]
 assert "leafSegment(prev,cur)" in foliage
 assert "rand(" not in geo[geo.index("void bulb(P c,double r,boolean wood,long salt,String axis,boolean root)"):geo.index("void segment(P a,P b")]
+assert "m.foliage(nodes[19],hash(s,0x41504943414CL),.58);" in geo
 assert "MAX_HORIZONTAL_REACH_BLOCKS = 416" in geo
 assert 'state.startsWith("minecraft:poplar_log[")' in adapter
 assert 'state.startsWith("minecraft:yellow_poplar_leaves")' in adapter
-print("PASS R26 canopy-first willow geometry: narrow bole, radial crown, dense weeping foliage, persistent leaves, no voxel dither")
+print("PASS R29 organic willow geometry: radial height budget, terminal foliage, irregular ellipsoid clusters, varied 3-7 step sprays, persistent leaves, no voxel dither")

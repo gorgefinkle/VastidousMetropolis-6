@@ -71,6 +71,8 @@ final class FarmLayout {
    private final int z0;
    private final long seed;
    private final List<FarmFeature> features = new ArrayList<FarmFeature>();
+   /** Underground annexes are painted separately and never participate in surface reservation/meadow planning. */
+   private final List<FarmFeature> undergroundFeatures = new ArrayList<FarmFeature>();
    private final List<int[]> taken = new ArrayList<int[]>();
    /** Boundary-road requests made by real farm sites in this cell. */
    private final List<RoadAccess> roadAccesses = new ArrayList<RoadAccess>();
@@ -172,6 +174,11 @@ final class FarmLayout {
 
    void paint(FarmPainter p) {
       for (FarmFeature f : this.features) {
+         f.paintIfVisible(p);
+      }
+      // These are underground-only; reserved() deliberately ignores them so
+      // surface fields, meadow variation and farm footprints remain identical.
+      for (FarmFeature f : this.undergroundFeatures) {
          f.paintIfVisible(p);
       }
    }
@@ -384,8 +391,83 @@ final class FarmLayout {
          int variant = this.extra.nextInt(3);
          this.features.add(new FarmMissileSilo(cx, cz, gy[a][c], this.seed, variant));
          this.markUsed(used, a, a + footprint - 1, c, c + footprint - 1);
+         // Optional detached facility: independent hash stream, no new surface reservation.
+         this.planDetachedSiloFacility(gy, used, cx, cz, gy[a][c]);
          return;
       }
+   }
+
+   /**
+    * A detached underground complex is an independent optional addition to a
+    * complete silo. It is never placed around the silo: rooms begin at along=78,
+    * 32 blocks beyond its 46-block perimeter. The only contact with the silo is
+    * the narrow descending personnel connector.
+    *
+    * The feature gets its own deterministic coordinate hashes and its own list.
+    * It does not reserve surface chunks, advance either existing Random stream,
+    * or alter the existing field/meadow plan.
+    */
+   private void planDetachedSiloFacility(int[][] gy, boolean[][] used, int cx, int cz, int h) {
+      if (FarmRandom.unit(this.seed, cx, cz, 5101) >= 0.25) return;
+      boolean laboratory = FarmRandom.unit(this.seed, cx, cz, 5102) < 0.5;
+
+      int localX = cx - this.x0;
+      int localZ = cz - this.z0;
+      int dirX = localX <= CELL / 2
+              ? FarmSiloAnnexGeometry.POS_X : FarmSiloAnnexGeometry.NEG_X;
+      int dirZ = localZ <= CELL / 2
+              ? FarmSiloAnnexGeometry.POS_Z : FarmSiloAnnexGeometry.NEG_Z;
+      int xBias = Math.abs(CELL / 2 - localX);
+      int zBias = Math.abs(CELL / 2 - localZ);
+      int[] candidates = xBias >= zBias ? new int[]{dirX, dirZ} : new int[]{dirZ, dirX};
+
+      for (int direction : candidates) {
+         if (!this.detachedAnnexAreaFree(gy, used, cx, cz, direction)) continue;
+         this.undergroundFeatures.add(new FarmSiloAnnex(cx, cz, h, this.seed, direction, laboratory));
+         return;
+      }
+   }
+
+   /** Checks only the external underground route/room footprint, not the silo footprint. */
+   private boolean detachedAnnexAreaFree(int[][] gy, boolean[][] used, int cx, int cz, int direction) {
+      int minX, maxX, minZ, maxZ;
+      switch (direction) {
+         case FarmSiloAnnexGeometry.POS_X -> {
+            minX = cx + FarmSiloAnnexGeometry.MIN_ALONG + 4;
+            maxX = cx + FarmSiloAnnexGeometry.MAX_ALONG;
+            minZ = cz - FarmSiloAnnexGeometry.MAX_SIDE;
+            maxZ = cz + FarmSiloAnnexGeometry.MAX_SIDE;
+         }
+         case FarmSiloAnnexGeometry.NEG_X -> {
+            minX = cx - FarmSiloAnnexGeometry.MAX_ALONG;
+            maxX = cx - FarmSiloAnnexGeometry.MIN_ALONG - 4;
+            minZ = cz - FarmSiloAnnexGeometry.MAX_SIDE;
+            maxZ = cz + FarmSiloAnnexGeometry.MAX_SIDE;
+         }
+         case FarmSiloAnnexGeometry.POS_Z -> {
+            minX = cx - FarmSiloAnnexGeometry.MAX_SIDE;
+            maxX = cx + FarmSiloAnnexGeometry.MAX_SIDE;
+            minZ = cz + FarmSiloAnnexGeometry.MIN_ALONG + 4;
+            maxZ = cz + FarmSiloAnnexGeometry.MAX_ALONG;
+         }
+         default -> {
+            minX = cx - FarmSiloAnnexGeometry.MAX_SIDE;
+            maxX = cx + FarmSiloAnnexGeometry.MAX_SIDE;
+            minZ = cz - FarmSiloAnnexGeometry.MAX_ALONG;
+            maxZ = cz - FarmSiloAnnexGeometry.MIN_ALONG - 4;
+         }
+      }
+      int ax0 = Math.floorDiv(minX - this.x0, 16);
+      int ax1 = Math.floorDiv(maxX - this.x0, 16);
+      int az0 = Math.floorDiv(minZ - this.z0, 16);
+      int az1 = Math.floorDiv(maxZ - this.z0, 16);
+      if (ax0 < 0 || az0 < 0 || ax1 >= CELL_CHUNKS || az1 >= CELL_CHUNKS) return false;
+      for (int a = ax0; a <= ax1; a++) {
+         for (int c = az0; c <= az1; c++) {
+            if (gy[a][c] < 0 || used[a][c]) return false;
+         }
+      }
+      return true;
    }
 
    private void planFields(Random r, int[][] gy, boolean[][] used) {

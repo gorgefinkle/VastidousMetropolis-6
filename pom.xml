@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.46-R28-Guaranteed-Bloomlands-Willow-Root-DEV</version>
+    <version>0.1.47-R29-Detached-Silo-Facility-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R28 guaranteed Bloomlands Mother Willow root)</name>
-    <description>R27 cross-parcel canopy dispatch and chunk-pruned slices; R28 retries temporary root misses and prioritizes the discovered Bloomlands root site</description>
+    <name>Metropolis for Paper 26.2 (R29 detached silo facilities and organic Mother Willow)</name>
+    <description>R29 preserves the R28 silo and surface farms, optionally adding a detached underground facility; organic Mother Willow crown refinement</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R28_Guaranteed_Bloomlands_Willow_Root_DEV</finalName>
+        <finalName>Metropolis_R29_Detached_Silo_Facility_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

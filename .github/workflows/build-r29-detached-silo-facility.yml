@@ -1,0 +1,139 @@
+name: R29 detached silo facility and organic Mother Willow
+
+on:
+  push:
+    branches:
+      - fix/r29-mother-willow-organic-crown-and-silo-complex
+  pull_request:
+    branches:
+      - fix/r28-guaranteed-bloomlands-willow-root
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'fix/r29-mother-willow-organic-crown-and-silo-complex' || github.ref_name == 'fix/r29-mother-willow-organic-crown-and-silo-complex'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Verify inherited R15 water removal and CreekOrigin separation
+        run: python3 QA/R16/no_lakes_waterways_source_audit.py
+
+      - name: Verify R29 full voxel connectivity and chunk-slice parity
+        run: sh QA/R22/run_mother_willow_godtree_probe.sh
+
+      - name: Verify R29 canopy-to-bole proportion, organic ellipsoid clusters and no-dither structure
+        run: python3 QA/R22/check_mother_willow_godtree_structure.py
+
+      - name: Verify R29 cross-parcel chunk-slice generation budget
+        run: |
+          mkdir -p target/qa-r29-slices
+          javac -d target/qa-r29-slices \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowGeometry.java \
+            QA/R22/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowSliceBudgetProbe.java
+          java -Xmx2g -cp target/qa-r29-slices ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowSliceBudgetProbe
+
+
+      - name: Verify root-only Bloomlands election and absence of per-block ownership veto
+        run: python3 QA/R22/check_mother_willow_placement_and_writer.py
+
+      - name: Verify Bloomlands low-biome water setback
+        run: python3 QA/R24/check_low_biome_water_setback.py
+
+      - name: Verify deterministic Bloomlands province anchors
+        run: |
+          mkdir -p target/qa-r22-provinces
+          javac -d target/qa-r22-provinces \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildBiome.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/Noise2D.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildBiomes.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildLayers.java \
+            QA/R22/BloomlandsProvinceProbe.java
+          java -Xmx2g -cp target/qa-r22-provinces ch.k42.metropolis.grid.urbanGrid.wild.BloomlandsProvinceProbe
+          python3 QA/R20/check_mother_willow_province_election.py
+
+      - name: Verify uniform Mother Willow root/trunk/branch material
+        run: python3 QA/R19/check_willow_root_material.py
+
+      - name: Verify detached optional silo facility, all directions and chunk-slice parity
+        run: sh QA/R29/run_silo_annex_probe.sh
+
+      - name: Verify immutable R28 surface-field, painter and silo geometry sources
+        run: |
+          git diff --exit-code 60a302890f310cfd224413d28d6c39f0e1cbbc9f HEAD -- \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmField.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmGenerator.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmPainter.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSilo.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java
+
+
+      - name: Verify live painter classification and connected scaffold/canopy balance
+        run: |
+          mkdir -p target/qa-r22-painter
+          javac -d target/qa-r22-painter \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowGeometry.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowBlockState.java \
+            QA/R14_40/MotherWillowBlockPainterProbe.java
+          java -Xmx2g -cp target/qa-r22-painter ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowBlockPainterProbe
+
+      - name: Verify sponge-free natural marine habitats
+        run: |
+          mkdir -p target/qa-r22-marine
+          javac -d target/qa-r22-marine src/main/java/ch/k42/metropolis/grid/urbanGrid/ocean/MarineHabitatModel.java QA/R14_11/MarineHabitatProbe.java
+          java -cp target/qa-r22-marine MarineHabitatProbe
+          if grep -R -E 'Material\.(WET_)?SPONGE' src/main/java/ch/k42/metropolis/grid/urbanGrid/ocean; then
+            echo "Sponge material remains in the ocean painter"
+            exit 1
+          fi
+
+      - name: Build plugin JAR
+        run: mvn --batch-mode --no-transfer-progress clean package
+
+      - name: Verify embedded R29 plugin version
+        run: |
+          expected='0.1.47-R29-Detached-Silo-Facility-DEV'
+          jar='target/Metropolis_R29_Detached_Silo_Facility_DEV.jar'
+          test -f "$jar"
+          actual="$(unzip -p "$jar" plugin.yml | sed -n 's/^version: //p')"
+          test "$actual" = "$expected"
+          echo "Embedded plugin version: $actual"
+
+      - name: Assemble exact R29 package with one JAR and full source
+        run: |
+          mkdir -p delivery/contents
+          cp target/Metropolis_R29_Detached_Silo_Facility_DEV.jar delivery/contents/
+          git archive --format=zip --output=delivery/contents/Metropolis_R29_Detached_Silo_Facility_FULL_SOURCE.zip HEAD
+          (cd delivery/contents && sha256sum *.jar *.zip > SHA256SUMS.txt)
+          (cd delivery/contents && zip -q ../Metropolis_R29_Detached_Silo_Facility_DEV.zip *.jar *.zip SHA256SUMS.txt)
+          printf '%s\n' \
+            Metropolis_R29_Detached_Silo_Facility_DEV.jar \
+            Metropolis_R29_Detached_Silo_Facility_FULL_SOURCE.zip \
+            SHA256SUMS.txt | sort > expected-files.txt
+          unzip -Z1 delivery/Metropolis_R29_Detached_Silo_Facility_DEV.zip | sort > actual-files.txt
+          diff -u expected-files.txt actual-files.txt
+          unzip -t delivery/Metropolis_R29_Detached_Silo_Facility_DEV.zip
+          (cd delivery && sha256sum Metropolis_R29_Detached_Silo_Facility_DEV.zip > Metropolis_R29_Detached_Silo_Facility_DEV.zip.sha256)
+
+      - name: Upload R29 delivery
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R29_Detached_Silo_Facility_DEV
+          path: |
+            delivery/Metropolis_R29_Detached_Silo_Facility_DEV.zip
+            delivery/Metropolis_R29_Detached_Silo_Facility_DEV.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

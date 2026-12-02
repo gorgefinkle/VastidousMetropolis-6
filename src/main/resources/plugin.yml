@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.46-R28-Guaranteed-Bloomlands-Willow-Root-DEV
+version: 0.1.47-R29-Detached-Silo-Facility-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch

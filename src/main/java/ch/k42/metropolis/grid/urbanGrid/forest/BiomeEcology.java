@@ -630,11 +630,8 @@ public final class BiomeEcology {
         Block b = c.getBlock(x & 15, y, z & 15);
         if (!replaceable(b.getType()) && b.getType() != Material.OAK_LEAVES
                 && b.getType() != Material.DARK_OAK_LEAVES && b.getType() != Material.SPRUCE_LEAVES) return;
-        b.setType(Material.OAK_LOG, false);
-        if (b.getBlockData() instanceof Orientable d) {
-            d.setAxis(axis);
-            b.setBlockData(d, false);
-        }
+        // Directionless wood keeps bark on every visible face of the old-growth boughs.
+        b.setType(Material.OAK_WOOD, false);
     }
 
     /** Buried Willow anchors may displace only the natural soil/stone palette
@@ -652,8 +649,8 @@ public final class BiomeEcology {
            && existing!=Material.DIRT && existing!=Material.GRASS_BLOCK && existing!=Material.ROOTED_DIRT
            && existing!=Material.MOSS_BLOCK && existing!=Material.PODZOL && existing!=Material.MUD
            && existing!=Material.MYCELIUM) return;
-        b.setType(Material.OAK_LOG,false);
-        if(b.getBlockData() instanceof Orientable d){d.setAxis(axis);b.setBlockData(d,false);}
+        // Buried anchors use the same all-bark wood state as the visible boughs.
+        b.setType(Material.OAK_WOOD,false);
     }
     private static void fungalStem(Chunk c,ForestGenerator.TreeSite site,int x,int y,int z) {
         if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allows(x,z))return;

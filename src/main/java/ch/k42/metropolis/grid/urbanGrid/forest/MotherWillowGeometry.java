@@ -457,9 +457,32 @@ public final class MotherWillowGeometry {
     }
 
     void leafCluster(P center,double radius,long salt) {
-      // Full voxel volume. Variation changes cluster placement/size, never
-      // the existence of individual voxels inside a cluster.
-      bulb(center,radius,false,salt,"y");
+      // A cluster is a complete, rotated ellipsoid. Low-frequency angular
+      // lobes make its outline irregular without deleting random voxels or
+      // producing a dithered, disconnected leaf mass.
+      double width=radius*(.78+rand(hash(salt,1))*.42);
+      double height=radius*(.62+rand(hash(salt,2))*.38);
+      double depth=radius*(.76+rand(hash(salt,3))*.44);
+      double yaw=rand(hash(salt,4))*Math.PI;
+      double cs=Math.cos(yaw),sn=Math.sin(yaw);
+      double phase=rand(hash(salt,5))*Math.PI*2.0;
+      int reach=(int)Math.ceil(Math.max(width,depth)*1.24);
+      int yReach=(int)Math.ceil(height);
+      for(int x=(int)Math.floor(center.x)-reach;x<=(int)Math.ceil(center.x)+reach;x++) {
+        for(int z=(int)Math.floor(center.z)-reach;z<=(int)Math.ceil(center.z)+reach;z++) {
+          double dx=x-center.x,dz=z-center.z;
+          double rx=cs*dx+sn*dz,rz=-sn*dx+cs*dz;
+          double angle=Math.atan2(rz/Math.max(.01,depth),rx/Math.max(.01,width));
+          double lobe=1.0+.075*Math.sin(angle*3.0+phase)+.045*Math.cos(angle*5.0-phase*.7)
+                  +.025*Math.sin(angle*2.0+phase*1.3);
+          double second=1.0+.045*Math.sin(angle*4.0-phase*.5);
+          for(int y=(int)Math.round(center.y)-yReach;y<=(int)Math.round(center.y)+yReach;y++) {
+            double dy=y-center.y;
+            double nx=rx/(width*lobe),nz=rz/(depth*second),ny=dy/height;
+            if(nx*nx+nz*nz+ny*ny<=1.0) put(x,y,z,false,"y",false);
+          }
+        }
+      }
     }
 
     void foliage(P from,long salt,double maturity) {
@@ -477,21 +500,24 @@ public final class MotherWillowGeometry {
         double drop=78.0+rand(hash(sh,4))*62.0*maturity;
         double sway=rand(hash(sh,5))*Math.PI*2.0;
         double sweep=(rand(hash(sh,6))-.5)*.30;
+        double fanBias=(rand(hash(sh,7))-.5)*.9;
         P prev=from;
         int samples=Math.max(40,(int)Math.ceil(drop/2.1));
+        int nextCluster=3+(int)(rand(hash(sh,8))*5);
         for(int k=1;k<=samples;k++) {
           double t=k/(double)samples;
           double side=Math.sin(sway+t*5.4)*(.35+2.7*t)
                   +Math.sin(sway*.63+t*10.2)*.55;
-          double fan=Math.cos(sway+t*4.1)*(.35+2.0*t);
+          double fan=Math.cos(sway+t*4.1+fanBias)*(.35+2.0*t);
           double arc=Math.sin(Math.PI*t)*sweep*outward;
           P cur=p(from.x+Math.cos(az)*(outward*t+side+arc)-Math.sin(az)*fan,
                   from.y-drop*(.70*t+.30*t*t),
                   from.z+Math.sin(az)*(outward*t+side+arc)+Math.cos(az)*fan);
           leafSegment(prev,cur);
-          if(k%4==0) {
-            double cluster=1.55+rand(hash(sh,k+101))*.72*maturity;
+          if(k>=nextCluster) {
+            double cluster=1.45+rand(hash(sh,k+101))*.86*maturity;
             leafCluster(cur,cluster,hash(sh,k+201));
+            nextCluster=k+3+(int)(rand(hash(sh,k+202))*5);
           }
           if(k%14==0 && rand(hash(sh,k+301))<.48) {
             double sideLen=.9+rand(hash(sh,k+302))*2.2;
@@ -534,7 +560,9 @@ public final class MotherWillowGeometry {
       // Prevent stacked branch orders from growing above the intended top.
       // This changes branch elevation before voxelization; it is not a crop
       // or a post-generation cleanup pass.
-      double heightBudget=Math.max(0.0,sourceTopY-origin.y-1.0);
+      double radialOffset=Math.hypot(origin.x-centerX,origin.z-centerZ);
+      double domeDrop=Math.min(30.0,radialOffset*.16);
+      double heightBudget=Math.max(0.0,sourceTopY-origin.y-1.0-domeDrop);
       double maxFraction=Math.min(1.0,heightBudget/Math.max(1.0,length));
       riseFraction=Math.min(riseFraction,maxFraction*.94);
       archFraction=Math.min(archFraction,Math.max(0.0,maxFraction-riseFraction*.67));
@@ -911,8 +939,9 @@ public final class MotherWillowGeometry {
     }
     // The fine upper continuation keeps the crown from resolving into a flat
     // ring while remaining slimmer than the surrounding primary limbs.
-    m.branch(nodes[19],wind+.64,.48,42,Math.max(1.8,trunkRadiusAtNode(19)*.72),
-            0,hash(s,0x41504943414CL));
+    // The height-limited terminal bole node feeds foliage, not another
+    // horizontal limb; this avoids a flat crown plate at the tree's apex.
+    m.foliage(nodes[19],hash(s,0x41504943414CL),.58);
     m.flush();
   }
 }
