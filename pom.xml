@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R28_Guaranteed_Bloomlands_Willow_Root_DEV</finalName>
+        <finalName>Metropolis_R29_Detached_Silo_Facility_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
