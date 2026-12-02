@@ -381,7 +381,13 @@ final class FarmLayout {
          if (!this.rectFree(gy, used, a, a + footprint - 1, c, c + footprint - 1)) continue;
          int cx = this.x0 + a * 16 + footprint * 8;
          int cz = this.z0 + c * 16 + footprint * 8;
-         int variant = this.extra.nextInt(3);
+         // The shaft is the primary landmark; a furnished lower facility is
+         // an independent roll. 0=research lab, 1=fallout shelter,
+         // 2=flood-damaged facility, 3=no adjoining facility.
+         int facilityRoll = this.extra.nextInt(100);
+         int variant = facilityRoll < 27 ? 0
+                 : facilityRoll < 54 ? 1
+                 : facilityRoll < 69 ? 2 : 3;
          this.features.add(new FarmMissileSilo(cx, cz, gy[a][c], this.seed, variant));
          this.markUsed(used, a, a + footprint - 1, c, c + footprint - 1);
          return;
