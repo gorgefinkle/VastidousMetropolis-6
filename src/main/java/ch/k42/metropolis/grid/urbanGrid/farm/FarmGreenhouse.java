@@ -522,7 +522,7 @@ final class FarmGreenhouse extends FarmFeature {
       // clear central aisle. All materials are common blocks.
       for (int u = start + 1; u < len - 1; u++) {
          this.put(p, u, 1, 1, PLANKS, 1);
-         this.put(p, u, 1, 1, PLANKS, 1);
+         this.put(p, u, width - 2, 1, PLANKS, 1);
          if (u % 3 == 0) {
             this.put(p, u, 2, 1, 58, 0);
             this.put(p, u, width - 2, 2, 47, 0);
