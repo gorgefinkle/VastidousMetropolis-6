@@ -83,9 +83,11 @@ public final class MissileSiloRedesignProbe {
         }
         check(countAtY(c, GROUND) > 500, label + ": monumental surface hatch/collar is missing");
         check(countAtY(c, GROUND + 1) > 0, label + ": mechanical collar actuators are missing");
-        check(state(c, CX - 15, GROUND - 13, CZ) == null ||
-                !state(c, CX - 15, GROUND - 13, CZ).startsWith("65:"),
-                label + ": access ladder incorrectly reaches the surface");
+        for (int y = GROUND - 12; y <= GROUND + 1; y++) {
+            String ladder = state(c, CX - 15, y, CZ);
+            check(ladder == null || !ladder.startsWith("65:"),
+                    label + ": access ladder incorrectly reaches the surface at y=" + y);
+        }
     }
 
     private static void auditFurnishedFacility(FarmMissileSiloGeometry.Variant variant) {
