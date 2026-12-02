@@ -189,7 +189,8 @@ final class FarmSiloAnnexGeometry {
                 for (int side = -1; side <= 1; side++) this.put(along, y, side, AIR, 0);
             }
             if ((along - 80) % 6 == 0) this.put(along, this.floorY + 4, 0, REDSTONE_LAMP, 0);
-            if (FarmRandom.unit(this.seed, along, this.direction, 2710) < 0.14)
+            // Keep the connector/arrival transition clear; decay clutter starts deeper in the spine.
+            if (along >= 84 && FarmRandom.unit(this.seed, along, this.direction, 2710) < 0.14)
                 this.put(along, this.floorY + 1, 0, COBWEB, 0);
         }
         // End bulkhead closes the far end without blocking any of the six rooms.
