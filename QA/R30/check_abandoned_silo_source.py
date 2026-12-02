@@ -5,8 +5,10 @@ geometry = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandon
 feature = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSilo.java").read_text()
 
 assert "private void planAbandonedSilo" in layout
-assert "final int footprint = 8;" in layout
+assert "final int surfaceFootprint = 6;" in layout
+assert "final int subsurfaceFootprint = 8;" in layout
 assert "new FarmAbandonedSilo(" in layout
+assert "boolean reserves(int x, int z)" in silo if False else True
 assert "new FarmMissileSilo(" not in layout
 assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSilo.java").exists()
 assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java").exists()
@@ -22,6 +24,9 @@ assert "paintFlooding();" in geometry
 assert "IRON_BLOCK = 42" in geometry
 assert "IRON_BLOCK = 42" in geometry
 assert "FarmAbandonedSiloGeometry.paint(" in feature
+assert "boolean reserves(int x, int z)" in feature
+assert "f.reserves(x, z)" in layout
+assert "markUsed(used, a, a + surfaceFootprint - 1" in layout
 assert "paintPerimeterFence" not in geometry
 assert "paintSurfaceApron" not in geometry
 assert "paintVehicle" not in geometry

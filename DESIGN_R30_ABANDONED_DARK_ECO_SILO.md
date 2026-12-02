@@ -49,9 +49,10 @@ meant to read as a once-occupied facility, not empty rooms with a few blocks.
 - Facility type is selected independently from hatch state and flood condition.
 - The flooded state raises water through the lower silo only; the entry and
   inhabited floors remain above the waterline.
-- The complete complex reserves an 8x8-chunk farm-cell rectangle before fields.
-  The reservation is for the silo/underground annex only; no road or security
-  overlay is painted onto the surface farm.
+- The original 6x6-chunk surface reservation and centre calculation are kept.
+  The planner additionally verifies an 8x8 same-height subsurface envelope, but
+  does not mark its outer two-chunk ring used. Existing fields may remain on the
+  surface above the detached lower facility, with no road or security overlay.
 - The existing farm painter remains chunk-clipped; the new geometry is a pure
   deterministic function of world seed, site position and selected states.
 

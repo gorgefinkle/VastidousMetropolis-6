@@ -20,5 +20,15 @@ abstract class FarmFeature {
       }
    }
 
+   /**
+    * Whether this feature reserves a surface block against field planning.
+    * Most features reserve their full painted footprint; large underground
+    * structures may override this so their subsurface extent does not erase
+    * otherwise-valid surface fields.
+    */
+   boolean reserves(int x, int z) {
+      return x >= this.minX && x <= this.maxX && z >= this.minZ && z <= this.maxZ;
+   }
+
    abstract void paint(FarmPainter p);
 }

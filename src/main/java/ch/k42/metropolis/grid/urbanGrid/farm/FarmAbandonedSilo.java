@@ -11,6 +11,8 @@ final class FarmAbandonedSilo extends FarmFeature {
     private final long seed;
     private final int orientation, hatchState, facilityType;
     private final boolean flooded;
+    private static final int SURFACE_MIN_OFFSET = -48;
+    private static final int SURFACE_MAX_OFFSET = 47;
 
     FarmAbandonedSilo(int cx, int cz, int groundY, long seed,
                       int orientation, int hatchState, int facilityType,
@@ -25,6 +27,12 @@ final class FarmAbandonedSilo extends FarmFeature {
         this.hatchState = hatchState;
         this.facilityType = facilityType;
         this.flooded = flooded;
+    }
+
+    @Override
+    boolean reserves(int x, int z) {
+        return x >= this.cx + SURFACE_MIN_OFFSET && x <= this.cx + SURFACE_MAX_OFFSET
+                && z >= this.cz + SURFACE_MIN_OFFSET && z <= this.cz + SURFACE_MAX_OFFSET;
     }
 
     @Override
