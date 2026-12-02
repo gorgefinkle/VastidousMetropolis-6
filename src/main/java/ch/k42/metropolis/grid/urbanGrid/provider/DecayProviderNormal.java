@@ -1036,9 +1036,8 @@ public class DecayProviderNormal extends DecayProvider {
     * District and parcel boundaries are not physical branch barriers.
     * Once the destination parcel is populated, branches may cross through
     * it—including a street gap—to reach a supported endpoint on the far side.
-    * Unpopulated or unknown parcels are still rejected by the branch's
-    * all-or-nothing path validation, so no partial span is painted while
-    * generation is out of order.
+    * The neighbourhood readiness index delays growth while nearby parcels
+    * are still being populated. This check has no district-ID or street veto.
     */
    private boolean isPopulatedNeighbourParcel(UrbanGrid grid, int worldX, int worldZ) {
       if (grid == null) {
