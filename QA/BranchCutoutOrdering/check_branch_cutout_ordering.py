@@ -11,6 +11,7 @@ def source(path: str) -> str:
 
 
 normal = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderNormal.java")
+branch = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderBranch.java")
 placed = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 clipboard = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 morphomos = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/MorphomosParcel.java")
@@ -48,4 +49,16 @@ assert "this.hasCutoutsToward(neighbour, (StreetParcel) parcel, generator)" in p
 assert "public void onCutoutsCompleted(Parcel parcel)" in provider
 assert "public void onCutoutsCompleted(Parcel parcel)" in normal
 
-print("PASS: branch growth waits for exact reciprocal cutout pairs; no branch geometry is rejected or shortened by this gate.")
+# District/parcel barriers, including streets, remain traversable. The
+# destination parcel only needs to have completed population; no street veto.
+assert "return this.isPopulatedNeighbourParcel(ctx.grid, point.x, point.z);" in normal
+assert "return neighbour != null && neighbour.isPopulated();" in normal
+assert "private boolean isPastedNeighbourBuilding" not in normal
+
+# Do not reinstate the rejected whole-candidate transaction. Cutout ordering
+# is the repair; branch centreline placement itself remains non-atomic.
+assert "private void commitBranchGeometry" in branch
+assert "private boolean commitBranchGeometry" not in branch
+assert "return new BranchResult(null, false);" not in branch
+
+print("PASS: branch growth waits for exact reciprocal cutout pairs; populated road/district crossings remain legal; no whole-branch rejection.")
