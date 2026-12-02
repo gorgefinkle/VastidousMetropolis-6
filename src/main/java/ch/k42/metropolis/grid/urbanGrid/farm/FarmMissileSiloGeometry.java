@@ -394,7 +394,7 @@ final class FarmMissileSiloGeometry {
                 this.put(x, y, -2, STONE_BRICKS, 0);
                 this.put(x, y, 2, STONE_BRICKS, 0);
             }
-            this.put(x, floor + 6, 0, REDSTONE_LAMP_ON, 0);
+            this.put(x, floor + 4, 0, REDSTONE_LAMP_ON, 0);
         }
         // Independent reinforced collars distinguish the connector from the
         // circular shaft and from the facility's own outer wall.
