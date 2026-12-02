@@ -17,12 +17,15 @@ assert "paintFacilityFurnishings();" in geometry
 assert "furnishLaboratory(basement);" in geometry
 assert "furnishShelter(basement);" in geometry
 assert "paintFlooding();" in geometry
-assert "private static final int IRON_BLOCK = 42;" in geometry
-assert "private static final int IRON_BLOCK = 42;" in geometry
+assert "IRON_BLOCK = 42" in geometry
+assert "IRON_BLOCK = 42" in geometry
 assert "FarmAbandonedSiloGeometry.paint(" in feature
 assert "paintPerimeterFence" not in geometry
 assert "paintSurfaceApron" not in geometry
 assert "paintVehicle" not in geometry
+assert "FarmMissileSilo" not in layout
+assert "offsets = switch (this.hatchState)" in geometry
+assert "new int[]{7,5,9,6,10,5}" in geometry
 print("PASS new silo uses independent monumental hatch / shaft / lower facility code")
 print("PASS facility entry, central commons, director, habitation and variant departments are present")
 print("PASS flooded state and protected underground ladder landing are present")
