@@ -75,6 +75,12 @@ public class MorphomosParcel extends Parcel {
     * sidewalk are cut open for it with the shared cutout code, the width of the
     * dirt road. The street surface is left alone.
     */
+   /** True when this farm cell has an authored dirt-road opening into this road chunk. */
+   public boolean hasCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
+      return road != null && this.isFarm() && FarmGenerator.roadOpening(generator, this.grid, this.region,
+              this.chunkX, this.chunkZ, road.getChunkX(), road.getChunkZ()) != null;
+   }
+
    public void makeCutoutsToward(StreetParcel road, MetropolisGenerator generator) {
       if (!this.isFarm()) {
          return;
