@@ -27,6 +27,7 @@ final class FarmAbandonedSiloGeometry {
     private static final int OBSIDIAN = 49, TORCH = 50, CHEST = 54;
     private static final int FURNACE = 61, WOOD_DOOR = 64, LADDER = 65;
     private static final int STAIRS = 67, IRON_DOOR = 71, STONE_BUTTON = 77;
+    private static final int STONE_SLAB = 44;
     private static final int FENCE = 85, STONE_BRICKS = 98, IRON_BARS = 101;
     private static final int GLASS_PANE = 102, CAULDRON = 118, REDSTONE_LAMP = 123;
     private static final int REDSTONE_LAMP_ON = 124, WOOD_SLAB = 126;
