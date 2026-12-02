@@ -8,18 +8,20 @@ assert "private void planAbandonedSilo" in layout
 assert "final int surfaceFootprint = 6;" in layout
 assert "final int subsurfaceFootprint = 8;" in layout
 assert "new FarmAbandonedSilo(" in layout
-assert "boolean reserves(int x, int z)" in silo if False else True
+assert "boolean reserves(int x, int z)" in feature
 assert "new FarmMissileSilo(" not in layout
 assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSilo.java").exists()
 assert not Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java").exists()
 assert "enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }" in geometry
-assert "enum FacilityType { LABORATORY, FALLOUT_SHELTER }" in geometry
+assert "enum FacilityType { LABORATORY, FALLOUT_SHELTER, NONE }" in geometry
 assert "paintMonumentalHatch();" in geometry
 assert "paintProtectedAccessLanding();" in geometry
 assert "paintLowerConnector();" in geometry
 assert "paintFacilityFurnishings();" in geometry
 assert "furnishLaboratory(basement);" in geometry
 assert "furnishShelter(basement);" in geometry
+assert "this.facilityType != FacilityType.NONE" in geometry
+assert "int facilityType = this.extra.nextInt(100) < 65 ? this.extra.nextInt(2) : 2;" in layout
 assert "paintFlooding();" in geometry
 assert "IRON_BLOCK = 42" in geometry
 assert "IRON_BLOCK = 42" in geometry
