@@ -479,7 +479,7 @@ public final class MotherWillowGeometry {
           for(int y=(int)Math.round(center.y)-yReach;y<=(int)Math.round(center.y)+yReach;y++) {
             double dy=y-center.y;
             double nx=rx/(width*lobe),nz=rz/(depth*second),ny=dy/height;
-            if(nx*nx+nz*nz+ny*ny<=1.0) putThinLeaf(x,y,z);
+            if(nx*nx+nz*nz+ny*ny<=1.0) put(x,y,z,false,"y",false);
           }
         }
       }
