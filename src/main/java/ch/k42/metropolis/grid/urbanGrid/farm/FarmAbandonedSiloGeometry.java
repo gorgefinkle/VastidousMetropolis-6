@@ -34,6 +34,7 @@ final class FarmAbandonedSiloGeometry {
     private static final int BREWING_STAND = 117, REDSTONE_BLOCK = 152;
     private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59;
     private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
+    private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
 
     private final Sink out;
     private final int cx, cz, groundY, minY;
@@ -556,7 +557,7 @@ final class FarmAbandonedSiloGeometry {
         roomLight(46, entry, 14);
         for (int v : new int[]{13,15,17}) rack(57, entry, v);
         console(60, entry, 14, 11);
-        chest(60, entry + 1, 17, 4, 812, FarmPainter.TIER_MID);
+        chest(60, entry + 1, 17, 4, 812, TIER_MID);
         roomLight(58, entry, 14);
         // Main entry corridor: utility lockers, wall lights and a security station.
         locker(31, entry, -5);
@@ -571,8 +572,8 @@ final class FarmAbandonedSiloGeometry {
             put(u, habitation + 1, -13, FURNACE, 2);
             put(u, habitation + 1, -11, CAULDRON, 3);
         }
-        chest(30, habitation + 1, -7, 4, 820, FarmPainter.TIER_MID);
-        chest(40, habitation + 1, -7, 4, 821, FarmPainter.TIER_MID);
+        chest(30, habitation + 1, -7, 4, 820, TIER_MID);
+        chest(40, habitation + 1, -7, 4, 821, TIER_MID);
         roomLight(36, habitation, -10);
         // Mess hall: repeated dining tables with seating on both sides.
         for (int u : new int[]{47,52,57}) {
@@ -592,7 +593,7 @@ final class FarmAbandonedSiloGeometry {
         locker(30, habitation, 13);
         locker(33, habitation, 13);
         put(36, habitation + 1, 14, CAULDRON, 3);
-        chest(40, habitation + 1, 13, 4, 823, FarmPainter.TIER_MID);
+        chest(40, habitation + 1, 13, 4, 823, TIER_MID);
         roomLight(34, habitation, 10);
         // Washrooms and shower cubicles.
         for (int u : new int[]{39,41}) {
@@ -613,7 +614,7 @@ final class FarmAbandonedSiloGeometry {
         bed(50, habitation, 12, 0);
         for (int u : new int[]{58,60}) locker(u, habitation, 7);
         table(56, habitation, 15);
-        chest(60, habitation + 1, 16, 4, 824, FarmPainter.TIER_LOW);
+        chest(60, habitation + 1, 16, 4, 824, TIER_LOW);
         roomLight(54, habitation, 11);
 
         // BASEMENT COMMON UTILITIES: power, water, maintenance and stock.
@@ -624,7 +625,7 @@ final class FarmAbandonedSiloGeometry {
             put(u + 1, basement + 1, -14, REDSTONE_BLOCK, 0);
         }
         console(33, basement, -10, 4);
-        chest(38, basement + 1, -16, 4, 830, FarmPainter.TIER_TOP);
+        chest(38, basement + 1, -16, 4, 830, TIER_TOP);
         roomLight(35, basement, -11);
         // Water filtration / tanks.
         for (int u : new int[]{43,47,}) {
@@ -633,7 +634,7 @@ final class FarmAbandonedSiloGeometry {
             put(u, basement + 1, -10, HOPPER, 0);
         }
         put(49, basement + 1, -15, CAULDRON, 3);
-        chest(50, basement + 1, -17, 4, 831, FarmPainter.TIER_MID);
+        chest(50, basement + 1, -17, 4, 831, TIER_MID);
         roomLight(46, basement, -10);
         // General maintenance and stores.
         for (int u : new int[]{54,57,60}) {
@@ -641,7 +642,7 @@ final class FarmAbandonedSiloGeometry {
             put(u, basement + 2, -14, HAY, 0);
             put(u, basement + 1, -10, BOOKSHELF, 0);
         }
-        chest(60, basement + 1, -16, 4, 832, FarmPainter.TIER_MID);
+        chest(60, basement + 1, -16, 4, 832, TIER_MID);
         roomLight(57, basement, -10);
 
         if (this.facilityType == FacilityType.LABORATORY) {
@@ -668,7 +669,7 @@ final class FarmAbandonedSiloGeometry {
                 put(u - 1, floor + 1, v, CAULDRON, 0);
             }
         }
-        chest(38, floor + 1, 17, 4, 850, FarmPainter.TIER_TOP);
+        chest(38, floor + 1, 17, 4, 850, TIER_TOP);
         roomLight(34, floor, 11);
         // Specimen storage and containment: glazed cabinets inside a secure room.
         for (int v : new int[]{6,9,12,15}) {
@@ -682,7 +683,7 @@ final class FarmAbandonedSiloGeometry {
             put(u, floor + 1, 17, IRON_BLOCK, 0);
             put(u, floor + 2, 17, GLASS, 0);
         }
-        chest(50, floor + 1, 17, 4, 851, FarmPainter.TIER_TOP);
+        chest(50, floor + 1, 17, 4, 851, TIER_TOP);
         roomLight(45, floor, 10);
         // Instrumentation and observation: consoles, racks and viewing window.
         for (int u : new int[]{53,56,59}) {
@@ -690,7 +691,7 @@ final class FarmAbandonedSiloGeometry {
             rack(u, floor, 13);
         }
         wallV(17, 52, 61, floor + 2, floor + 5, GLASS_PANE, 0, 56, 1);
-        chest(60, floor + 1, 16, 4, 852, FarmPainter.TIER_TOP);
+        chest(60, floor + 1, 16, 4, 852, TIER_TOP);
         roomLight(57, floor, 11);
         // A small decontamination air shower is attached to the wet-lab entrance.
         for (int u : new int[]{30,32,34}) {
@@ -709,7 +710,7 @@ final class FarmAbandonedSiloGeometry {
             }
         }
         for (int u : new int[]{31,34,37}) put(u, floor + 1, 5, WATER, 0);
-        chest(39, floor + 1, 17, 4, 860, FarmPainter.TIER_MID);
+        chest(39, floor + 1, 17, 4, 860, TIER_MID);
         roomLight(34, floor, 11);
         // Long-term food and supply stores: shelves, stacked provisions and inventory.
         for (int u : new int[]{42,45,48}) {
@@ -719,7 +720,7 @@ final class FarmAbandonedSiloGeometry {
                 put(u, floor + 3, v, CHEST, 0);
             }
         }
-        chest(50, floor + 1, 17, 4, 861, FarmPainter.TIER_TOP);
+        chest(50, floor + 1, 17, 4, 861, TIER_TOP);
         roomLight(46, floor, 11);
         // Recreation / library and community room, rather than another empty store.
         for (int u : new int[]{53,56,59}) {
@@ -729,7 +730,7 @@ final class FarmAbandonedSiloGeometry {
         table(56, floor, 11);
         chair(54, floor, 11, 0);
         chair(58, floor, 11, 1);
-        chest(60, floor + 1, 16, 4, 862, FarmPainter.TIER_MID);
+        chest(60, floor + 1, 16, 4, 862, TIER_MID);
         roomLight(57, floor, 11);
         // Dedicated shelter provisions and water reserve at the far end.
         for (int v : new int[]{6,9,12,15}) {
