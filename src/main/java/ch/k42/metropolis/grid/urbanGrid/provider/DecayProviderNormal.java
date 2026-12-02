@@ -583,7 +583,7 @@ public class DecayProviderNormal extends DecayProvider {
    private void flushBuild(Parcel build, PendingBuild pending) {
       if (!pending.growthReady) return;
       if (!pending.cutoutsReady) {
-         pending.cutoutsReady = PlacedParcels.of(this.generator).areAdjacentCutoutsComplete(build);
+         pending.cutoutsReady = PlacedParcels.of(this.generator).areAdjacentCutoutsComplete(build, this.generator);
          if (!pending.cutoutsReady) {
             Minions.dNodeVerbose("[BUILD][WAIT-CUTOUTS] %s -- branch placement held until adjacent cutouts finish.",
                     this.describeBuild(build));
