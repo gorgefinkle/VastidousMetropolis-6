@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.46-R28-Guaranteed-Bloomlands-Willow-Root-DEV
+version: 0.1.47-R30-Abandoned-Silo-Cutout-First-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R16 Bloomlands province recovery
+description: Metropolis (1927) — R30 abandoned silo and cutout-first branch growth
 softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
