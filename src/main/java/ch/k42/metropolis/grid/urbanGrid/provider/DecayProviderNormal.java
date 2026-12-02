@@ -9,6 +9,7 @@ import ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider;
 import ch.k42.metropolis.grid.urbanGrid.parcel.BridgeParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.Parcel;
+import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.parcel.RiverParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.minions.DecayOption;
@@ -421,6 +422,7 @@ public class DecayProviderNormal extends DecayProvider {
       int boundsMinZ = Integer.MAX_VALUE, boundsMaxZ = Integer.MIN_VALUE;
       long timeoutGeneration;
       boolean growthReady;
+      boolean cutoutsReady;
       boolean readyCounted;
       final Set<Long> waitingChunks = new HashSet<>();
    }
@@ -573,9 +575,32 @@ public class DecayProviderNormal extends DecayProvider {
       this.flushBuild(build, pending);
    }
 
-   /** R30ea delegates execution to the ticket-limited drain rather than running inline. */
+   /**
+    * Growth is intentionally the stage AFTER reciprocal road/building cutouts.
+    * Cutouts are allowed to clear their authored volume; branches are then
+    * placed into the final opened space and cannot be erased by a late cutout.
+    */
    private void flushBuild(Parcel build, PendingBuild pending) {
+      if (!pending.growthReady) return;
+      if (!pending.cutoutsReady) {
+         pending.cutoutsReady = PlacedParcels.of(this.generator).areAdjacentCutoutsComplete(build);
+         if (!pending.cutoutsReady) {
+            Minions.dNodeVerbose("[BUILD][WAIT-CUTOUTS] %s -- branch placement held until adjacent cutouts finish.",
+                    this.describeBuild(build));
+            return;
+         }
+         Minions.dNode("[BUILD][CUTOUTS-READY] %s -- branch placement released after cutouts.",
+                 this.describeBuild(build));
+      }
       BranchGrowthDrain.enqueue(this, build, pending);
+   }
+
+   @Override
+   public void onCutoutsCompleted(Parcel parcel) {
+      if (parcel == null) return;
+      PendingBuild pending = this.pendingBuilds.get(parcel);
+      if (pending == null || !pending.growthReady || pending.cutoutsReady) return;
+      this.flushBuild(parcel, pending);
    }
 
    /** Called by BranchGrowthDrain through reflection; restored R30ea semantics. */
