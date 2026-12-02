@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/r30-abandoned-dark-eco-silo-rebuild
+      - rework/r30-cutout-first-growth-and-optional-facility
   pull_request:
     branches:
       - fix/r28-guaranteed-bloomlands-willow-root
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -29,10 +30,10 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Verify atomic cross-boundary branch growth
-        run: python3 QA/R30/check_atomic_branch_growth.py
+      - name: Verify branch growth waits for reciprocal road cutouts
+        run: python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
 
-      - name: Verify new silo planner and design structure
+      - name: Verify new silo planner and road-free surface design
         run: python3 QA/R30/check_abandoned_silo_source.py
 
       - name: Compile complete silo geometry probe
@@ -40,11 +41,10 @@ jobs:
           mkdir -p target/qa-r30
           javac -d target/qa-r30 \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmRandom.java \
-            src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmFeature.java \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSiloGeometry.java \
             QA/R30/AbandonedSiloGeometryProbe.java
 
-      - name: Run hatch, orientation, flood and slice parity probes
+      - name: Run hatch, facility, orientation, flood and slice parity probes
         run: java -Xmx2g -cp target/qa-r30 ch.k42.metropolis.grid.urbanGrid.farm.AbandonedSiloGeometryProbe
 
       - name: Build full Paper 26.2 plugin with Java 25
