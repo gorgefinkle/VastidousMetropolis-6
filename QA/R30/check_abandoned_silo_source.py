@@ -44,3 +44,7 @@ print("PASS new silo uses independent monumental hatch / shaft / lower facility 
 print("PASS facility entry, central commons, director, habitation and variant departments are present")
 print("PASS flooded state and protected underground ladder landing are present")
 print("PASS legacy fence, road, apron and old missile-silo geometry are absent from the new painter")
+
+assert "0.1.47-R30-Abandoned-Silo-Cutout-First-DEV" in Path("pom.xml").read_text()
+assert "0.1.47-R30-Abandoned-Silo-Cutout-First-DEV" in Path("src/main/resources/plugin.yml").read_text()
+assert "Metropolis_R30_Abandoned_Silo_Cutout_First_DEV" in Path("pom.xml").read_text()
