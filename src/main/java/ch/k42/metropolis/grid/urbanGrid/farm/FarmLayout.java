@@ -389,7 +389,9 @@ final class FarmLayout {
          int cz = this.z0 + c * 16 + surfaceFootprint * 8;
          int orientation = this.extra.nextInt(4);
          int hatchState = this.extra.nextInt(4);
-         int facilityType = this.extra.nextInt(2);
+         // The facility is an independent optional roll. When present,
+         // its type is chosen by a second roll: laboratory or fallout shelter.
+         int facilityType = this.extra.nextInt(100) < 65 ? this.extra.nextInt(2) : 2;
          boolean flooded = this.extra.nextInt(100) < 24;
          this.features.add(new FarmAbandonedSilo(cx, cz, gy[a][c], this.seed,
                  orientation, hatchState, facilityType, flooded));
