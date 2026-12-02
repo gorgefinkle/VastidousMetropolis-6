@@ -338,20 +338,17 @@ final class FarmMissileSiloGeometry {
             // A leaf rib runs through the middle of each panel that is still
             // present; an open sector remains a genuinely unobstructed view.
             double angle = (sector + 0.5) * Math.PI / 4.0;
-            int px = (int)Math.round(Math.cos(angle) * 1000.0);
-            int pz = (int)Math.round(Math.sin(angle) * 1000.0);
-            int divisor = Math.max(1, Math.max(Math.abs(px), Math.abs(pz)));
-            px /= divisor;
-            pz /= divisor;
             if (!this.hatchPanelOpen(sector)) {
                 for (int r = 3; r <= 14; r++) {
-                    int dx = px * r, dz = pz * r;
+                    int dx = (int)Math.round(Math.cos(angle) * r);
+                    int dz = (int)Math.round(Math.sin(angle) * r);
                     this.put(dx, this.groundY, dz, IRON_BLOCK, 0);
                 }
             }
             // Radial tracks sit only in the thick outer collar.
             for (int r = 15; r <= 19; r++) {
-                int dx = px * r, dz = pz * r;
+                int dx = (int)Math.round(Math.cos(angle) * r);
+                int dz = (int)Math.round(Math.sin(angle) * r);
                 this.put(dx, this.groundY, dz, IRON_BLOCK, 0);
                 this.put(dx, this.groundY + 1, dz, IRON_BLOCK, 0);
             }
