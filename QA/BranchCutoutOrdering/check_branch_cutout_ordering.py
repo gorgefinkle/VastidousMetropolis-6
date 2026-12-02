@@ -36,7 +36,7 @@ assert "onCutoutsCompleted(road)" in apply
 
 # Only actual configured cutouts are dependencies; an unrelated adjacent road
 # must not hold growth indefinitely.
-assert "hasCutoutsToward(road)" in clipboard
+assert "boolean hasCutoutsToward(StreetParcel road)" in clipboard
 assert "spanTouchesChunk" in clipboard
 assert "isMirrored()" in clipboard and "reflectStartPoint" in clipboard
 assert "FarmGenerator.roadOpening" in morphomos
