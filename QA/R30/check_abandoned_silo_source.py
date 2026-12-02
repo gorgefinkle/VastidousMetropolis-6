@@ -22,6 +22,9 @@ assert "furnishLaboratory(basement);" in geometry
 assert "furnishShelter(basement);" in geometry
 assert "this.facilityType != FacilityType.NONE" in geometry
 assert "int facilityType = this.extra.nextInt(100) < 65 ? this.extra.nextInt(2) : 2;" in layout
+assert "paintLowerConnector();" in geometry
+assert "this.facilityType != FacilityType.NONE" in geometry
+assert "int facilityType = this.extra.nextInt(100) < 65 ? this.extra.nextInt(2) : 2;" in layout
 assert "paintFlooding();" in geometry
 assert "IRON_BLOCK = 42" in geometry
 assert "IRON_BLOCK = 42" in geometry
