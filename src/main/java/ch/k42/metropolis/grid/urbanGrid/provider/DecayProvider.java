@@ -38,6 +38,14 @@ public abstract class DecayProvider {
       return 0;
    }
 
+   /**
+    * Called after a road/building cutout pair has been applied. Growth providers
+    * may use this event to release growth that has been staged until cutouts
+    * are finished. Other providers have no deferred growth and ignore it.
+    */
+   public void onCutoutsCompleted(Parcel parcel) {
+   }
+
    public void destroyWithin(int x1, int x2, int y1, int y2, int z1, int z2) {
       this.destroyWithin(x1, x2, y1, y2, z1, z2, DecayOption.getDefaultDecayOptions());
    }
