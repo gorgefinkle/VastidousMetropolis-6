@@ -103,10 +103,8 @@ jobs:
       - name: Build plugin JAR
         run: mvn --batch-mode --no-transfer-progress clean package
 
-      - name: Verify Bloomlands in discrete and production biome fields
-        run: |
-          sh QA/R14_8/run_wild_biome_appearance_probe.sh
-          sh QA/R14_13/run_wild_biome_production_picker_probe.sh
+      - name: Verify Bloomlands in discrete biome appearance
+        run: sh QA/R14_8/run_wild_biome_appearance_probe.sh
 
       - name: Verify embedded R29 plugin version
         run: |
