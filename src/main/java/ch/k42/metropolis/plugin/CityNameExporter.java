@@ -187,20 +187,27 @@ public final class CityNameExporter {
         return ROOTS[Math.floorMod(m, ROOTS.length)] + ENDS[Math.floorMod(mix(m), ENDS.length)];
     }
 
-    private static final Map<String, Map<Long, String>> SIGN_NAME_CACHE = new ConcurrentHashMap<>();
+    private record SignNameSnapshot(long modifiedMillis, long size, Map<Long, String> names) { }
+    private static final Map<String, SignNameSnapshot> SIGN_NAME_CACHE = new ConcurrentHashMap<>();
 
     /** The editable exported city name, falling back to the same seed-stable generated name. */
     public static String nameFor(World world, int a, int b) {
         String worldId = world.getUID().toString();
-        Map<Long, String> names = SIGN_NAME_CACHE.computeIfAbsent(worldId, ignored -> {
-            try {
-                return readCityNames(world.getWorldFolder().toPath().resolve(FILE_NAME));
-            } catch (IOException failure) {
-                java.util.logging.Logger.getLogger(CityNameExporter.class.getName()).warning("Could not read editable city names for municipal street signs: " + failure.getMessage());
-                return java.util.Collections.emptyMap();
+        Path path = world.getWorldFolder().toPath().resolve(FILE_NAME);
+        SignNameSnapshot snapshot = SIGN_NAME_CACHE.get(worldId);
+        try {
+            long modified = Files.isRegularFile(path) ? Files.getLastModifiedTime(path).toMillis() : -1L;
+            long size = Files.isRegularFile(path) ? Files.size(path) : -1L;
+            if (snapshot == null || snapshot.modifiedMillis() != modified || snapshot.size() != size) {
+                snapshot = new SignNameSnapshot(modified, size, Map.copyOf(readCityNames(path)));
+                SIGN_NAME_CACHE.put(worldId, snapshot);
             }
-        });
-        return names.getOrDefault(key(a, b), generatedName(world.getSeed(), a, b));
+        } catch (IOException failure) {
+            java.util.logging.Logger.getLogger(CityNameExporter.class.getName()).warning(
+                    "Could not refresh editable city names for municipal street signs: " + failure.getMessage());
+            if (snapshot == null) snapshot = new SignNameSnapshot(-1L, -1L, java.util.Collections.emptyMap());
+        }
+        return snapshot.names().getOrDefault(key(a, b), generatedName(world.getSeed(), a, b));
     }
 
     private static Map<Long, String> readCityNames(Path path) throws IOException {
