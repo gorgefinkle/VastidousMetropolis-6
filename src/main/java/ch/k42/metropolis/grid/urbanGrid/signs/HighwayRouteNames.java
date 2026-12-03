@@ -5,7 +5,9 @@ import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.plugin.CityNameExporter;
 import ch.k42.metropolis.plugin.PluginConfig;
 import java.util.List;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Names highways by their actual planned network role, never by X/Z street numbering.
@@ -59,10 +61,10 @@ public final class HighwayRouteNames {
 
             if (horizontal && (chunkZ == city.cz || chunkZ == city.cz + 1))
                 return new Route("city:" + city.a + ":" + city.b + ":through-x",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " Parkway", Role.CITY_EAST_WEST);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityEastWestSuffix", "Parkway"), Role.CITY_EAST_WEST);
             if (vertical && (chunkX == city.cx || chunkX == city.cx + 1))
                 return new Route("city:" + city.a + ":" + city.b + ":through-z",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " Expressway", Role.CITY_NORTH_SOUTH);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityNorthSouthSuffix", "Expressway"), Role.CITY_NORTH_SOUTH);
 
             // Tangential travel along the four perimeter bands is one continuous ring identity.
             boolean ringTangent = horizontal
@@ -72,7 +74,7 @@ public final class HighwayRouteNames {
                        || chunkX == city.x1 - 1 || chunkX == city.x1);
             if (ringTangent)
                 return new Route("city:" + city.a + ":" + city.b + ":ring",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " Beltway", Role.CITY_RING);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityRingSuffix", "Beltway"), Role.CITY_RING);
 
             // A surviving lane inside a partial coastal city can be a retained spoke. Keep it
             // under the appropriate city axis identity rather than manufacturing an X/Z name.
@@ -90,8 +92,26 @@ public final class HighwayRouteNames {
     }
 
     private static Route connector(long seed) {
-        String name = CONNECTOR_NAMES[Math.floorMod(mix(seed ^ 0x4D4554524F484947L), CONNECTOR_NAMES.length)];
+        String[] names = configuredConnectorNames();
+        String name = names[Math.floorMod(mix(seed ^ 0x4D4554524F484947L), names.length)];
         return new Route("world:intercity-connector", name, Role.INTERCITY_CONNECTOR);
+    }
+
+
+    private static String configuredString(String key, String fallback) {
+        Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
+        if (plugin == null) return fallback;
+        String value = plugin.getConfig().getString("generator.streetSigns.highways." + key, fallback);
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private static String[] configuredConnectorNames() {
+        Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
+        if (plugin == null) return CONNECTOR_NAMES;
+        List<String> configured = plugin.getConfig().getStringList("generator.streetSigns.highways.intercityConnectorNames");
+        List<String> usable = configured.stream().filter(value -> value != null && !value.isBlank())
+                .map(String::trim).distinct().toList();
+        return usable.isEmpty() ? CONNECTOR_NAMES : usable.toArray(String[]::new);
     }
 
     private static boolean isLinkCell(HighwayNetwork network, int x, int z) {
