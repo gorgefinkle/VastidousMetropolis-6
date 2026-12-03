@@ -9,14 +9,13 @@ final class FarmAbandonedSilo extends FarmFeature {
 
     private final int cx, cz, groundY;
     private final long seed;
-    private final int orientation, hatchState, facilityType;
+    private final int orientation, hatchState;
     private final boolean flooded;
     private static final int SURFACE_MIN_OFFSET = -48;
     private static final int SURFACE_MAX_OFFSET = 47;
 
     FarmAbandonedSilo(int cx, int cz, int groundY, long seed,
-                      int orientation, int hatchState, int facilityType,
-                      boolean flooded) {
+                      int orientation, int hatchState, boolean flooded) {
         super(cx - HALF_FOOTPRINT, cz - HALF_FOOTPRINT,
               cx + HALF_FOOTPRINT, cz + HALF_FOOTPRINT);
         this.cx = cx;
@@ -25,7 +24,6 @@ final class FarmAbandonedSilo extends FarmFeature {
         this.seed = seed;
         this.orientation = orientation;
         this.hatchState = hatchState;
-        this.facilityType = facilityType;
         this.flooded = flooded;
     }
 
@@ -48,6 +46,6 @@ final class FarmAbandonedSilo extends FarmFeature {
                 painter.chest(x, y, z, facing, salt, tier);
             }
         }, this.cx, this.cz, this.groundY, painter.minY, this.seed,
-                this.orientation, this.hatchState, this.facilityType, this.flooded);
+                this.orientation, this.hatchState, this.flooded);
     }
 }
