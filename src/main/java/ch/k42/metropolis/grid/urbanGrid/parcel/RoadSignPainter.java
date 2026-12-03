@@ -1,6 +1,5 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
-import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadNames;
 import java.util.List;
 import org.bukkit.Chunk;
@@ -48,6 +47,21 @@ public final class RoadSignPainter {
             Block support = chunk.getBlock(x, supportY, z);
             Block target = chunk.getBlock(x, signY, z);
             Block clearance = chunk.getBlock(x, signY + 1, z);
+
+            // postPopulate may be re-entered after a chunk refresh. Recognize our own
+            // sign at the deterministic candidate before searching for another spot.
+            if (target.getType() == Material.OAK_SIGN && target.getState() instanceof Sign) {
+               Sign existing = (Sign) target.getState();
+               boolean same = true;
+               for (int line = 0; line < 4; line++) {
+                  if (!lines[line].equals(existing.getLine(line))) {
+                     same = false;
+                     break;
+                  }
+               }
+               if (same) return true;
+            }
+
             if (!support.getType().isSolid() || !target.getType().isAir()
                     || !clearance.getType().isAir()) continue;
 
