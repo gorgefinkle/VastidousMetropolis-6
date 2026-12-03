@@ -266,9 +266,6 @@ public final class FarmPainter {
       }
       Block block = this.chunk.getBlock(x & 15, y, z & 15);
       LegacyBlocks.set(block, CHEST, facing);
-      if (!PluginConfig.isChestRenaming()) {
-         return;
-      }
       try {
          BlockState state = block.getState();
          if (state instanceof Chest) {
