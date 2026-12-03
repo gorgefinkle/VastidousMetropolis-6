@@ -142,6 +142,15 @@ public final class RoadNamesProbe {
               "city ring name must continue across its east and west sides");
       require(find(west, "E/W").name.equals(axisEW) && find(east, "E/W").name.equals(axisEW),
               "E/W inner highway name must continue through the ring");
+
+      List<RoadNames.NamedRoute> north = RoadNames.highwayIntersectionNamesAt(seed, network, city.cx, city.z0);
+      List<RoadNames.NamedRoute> south = RoadNames.highwayIntersectionNamesAt(seed, network, city.cx, city.z1 - 1);
+      require(north.size() == 2 && south.size() == 2, "north/south ring-axis crossings must expose both names");
+      require(find(north, "E/W").name.equals(ring) && find(south, "E/W").name.equals(ring),
+              "city ring name must continue across its north and south sides");
+      require(find(north, "N/S").name.equals(axisNS) && find(south, "N/S").name.equals(axisNS),
+              "N/S inner highway name must continue through the ring");
+
       require(RoadNames.cityRingName(seed, city).equals(RoadNames.cityRingName(seed, city)),
               "city ring name is not deterministic");
 
