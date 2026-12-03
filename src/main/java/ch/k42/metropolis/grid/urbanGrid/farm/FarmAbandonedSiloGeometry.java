@@ -1,11 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.farm;
 
 /**
- * New abandoned silo geometry. This is deliberately independent of the
- * previous FarmMissileSiloGeometry: monumental segmented hatch, a protected
- * shaft landing, a rebuilt derelict missile remnant, and a separate fully
- * furnished lower facility.
- *
+ * Abandoned missile silo geometry with an accessible hollow rocket remnant.
  * All coordinates are local to the silo and transformed into one of four
  * cardinal site orientations. The Sink is chunk-clipped by FarmPainter.
  */
@@ -16,7 +12,6 @@ final class FarmAbandonedSiloGeometry {
     }
 
     enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }
-    enum FacilityType { LABORATORY, FALLOUT_SHELTER, NONE }
 
     static final int EXTENT = 63;
 
@@ -33,7 +28,7 @@ final class FarmAbandonedSiloGeometry {
     private static final int REDSTONE_LAMP_ON = 124, WOOD_SLAB = 126;
     private static final int TERRACOTTA = 159, HAY = 170, HOPPER = 154;
     private static final int BREWING_STAND = 117, REDSTONE_BLOCK = 152;
-    private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59;
+    private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59, TNT = 46;
     private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
 
     private final Sink out;
@@ -41,16 +36,12 @@ final class FarmAbandonedSiloGeometry {
     private final long seed;
     private final int orientation;
     private final HatchState hatchState;
-    private final FacilityType facilityType;
     private final boolean flooded;
-    private final int facilityBase;
     private final int shaftBottom;
-    private final int[] floors;
 
     private FarmAbandonedSiloGeometry(Sink out, int cx, int cz, int groundY,
                                       int minY, long seed, int orientation,
-                                      int hatchIndex, int facilityIndex,
-                                      boolean flooded) {
+                                      int hatchIndex, boolean flooded) {
         this.out = out;
         this.cx = cx;
         this.cz = cz;
@@ -59,16 +50,14 @@ final class FarmAbandonedSiloGeometry {
         this.seed = seed;
         this.orientation = Math.floorMod(orientation, 4);
         this.hatchState = HatchState.values()[Math.floorMod(hatchIndex, HatchState.values().length)];
-        this.facilityType = FacilityType.values()[Math.floorMod(facilityIndex, FacilityType.values().length)];
         this.flooded = flooded;
-        this.facilityBase = Math.max(minY + 12, groundY - 64);
-        this.shaftBottom = Math.max(minY + 8, this.facilityBase - 2);
-        this.floors = new int[]{this.facilityBase, this.facilityBase + 10, this.facilityBase + 20};
+        int shaftDepth = Math.max(minY + 12, groundY - 64);
+        this.shaftBottom = Math.max(minY + 8, shaftDepth - 2);
     }
 
     static void paint(Sink out, int cx, int cz, int groundY, int minY,
                       long seed, int orientation, int hatchIndex,
-                      int facilityIndex, boolean flooded) {
+                      boolean flooded) {
         FarmAbandonedSiloGeometry g = new FarmAbandonedSiloGeometry(
                 out, cx, cz, groundY, minY, seed, orientation,
                 hatchIndex, facilityIndex, flooded);
@@ -85,14 +74,6 @@ final class FarmAbandonedSiloGeometry {
         paintCatwalk(shaftBottom + 40, 180, 360);
         paintCatwalk(shaftBottom + 54, 270, 450);
         paintProtectedAccessLanding();
-        if (this.facilityType != FacilityType.NONE) {
-            clearFacility();
-            paintFacilityShell();
-            paintFacilityPartitions();
-            paintFacilityVerticalAccess();
-            paintFacilityFurnishings();
-            paintLowerConnector();
-        }
         if (flooded) paintFlooding();
         paintMonumentalHatch();
     }
@@ -169,68 +150,6 @@ final class FarmAbandonedSiloGeometry {
         put(centerU, floor + 2, v, id, facing | 8);
     }
 
-    private void roomLight(int u, int floor, int v) {
-        put(u, floor + 8, v, REDSTONE_LAMP_ON, 0);
-        put(u - 3, floor + 8, v, REDSTONE_LAMP_ON, 0);
-        put(u + 3, floor + 8, v, REDSTONE_LAMP_ON, 0);
-    }
-
-    private void table(int u, int floor, int v) {
-        put(u, floor + 1, v, FENCE, 0);
-        put(u, floor + 2, v, WOOD_SLAB, 5);
-        put(u - 1, floor + 1, v, STAIRS, 0);
-        put(u + 1, floor + 1, v, STAIRS, 1);
-    }
-
-    private void chair(int u, int floor, int v, int facing) {
-        put(u, floor + 1, v, STAIRS, facing & 3);
-    }
-
-    private void bed(int u, int floor, int v, int facing) {
-        put(u, floor + 1, v, BED, facing & 3);
-        put(u, floor + 1, v + 1, BED, (facing & 3) | 8);
-    }
-
-    private void locker(int u, int floor, int v) {
-        put(u, floor + 1, v, IRON_BLOCK, 0);
-        put(u, floor + 2, v, IRON_BLOCK, 0);
-        put(u, floor + 3, v, STONE_BUTTON, 1);
-    }
-
-    private void rack(int u, int floor, int v) {
-        put(u, floor + 1, v, IRON_BLOCK, 0);
-        put(u, floor + 2, v, DISPENSER, 2);
-        put(u, floor + 3, v, IRON_BLOCK, 0);
-        put(u, floor + 4, v, REDSTONE_LAMP, 0);
-    }
-
-    private void console(int u, int floor, int v, int accent) {
-        put(u, floor + 1, v, IRON_BLOCK, 0);
-        put(u, floor + 2, v, TERRACOTTA, accent);
-        put(u, floor + 3, v, REDSTONE_LAMP, 0);
-        put(u, floor + 1, v + 1, STONE_BUTTON, 1);
-    }
-
-    private void counter(int u, int floor, int v) {
-        put(u, floor + 1, v, STONE_BRICKS, 0);
-        put(u, floor + 2, v, WOOD_SLAB, 5);
-    }
-
-    private void abandonClutter(int u, int floor, int v, int salt) {
-        double r = FarmRandom.unit(this.seed, this.cx + u, this.cz + v, salt);
-        if (r < .16) put(u, floor + 1, v, COBWEB, 0);
-        else if (r < .30) put(u, floor + 1, v, WOOL, 8);
-        else if (r < .43) put(u, floor + 1, v, PLANKS, 5);
-        else if (r < .51) put(u, floor + 1, v, CAULDRON, 0);
-    }
-
-    private int structuralWall(int u, int v, int y) {
-        double r = FarmRandom.unit(this.seed, this.cx + u * 3 + y, this.cz + v, 1771);
-        if (r < .10) return COBBLE;
-        if (r < .18) return 98;       // cracked stone bricks
-        if (r < .23) return 98 + 0;   // weathered brick remains readable
-        return STONE_BRICKS;
-    }
 
     private void clearShaft() {
         for (int u = -20; u <= 20; u++) {
@@ -242,9 +161,6 @@ final class FarmAbandonedSiloGeometry {
         }
     }
 
-    private void clearFacility() {
-        clearBox(28, 62, this.facilityBase + 1, this.facilityBase + 28, -18, 18);
-    }
 
     private void paintShaftShell() {
         for (int u = -21; u <= 21; u++) {
@@ -317,9 +233,9 @@ final class FarmAbandonedSiloGeometry {
                     put(u, y, v, material, data);
                 }
             }
-            // One deliberate torn inspection seam, not random missing support.
-            if (y > bottom + 10 && y < top - 5 && Math.floorMod(y, 9) < 3) {
-                put(3, y, 0, AIR, 0);
+            // A deliberate lower access breach lets the player enter the hollow casing.
+            if (u == 3 && v == 0 && y >= bottom + 1 && y <= bottom + 4) {
+                put(u, y, v, AIR, 0);
             }
         }
         for (int u = -7; u <= 7; u++) {
@@ -327,6 +243,18 @@ final class FarmAbandonedSiloGeometry {
                 double d = Math.hypot(u, v);
                 if (d >= 5.2 && d <= 7.0) put(u, bottom, v, STONE_BRICKS, 0);
             }
+        }
+
+        // A grounded cargo deck inside the rocket casing, with a top-tier loot chest
+        // and a small, visible TNT payload secured around it.
+        for (int u = -2; u <= 2; u++) {
+            for (int v = -2; v <= 2; v++) {
+                if (Math.hypot(u, v) <= 2.35) put(u, bottom + 1, v, STONE_BRICKS, 0);
+            }
+        }
+        chest(0, bottom + 2, 0, 2, 7319, TIER_TOP);
+        for (int[] p : new int[][]{{-2,0},{2,0},{0,-2},{0,2}}) {
+            put(p[0], bottom + 2, p[1], TNT, 0);
         }
         for (int y : new int[]{bottom + 15, bottom + 32}) {
             for (int degrees = 0; degrees < 360; degrees += 90) {
@@ -407,374 +335,13 @@ final class FarmAbandonedSiloGeometry {
         put(-16, landingY + 8, 0, REDSTONE_LAMP_ON, 0);
     }
 
-    private void paintFacilityShell() {
-        for (int floor : this.floors) {
-            fill(28, 62, floor, floor, -18, 18, STONE_BRICKS, 0);
-            fill(28, 62, floor + 9, floor + 9, -18, 18, STONE_BRICKS, 0);
-            wallU(28, -18, 18, floor + 1, floor + 8, STONE_BRICKS, 0,
-                    floor == this.floors[1] ? 0 : Integer.MIN_VALUE,
-                    floor == this.floors[1] ? 1 : 0);
-            wallU(62, -18, 18, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
-            wallV(-18, 28, 62, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
-            wallV(18, 28, 62, floor + 1, floor + 8, STONE_BRICKS, 0, 0, 0);
-        }
-        // The lower connector enters through the lower section of the silo and
-        // reaches the separate building at its middle/entry floor.
-        int f = this.floors[1];
-        clearBox(28, 28, f + 1, f + 2, 0, 0);
-        for (int v : new int[]{-2, 1}) {
-            put(28, f + 1, v, IRON_BLOCK, 0);
-            put(28, f + 2, v, IRON_BLOCK, 0);
-            put(28, f + 3, v, IRON_BLOCK, 0);
-        }
-        put(28, f + 3, -1, IRON_BLOCK, 0);
-        put(28, f + 3, 0, IRON_BLOCK, 0);
-        put(28, f + 3, 1, IRON_BLOCK, 0);
-        doorU(28, f, 0, IRON_DOOR, 1);
-    }
-
-    private void paintFacilityPartitions() {
-        int basement = this.floors[0];
-        int entry = this.floors[1];
-        int habitation = this.floors[2];
-        int y0, y1;
-
-        // Entry / administration floor: tunnel -> blast door -> corridor ->
-        // reception vestibule -> central commons, with occupied director and
-        // administration suites opening from the commons.
-        y0 = entry + 1; y1 = entry + 7;
-        wallV(-3, 29, 37, y0, y1, STONE_BRICKS, 0, 33, 1);
-        wallV(3, 29, 37, y0, y1, STONE_BRICKS, 0, 33, 1);
-        wallU(37, -8, 8, y0, y1, STONE_BRICKS, 0, 0, 1);
-        doorU(37, entry, 0, IRON_DOOR, 1);
-        wallU(44, -10, 10, y0, y1, STONE_BRICKS, 0, 0, 1);
-        doorU(44, entry, 0, WOOD_DOOR, 1);
-        wallV(-11, 38, 62, y0, y1, STONE_BRICKS, 0, 47, 1);
-        doorV(-11, entry, 47, WOOD_DOOR, 0);
-        wallV(11, 38, 62, y0, y1, STONE_BRICKS, 0, 47, 1);
-        doorV(11, entry, 47, WOOD_DOOR, 2);
-        wallU(53, -18, -12, y0, y1, STONE_BRICKS, 0, -15, 1);
-        doorU(53, entry, -15, WOOD_DOOR, 1);
-        wallU(53, 12, 18, y0, y1, STONE_BRICKS, 0, 15, 1);
-        doorU(53, entry, 15, WOOD_DOOR, 1);
-
-        // Habitation floor: mess hall and kitchen north of a 5-block corridor;
-        // staff quarters, infirmary and washrooms south of it.
-        y0 = habitation + 1; y1 = habitation + 7;
-        wallV(-3, 29, 61, y0, y1, STONE_BRICKS, 0, 46, 1);
-        doorV(-3, habitation, 46, WOOD_DOOR, 0);
-        wallV(3, 29, 61, y0, y1, STONE_BRICKS, 0, 46, 1);
-        doorV(3, habitation, 46, WOOD_DOOR, 2);
-        wallU(44, -18, -4, y0, y1, STONE_BRICKS, 0, -10, 1);
-        doorU(44, habitation, -10, WOOD_DOOR, 1);
-        wallU(44, 4, 18, y0, y1, STONE_BRICKS, 0, 10, 1);
-        doorU(44, habitation, 10, WOOD_DOOR, 1);
-        wallU(37, 4, 18, y0, y1, STONE_BRICKS, 0, 10, 1);
-        doorU(37, habitation, 10, WOOD_DOOR, 1);
-
-        // Utility / variant floor: a straight central service corridor gives
-        // access to three common utility rooms and three distinct variant rooms.
-        y0 = basement + 1; y1 = basement + 7;
-        wallV(-3, 29, 61, y0, y1, STONE_BRICKS, 0, 35, 1);
-        doorV(-3, basement, 35, WOOD_DOOR, 0);
-        wallV(3, 29, 61, y0, y1, STONE_BRICKS, 0, 46, 1);
-        doorV(3, basement, 46, WOOD_DOOR, 2);
-        wallU(40, -18, -4, y0, y1, STONE_BRICKS, 0, -10, 1);
-        doorU(40, basement, -10, WOOD_DOOR, 1);
-        wallU(51, -18, -4, y0, y1, STONE_BRICKS, 0, -10, 1);
-        doorU(51, basement, -10, WOOD_DOOR, 1);
-        wallU(40, 4, 18, y0, y1, STONE_BRICKS, 0, 10, 1);
-        doorU(40, basement, 10, WOOD_DOOR, 1);
-        wallU(51, 4, 18, y0, y1, STONE_BRICKS, 0, 10, 1);
-        doorU(51, basement, 10, WOOD_DOOR, 1);
-    }
-
-    private void paintFacilityVerticalAccess() {
-        // A protected internal ladder shaft connects all three facility levels.
-        // Its floor openings are deliberate, and the landing remains beside
-        // the circulation corridor rather than in the middle of a room.
-        for (int floor : new int[]{this.floors[1], this.floors[2]}) {
-            // Open a deliberate 3x3 shaft through each intermediate floor.
-            clearBox(41, 43, floor, floor, -1, 1);
-            fill(39, 40, floor, floor, -1, 1, STONE_BRICKS, 0);
-        }
-        clearBox(41, 43, this.facilityBase + 1, this.facilityBase + 29, -1, 1);
-        for (int y = this.facilityBase + 1; y <= this.facilityBase + 28; y++) {
-            put(42, y, 0, LADDER, 4);
-            put(43, y, 0, STONE_BRICKS, 0);
-        }
-    }
-
-    private void paintFacilityFurnishings() {
-        int basement = this.floors[0];
-        int entry = this.floors[1];
-        int habitation = this.floors[2];
-
-        // ENTRY / DIRECTORIAL FLOOR.
-        // Reception desk, waiting seats and a physical information/records wall.
-        counter(40, entry, 0);
-        counter(41, entry, 0);
-        chair(39, entry, -2, 0);
-        chair(39, entry, 2, 0);
-        locker(42, entry, -6);
-        put(41, entry + 1, -7, BOOKSHELF, 0);
-        roomLight(41, entry, 0);
-        // Central commons: large shared table, chairs, perimeter sofas and board.
-        for (int[] p : new int[][]{{48,-3},{48,0},{48,3}}) table(p[0], entry, p[1]);
-        for (int v : new int[]{-5,5}) {
-            chair(47, entry, v, 0);
-            chair(49, entry, v, 1);
-            chair(51, entry, v, 2);
-        }
-        for (int u = 46; u <= 52; u += 2) {
-            put(u, entry + 1, -9, WOOL, 7);
-            put(u, entry + 1, 9, WOOL, 7);
-        }
-        put(46, entry + 1, -8, WOOL, 7);
-        put(46, entry + 1, 8, WOOL, 7);
-        roomLight(49, entry, 0);
-        put(46, entry + 2, -9, WOOL, 11);
-        put(47, entry + 2, -9, WOOL, 4);
-        put(48, entry + 2, -9, WOOL, 11);
-        // Director's office and meeting suite.
-        table(57, entry, -15);
-        chair(57, entry, -13, 0);
-        table(57, entry, -12);
-        chest(58, entry + 1, -17, 4, 810, TIER_TOP);
-        put(60, entry + 1, -17, BOOKSHELF, 0);
-        locker(60, entry, -13);
-        roomLight(58, entry, -14);
-        // Administration / records.
-        for (int u : new int[]{40,43,46,49}) rack(u, entry, -15);
-        table(46, entry, -13);
-        chair(46, entry, -12, 0);
-        chest(50, entry + 1, -14, 4, 811, TIER_MID);
-        roomLight(45, entry, -14);
-        // Briefing and communications rooms.
-        table(42, entry, 15);
-        table(47, entry, 15);
-        for (int u : new int[]{41,43,45,47,49}) chair(u, entry, 13, 0);
-        roomLight(46, entry, 14);
-        for (int v : new int[]{13,15,17}) rack(57, entry, v);
-        console(60, entry, 14, 11);
-        chest(60, entry + 1, 17, 4, 812, TIER_MID);
-        roomLight(58, entry, 14);
-        // Main entry corridor: utility lockers, wall lights and a security station.
-        locker(31, entry, -5);
-        locker(31, entry, 5);
-        console(34, entry, 0, 4);
-        roomLight(34, entry, 0);
-
-        // HABITATION FLOOR: kitchen / mess hall / infirmary / washrooms / quarters.
-        // Kitchen counters, hot line, food stores and wash-up station.
-        for (int u = 30; u <= 41; u += 2) counter(u, habitation, -15);
-        for (int u : new int[]{31,35,39}) {
-            put(u, habitation + 1, -13, FURNACE, 2);
-            put(u, habitation + 1, -11, CAULDRON, 3);
-        }
-        chest(30, habitation + 1, -7, 4, 820, TIER_MID);
-        chest(40, habitation + 1, -7, 4, 821, TIER_MID);
-        roomLight(36, habitation, -10);
-        // Mess hall: repeated dining tables with seating on both sides.
-        for (int u : new int[]{47,52,57}) {
-            table(u, habitation, -13);
-            table(u, habitation, -8);
-            chair(u - 1, habitation, -12, 0);
-            chair(u + 1, habitation, -12, 1);
-            chair(u - 1, habitation, -7, 2);
-            chair(u + 1, habitation, -7, 3);
-        }
-        chest(60, habitation + 1, -16, 4, 822, TIER_LOW);
-        roomLight(53, habitation, -10);
-        // Infirmary: three treatment beds, supply cabinets and wash basin.
-        bed(30, habitation, 7, 0);
-        bed(33, habitation, 7, 0);
-        bed(36, habitation, 7, 0);
-        locker(30, habitation, 13);
-        locker(33, habitation, 13);
-        put(36, habitation + 1, 14, CAULDRON, 3);
-        chest(40, habitation + 1, 13, 4, 823, TIER_MID);
-        roomLight(34, habitation, 10);
-        // Washrooms and shower cubicles.
-        for (int u : new int[]{39,41}) {
-            put(u, habitation + 1, 7, CAULDRON, 3);
-            put(u, habitation + 1, 11, CAULDRON, 3);
-            put(u, habitation + 3, 7, GLASS_PANE, 0);
-            put(u, habitation + 3, 11, GLASS_PANE, 0);
-        }
-        put(39, habitation + 1, 15, CAULDRON, 0);
-        put(41, habitation + 1, 15, CAULDRON, 0);
-        roomLight(40, habitation, 10);
-        // Staff quarters: six bunks, lockers, personal chests and a common table.
-        bed(47, habitation, 7, 0);
-        bed(50, habitation, 7, 0);
-        bed(53, habitation, 7, 0);
-        bed(56, habitation, 7, 0);
-        bed(47, habitation, 12, 0);
-        bed(50, habitation, 12, 0);
-        for (int u : new int[]{58,60}) locker(u, habitation, 7);
-        table(56, habitation, 15);
-        chest(60, habitation + 1, 16, 4, 824, TIER_LOW);
-        roomLight(54, habitation, 11);
-
-        // BASEMENT COMMON UTILITIES: power, water, maintenance and stock.
-        for (int u : new int[]{31,35,38}) {
-            put(u, basement + 1, -14, FURNACE, 2);
-            put(u, basement + 2, -14, IRON_BLOCK, 0);
-            put(u, basement + 3, -14, REDSTONE_LAMP, 0);
-            put(u + 1, basement + 1, -14, REDSTONE_BLOCK, 0);
-        }
-        console(33, basement, -10, 4);
-        chest(38, basement + 1, -16, 4, 830, TIER_TOP);
-        roomLight(35, basement, -11);
-        // Water filtration / tanks.
-        for (int u : new int[]{43,47,}) {
-            fill(u, u + 2, basement + 1, basement + 4, -15, -12, GLASS, 0);
-            fill(u + 1, u + 1, basement + 2, basement + 3, -14, -13, WATER, 0);
-            put(u, basement + 1, -10, HOPPER, 0);
-        }
-        put(49, basement + 1, -15, CAULDRON, 3);
-        chest(50, basement + 1, -17, 4, 831, TIER_MID);
-        roomLight(46, basement, -10);
-        // General maintenance and stores.
-        for (int u : new int[]{54,57,60}) {
-            put(u, basement + 1, -14, CHEST, 0);
-            put(u, basement + 2, -14, HAY, 0);
-            put(u, basement + 1, -10, BOOKSHELF, 0);
-        }
-        chest(60, basement + 1, -16, 4, 832, TIER_MID);
-        roomLight(57, basement, -10);
-
-        if (this.facilityType == FacilityType.LABORATORY) {
-            furnishLaboratory(basement);
-        } else {
-            furnishShelter(basement);
-        }
-        // Abandonment details are deterministic and intentionally subtle.
-        for (int[] p : new int[][]{{31,-8},{37,-8},{43,-8},{50,-8},{57,-8},
-                                   {31,8},{37,8},{43,8},{50,8},{57,8},
-                                   {40,0},{50,0},{58,0}}) {
-            abandonClutter(p[0], entry, p[1], 840 + p[0] + p[1]);
-            abandonClutter(p[0], habitation, p[1], 860 + p[0] + p[1]);
-        }
-    }
-
-    private void furnishLaboratory(int floor) {
-        // Wet lab: long work benches, sinks, reagent stands and storage.
-        for (int u : new int[]{31,34,37}) {
-            for (int v : new int[]{7,11,15}) {
-                counter(u, floor, v);
-                put(u, floor + 3, v, GLASS, 0);
-                put(u + 1, floor + 1, v, BREWING_STAND, 0);
-                put(u - 1, floor + 1, v, CAULDRON, 0);
-            }
-        }
-        chest(38, floor + 1, 17, 4, 850, TIER_TOP);
-        roomLight(34, floor, 11);
-        // Specimen storage and containment: glazed cabinets inside a secure room.
-        for (int v : new int[]{6,9,12,15}) {
-            put(43, floor + 1, v, IRON_BLOCK, 0);
-            put(43, floor + 2, v, GLASS, 0);
-            put(43, floor + 3, v, GLASS, 0);
-            put(43, floor + 4, v, IRON_BARS, 0);
-            put(47, floor + 1, v, CAULDRON, 0);
-        }
-        for (int u = 45; u <= 49; u++) {
-            put(u, floor + 1, 17, IRON_BLOCK, 0);
-            put(u, floor + 2, 17, GLASS, 0);
-        }
-        chest(50, floor + 1, 17, 4, 851, TIER_TOP);
-        roomLight(45, floor, 10);
-        // Instrumentation and observation: consoles, racks and viewing window.
-        for (int u : new int[]{53,56,59}) {
-            console(u, floor, 7, 11);
-            rack(u, floor, 13);
-        }
-        wallV(17, 52, 61, floor + 2, floor + 5, GLASS_PANE, 0, 56, 1);
-        chest(60, floor + 1, 16, 4, 852, TIER_TOP);
-        roomLight(57, floor, 11);
-        // A small decontamination air shower is attached to the wet-lab entrance.
-        for (int u : new int[]{30,32,34}) {
-            put(u, floor + 1, 5, CAULDRON, 3);
-            put(u, floor + 3, 5, GLASS_PANE, 0);
-        }
-    }
-
-    private void furnishShelter(int floor) {
-        // Hydroponics: raised crop trays, irrigation channels and grow lamps.
-        for (int u : new int[]{30,33,36,39}) {
-            for (int v : new int[]{7,11,15}) {
-                put(u, floor + 1, v, DIRT, 0);
-                put(u, floor + 2, v, WHEAT, 7);
-                put(u, floor + 4, v, REDSTONE_LAMP_ON, 0);
-            }
-        }
-        for (int u : new int[]{31,34,37}) put(u, floor + 1, 5, WATER, 0);
-        chest(39, floor + 1, 17, 4, 860, TIER_MID);
-        roomLight(34, floor, 11);
-        // Long-term food and supply stores: shelves, stacked provisions and inventory.
-        for (int u : new int[]{42,45,48}) {
-            for (int v : new int[]{7,11,15}) {
-                put(u, floor + 1, v, HAY, 0);
-                put(u, floor + 2, v, HAY, 0);
-                put(u, floor + 3, v, CHEST, 0);
-            }
-        }
-        chest(50, floor + 1, 17, 4, 861, TIER_TOP);
-        roomLight(46, floor, 11);
-        // Recreation / library and community room, rather than another empty store.
-        for (int u : new int[]{53,56,59}) {
-            put(u, floor + 1, 7, BOOKSHELF, 0);
-            put(u, floor + 1, 15, WOOL, 11);
-        }
-        table(56, floor, 11);
-        chair(54, floor, 11, 0);
-        chair(58, floor, 11, 1);
-        chest(60, floor + 1, 16, 4, 862, TIER_MID);
-        roomLight(57, floor, 11);
-        // Dedicated shelter provisions and water reserve at the far end.
-        for (int v : new int[]{6,9,12,15}) {
-            put(61, floor + 1, v, CAULDRON, 3);
-            put(60, floor + 1, v, HOPPER, 0);
-        }
-    }
-
-    private void paintLowerConnector() {
-        int floor = this.floors[1];
-        // A single reinforced personnel passage joins the lower third of the
-        // silo to the detached building. It contains no rooms or side wings.
-        for (int u = 14; u <= 29; u++) {
-            for (int v = -2; v <= 2; v++) {
-                put(u, floor, v, STONE_BRICKS, 0);
-                put(u, floor + 4, v, STONE_BRICKS, 0);
-                for (int y = floor + 1; y <= floor + 3; y++) {
-                    if (Math.abs(v) == 2) put(u, y, v, IRON_BLOCK, 0);
-                    else put(u, y, v, AIR, 0);
-                }
-            }
-        }
-        for (int u = 17; u <= 20; u++) {
-            for (int v = -3; v <= 3; v++) {
-                for (int y = floor + 1; y <= floor + 3; y++) put(u, y, v, AIR, 0);
-            }
-        }
-        // A second inner security door after the arrival hall establishes a
-        // controlled entry sequence rather than opening directly into a room.
-        wallU(37, -8, 8, floor + 1, floor + 7, STONE_BRICKS, 0, 0, 1);
-        doorU(37, floor, 0, IRON_DOOR, 1);
-        for (int u = 30; u <= 37; u++) {
-            for (int v : new int[]{-3,3}) {
-                for (int y = floor + 1; y <= floor + 6; y++) put(u, y, v, STONE_BRICKS, 0);
-            }
-        }
-        roomLight(33, floor, 0);
-    }
 
     private void paintFlooding() {
         int waterTop = Math.min(this.groundY - 24, this.shaftBottom + 10);
         for (int u = -15; u <= 15; u++) {
             for (int v = -15; v <= 15; v++) {
-                if (Math.hypot(u, v) <= 14.8) {
+                double radius = Math.hypot(u, v);
+                if (radius > 5.2 && radius <= 14.8) {
                     for (int y = this.shaftBottom + 1; y <= waterTop; y++) put(u, y, v, WATER, 0);
                 }
             }
@@ -783,7 +350,7 @@ final class FarmAbandonedSiloGeometry {
         // hall or upper inhabited floors.
         for (int u = -6; u <= 6; u++) {
             for (int v = -6; v <= 6; v++) {
-                if (Math.hypot(u, v) <= 5.6)
+                if (Math.hypot(u, v) > 5.2 && Math.hypot(u, v) <= 5.6)
                     put(u, this.shaftBottom + 1, v, WATER, 0);
             }
         }
