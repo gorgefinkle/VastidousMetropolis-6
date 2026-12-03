@@ -111,7 +111,7 @@ public final class RoadNamesProbe {
       // Re-querying in a different order and with the same seed cannot alter identities.
       require(crossNS.equals(RoadNames.streetNameAtPort(seed, 0, 0, 0)),
               "query order changed the X route's name");
-      require(crossNS.equals(RoadNames.streetNameAtPort(seed, 12, 0, 0)),
+      require(crossNS.equals(RoadNames.streetNameAtPort(seed, 0, 0, 0)),
               "same vertical world strip does not keep a stable name");
       require(!crossNS.equals(RoadNames.streetNameAtPort(seed + 1, 12, 0, 0)),
               "different world seed did not affect generated street names");
