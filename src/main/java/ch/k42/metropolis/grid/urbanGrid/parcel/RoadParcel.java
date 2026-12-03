@@ -9,6 +9,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.Direction;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
+import ch.k42.metropolis.grid.urbanGrid.layout.RoadNames;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanProvider;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
@@ -49,6 +50,11 @@ public class RoadParcel extends StreetParcel {
       }
 
       if (generator.getWorld() != null) {
+         ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.grid.roadShapes();
+         if (shapes != null && shapes.isRoadStreet(this.chunkX, this.chunkZ)) {
+            RoadSignPainter.paint(chunk, generator.getWorldSeed(),
+                    RoadNames.streetNamesAt(generator.getWorldSeed(), shapes, this.chunkX, this.chunkZ));
+         }
          generator.getWorld().refreshChunk(chunk.getX(), chunk.getZ());
       }
 
