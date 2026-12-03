@@ -49,6 +49,12 @@ must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRot
      "custom assemblies need models and readable two-sided dynamic lettering")
 must("maximumPlateLength" in placer and "splitAtBestSpace" in placer,
      "long street names must wrap instead of being clipped")
+must("plateHeight" in placer and "plateThickness" in placer and "multilinePlateHeight" in placer,
+     "plate geometry must remain adjustable instead of being baked into one model size")
+must("municipal_sign_revision" in placer and "revisionSignature" in placer,
+     "owned signs must refresh when route names or visual settings change")
+must("entity instanceof Display" in placer and "entity instanceof ArmorStand" in placer,
+     "foreign display-based signs must block placement without being modified")
 
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
      "Metropolis assets must register through ResourcePackManager")
