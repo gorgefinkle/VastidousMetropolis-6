@@ -38,6 +38,13 @@ generator:
     poleHeight: 3.05                      # blocks above pavement
     boardHeight: 2.35                     # blocks above the pavement surface
     viewRange: 1.0                        # display entity view-range multiplier
+    namedStreetRoots: [Oak, Maple, Cedar, Pine, Elm, Birch, Ash, Willow, Chestnut, Walnut, Sycamore, Juniper, Magnolia, Poplar, Spruce, Beech, Hemlock, Laurel, Hickory, Dogwood, River, Lake, Hill, Church, Market, Main, Broad, Union, Washington, Jefferson, Franklin, Lincoln, Madison, Grant, Park, Garden, Prospect, Highland, Meadow, Orchard, College, Depot, Mill, Foundry, Harbor, Quarry, Sunset, Ridge, Valley, Spring, Veterans, Liberty, Memorial, Civic, Central, Railway, Station]
+    namedStreetSuffixes: [Street, Avenue, Road, Drive, Boulevard, Lane, Way, Place, Court]
+    highways:
+      cityRingSuffix: Beltway
+      cityEastWestSuffix: Parkway
+      cityNorthSouthSuffix: Expressway
+      intercityConnectorNames: [Meridian Highway, Pioneer Parkway, Continental Route, Heritage Expressway, Founders Highway, Liberty Parkway, Frontier Expressway, Union Highway]
 
   enableLandmarkDistricts: true                       # this is for schematics so large they would never get picked for placement. it creates its own district around the "landmark"
   landmarkAttemptChancePercent: 100
