@@ -34,9 +34,12 @@ generator:
     textColor: "#FFFFFF"                  # hexadecimal lettering color
     textScale: 0.86                       # lettering scale before long-name fit is applied
     minimumPlateLength: 1.6               # blocks; dynamic board width never goes below this
-    maximumPlateLength: 8.5               # blocks; long names wrap to two lines rather than being clipped
-    poleHeight: 3.05                      # blocks above pavement
-    boardHeight: 2.35                     # blocks above the pavement surface
+    maximumPlateLength: 5.8               # blocks; long names wrap to two lines rather than being clipped
+    plateHeight: 0.52                    # blocks; standard single-line plate height
+    multilinePlateHeight: 0.82            # blocks; plate height for two-line names
+    plateThickness: 0.12                  # blocks; physical depth of each sign plate
+    poleHeight: 2.0                       # blocks from the pole base (one block above pavement)
+    boardHeight: 1.35                     # blocks above the pole base; plate center is about 2.35 blocks above pavement
     viewRange: 1.0                        # display entity view-range multiplier
     namedStreetRoots: [Oak, Maple, Cedar, Pine, Elm, Birch, Ash, Willow, Chestnut, Walnut, Sycamore, Juniper, Magnolia, Poplar, Spruce, Beech, Hemlock, Laurel, Hickory, Dogwood, River, Lake, Hill, Church, Market, Main, Broad, Union, Washington, Jefferson, Franklin, Lincoln, Madison, Grant, Park, Garden, Prospect, Highland, Meadow, Orchard, College, Depot, Mill, Foundry, Harbor, Quarry, Sunset, Ridge, Valley, Spring, Veterans, Liberty, Memorial, Civic, Central, Railway, Station]
     namedStreetSuffixes: [Street, Avenue, Road, Drive, Boulevard, Lane, Way, Place, Court]
