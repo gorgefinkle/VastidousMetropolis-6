@@ -240,7 +240,7 @@ public final class MunicipalSignPlacer {
         created.add(clamp);
         clamp.setBlock(Material.BLACKSTONE.createBlockData());
         clamp.setTransformation(new Transformation(
-                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8) - 0.06, 0.25f), new Quaternionf(),
+                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8) - 0.06f, 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
         this.configureDisplay(clamp, assembly, "clamp");
     }
