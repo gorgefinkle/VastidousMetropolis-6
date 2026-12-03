@@ -30,7 +30,7 @@ public final class AbandonedSiloGeometryProbe {
                 require(p.y>=-64 && p.y<320,"height");
                 chest |= s.id==54;
                 tnt |= s.id==46;
-                facility |= s.id==26 || s.id==47 || s.id==71;
+                facility |= s.id==26 || s.id==47;
             }
             require(chest,"rocket loot chest missing");
             require(c.chestTier==2,"rocket chest is not top-tier");
