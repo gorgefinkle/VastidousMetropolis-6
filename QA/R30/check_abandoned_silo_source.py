@@ -29,7 +29,10 @@ assert "isChestRenaming" not in guaranteed
 assert "put(p[0], bottom + 2, p[1], TNT, 0);" in geometry
 assert "radius > 5.2" in geometry
 assert "0.1.49-R33-Silo-Rocket-Loot-DEV" in Path("pom.xml").read_text()
-assert "0.1.49-R33-Silo-Rocket-Loot-DEV" in Path("src/main/resources/plugin.yml").read_text()
+plugin_yml = Path("src/main/resources/plugin.yml").read_text()
+assert "0.1.49-R33-Silo-Rocket-Loot-DEV" in plugin_yml
+assert "R33 rocket cargo, no underground silo facility" in plugin_yml
+assert "R32 grounded greenhouse decorations" not in plugin_yml
 assert "Metropolis_R33_Silo_Rocket_Loot_DEV" in Path("pom.xml").read_text()
 print("PASS underground facilities removed from planner, feature and geometry")
 print("PASS hollow rocket has top-tier chest and TNT cargo protected from flooding")
