@@ -568,6 +568,9 @@ public class MetropolisGenerator extends ChunkGenerator {
             Grid grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
             grid.populate(chunk);
             grid.postPopulate(chunk);
+            if (grid instanceof UrbanGrid urbanGrid && MetropolisGenerator.this.plugin.getMunicipalSignPlacer() != null) {
+               MetropolisGenerator.this.plugin.getMunicipalSignPlacer().populate(chunk, urbanGrid);
+            }
             // Mother Willow is a cross-parcel landmark. Run its bounded chunk
             // slice only after this chunk's own parcel has painted, regardless
             // of whether the target chunk is forest, farm, road or another owner.
