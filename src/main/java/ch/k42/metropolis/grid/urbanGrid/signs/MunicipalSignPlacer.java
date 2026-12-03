@@ -211,7 +211,7 @@ public final class MunicipalSignPlacer {
             this.spawnPole(created, anchor, assembly);
             this.spawnClamp(created, anchor, assembly);
 
-            float boardCenterY = baseY + (float) this.configDouble("boardHeight", 2.35, 1.8, 2.8);
+            float boardCenterY = baseY + (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8);
             for (RouteLabel label : labels.values()) {
                 this.spawnBoard(created, anchor, boardCenterY, assembly, label, highway);
             }
@@ -230,7 +230,7 @@ public final class MunicipalSignPlacer {
         pole.setBlock(Material.IRON_BLOCK.createBlockData());
         pole.setTransformation(new Transformation(
                 new Vector3f(0.4375f, 0f, 0.4375f), new Quaternionf(),
-                new Vector3f(0.125f, (float) this.configDouble("poleHeight", 3.05, 2.5, 4.5), 0.125f),
+                new Vector3f(0.125f, (float) this.configDouble("poleHeight", 2.0, 1.6, 3.5), 0.125f),
                 new Quaternionf()));
         this.configureDisplay(pole, assembly, "pole");
     }
@@ -240,7 +240,7 @@ public final class MunicipalSignPlacer {
         created.add(clamp);
         clamp.setBlock(Material.BLACKSTONE.createBlockData());
         clamp.setTransformation(new Transformation(
-                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 2.35, 1.8, 2.8), 0.25f), new Quaternionf(),
+                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8) - 0.06, 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
         this.configureDisplay(clamp, assembly, "clamp");
     }
@@ -249,7 +249,8 @@ public final class MunicipalSignPlacer {
                             RouteLabel label, boolean highway) {
         TextLayout text = layoutText(label.name);
         float plateWidth = text.plateWidth;
-        float plateHeight = text.multiline ? 0.82f : 0.52f;
+        float plateHeight = text.plateHeight;
+        float plateThickness = text.plateThickness;
         float yaw = label.axisX ? 90f : 0f;
         float yRotation = (float) Math.toRadians(yaw);
 
@@ -266,7 +267,7 @@ public final class MunicipalSignPlacer {
             board.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             board.setTransformation(new Transformation(
                     new Vector3f(), new Quaternionf().rotateY(yRotation),
-                    new Vector3f(plateWidth, text.multiline ? 2.18f : 1.38f, 1f), new Quaternionf()));
+                    new Vector3f(plateWidth, plateHeight * (16f / 6f), plateThickness * 8f), new Quaternionf()));
             board.setBillboard(Display.Billboard.FIXED);
             this.configureDisplay(board, assembly, "plate-" + label.id);
         } else {
@@ -276,11 +277,11 @@ public final class MunicipalSignPlacer {
             created.add(board);
             board.setBlock(Material.GREEN_CONCRETE.createBlockData());
             Vector3f translation = label.axisX
-                    ? new Vector3f(-0.055f, -plateHeight / 2f, -plateWidth / 2f)
-                    : new Vector3f(-plateWidth / 2f, -plateHeight / 2f, -0.055f);
+                    ? new Vector3f(-plateThickness / 2f, -plateHeight / 2f, -plateWidth / 2f)
+                    : new Vector3f(-plateWidth / 2f, -plateHeight / 2f, -plateThickness / 2f);
             Vector3f scale = label.axisX
-                    ? new Vector3f(0.11f, plateHeight, plateWidth)
-                    : new Vector3f(plateWidth, plateHeight, 0.11f);
+                    ? new Vector3f(plateThickness, plateHeight, plateWidth)
+                    : new Vector3f(plateWidth, plateHeight, plateThickness);
             board.setTransformation(new Transformation(translation, new Quaternionf(), scale, new Quaternionf()));
             board.setBillboard(Display.Billboard.FIXED);
             this.configureDisplay(board, assembly, "plate-" + label.id);
@@ -313,7 +314,7 @@ public final class MunicipalSignPlacer {
         display.setTransformation(new Transformation(
                 new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
         display.setDisplayWidth(text.plateWidth);
-        display.setDisplayHeight(text.multiline ? 0.86f : 0.56f);
+        display.setDisplayHeight(text.plateHeight);
         this.configureDisplay(display, assembly, "text-" + label.id + "-" + side);
     }
 
@@ -352,7 +353,7 @@ public final class MunicipalSignPlacer {
     private TextLayout layoutText(String value) {
         String text = value.trim().replace('\n', ' ').replace('\r', ' ');
         if (text.isEmpty()) text = "Unnamed Road";
-        double maxPlate = this.configDouble("maximumPlateLength", 8.5, 2.0, 14.0);
+        double maxPlate = this.configDouble("maximumPlateLength", 5.8, 2.0, 10.0);
         double minPlate = this.configDouble("minimumPlateLength", 1.6, 1.0, 4.0);
         double preferredScale = this.configDouble("textScale", 0.86, 0.55, 1.25);
         int widthPixels = measurePixels(text);
@@ -369,7 +370,9 @@ public final class MunicipalSignPlacer {
         double plateWidth = Math.max(minPlate, Math.min(maxPlate, natural + 0.45));
         double fitScale = (plateWidth - 0.32) * 16.0 / Math.max(1.0, lineWidthPixels);
         double fontScale = Math.max(0.60, Math.min(preferredScale, fitScale));
-        return new TextLayout(rendered, (float) plateWidth, (float) fontScale, multiline);
+        double plateHeight = this.configDouble(multiline ? "multilinePlateHeight" : "plateHeight", multiline ? 0.82 : 0.52, multiline ? 0.55 : 0.35, multiline ? 1.2 : 0.9);
+        double plateThickness = this.configDouble("plateThickness", 0.12, 0.05, 0.30);
+        return new TextLayout(rendered, (float) plateWidth, (float) fontScale, (float) plateHeight, (float) plateThickness, multiline);
     }
 
     private static String[] splitAtBestSpace(String text) {
@@ -411,11 +414,15 @@ public final class MunicipalSignPlacer {
         final String text;
         final float plateWidth;
         final float fontScale;
+        final float plateHeight;
+        final float plateThickness;
         final boolean multiline;
-        TextLayout(String text, float plateWidth, float fontScale, boolean multiline) {
+        TextLayout(String text, float plateWidth, float fontScale, float plateHeight, float plateThickness, boolean multiline) {
             this.text = text;
             this.plateWidth = plateWidth;
             this.fontScale = fontScale;
+            this.plateHeight = plateHeight;
+            this.plateThickness = plateThickness;
             this.multiline = multiline;
         }
     }
