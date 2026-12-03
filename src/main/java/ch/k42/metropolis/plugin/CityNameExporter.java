@@ -196,7 +196,7 @@ public final class CityNameExporter {
             try {
                 return readCityNames(world.getWorldFolder().toPath().resolve(FILE_NAME));
             } catch (IOException failure) {
-                world.getLogger().warning("Could not read editable city names for municipal street signs: " + failure.getMessage());
+                java.util.logging.Logger.getLogger(CityNameExporter.class.getName()).warning("Could not read editable city names for municipal street signs: " + failure.getMessage());
                 return java.util.Collections.emptyMap();
             }
         });
