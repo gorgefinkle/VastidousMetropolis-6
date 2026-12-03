@@ -47,4 +47,4 @@ print("PASS legacy fence, road, apron and old missile-silo geometry are absent f
 
 assert "0.1.49-R32-Greenhouse-Decoration-Fix-DEV" in Path("pom.xml").read_text()
 assert "0.1.49-R32-Greenhouse-Decoration-Fix-DEV" in Path("src/main/resources/plugin.yml").read_text()
-assert "Metropolis_R31_Port_After_Road_Dissolution_DEV" in Path("pom.xml").read_text()
+assert "Metropolis_R32_Greenhouse_Decoration_Fix_DEV" in Path("pom.xml").read_text()
