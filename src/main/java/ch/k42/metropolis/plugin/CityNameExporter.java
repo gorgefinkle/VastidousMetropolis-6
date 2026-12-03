@@ -187,6 +187,22 @@ public final class CityNameExporter {
         return ROOTS[Math.floorMod(m, ROOTS.length)] + ENDS[Math.floorMod(mix(m), ENDS.length)];
     }
 
+    private static final Map<String, Map<Long, String>> SIGN_NAME_CACHE = new ConcurrentHashMap<>();
+
+    /** The editable exported city name, falling back to the same seed-stable generated name. */
+    public static String nameFor(World world, int a, int b) {
+        String worldId = world.getUID().toString();
+        Map<Long, String> names = SIGN_NAME_CACHE.computeIfAbsent(worldId, ignored -> {
+            try {
+                return readCityNames(world.getWorldFolder().toPath().resolve(FILE_NAME));
+            } catch (IOException failure) {
+                world.getLogger().warning("Could not read editable city names for municipal street signs: " + failure.getMessage());
+                return java.util.Collections.emptyMap();
+            }
+        });
+        return names.getOrDefault(key(a, b), generatedName(world.getSeed(), a, b));
+    }
+
     private static Map<Long, String> readCityNames(Path path) throws IOException {
         Map<Long, String> names = new HashMap<>();
         if (!Files.isRegularFile(path)) return names;
