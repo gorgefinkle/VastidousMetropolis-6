@@ -47,7 +47,7 @@ must(".setType(" not in placer and ".setBlockData(" not in placer,
      "sign placement must not mutate world blocks")
 must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRotation" in placer,
      "custom assemblies need models and readable two-sided dynamic lettering")
-must("maximumPlateLength" in placer and r'"\\n"' in placer,
+must("maximumPlateLength" in placer and "splitAtBestSpace" in placer,
      "long street names must wrap instead of being clipped")
 
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
