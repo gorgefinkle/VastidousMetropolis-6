@@ -55,6 +55,7 @@ public final class MunicipalSignPlacer {
     private final NamespacedKey ownerKey;
     private final NamespacedKey assemblyKey;
     private final NamespacedKey partKey;
+    private final NamespacedKey revisionKey;
     private final boolean customModelsAvailable;
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
@@ -62,6 +63,7 @@ public final class MunicipalSignPlacer {
         this.ownerKey = new NamespacedKey(plugin, "municipal_sign_owner");
         this.assemblyKey = new NamespacedKey(plugin, "municipal_sign_assembly");
         this.partKey = new NamespacedKey(plugin, "municipal_sign_part");
+        this.revisionKey = new NamespacedKey(plugin, "municipal_sign_revision");
         this.customModelsAvailable = ResourcePackContribution.isRegistered();
     }
 
@@ -201,8 +203,11 @@ public final class MunicipalSignPlacer {
             }
         }
         int expected = 2 + labels.size() * 3; // pole + clamp + board + two-sided lettering per route name
-        if (owned.size() == expected) return false;
-        // A prior interrupted attempt is replaced only when every entity carries Metropolis' exact assembly key.
+        String revision = this.revisionSignature(labels, highway);
+        boolean current = owned.size() == expected && owned.stream().allMatch(entity ->
+                revision.equals(entity.getPersistentDataContainer().get(this.revisionKey, PersistentDataType.STRING)));
+        if (current) return false;
+        // A prior interrupted or older assembly is replaced only when every entity carries Metropolis' exact assembly key.
         for (Entity entity : owned) entity.remove();
 
         List<Entity> created = new ArrayList<>();
@@ -215,6 +220,9 @@ public final class MunicipalSignPlacer {
             for (RouteLabel label : labels.values()) {
                 this.spawnBoard(created, anchor, boardCenterY, assembly, label, highway);
             }
+            for (Entity entity : created) {
+                entity.getPersistentDataContainer().set(this.revisionKey, PersistentDataType.STRING, revision);
+            }
             return true;
         } catch (RuntimeException failure) {
             for (Entity entity : created) if (entity.isValid()) entity.remove();
@@ -222,6 +230,20 @@ public final class MunicipalSignPlacer {
                     "Could not place municipal sign assembly " + assembly + "; newly spawned Metropolis entities rolled back", failure);
             return false;
         }
+    }
+
+    /** Fingerprint names and visual settings so a repopulate refreshes only our own outdated assemblies. */
+    private String revisionSignature(Map<String, RouteLabel> labels, boolean highway) {
+        StringBuilder value = new StringBuilder(highway ? "highway" : "street");
+        labels.values().stream().sorted(java.util.Comparator.comparing(label -> label.id))
+                .forEach(label -> value.append('|').append(label.id).append('=').append(label.name));
+        for (String key : List.of("font", "textColor", "textScale", "minimumPlateLength", "maximumPlateLength",
+                "plateHeight", "multilinePlateHeight", "plateThickness", "poleHeight", "boardHeight", "viewRange")) {
+            value.append('|').append(key).append('=')
+                    .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
+        }
+        value.append("|customModels=").append(this.customModelsAvailable);
+        return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
     private void spawnPole(List<Entity> created, Location base, String assembly) {
