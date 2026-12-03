@@ -20,6 +20,8 @@ assert "paintFlooding();" in geometry
 assert "TNT = 46" in geometry
 assert "TIER_TOP" in geometry
 assert "chest(0, bottom + 2, 0, 2, 7319, TIER_TOP);" in geometry
+assert "painter.chestGuaranteed(x, y, z, facing, salt, tier);" in feature
+assert "void chestGuaranteed(" in Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmPainter.java").read_text()
 assert "put(p[0], bottom + 2, p[1], TNT, 0);" in geometry
 assert "radius > 5.2" in geometry
 assert "0.1.49-R33-Silo-Rocket-Loot-DEV" in Path("pom.xml").read_text()
