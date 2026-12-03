@@ -5,6 +5,7 @@ geometry = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandon
 feature = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSilo.java").read_text()
 
 assert "private void planAbandonedSilo" in layout
+assert "static final int EXTENT = 35;" in geometry
 assert "final int surfaceFootprint = 6;" in layout
 assert "new FarmAbandonedSilo(" in layout
 assert "facilityType" not in layout
