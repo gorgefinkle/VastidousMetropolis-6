@@ -8,8 +8,9 @@ public final class AbandonedSiloGeometryProbe {
     private record State(int id, int data) {}
     private static final class Capture implements FarmAbandonedSiloGeometry.Sink {
         final Map<Pos, State> blocks = new HashMap<>();
+        int chestTier = -1;
         @Override public void set(int x,int y,int z,int id,int data){ blocks.put(new Pos(x,y,z),new State(id,data)); }
-        @Override public void chest(int x,int y,int z,int facing,int salt,int tier){ blocks.put(new Pos(x,y,z),new State(54,facing)); }
+        @Override public void chest(int x,int y,int z,int facing,int salt,int tier){ chestTier=tier; blocks.put(new Pos(x,y,z),new State(54,facing)); }
     }
     private static Capture render(int o,int h,boolean flood) {
         Capture c=new Capture();
@@ -32,6 +33,7 @@ public final class AbandonedSiloGeometryProbe {
                 facility |= s.id==26 || s.id==47 || s.id==71;
             }
             require(chest,"rocket loot chest missing");
+            require(c.chestTier==2,"rocket chest is not top-tier");
             require(tnt,"rocket TNT payload missing");
             require(!facility,"legacy underground facility blocks remain");
             // Flood water must not overwrite the rocket cargo deck.
