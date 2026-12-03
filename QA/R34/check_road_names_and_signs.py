@@ -39,6 +39,8 @@ assert "support.getType().isSolid()" in painter
 assert "target.setType(Material.OAK_SIGN, false);" in painter
 assert "target.setType(Material.AIR, false);" in painter  # only rolls back an invalid sign state
 assert "target.getType().isAir()" in painter
+assert "same" in painter and "existing.getLine(line)" in painter
+assert "if (same) return true;" in painter  # repeated population does not add another sign
 assert "CANDIDATES" in painter
 
 # The actual shape map remains the source for the four-way openness mask.
