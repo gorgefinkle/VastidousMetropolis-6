@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           JAR="target/Metropolis_R34_Road_Names_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R33_Silo_Rocket_Loot_DEV.zip"
+          RELEASE_ZIP="target/Metropolis_R34_Road_Names_DEV.zip"
           SOURCE_ZIP="target/Metropolis_R34_Road_Names_Source.zip"
 
           test -f "$JAR"
@@ -89,14 +89,14 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R33_Silo_Rocket_Loot_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R34_Road_Names_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R33_Silo_Rocket_Loot_DEV.zip"
+          archive = "target/Metropolis_R34_Road_Names_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R33_Silo_Rocket_Loot_DEV.jar"], entries
+          assert entries == ["Metropolis_R34_Road_Names_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
@@ -105,7 +105,7 @@ jobs:
         with:
           name: Metropolis-R34-DEV
           path: |
-            target/Metropolis_R33_Silo_Rocket_Loot_DEV.zip
-            target/Metropolis_R33_Silo_Rocket_Loot_Source.zip
+            target/Metropolis_R34_Road_Names_DEV.zip
+            target/Metropolis_R34_Road_Names_Source.zip
           if-no-files-found: error
           compression-level: 0
