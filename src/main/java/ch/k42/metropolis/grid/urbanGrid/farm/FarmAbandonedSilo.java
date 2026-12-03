@@ -43,7 +43,7 @@ final class FarmAbandonedSilo extends FarmFeature {
 
             @Override
             public void chest(int x, int y, int z, int facing, int salt, int tier) {
-                painter.chest(x, y, z, facing, salt, tier);
+                painter.chestGuaranteed(x, y, z, facing, salt, tier);
             }
         }, this.cx, this.cz, this.groundY, painter.minY, this.seed,
                 this.orientation, this.hatchState, this.flooded);
