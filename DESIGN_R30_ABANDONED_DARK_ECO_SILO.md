@@ -22,7 +22,7 @@ so the player can enter it from the shaft. Inside are:
 
 - One guaranteed top-tier residential loot chest. It bypasses the optional farm
   chest spawn-odds setting, while still respecting the configured chest-name/loot
-  integration and configured maximum loot level.
+  integration and configured maximum loot level, even if optional chest renaming is disabled.
 - Four TNT blocks arranged around the chest as a visible secured payload.
 - A water-exclusion radius around the rocket so the flooded variant cannot overwrite
   the chest, TNT, or cargo deck.
