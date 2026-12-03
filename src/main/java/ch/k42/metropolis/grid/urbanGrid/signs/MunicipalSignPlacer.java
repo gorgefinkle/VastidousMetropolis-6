@@ -21,6 +21,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -181,13 +182,19 @@ public final class MunicipalSignPlacer {
         return Integer.MIN_VALUE;
     }
 
-    private static boolean hasExistingSignOrObstruction(World world, int x, int surfaceY, int z) {
+    private boolean hasExistingSignOrObstruction(World world, int x, int surfaceY, int z) {
         for (int y = surfaceY + 1; y <= surfaceY + 3; y++) {
             Material material = world.getBlockAt(x, y, z).getType();
             String name = material.name();
             if (name.endsWith("_SIGN") || name.endsWith("_WALL_SIGN")
                     || name.endsWith("_HANGING_SIGN") || name.endsWith("_WALL_HANGING_SIGN"))
                 return true;
+        }
+        Location check = new Location(world, x + 0.5, surfaceY + 1.0, z + 0.5);
+        for (Entity entity : world.getNearbyEntities(check, 0.30, 3.0, 0.30)) {
+            if (!(entity instanceof Display) && !(entity instanceof ArmorStand)) continue;
+            String owner = entity.getPersistentDataContainer().get(this.ownerKey, PersistentDataType.STRING);
+            if (!OWNER_VALUE.equals(owner)) return true; // leave all foreign display/armor-stand sign systems untouched
         }
         return false;
     }
@@ -363,6 +370,7 @@ public final class MunicipalSignPlacer {
         } catch (IllegalArgumentException | NullPointerException invalidColor) {
             color = TextColor.color(0xFFFFFF);
         }
+        if (color == null) color = TextColor.color(0xFFFFFF);
         Component component = Component.text(text, color);
         String font = this.plugin.getConfig().getString("generator.streetSigns.font", "minecraft:default");
         try {
