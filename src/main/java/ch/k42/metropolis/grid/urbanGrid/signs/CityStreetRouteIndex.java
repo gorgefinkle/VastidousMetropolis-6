@@ -7,7 +7,6 @@ import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
-import ch.k42.metropolis.plugin.CityNameExporter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -17,7 +16,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Immutable, city-wide street route names built from the authoritative planned road pieces.
@@ -99,14 +100,19 @@ public final class CityStreetRouteIndex {
         RoadShapes shapes = WorldLayouts.roadShapesFor(world.getSeed());
         if (layout == null || shapes == null || !city.present) return new CityStreetRouteIndex(Map.of());
 
-        // Only actual planned city-street pieces participate. Highway lanes have a separate route policy.
+        // Enumerate the plan's street rectangles, not every coordinate in the city box. This avoids
+        // scanning highway lanes and building blocks while retaining the same generation-order-free plan.
         Map<Long, Integer> masks = new java.util.HashMap<>();
-        for (int z = city.z0; z <= city.z1; z++) {
-            for (int x = city.x0; x <= city.x1; x++) {
-                RoadType piece = shapes.roadTypeAt(x, z);
-                if (piece == null || !piece.name().startsWith("STREET_")) continue;
-                int mask = PieceOpenness.sides(piece);
-                if (mask != 0) masks.put(StreetRouteTopology.cellKey(x, z), mask);
+        for (WorldLayout.Rect rect : layout.streetsIn(city.x0, city.z0, city.x1, city.z1)) {
+            int minX = Math.max(city.x0, rect.minX), maxX = Math.min(city.x1, rect.maxX);
+            int minZ = Math.max(city.z0, rect.minZ), maxZ = Math.min(city.z1, rect.maxZ);
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    RoadType piece = shapes.roadTypeAt(x, z);
+                    if (piece == null || !piece.name().startsWith("STREET_")) continue;
+                    int mask = PieceOpenness.sides(piece);
+                    if (mask != 0) masks.put(StreetRouteTopology.cellKey(x, z), mask);
+                }
             }
         }
         if (masks.isEmpty()) return new CityStreetRouteIndex(Map.of());
@@ -134,19 +140,21 @@ public final class CityStreetRouteIndex {
 
         // Z street names are unique within the city and assigned in stable west-to-east route order.
         Set<String> namesUsed = new HashSet<>();
+        String[] streetRoots = configuredNames("namedStreetRoots", STREET_ROOTS);
+        String[] streetSuffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
         for (StreetRouteTopology.Component component : zRoutes) {
             long hash = mix(world.getSeed() ^ ((long) city.a * 0x9E3779B97F4A7C15L)
                     ^ ((long) city.b * 0xC2B2AE3D27D4EB4FL)
                     ^ ((long) component.minX() * 0x165667B19E3779F9L)
                     ^ ((long) component.minZ() * 0x85EBCA77C2B2AE63L)
                     ^ ((long) component.maxX() << 17) ^ component.maxZ());
-            int first = Math.floorMod(hash, STREET_ROOTS.length * STREET_SUFFIXES.length);
+            int first = Math.floorMod(hash, streetRoots.length * streetSuffixes.length);
             String name = null;
-            int combinations = STREET_ROOTS.length * STREET_SUFFIXES.length;
+            int combinations = streetRoots.length * streetSuffixes.length;
             for (int offset = 0; offset < combinations; offset++) {
                 int index = (first + offset) % combinations;
-                String candidate = STREET_ROOTS[index / STREET_SUFFIXES.length]
-                        + " " + STREET_SUFFIXES[index % STREET_SUFFIXES.length];
+                String candidate = streetRoots[index / streetSuffixes.length]
+                        + " " + streetSuffixes[index % streetSuffixes.length];
                 if (namesUsed.add(candidate.toLowerCase(Locale.ROOT))) {
                     name = candidate;
                     break;
@@ -158,6 +166,16 @@ public final class CityStreetRouteIndex {
             for (StreetRouteTopology.Port port : component.ports()) result.put(port, route);
         }
         return new CityStreetRouteIndex(result);
+    }
+
+
+    private static String[] configuredNames(String key, String[] fallback) {
+        Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
+        if (plugin == null) return fallback;
+        List<String> configured = plugin.getConfig().getStringList("generator.streetSigns." + key);
+        List<String> usable = configured.stream().filter(value -> value != null && !value.isBlank())
+                .map(String::trim).distinct().toList();
+        return usable.isEmpty() ? fallback : usable.toArray(String[]::new);
     }
 
     private static String ordinal(int value) {
