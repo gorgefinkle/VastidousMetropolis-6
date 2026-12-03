@@ -7,6 +7,7 @@ on:
       - rework/r30-cutout-first-growth-and-optional-facility
       - fix/port-selection-after-road-dissolution
       - fix/greenhouse-research-decoration-y-offset
+      - rework/silo-rocket-loot-no-underground-facility
   pull_request:
     branches:
       - fix/r28-guaranteed-bloomlands-willow-root
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution' || github.head_ref == 'fix/greenhouse-research-decoration-y-offset' || github.ref_name == 'fix/greenhouse-research-decoration-y-offset'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution' || github.head_ref == 'fix/greenhouse-research-decoration-y-offset' || github.ref_name == 'fix/greenhouse-research-decoration-y-offset' || github.head_ref == 'rework/silo-rocket-loot-no-underground-facility' || github.ref_name == 'rework/silo-rocket-loot-no-underground-facility'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -38,8 +39,8 @@ jobs:
       - name: Verify port planning follows all road dissolution
         run: python3 QA/R31/check_port_selection_after_road_dissolution.py
 
-      - name: Verify research silo rocket loot coordinates
-        run: python3 QA/R33/check_greenhouse_decoration_coordinates.py
+      - name: Verify research greenhouse decoration coordinates
+        run: python3 QA/R32/check_greenhouse_decoration_coordinates.py
 
       - name: Verify new silo planner and road-free surface design
         run: python3 QA/R30/check_abandoned_silo_source.py
@@ -52,7 +53,7 @@ jobs:
             src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSiloGeometry.java \
             QA/R30/AbandonedSiloGeometryProbe.java
 
-      - name: Run hatch, facility, orientation, flood and slice parity probes
+      - name: Run hatch, rocket cargo, orientation and flood probes
         run: java -Xmx2g -cp target/qa-r30 ch.k42.metropolis.grid.urbanGrid.farm.AbandonedSiloGeometryProbe
 
       - name: Build full Paper 26.2 plugin with Java 25
