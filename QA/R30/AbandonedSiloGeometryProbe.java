@@ -44,7 +44,7 @@ public final class AbandonedSiloGeometryProbe {
             int tntCount=0;
             for(Map.Entry<Pos,State> e:c.blocks.entrySet()) {
                 Pos p=e.getKey(); State s=e.getValue();
-                require(Math.abs(p.x-1024)<=63 && Math.abs(p.z+512)<=63,"extent");
+                require(Math.abs(p.x-1024)<=35 && Math.abs(p.z+512)<=35,"extent");
                 require(p.y>=-64 && p.y<320,"height");
                 chest |= s.id==54;
                 if(s.id==46) tntCount++;
