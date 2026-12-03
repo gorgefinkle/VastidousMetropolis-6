@@ -100,19 +100,17 @@ public final class CityStreetRouteIndex {
         RoadShapes shapes = WorldLayouts.roadShapesFor(world.getSeed());
         if (layout == null || shapes == null || !city.present) return new CityStreetRouteIndex(Map.of());
 
-        // Enumerate the plan's street rectangles, not every coordinate in the city box. This avoids
-        // scanning highway lanes and building blocks while retaining the same generation-order-free plan.
+        // Enumerate the accepted city's chunk window, but resolve piece geometry only for planned
+        // streets. This keeps the route index independent of generated/loaded neighbours and avoids
+        // asking the highway-lane resolver to inspect every non-street cell.
         Map<Long, Integer> masks = new java.util.HashMap<>();
-        for (WorldLayout.Rect rect : layout.streetsIn(city.x0, city.z0, city.x1, city.z1)) {
-            int minX = Math.max(city.x0, rect.minX), maxX = Math.min(city.x1, rect.maxX);
-            int minZ = Math.max(city.z0, rect.minZ), maxZ = Math.min(city.z1, rect.maxZ);
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int x = minX; x <= maxX; x++) {
-                    RoadType piece = shapes.roadTypeAt(x, z);
-                    if (piece == null || !piece.name().startsWith("STREET_")) continue;
-                    int mask = PieceOpenness.sides(piece);
-                    if (mask != 0) masks.put(StreetRouteTopology.cellKey(x, z), mask);
-                }
+        for (int z = city.z0; z <= city.z1; z++) {
+            for (int x = city.x0; x <= city.x1; x++) {
+                if (!shapes.isRoadStreet(x, z)) continue;
+                RoadType piece = shapes.roadTypeAt(x, z);
+                if (piece == null || !piece.name().startsWith("STREET_")) continue;
+                int mask = PieceOpenness.sides(piece);
+                if (mask != 0) masks.put(StreetRouteTopology.cellKey(x, z), mask);
             }
         }
         if (masks.isEmpty()) return new CityStreetRouteIndex(Map.of());
