@@ -13,23 +13,14 @@ final class FarmAbandonedSiloGeometry {
 
     enum HatchState { SEALED, AJAR, HALF_OPEN, JAMMED }
 
-    static final int EXTENT = 63;
+    static final int EXTENT = 35;
 
     // 1.12 legacy palette, resolved by FarmPainter/LegacyBlocks.
-    private static final int AIR = 0, STONE = 1, DIRT = 3, COBBLE = 4;
-    private static final int PLANKS = 5, WATER = 9, GLASS = 20, BED = 26;
-    private static final int COBWEB = 30, WOOL = 35, IRON_BLOCK = 42, LOG = 17, BOOKSHELF = 47;
-    private static final int OBSIDIAN = 49, TORCH = 50, CHEST = 54;
-    private static final int FURNACE = 61, WOOD_DOOR = 64, LADDER = 65;
-    private static final int STAIRS = 67, IRON_DOOR = 71, STONE_BUTTON = 77;
-    private static final int STONE_SLAB = 44;
-    private static final int FENCE = 85, STONE_BRICKS = 98, IRON_BARS = 101;
-    private static final int GLASS_PANE = 102, CAULDRON = 118, REDSTONE_LAMP = 123;
-    private static final int REDSTONE_LAMP_ON = 124, WOOD_SLAB = 126;
-    private static final int TERRACOTTA = 159, HAY = 170, HOPPER = 154;
-    private static final int BREWING_STAND = 117, REDSTONE_BLOCK = 152;
-    private static final int DISPENSER = 23, PUMPKIN = 86, WHEAT = 59, TNT = 46;
-    private static final int TIER_LOW = 0, TIER_MID = 1, TIER_TOP = 2;
+    private static final int AIR = 0, WATER = 9, IRON_BLOCK = 42;
+    private static final int OBSIDIAN = 49, LADDER = 65, IRON_DOOR = 71;
+    private static final int STONE_SLAB = 44, STONE_BRICKS = 98;
+    private static final int REDSTONE_LAMP_ON = 124, TERRACOTTA = 159, TNT = 46;
+    private static final int TIER_TOP = 2;
 
     private final Sink out;
     private final int cx, cz, groundY, minY;
