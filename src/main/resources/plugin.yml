@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.49-R32-Greenhouse-Decoration-Fix-DEV
+version: 0.1.49-R33-Silo-Rocket-Loot-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
