@@ -4,7 +4,7 @@ version: 0.1.49-R33-Silo-Rocket-Loot-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R32 grounded greenhouse decorations
+description: Metropolis (1927) — R33 rocket cargo, no underground silo facility
 softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
