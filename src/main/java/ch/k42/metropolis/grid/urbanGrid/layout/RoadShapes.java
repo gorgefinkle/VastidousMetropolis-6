@@ -14,7 +14,7 @@ import ch.k42.metropolis.grid.urbanGrid.highway.HighwayPieces;
  * A street joins a street always, and a highway lane when the lane's own piece is open toward it. A lane's piece
  * is HighwayPieces.resolve() over the network piece, its bend and the streets that join it.
  */
-public final class RoadShapes {
+public final class RoadShapes implements RoadNames.StreetMap {
    private static final int[] DX = {0, 1, 0, -1};
    private static final int[] DZ = {-1, 0, 1, 0};      // N, E, S, W: side bit = 1 << index (PieceOpenness.N/E/S/W)
 
@@ -34,6 +34,7 @@ public final class RoadShapes {
    }
 
    /** A street of the layout that is still a street: not dissolved into the countryside around it. */
+   @Override
    public boolean isRoadStreet(int x, int z) {
       return this.layout.kindAt(x, z) == WorldLayout.STREET && !this.regions.dissolvedAt(x, z);
    }
@@ -62,6 +63,7 @@ public final class RoadShapes {
    }
 
    /** Which sides (PieceOpenness bit mask) the road at (x, z) is open on; 0 for no road. */
+   @Override
    public int opennessAt(int x, int z) {
       return PieceOpenness.sides(roadTypeAt(x, z));
    }
