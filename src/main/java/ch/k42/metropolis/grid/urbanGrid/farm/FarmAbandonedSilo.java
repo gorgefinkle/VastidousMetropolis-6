@@ -1,8 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.farm;
 
 /**
- * Chunk-clipped adapter for the new abandoned silo and its detached lower
- * laboratory / fallout-shelter facility.
+ * Chunk-clipped adapter for the abandoned silo, hollow rocket remnant and cargo.
  */
 final class FarmAbandonedSilo extends FarmFeature {
     static final int HALF_FOOTPRINT = FarmAbandonedSiloGeometry.EXTENT;
