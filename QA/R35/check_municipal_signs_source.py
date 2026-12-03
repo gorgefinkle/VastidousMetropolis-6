@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def source(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+generator = source("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+placer = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+topology = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetRouteTopology.java")
+street_index = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/CityStreetRouteIndex.java")
+highway_names = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayRouteNames.java")
+rsp = source("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.java")
+plugin = source("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+plugin_yml = source("src/main/resources/plugin.yml")
+pack_meta = source("src/main/resources/street-sign-pack/pack.mcmeta")
+
+def must(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+paint = generator.index("grid.postPopulate(chunk);")
+signs = generator.index("getMunicipalSignPlacer().populate(chunk, urbanGrid);")
+willow = generator.index("BiomeEcology.decorateMotherWillowChunk(chunk, MetropolisGenerator.this);")
+must(paint < signs < willow, "signs must be placed after chunk post-population and before populate completion")
+
+must("StreetRouteTopology.components(masks)" in street_index,
+     "city street names must derive from connected route topology")
+must('ordinal(number++) + " Street"' in street_index,
+     "X-running city streets must receive ordinal street names")
+must("STREET_ROOTS" in street_index and "STREET_SUFFIXES" in street_index,
+     "Z-running city streets must receive distinct named-street labels")
+must("city:" in street_index, "route IDs must include city identity")
+
+must("CITY_RING" in highway_names and "CITY_EAST_WEST" in highway_names
+     and "CITY_NORTH_SOUTH" in highway_names and "INTERCITY_CONNECTOR" in highway_names,
+     "highway naming must remain separate from the numbered/named street axes")
+must("world:intercity-connector" in highway_names,
+     "outer/intercity connectors must share one route identity")
+
+must("municipal_sign_owner" in placer and "municipal_sign_assembly" in placer,
+     "assemblies need Metropolis ownership and deterministic assembly metadata")
+must("entity.remove()" in placer and "OWNER_VALUE.equals(data.get(this.ownerKey" in placer,
+     "cleanup may only remove the exact Metropolis-owned partial assembly")
+must(".setType(" not in placer and ".setBlockData(" not in placer,
+     "sign placement must not mutate world blocks")
+must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRotation" in placer,
+     "custom assemblies need models and readable two-sided dynamic lettering")
+must("maximumPlateLength" in placer and "\\n" in placer,
+     "long street names must wrap instead of being clipped")
+
+must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
+     "Metropolis assets must register through ResourcePackManager")
+must("ResourcePackManager" in plugin_yml, "ResourcePackManager must be a soft dependency")
+must("ResourcePackContribution.install(this);" in plugin,
+     "resource-pack contribution must initialize during plugin enable")
+must('"min_format": [88, 0]' in pack_meta and '"max_format": [88, 0]' in pack_meta,
+     "resource pack must declare the 26.2 format")
+
+print("PASS municipal signage source audit: lifecycle, ownership, editable long labels, route roles and pack registration")
