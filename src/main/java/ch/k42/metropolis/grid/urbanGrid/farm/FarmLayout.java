@@ -367,34 +367,27 @@ final class FarmLayout {
       }
    }
 
-   /** Rare abandoned silo; keep the original 6x6 surface reservation while requiring an 8x8 same-height subsurface envelope. */
+   /** Rare abandoned silo; only the 6x6 surface footprint is reserved. */
    private void planAbandonedSilo(int[][] gy, boolean[][] used) {
       if (this.extra.nextInt(100) >= 4) return;
       final int surfaceFootprint = 6;
-      final int subsurfaceFootprint = 8;
-      // Keep the original 6x6 selection stream and centre calculation. The
-      // two-chunk ring around it is checked for underground paint eligibility,
-      // but is deliberately NOT marked used: fields may remain above the
-      // detached lower facility exactly as before.
+      // Keep the 6x6 footprint and centre calculation; there is no detached underground facility.
       final int side = CELL_CHUNKS - surfaceFootprint + 1;
       int startX = this.extra.nextInt(side), startZ = this.extra.nextInt(side);
       for (int n = 0; n < side * side; n++) {
          int a = (startX + n) % side;
          int c = (startZ + (startX + n) / side) % side;
-         if (a < 1 || c < 1 || a + subsurfaceFootprint - 1 >= CELL_CHUNKS
-                 || c + subsurfaceFootprint - 1 >= CELL_CHUNKS) continue;
-         if (!this.rectFree(gy, used, a - 1, a + subsurfaceFootprint - 2,
-                 c - 1, c + subsurfaceFootprint - 2)) continue;
+         if (a < 1 || c < 1 || a + surfaceFootprint - 1 >= CELL_CHUNKS
+                 || c + surfaceFootprint - 1 >= CELL_CHUNKS) continue;
+         if (!this.rectFree(gy, used, a, a + surfaceFootprint - 1,
+                 c, c + surfaceFootprint - 1)) continue;
          int cx = this.x0 + a * 16 + surfaceFootprint * 8;
          int cz = this.z0 + c * 16 + surfaceFootprint * 8;
          int orientation = this.extra.nextInt(4);
          int hatchState = this.extra.nextInt(4);
-         // The facility is an independent optional roll. When present,
-         // its type is chosen by a second roll: laboratory or fallout shelter.
-         int facilityType = this.extra.nextInt(100) < 65 ? this.extra.nextInt(2) : 2;
          boolean flooded = this.extra.nextInt(100) < 24;
          this.features.add(new FarmAbandonedSilo(cx, cz, gy[a][c], this.seed,
-                 orientation, hatchState, facilityType, flooded));
+                 orientation, hatchState, flooded));
          // Only the original surface silo plot is withheld from crops.
          this.markUsed(used, a, a + surfaceFootprint - 1,
                  c, c + surfaceFootprint - 1);
