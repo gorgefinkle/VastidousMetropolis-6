@@ -60,7 +60,7 @@ final class FarmAbandonedSiloGeometry {
                       boolean flooded) {
         FarmAbandonedSiloGeometry g = new FarmAbandonedSiloGeometry(
                 out, cx, cz, groundY, minY, seed, orientation,
-                hatchIndex, facilityIndex, flooded);
+                hatchIndex, flooded);
         g.paint();
     }
 
