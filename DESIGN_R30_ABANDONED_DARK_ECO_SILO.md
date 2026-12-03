@@ -1,72 +1,46 @@
-# R30 — Abandoned monumental silo and complete lower facility
+# R33 — Abandoned silo with accessible rocket cargo
 
-This branch is a clean rebuild from the R28 integration base. The old R14.42 /
-R28 missile-silo geometry and the failed R29 annex prototype are intentionally
-not reused.
+The silo no longer generates any detached underground facility. The laboratory,
+fallout shelter, lower building, room partitions, furnishings, internal facility
+access, and connector have been removed from the planner and geometry.
 
-## Silo silhouette and surface
+## Retained silo structure
 
-- A monumental circular hatch with six thick, interlocking sliding sectors.
-- Four deterministic states: sealed, ajar, half-open, and jammed.
-- Rust is mottled per panel, with dark mechanical ribs, seized actuator housings
-  and a thick layered collar.
-- When open, the real deep shaft is exposed. No grated cover, security fence,
-  access road, vehicle gate, floodlights, guard post or surface ladder exit.
-- The shaft ladder ends at a protected landing/vestibule under the hatch.
+- Monumental circular hatch with six thick, interlocking sliding sectors.
+- Four deterministic hatch states: sealed, ajar, half-open, and jammed.
+- Weathered cylindrical shaft, reinforced shell and radial buttresses.
+- Corroded hollow missile remnant inside the shaft.
+- Staggered maintenance catwalks and the protected ladder landing beneath the hatch.
+- Optional flooding affects the shaft around the rocket, not the rocket's cargo space.
+- The original road-free surface behavior remains: no driveway, road, gate, fence,
+  guard post, or security perimeter is painted.
 
-## Rebuilt shaft
+## Rocket cargo
 
-- A reinforced, weathered cylindrical shaft with deep structural buttresses.
-- A corroded, hollow missile remnant and a small number of staggered maintenance
-  catwalks tied into the shell by solid support beams.
-- No reuse of the old launch table, four-post gantry, eight-level annular rails,
-  control-room wing or old surface apron.
+The rocket casing has a grounded interior cargo deck and a deliberate lower breach
+so the player can enter it from the shaft. Inside are:
 
-## Separate lower facility
+- One guaranteed top-tier residential loot chest. It bypasses the optional farm
+  chest spawn-odds setting, while still respecting the configured chest-name/loot
+  integration and configured maximum loot level.
+- Four TNT blocks arranged around the chest as a visible secured payload.
+- A water-exclusion radius around the rocket so the flooded variant cannot overwrite
+  the chest, TNT, or cargo deck.
 
-The facility is a separate rectangular building near the lower third of the
-shaft, with a single enclosed connector. It is not embedded in the shaft wall
-and no rooms wrap around the silo.
+## Placement and preservation
 
-All facility types share:
-- an outer blast door, an arrival corridor, a second security door, reception
-  and a large central commons;
-- a director's office, administration/records, briefing room and communications;
-- a mess hall, adjacent full kitchen, staff quarters, washrooms/showers and
-  infirmary;
-- power generation, water filtration, maintenance and general storage.
+The silo keeps its rare 4% selection chance, 6x6-chunk surface footprint,
+orientation selection, hatch-state selection, and optional shaft flooding.
+There is no longer an 8x8 subsurface reservation because no detached facility is
+painted beneath neighboring fields. The farm painter remains chunk-clipped and
+deterministic. Schematic streets and highways are not modified by this feature.
 
-The laboratory type adds wet-lab benches, specimen storage, containment and
-instrumentation/observation. The fallout-shelter type adds hydroponics,
-long-term food stores, water reserves and a furnished recreation/library room.
+## Validation
 
-Rooms include lighting, furniture, equipment, lockers, beds, tables, chairs,
-cabinets, work surfaces, storage and restrained abandonment clutter. This is
-meant to read as a once-occupied facility, not empty rooms with a few blocks.
-
-## Variability and placement
-
-- A lower facility is independently optional (65% selection chance). When
-  present, its type is selected separately as either a laboratory or a
-  fallout shelter; when absent, the shaft and protected landing still build.
-- Hatch state, facility presence/type and flood condition use separate rolls.
-- The flooded state raises water through the lower silo only; the entry and
-  inhabited floors remain above the waterline.
-- The original 6x6-chunk surface reservation and centre calculation are kept.
-  The planner additionally verifies an 8x8 same-height subsurface envelope, but
-  does not mark its outer two-chunk ring used. Existing fields may remain on the
-  surface above the detached lower facility, with no road or security overlay.
-- The surface remains road-free: no access spur, paved approach, fence, gate,
-  guard post, floodlight line or security road is painted around the hatch.
-- The existing farm painter remains chunk-clipped; the new geometry is a pure
-  deterministic function of world seed, site position and selected states.
-
-## Validation status
-
-This is an initial geometry implementation, not visually approved. The Java
-build and geometry probes must pass, then the structure must be inspected in a
-generated Paper 26.2 world. The hatch state silhouettes, shaft visibility,
-protected ladder landing, room connectivity, facility furnishing, flooding,
-and surrounding farm-field preservation all require inspection. Branch growth
-is staged until the exact adjacent road/building cutout pairs have completed;
-branches are not rejected or shortened to work around late cutout edits.
+The R33 source audit verifies facility-generation code is absent, the rocket chest
+is guaranteed and top-tier, TNT is placed inside the rocket, and flooding excludes
+the cargo area. The geometry probe covers all 4 orientations, all 4 hatch states,
+both flood states, deterministic output, build bounds, chest tier and TNT presence.
+The full Java 25 / Paper 26.2 build and release packaging are required before the
+JAR is considered ready to test. In-game inspection is still required to approve
+the visual result.
