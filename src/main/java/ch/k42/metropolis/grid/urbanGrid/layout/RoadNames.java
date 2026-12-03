@@ -114,7 +114,7 @@ public final class RoadNames {
    /** The same world-wide identity is used by every external/intercity connector lane. */
    public static String intercityHighwayName(long seed) {
       long h = mix(seed ^ 0x494E544552434954L);
-      return formatName(h, new String[]{"Xway", "Expy", "Pkwy", "Hwy", "Link", "Route", "Way", "Road"});
+      return formatName(h, new String[]{"Xway", "Expy", "Pkwy", "Hwy", "Link", "Way", "Road", "Blvd"});
    }
 
    /** One identity for every side and corner of a particular city's highway ring. */
