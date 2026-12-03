@@ -5,6 +5,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import ch.k42.metropolis.plugin.ResourcePackContribution;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -210,7 +211,7 @@ public final class MunicipalSignPlacer {
             this.spawnPole(created, anchor, assembly);
             this.spawnClamp(created, anchor, assembly);
 
-            float boardCenterY = baseY + this.configDouble("boardHeight", 2.35, 1.8, 2.8);
+            float boardCenterY = baseY + (float) this.configDouble("boardHeight", 2.35, 1.8, 2.8);
             for (RouteLabel label : labels.values()) {
                 this.spawnBoard(created, anchor, boardCenterY, assembly, label, highway);
             }
