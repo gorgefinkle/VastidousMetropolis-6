@@ -258,4 +258,29 @@ public final class FarmPainter {
          // an unnamed chest is still a usable chest; never let it stop the chunk
       }
    }
+
+   /** Places mandatory structure loot without applying the optional farm-chest spawn odds. */
+   void chestGuaranteed(int x, int y, int z, int facing, int salt, int tier) {
+      if (!this.in(x, z)) {
+         return;
+      }
+      Block block = this.chunk.getBlock(x & 15, y, z & 15);
+      LegacyBlocks.set(block, CHEST, facing);
+      if (!PluginConfig.isChestRenaming()) {
+         return;
+      }
+      try {
+         BlockState state = block.getState();
+         if (state instanceof Chest) {
+            int min = Math.max(1, Math.min(5, PluginConfig.getFarmLootMinLevel()));
+            int max = Math.max(min, Math.min(5, PluginConfig.getFarmLootMaxLevel()));
+            int level = tier <= TIER_LOW ? min : tier >= TIER_TOP ? max
+                    : min + (max - min) / 2;
+            DirtyHacks.setChestName((Chest) state, "\u00a7" + ChatColor.GREEN.getChar() + LootType.RESIDENTIAL.name + "_" + level);
+            state.update();
+         }
+      } catch (Throwable t) {
+         // an unnamed chest is still a usable chest; never let it stop the chunk
+      }
+   }
 }
