@@ -225,14 +225,29 @@ public final class MunicipalSignPlacer {
     }
 
     private void spawnPole(List<Entity> created, Location base, String assembly) {
-        BlockDisplay pole = base.getWorld().spawn(base, BlockDisplay.class);
-        created.add(pole);
-        pole.setBlock(Material.IRON_BLOCK.createBlockData());
-        pole.setTransformation(new Transformation(
-                new Vector3f(0.4375f, 0f, 0.4375f), new Quaternionf(),
-                new Vector3f(0.125f, (float) this.configDouble("poleHeight", 2.0, 1.6, 3.5), 0.125f),
-                new Quaternionf()));
-        this.configureDisplay(pole, assembly, "pole");
+        float height = (float) this.configDouble("poleHeight", 2.0, 1.6, 3.5);
+        if (this.customModelsAvailable) {
+            ItemDisplay pole = base.getWorld().spawn(base, ItemDisplay.class);
+            created.add(pole);
+            ItemStack stack = new ItemStack(Material.PAPER);
+            ItemMeta meta = stack.getItemMeta();
+            meta.setItemModel(new NamespacedKey(this.plugin, "street_sign_pole"));
+            stack.setItemMeta(meta);
+            pole.setItemStack(stack);
+            pole.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            pole.setTransformation(new Transformation(
+                    new Vector3f(), new Quaternionf(),
+                    new Vector3f(1f, height, 1f), new Quaternionf()));
+            this.configureDisplay(pole, assembly, "pole");
+        } else {
+            BlockDisplay pole = base.getWorld().spawn(base, BlockDisplay.class);
+            created.add(pole);
+            pole.setBlock(Material.IRON_BLOCK.createBlockData());
+            pole.setTransformation(new Transformation(
+                    new Vector3f(0.4375f, 0f, 0.4375f), new Quaternionf(),
+                    new Vector3f(0.125f, height, 0.125f), new Quaternionf()));
+            this.configureDisplay(pole, assembly, "pole");
+        }
     }
 
     private void spawnClamp(List<Entity> created, Location base, String assembly) {
