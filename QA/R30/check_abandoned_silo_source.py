@@ -23,7 +23,7 @@ assert "chest(0, bottom + 2, 0, 2, 7319, TIER_TOP);" in geometry
 assert "painter.chestGuaranteed(x, y, z, facing, salt, tier);" in feature
 painter = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmPainter.java").read_text()
 assert "void chestGuaranteed(" in painter
-guaranteed = painter.split("void chestGuaranteed(", 1)[1].split("\\n   }", 1)[0]
+guaranteed = painter.split("void chestGuaranteed(", 1)[1]
 assert "isChestRenaming" not in guaranteed
 assert "put(p[0], bottom + 2, p[1], TNT, 0);" in geometry
 assert "radius > 5.2" in geometry
