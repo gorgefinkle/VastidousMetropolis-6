@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.49-R33-Silo-Rocket-Loot-DEV</version>
+    <version>0.1.50-R34-Route-Names-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R33 silo rocket loot)</name>
-    <description>R33 rocket cargo; no underground silo facility; retains R31 port ordering, R30 silo and cutout-first branch growth</description>
+    <name>Metropolis for Paper 26.2 (R34 road and highway names)</name>
+    <description>R34 directional street names and vanilla intersection signs; retains R33 rocket cargo, R31 port ordering and branch integrity</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R33_Silo_Rocket_Loot_DEV</finalName>
+        <finalName>Metropolis_R34_Road_Names_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
