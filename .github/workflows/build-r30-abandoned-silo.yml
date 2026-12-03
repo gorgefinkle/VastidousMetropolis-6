@@ -1,4 +1,4 @@
-name: R30 abandoned silo rebuild and branch integrity
+name: R34 street and highway names, signs, and branch integrity
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - fix/port-selection-after-road-dissolution
       - fix/greenhouse-research-decoration-y-offset
       - rework/silo-rocket-loot-no-underground-facility
+      - feature/r34-route-street-names-and-signs
   pull_request:
     branches:
       - fix/r28-guaranteed-bloomlands-willow-root
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution' || github.head_ref == 'fix/greenhouse-research-decoration-y-offset' || github.ref_name == 'fix/greenhouse-research-decoration-y-offset' || github.head_ref == 'rework/silo-rocket-loot-no-underground-facility' || github.ref_name == 'rework/silo-rocket-loot-no-underground-facility'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.ref_name == 'feature/r30-abandoned-dark-eco-silo-rebuild' || github.head_ref == 'rework/r30-cutout-first-growth-and-optional-facility' || github.ref_name == 'rework/r30-cutout-first-growth-and-optional-facility' || github.head_ref == 'fix/port-selection-after-road-dissolution' || github.ref_name == 'fix/port-selection-after-road-dissolution' || github.head_ref == 'fix/greenhouse-research-decoration-y-offset' || github.ref_name == 'fix/greenhouse-research-decoration-y-offset' || github.head_ref == 'rework/silo-rocket-loot-no-underground-facility' || github.ref_name == 'rework/silo-rocket-loot-no-underground-facility' || github.head_ref == 'feature/r34-route-street-names-and-signs' || github.ref_name == 'feature/r34-route-street-names-and-signs'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -42,6 +43,19 @@ jobs:
       - name: Verify research greenhouse decoration coordinates
         run: python3 QA/R32/check_greenhouse_decoration_coordinates.py
 
+      - name: Verify directional street and highway naming/sign overlays
+        run: python3 QA/R34/check_road_names_and_signs.py
+
+      - name: Compile and run directional street/highway naming probe
+        run: |
+          mkdir -p target/qa-r34
+          javac -d target/qa-r34 \\
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/enums/RoadType.java \\
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/highway/HighwayNetwork.java \\
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/RoadNames.java \\
+            QA/R34/RoadNamesProbe.java
+          java -Xmx1g -cp target/qa-r34 ch.k42.metropolis.grid.urbanGrid.layout.RoadNamesProbe
+
       - name: Verify new silo planner and road-free surface design
         run: python3 QA/R30/check_abandoned_silo_source.py
 
@@ -63,9 +77,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R33_Silo_Rocket_Loot_DEV.jar"
+          JAR="target/Metropolis_R34_Road_Names_DEV.jar"
           RELEASE_ZIP="target/Metropolis_R33_Silo_Rocket_Loot_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R33_Silo_Rocket_Loot_Source.zip"
+          SOURCE_ZIP="target/Metropolis_R34_Road_Names_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -89,7 +103,7 @@ jobs:
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R33-DEV
+          name: Metropolis-R34-DEV
           path: |
             target/Metropolis_R33_Silo_Rocket_Loot_DEV.zip
             target/Metropolis_R33_Silo_Rocket_Loot_Source.zip
