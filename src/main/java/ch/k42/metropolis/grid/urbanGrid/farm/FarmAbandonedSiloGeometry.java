@@ -233,11 +233,10 @@ final class FarmAbandonedSiloGeometry {
                     put(u, y, v, material, data);
                 }
             }
-            // A deliberate lower access breach lets the player enter the hollow casing.
-            if (u == 3 && v == 0 && y >= bottom + 1 && y <= bottom + 4) {
-                put(u, y, v, AIR, 0);
-            }
         }
+        // A deliberate lower access breach lets the player enter the hollow casing.
+        for (int y = bottom + 1; y <= bottom + 4; y++) put(4, y, 0, AIR, 0);
+
         for (int u = -7; u <= 7; u++) {
             for (int v = -7; v <= 7; v++) {
                 double d = Math.hypot(u, v);
