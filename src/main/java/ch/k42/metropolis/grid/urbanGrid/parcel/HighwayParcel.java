@@ -10,6 +10,8 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayPieces;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
+import ch.k42.metropolis.grid.urbanGrid.layout.RoadNames;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.minions.Minions;
 import ch.k42.metropolis.plugin.PluginConfig;
@@ -85,6 +87,9 @@ public class HighwayParcel extends StreetParcel {
    @Override
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
       if (generator.getWorld() != null) {
+         RoadSignPainter.paint(chunk, generator.getWorldSeed(),
+                 RoadNames.highwayIntersectionNamesAt(generator.getWorldSeed(),
+                         HighwayNetworks.forSeed(generator.getWorldSeed()), this.chunkX, this.chunkZ));
          generator.getWorld().refreshChunk(chunk.getX(), chunk.getZ());
       }
 
