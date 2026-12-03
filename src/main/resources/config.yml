@@ -28,6 +28,16 @@ generator:
   maxCachedGridTiles: 1000
   enableChestRenaming: true
   enableSpawnerPlacing: true
+  streetSigns:
+    enabled: true                         # Metropolis-owned municipal sign assemblies on city-street and highway junctions
+    font: "minecraft:default"             # resource-pack font identifier used by both faces of every plate
+    textColor: "#FFFFFF"                  # hexadecimal lettering color
+    textScale: 0.86                       # lettering scale before long-name fit is applied
+    minimumPlateLength: 1.6               # blocks; dynamic board width never goes below this
+    maximumPlateLength: 8.5               # blocks; long names wrap to two lines rather than being clipped
+    poleHeight: 3.05                      # blocks above pavement
+    boardHeight: 2.35                     # blocks above the pavement surface
+    viewRange: 1.0                        # display entity view-range multiplier
 
   enableLandmarkDistricts: true                       # this is for schematics so large they would never get picked for placement. it creates its own district around the "landmark"
   landmarkAttemptChancePercent: 100
