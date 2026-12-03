@@ -6,10 +6,8 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -74,7 +72,9 @@ public final class MunicipalSignPlacer {
         if (world.getEnvironment() != World.Environment.NORMAL) return 0;
 
         int chunkX = chunk.getX(), chunkZ = chunk.getZ();
-        RoadType piece = grid.roadShapes().roadTypeAt(chunkX, chunkZ);
+        var shapes = grid.roadShapes();
+        if (shapes == null) return 0;
+        RoadType piece = shapes.roadTypeAt(chunkX, chunkZ);
         if (piece == null) return 0;
         boolean highway = piece.name().startsWith("HIGHWAY_");
         boolean street = piece.name().startsWith("STREET_");
@@ -89,7 +89,7 @@ public final class MunicipalSignPlacer {
 
         List<SignPlan> plans = new ArrayList<>();
         if (deadEnd) {
-            int direction = Integer.numberOfTrailingZeros(open);
+            int direction = 1 << Integer.numberOfTrailingZeros(open);
             Map<String, RouteLabel> labels = new LinkedHashMap<>();
             RouteLabel label = route(world, chunkX, chunkZ, direction, highway);
             if (label != null) labels.put(label.id, label);
@@ -129,7 +129,7 @@ public final class MunicipalSignPlacer {
 
     private RouteLabel route(World world, int x, int z, int direction, boolean highway) {
         if (highway) {
-            HighwayRouteNames.Route route = HighwayRouteNames.routeAt(world, x, z, direction);
+            HighwayRouteNames.Route route = HighwayRouteNames.routeAt(world, x, z, directionIndex(direction));
             if (route == null) return null;
             return new RouteLabel(route.id(), route.name(), direction == PieceOpenness.E || direction == PieceOpenness.W);
         }
@@ -239,7 +239,7 @@ public final class MunicipalSignPlacer {
         created.add(clamp);
         clamp.setBlock(Material.BLACKSTONE.createBlockData());
         clamp.setTransformation(new Transformation(
-                new Vector3f(0.25f, 2.42f, 0.25f), new Quaternionf(),
+                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 2.35, 1.8, 2.8), 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
         this.configureDisplay(clamp, assembly, "clamp");
     }
@@ -280,14 +280,14 @@ public final class MunicipalSignPlacer {
             Vector3f scale = label.axisX
                     ? new Vector3f(0.11f, plateHeight, plateWidth)
                     : new Vector3f(plateWidth, plateHeight, 0.11f);
-            board.setTransformation(new Transformation(translation, new Quaternionf().rotateY(yRotation), scale, new Quaternionf()));
+            board.setTransformation(new Transformation(translation, new Quaternionf(), scale, new Quaternionf()));
             board.setBillboard(Display.Billboard.FIXED);
             this.configureDisplay(board, assembly, "plate-" + label.id);
         }
 
-        float fontScale = text.fontScale * (float) this.configDouble("textScale", 0.86, 0.55, 1.25);
-        float normalX = label.axisX ? (float) Math.sin(yRotation) : 0f;
-        float normalZ = label.axisX ? -(float) Math.cos(yRotation) : -1f;
+        float fontScale = text.fontScale;
+        float normalX = label.axisX ? -(float) Math.sin(yRotation) : 0f;
+        float normalZ = (float) Math.cos(yRotation);
         float facingX = normalX * 0.08f;
         float facingZ = normalZ * 0.08f;
         this.spawnText(created, anchor, centerY, facingX, facingZ, yaw, text, fontScale, assembly, label, "front");
@@ -306,7 +306,6 @@ public final class MunicipalSignPlacer {
         display.setAlignment(TextDisplay.TextAlignment.CENTER);
         display.setLineWidth(2048);
         display.setDefaultBackground(false);
-        display.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0));
         display.setTextOpacity((byte) 255);
         display.setSeeThrough(false);
         display.setShadowed(false);
