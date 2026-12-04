@@ -13,8 +13,11 @@ signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSign
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 plugin_yml = read("src/main/resources/plugin.yml")
 
-expected_version = "0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV"
-assert f"version: {expected_version}" in plugin_yml
+expected_versions = (
+    "0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV",
+    "0.1.60-R44-Morphomos-Corner-Road-Cleanup-DEV",
+)
+assert any(f"version: {version}" in plugin_yml for version in expected_versions)
 for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimeter",
                   "growthWaitIndex", "ParcelDepth", "GrowthTimeout"):
     assert forbidden not in decay, f"obsolete parcel scan/wait path remains: {forbidden}"
