@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.63-R47-Schematic-Plotworld</version>
+    <version>0.1.66-R50-Plotworld-Hardening</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R47 isolated schematic plotworld catalogue)</name>
-    <description>R47 adds an isolated one-per-source schematic plotworld catalogue on top of R46 and R45 fixes</description>
+    <name>Metropolis for Paper 26.2 (R50 schematic plotworld hardening)</name>
+    <description>R50 hardens the schematic plotworld inventory and preflight</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R47_Schematic_Plotworld_DEV</finalName>
+        <finalName>Metropolis_R50_Plotworld_Hardening_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
