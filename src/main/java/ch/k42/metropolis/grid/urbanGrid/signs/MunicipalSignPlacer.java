@@ -330,8 +330,8 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * The display-built mast must not occupy an authored block. Older R45 chain segments
-     * are tolerated during migration and are simply hidden inside the thicker new mast.
+     * The display-built mast must not overwrite authored blocks. Existing R45 chain
+     * segments are tolerated during migration and will be covered by the new visible mast.
      */
     private boolean postSpaceClear(World world, int x, int baseY, int z) {
         Material first = world.getBlockAt(x, baseY, z).getType();
@@ -371,7 +371,16 @@ public final class MunicipalSignPlacer implements Listener {
                             || Math.abs(interaction.getInteractionHeight() - 1.25f) > 0.01f) return false;
                     hitboxes++;
                 } else if (part != null && part.startsWith("text-" + label.id + "-face-")
-                        && entity instanceof T    private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
+                        && entity instanceof TextDisplay) {
+                    textFaces++;
+                }
+            }
+            if (panels != 1 || frames != 4 || hitboxes != 4 || textFaces != 2) return false;
+        }
+        return true;
+    }
+
+    private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
                                    Map<String, RouteLabel> labels, boolean highway) {
         List<Entity> owned = new ArrayList<>();
         for (Entity entity : chunk.getEntities()) {
@@ -398,7 +407,7 @@ public final class MunicipalSignPlacer implements Listener {
         List<Entity> created = new ArrayList<>();
         try {
             Location anchor = new Location(world, blockX, baseY, blockZ);
-            this.spawnPostStructure(created, anchor, assembly, orderedLabels.size());
+            this.spawnPostStructure(created, anchor, orderedLabels.size());
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
                 int boardY = baseY + 2 + i;
@@ -410,8 +419,6 @@ public final class MunicipalSignPlacer implements Listener {
             for (Entity entity : created) {
                 entity.getPersistentDataContainer().set(this.revisionKey, PersistentDataType.STRING, revision);
             }
-
-            // Replace only this assembly after the complete, visible block-display and text assembly exists.
             for (Entity entity : owned) entity.remove();
             return true;
         } catch (RuntimeException failure) {
@@ -423,7 +430,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    /** Fingerprint names and visual settings so a repopulate refreshes only our own outdated assemblies. */
     /** Fingerprint route labels and visible vanilla-block geometry for idempotent refreshes. */
     private String revisionSignature(Map<String, RouteLabel> labels, boolean highway) {
         StringBuilder value = new StringBuilder(highway ? "highway" : "street");
@@ -437,14 +443,14 @@ public final class MunicipalSignPlacer implements Listener {
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
-    private void spawnPostStructure(List<Entity> created, Location base, String assembly, int boardCount) {
+    private void spawnPostStructure(List<Entity> created, Location base, int boardCount) {
         BlockDisplay footing = base.getWorld().spawn(base, BlockDisplay.class);
         created.add(footing);
         footing.setBlock(Material.STONE_SLAB.createBlockData());
         footing.setTransformation(new Transformation(
                 new Vector3f(0.075f, 0f, 0.075f), new Quaternionf(),
                 new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
-        this.configureDisplay(footing, assembly, "post-footing", null);
+        this.configureDisplay(footing, null, "post-footing", null);
 
         float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.0f;
         BlockDisplay mast = base.getWorld().spawn(base, BlockDisplay.class);
@@ -453,7 +459,7 @@ public final class MunicipalSignPlacer implements Listener {
         mast.setTransformation(new Transformation(
                 new Vector3f(0.42f, 0.25f, 0.42f), new Quaternionf(),
                 new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
-        this.configureDisplay(mast, assembly, "post-mast", null);
+        this.configureDisplay(mast, null, "post-mast", null);
 
         BlockDisplay clamp = base.getWorld().spawn(base, BlockDisplay.class);
         created.add(clamp);
@@ -461,7 +467,7 @@ public final class MunicipalSignPlacer implements Listener {
         clamp.setTransformation(new Transformation(
                 new Vector3f(0.25f, 0.5f + mastHeight - 0.06f, 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
-        this.configureDisplay(clamp, assembly, "post-clamp", null);
+        this.configureDisplay(clamp, null, "post-clamp", null);
     }
 
     private void spawnBlockDisplay(List<Entity> created, Location center, Material material,
@@ -471,8 +477,7 @@ public final class MunicipalSignPlacer implements Listener {
         created.add(display);
         display.setBlock(material.createBlockData());
         display.setRotation(yaw, 0f);
-        display.setTransformation(new Transformation(
-                translation, new Quaternionf(), scale, new Quaternionf()));
+        display.setTransformation(new Transformation(translation, new Quaternionf(), scale, new Quaternionf()));
         this.configureDisplay(display, assembly, part, wing);
     }
 
@@ -488,26 +493,20 @@ public final class MunicipalSignPlacer implements Listener {
 
         this.spawnBlockDisplay(created, center, Material.LIME_CONCRETE, boardYaw,
                 new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
-                new Vector3f(width, height, thickness),
-                assembly, "board-panel-" + label.id, label.id);
+                new Vector3f(width, height, thickness), assembly, "board-panel-" + label.id, label.id);
         this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
                 new Vector3f(-width / 2f, height / 2f - frame, -thickness / 2f),
-                new Vector3f(width, frame, thickness),
-                assembly, "board-frame-" + label.id + "-top", label.id);
+                new Vector3f(width, frame, thickness), assembly, "board-frame-" + label.id + "-top", label.id);
         this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
                 new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
-                new Vector3f(width, frame, thickness),
-                assembly, "board-frame-" + label.id + "-bottom", label.id);
+                new Vector3f(width, frame, thickness), assembly, "board-frame-" + label.id + "-bottom", label.id);
         this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
                 new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
-                new Vector3f(frame, height, thickness),
-                assembly, "board-frame-" + label.id + "-left", label.id);
+                new Vector3f(frame, height, thickness), assembly, "board-frame-" + label.id + "-left", label.id);
         this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
                 new Vector3f(width / 2f - frame, -height / 2f, -thickness / 2f),
-                new Vector3f(frame, height, thickness),
-                assembly, "board-frame-" + label.id + "-right", label.id);
+                new Vector3f(frame, height, thickness), assembly, "board-frame-" + label.id + "-right", label.id);
 
-        // Four adjoining, invisible hitboxes cover the full 3-block board length and 1.25-block height.
         for (int i = 0; i < 4; i++) {
             float offset = (i - 1.5f) * 0.75f;
             Location hitLocation = center.clone();
@@ -516,7 +515,7 @@ public final class MunicipalSignPlacer implements Listener {
             Interaction hitbox = hitLocation.getWorld().spawn(hitLocation, Interaction.class);
             created.add(hitbox);
             hitbox.setInteractionWidth(0.75f);
-            hitbox.setInteractionHeight(1.25f);
+            hitbox.setInteractionHeight(height);
             hitbox.setResponsive(true);
             hitbox.setPersistent(true);
             hitbox.setVisibleByDefault(true);
