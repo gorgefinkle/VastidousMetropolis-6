@@ -1838,26 +1838,6 @@ public class PluginConfig {
    public static double  getVerticalLootDelineation() { return verticalLootDelineation; }
 
    // -------------------------------------------------------------------------
-   // Street/highway variant filtering (purely aesthetic -- roads/highways
-   // place correctly either way; this just controls which look gets used)
-   // -------------------------------------------------------------------------
-
-   private static final String pathClearStreetsOnly = "generator.clearStreetsOnly";
-   private static boolean clearStreetsOnly = false;
-
-   /**
-    * When true, street/highway schematics whose buildName or file path
-    * contains "OBSTRUCT" (case-insensitive) are skipped at import time
-    * entirely -- never cached, never a selectable candidate. Purely a
-    * visual preference between damaged/rubble-strewn "obstruct" variants
-    * and clean "clear" ones; not tied to any placement bug, since both
-    * kinds place correctly.
-    */
-   public static boolean isClearStreetsOnly() {
-      return clearStreetsOnly;
-   }
-
-   // -------------------------------------------------------------------------
    // New City mode (master toggle -- see the override block at the end of
    // loadFromFile() for what this actually forces)
    // -------------------------------------------------------------------------
@@ -1884,9 +1864,6 @@ public class PluginConfig {
     *     individual settings, without needing to touch anything else
     *     (branchMaxCount, slimeMaxLength, vineMaxLength, the various chance percentages,
     *     etc. -- all become moot once their governing scale is 0).
-    *   - clearStreetsOnly forced true (only clean, non-"OBSTRUCT" street/
-    *     highway variants get imported)
-    *
     * Individual config.yml values for all of the above are left
     * unmodified on disk -- this only overrides what ends up in memory at
     * runtime, so turning newCityMode back off later restores whatever
@@ -2301,8 +2278,6 @@ public class PluginConfig {
       enableVerticalLootBias  = cfg.getBoolean(pathEnableVerticalLootBias,  enableVerticalLootBias);
       verticalLootMaxDistance = cfg.getInt(pathVerticalLootMaxDistance,      verticalLootMaxDistance);
       verticalLootDelineation = cfg.getDouble(pathVerticalLootDelineation,   verticalLootDelineation);
-      clearStreetsOnly = cfg.getBoolean(pathClearStreetsOnly, clearStreetsOnly);
-
       newCityMode = cfg.getBoolean(pathNewCityMode, newCityMode);
       if (newCityMode) {
          // Deliberately applied last, after every value above has already
@@ -2315,8 +2290,7 @@ public class PluginConfig {
          masterGrowthIntensity = 0;
          masterBranchIntensity = 0;
          masterVineIntensity = 0;
-         clearStreetsOnly = true;
-         Minions.i("newCityMode enabled -- decay/growth/vines forced to 0 and clearStreetsOnly forced on for a pristine, undecayed city.");
+         Minions.i("newCityMode enabled -- decay/growth/vines forced to 0 for a pristine, undecayed city.");
       }
    }
 
