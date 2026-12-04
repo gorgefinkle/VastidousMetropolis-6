@@ -46,10 +46,19 @@ final class RuralBoundaryLinks {
     private static boolean street(WorldLayout.Domain d,int x,int z) {
         return d.kindAt(x,z)==WorldLayout.STREET;
     }
-    private static boolean sameContextOpposite(WorldLayout.Domain d,int x,int z) {
-        ContextType w=blockContext(d,x-1,z),e=blockContext(d,x+1,z);
-        ContextType n=blockContext(d,x,z-1),s=blockContext(d,x,z+1);
-        return w!=null&&w==e && w.isMorphomos() || n!=null&&n==s && n.isMorphomos();
+    private static int boundaryFamilyAt(WorldLayout.Domain d,int x,int z) {
+        int kind=d.kindAt(x,z);
+        if(kind==WorldLayout.ZONE || kind==WorldLayout.NATURAL)
+            return MorphomosBoundaryFamily.NATURAL;
+        if(kind==WorldLayout.BLOCK)
+            return MorphomosBoundaryFamily.of(blockContext(d,x,z));
+        return MorphomosBoundaryFamily.NONE;
+    }
+    private static boolean sameFamilyOpposite(WorldLayout.Domain d,int x,int z) {
+        int w=boundaryFamilyAt(d,x-1,z),e=boundaryFamilyAt(d,x+1,z);
+        int n=boundaryFamilyAt(d,x,z-1),s=boundaryFamilyAt(d,x,z+1);
+        return MorphomosBoundaryFamily.sameFamily(w,e)
+                || MorphomosBoundaryFamily.sameFamily(n,s);
     }
 
     static int protect(WorldLayout.Domain d,WorldLayout.Mask water) {
@@ -58,7 +67,7 @@ final class RuralBoundaryLinks {
             if(direct(d,water,x,z))direct.add(key(x,z));
         Set<Long> protectedRoads=new HashSet<>(direct);
         for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++) {
-            if(!street(d,x,z)||direct.contains(key(x,z))||sameContextOpposite(d,x,z))continue;
+            if(!street(d,x,z)||direct.contains(key(x,z))||sameFamilyOpposite(d,x,z))continue;
             boolean west=direct.contains(key(x-1,z));
             boolean east=direct.contains(key(x+1,z));
             boolean north=direct.contains(key(x,z-1));
