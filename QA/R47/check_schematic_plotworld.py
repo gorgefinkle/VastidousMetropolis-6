@@ -21,7 +21,7 @@ assert "new CavePopulator(world.getSeed())" in generator
 assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
 assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
-assert "MetropolisGenerator" not in generator
+assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
 
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
