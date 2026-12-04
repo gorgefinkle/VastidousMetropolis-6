@@ -1,8 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Protect ALREADY PLANNED street pieces along a countryside/wilderness
@@ -43,15 +41,6 @@ final class RuralBoundaryLinks {
             || farm(d,x+1,z)&&wilderness(d,water,x-1,z)
             || farm(d,x-1,z)&&wilderness(d,water,x+1,z);
     }
-    private static boolean street(WorldLayout.Domain d,int x,int z) {
-        return d.kindAt(x,z)==WorldLayout.STREET;
-    }
-    private static boolean sameContextOpposite(WorldLayout.Domain d,int x,int z) {
-        ContextType w=blockContext(d,x-1,z),e=blockContext(d,x+1,z);
-        ContextType n=blockContext(d,x,z-1),s=blockContext(d,x,z+1);
-        return w!=null&&w==e && w.isMorphomos() || n!=null&&n==s && n.isMorphomos();
-    }
-
     static int protect(WorldLayout.Domain d,WorldLayout.Mask water) {
         // Only a street cell that independently separates FARM from
         // wilderness is a mandatory rural boundary road. Do not propagate
