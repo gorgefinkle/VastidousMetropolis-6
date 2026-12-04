@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.58-R42-Blockbench-Municipal-Sign-Model-DEV
+version: 0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R42 Blockbench municipal sign; R41 hidden carriers; R40 road fix; R39 branch readiness
+description: Metropolis (1927) — R43 flag-driven growth, shutdown safety, creek rollback and municipal sign fixes
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'

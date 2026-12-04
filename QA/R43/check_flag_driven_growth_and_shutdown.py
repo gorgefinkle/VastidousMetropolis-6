@@ -11,7 +11,10 @@ overflow = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/Schematic
 plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+plugin_yml = read("src/main/resources/plugin.yml")
 
+expected_version = "0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV"
+assert f"version: {expected_version}" in plugin_yml
 for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimeter",
                   "growthWaitIndex", "ParcelDepth", "GrowthTimeout"):
     assert forbidden not in decay, f"obsolete parcel scan/wait path remains: {forbidden}"
