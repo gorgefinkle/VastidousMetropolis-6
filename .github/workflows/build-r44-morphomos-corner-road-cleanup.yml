@@ -80,7 +80,7 @@ jobs:
           cp Metropolis_R44_Morphomos_Corner_Road_Cleanup_SOURCE.zip package/
           (cd package && zip -q ../Metropolis_R44_Morphomos_Corner_Road_Cleanup_DEV_PACKAGE.zip ./*)
           unzip -Z1 Metropolis_R44_Morphomos_Corner_Road_Cleanup_DEV_PACKAGE.zip | sort > package-files.txt
-          printf '%s\\n' \
+          printf '%s\n' \
             Metropolis_R44_Morphomos_Corner_Road_Cleanup_DEV.jar \
             Metropolis_R44_Morphomos_Corner_Road_Cleanup_SOURCE.zip | sort > expected-files.txt
           diff -u expected-files.txt package-files.txt
