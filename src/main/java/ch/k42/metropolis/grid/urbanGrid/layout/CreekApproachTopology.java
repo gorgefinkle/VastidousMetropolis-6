@@ -4,8 +4,9 @@ import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 
 /**
  * Pure reciprocal-road check shared by creek approach selection and bridge pruning.
- * Neighbour masks are ordered N, E, S, W. Excluded sides are normally the
- * candidate bridge deck, so the deck itself cannot masquerade as a shore road.
+ * Neighbour masks are ordered N, E, S, W and each value is the neighbour's
+ * own N/E/S/W mask. Excluded sides are normally the candidate bridge deck,
+ * so the deck itself cannot masquerade as a shore road.
  */
 public final class CreekApproachTopology {
     private static final int[] SIDE = {
