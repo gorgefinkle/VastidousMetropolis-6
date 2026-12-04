@@ -209,4 +209,4 @@ must("clearStreetsOnly" not in plugin_config
      and "clearStreetsOnly" not in config_yml,
      "obsolete clearStreetsOnly toggle and New City auto-override must be removed")
 
-print("PASS R51: physical ROAD/HIGHWAY sign blocks, plot select/save, context tags, Clear build tag and per-RoadType fallback")
+print("PASS R52: physical ROAD/HIGHWAY sign blocks, context/Clear tags, chunked square plotworld, soil/stone ground and future lots")
