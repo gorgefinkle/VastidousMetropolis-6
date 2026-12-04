@@ -4428,7 +4428,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
             // the sloped bank), so the bridge never consumes land-side roads.
             java.util.List<int[]> negative = this.creekApproachPath(band, a, firstWet - 1);
             java.util.List<int[]> positive = this.creekApproachPath(band, a, lastWet + 1);
-            if (negative == null || positive == null) continue;
+            if (negative == null || positive == null) {
+               Minions.dRiver("CREEK CROSSING REJECT tile=(%d,%d) along=%d negativeApproach=%s positiveApproach=%s",
+                       this.root.X, this.root.Y, a, negative == null ? "NO_CONNECTED_LANDING" : "connected",
+                       positive == null ? "NO_CONNECTED_LANDING" : "connected");
+               continue;
+            }
             boolean clear = true;
             for (int c = firstWet; c <= lastWet; c++) {
                int x = band.alongZ ? c : a, z = band.alongZ ? a : c;
@@ -4901,6 +4906,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // creekRoadCells, making the origin T-junction impossible to attach.
          if ((p instanceof RoadParcel || p instanceof HighwayParcel)
                  && (this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
+                     || this.hasReciprocalPlannedRoadNeighbour(x, z)
                      || this.creekOriginJunctionRoad(band, x, z))) {
             java.util.List<int[]> path = new java.util.ArrayList<int[]>();
             long current = cellKey(x, z);
@@ -4932,6 +4938,49 @@ public class UrbanGrid extends Grid implements DistrictHost {
          }
       }
       return null;
+   }
+
+   /**
+    * A creek approach may terminate at a short but valid planned street.
+    * The former six-cell roadLeadsSomewhere() threshold incorrectly rejected
+    * small, legitimate intersections (including a corner that connects to a
+    * perpendicular street) and left both road ends pointing into creek water.
+    * Validate the anchor against a reciprocal road edge in the immutable
+    * road plan or the already materialized parcel graph instead. This is a
+    * local topology check; it does not treat an arbitrary isolated RoadParcel
+    * as a valid landing and does not generate neighbouring tiles.
+    */
+   private boolean hasReciprocalPlannedRoadNeighbour(int x, int z) {
+      ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
+      Parcel here = this.peekParcel(x, z);
+      int mine = this.openSides(here);
+      if (mine < 0 && shapes != null && shapes.covers(x, z)) {
+         RoadType planned = shapes.roadTypeAt(x, z);
+         if (planned != null) mine = ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(planned);
+      }
+      if (mine < 0) return false;
+
+      final int[] dx = {0, 1, 0, -1};
+      final int[] dz = {-1, 0, 1, 0};
+      final int[] side = {
+         ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.N,
+         ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.E,
+         ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.S,
+         ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.W
+      };
+      for (int i = 0; i < 4; i++) {
+         if ((mine & side[i]) == 0) continue;
+         int nx = x + dx[i], nz = z + dz[i];
+         Parcel neighbour = this.peekParcel(nx, nz);
+         int theirs = this.openSides(neighbour);
+         if (theirs < 0 && shapes != null && shapes.covers(nx, nz)) {
+            RoadType planned = shapes.roadTypeAt(nx, nz);
+            if (planned != null) theirs = ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(planned);
+         }
+         if (theirs >= 0 && (theirs & ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opposite(side[i])) != 0)
+            return true;
+      }
+      return false;
    }
 
    /** One terrain ownership rule for creek bridge approaches. Natural ground
