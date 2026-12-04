@@ -11,6 +11,7 @@ pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 
 def must(condition: bool, message: str) -> None:
     if not condition:
@@ -19,8 +20,10 @@ def must(condition: bool, message: str) -> None:
 version = "0.1.64-R48-Visible-Municipal-Signs"
 must(f"version: {version}" in plugin_yml and f"<version>{version}</version>" in pom,
      "plugin.yml and Maven must identify R48")
-must("load: startup" in plugin_yml and "softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]" in plugin_yml,
-     "existing startup and compatibility dependencies must remain unchanged")
+must("load: startup" in plugin_yml and "softdepend: [WorldEdit, LodServerSupport]" in plugin_yml,
+     "startup and only the still-required compatibility dependencies must remain")
+must("ResourcePackManager" not in plugin_yml and "ResourcePackContribution.install(this)" not in plugin,
+     "the obsolete municipal-sign model pack must no longer be registered or required")
 
 # The renderer must not use resource-pack status to decide whether any sign part is sent.
 for forbidden in ("ResourcePackContribution", "PlayerResourcePackStatusEvent", "PlayerChunkLoadEvent",
