@@ -1,4 +1,4 @@
-name: R35 municipal street signs and route topology
+name: R36 municipal signs and creek road repair
 
 on:
   push:
@@ -58,9 +58,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R35_Municipal_Street_Signs_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R35_Municipal_Street_Signs_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R35_Municipal_Street_Signs_Source.zip"
+          JAR="target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -70,21 +70,21 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R35_Municipal_Street_Signs_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R36_Municipal_Signs_Creek_Road_Repair_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
           archive = "target/Metropolis_R35_Municipal_Street_Signs_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R35_Municipal_Street_Signs_DEV.jar"], entries
+          assert entries == ["Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R35-Municipal-DEV
+          name: Metropolis-R36-Municipal-Signs-Creek-Road-Repair
           path: |
             target/Metropolis_R35_Municipal_Street_Signs_DEV.zip
             target/Metropolis_R35_Municipal_Street_Signs_Source.zip
