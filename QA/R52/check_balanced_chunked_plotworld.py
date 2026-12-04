@@ -68,8 +68,8 @@ must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
      "filler pass must protect each active/reserved plot footprint from repainting")
 
 # R51 and failed R52 worlds are left in place; R52.1 uses a clean world folder to avoid overwriting edits.
-must('"MetropolisPlotworld_R52_1"' in command,
-     "R52.1 must use a clean workspace name and preserve the failed R52 world folder")
+must('"MetropolisPlotworld_R52_2"' in command,
+     "R52.2 must use a clean workspace name and preserve the failed R52 world folder")
 
 # v4 adds explicitly indexable unclaimed plots while keeping v3 read compatibility.
 must('"v4"' in index and '"v3"' in index and '"UNCLAIMED"' in index,
