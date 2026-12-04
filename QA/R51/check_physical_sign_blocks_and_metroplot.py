@@ -122,8 +122,10 @@ must("ForwardExtentCopy" in metroplot and "setCopyingEntities(false)" in metropl
 must("schematics" in metroplot and "schematicType" in metroplot and "context" in metroplot
      and "roadType" in metroplot,
      "new CONFIG.json wizard must write the actual SchematicConfig schema")
-must('resolve("unincorporated-schematics")' in metroplot
-     and 'resolve("cache")' not in metroplot,
+save_method = metroplot[metroplot.index("private void saveSelected"):metroplot.index("private void tag(")]
+must("unincorporatedFolder()" in save_method and "cache" not in save_method,
      "schematic saves must use their own unincorporated folder and never target the live cache")
+must('resolve("unincorporated-schematics")' in metroplot,
+     "the save destination must remain separate from the active import/cache folders")
 
 print("PASS R51: physical ROAD/HIGHWAY sign blocks, exact markers, plot select/save, context tags and new CONFIG.json wizard")
