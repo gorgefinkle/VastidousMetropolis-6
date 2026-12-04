@@ -430,7 +430,7 @@ public final class MunicipalSignPlacer {
         int count = 0;
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c != '\\n' && c != ' ') count += glyphRectangles(c).size();
+            if (c != '\n' && c != ' ') count += glyphRectangles(c).size();
         }
         return count;
     }
@@ -473,6 +473,7 @@ public final class MunicipalSignPlacer {
             case '7' -> new String[]{"11111","00001","00010","00100","01000","01000","01000"};
             case '8' -> new String[]{"01110","10001","10001","01110","10001","10001","01110"};
             case '9' -> new String[]{"01110","10001","10001","01111","00001","00001","01110"};
+            case ' ' -> new String[]{"00000","00000","00000","00000","00000","00000","00000"};
             case '-' -> new String[]{"00000","00000","00000","11111","00000","00000","00000"};
             case '.' -> new String[]{"00000","00000","00000","00000","00000","00100","00100"};
             case '\'' -> new String[]{"00100","00100","00010","00000","00000","00000","00000"};
