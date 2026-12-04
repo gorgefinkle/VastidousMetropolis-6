@@ -18,7 +18,6 @@ import ch.k42.metropolis.minions.Minions;
 import ch.k42.metropolis.plugin.PluginConfig;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Locale;
 import org.bukkit.Material;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -159,23 +158,14 @@ public class RoadParcel extends StreetParcel {
          clips = cprovider.getRoadFit(type);
       }
       // Preserve genuine author-supplied dead-end assets whenever present.
-      // Only if absent use a matching CLEAR straight road and close its tip.
+      // Only if absent use the matching straight road's Clear-preferred
+      // candidate pool (falling back to non-Clear assets when no Clear one
+      // exists for that straight RoadType), then close its tip.
       boolean makeCap = (clips == null || clips.isEmpty()) && isEndCap(type);
       if (makeCap) {
          RoadType straight = type == RoadType.STREET_D_N || type == RoadType.STREET_D_S
                  ? RoadType.STREET_I_NS : RoadType.STREET_I_EW;
-         List<Clipboard> clear = cprovider.getRoadFit(straight);
-         List<Clipboard> choices = new ArrayList<Clipboard>();
-         if (clear != null) {
-            for (Clipboard candidate : clear) {
-               if (candidate != null && candidate.getConfig() != null
-                       && candidate.getConfig().getBuildName() != null
-                       && candidate.getConfig().getBuildName().toUpperCase(Locale.ROOT).contains("CLEAR")) {
-                  choices.add(candidate);
-               }
-            }
-         }
-         clips = choices;
+         clips = cprovider.getRoadFit(straight);
       }
       if (clips != null && !clips.isEmpty()) {
          // Road approaches are owned by RoadParcel, not BridgeParcel. Give
