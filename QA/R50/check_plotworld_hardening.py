@@ -40,8 +40,6 @@ assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
 assert "MetropolisGenerator" not in command
-assert "no grass surface" in generator.lower() or "no grass block" in generator.lower()
-
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
 assert "Material.BEDROCK" in generator and "Material.STONE_BRICKS" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
@@ -51,6 +49,7 @@ assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
+assert "no grass block" in generator.lower()
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
