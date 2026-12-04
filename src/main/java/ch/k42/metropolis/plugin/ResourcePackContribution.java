@@ -153,11 +153,12 @@ public final class ResourcePackContribution {
             @EventHandler
             public void onPluginEnable(PluginEnableEvent event) {
                 if (!"ResourcePackManager".equalsIgnoreCase(event.getPlugin().getName())) return;
-                // PluginEnableEvent fires after onEnable; one tick keeps us outside the
-                // manager's own initialization stack while its public API becomes ready.
-                Bukkit.getScheduler().runTask(plugin, () -> {
+                // PluginEnableEvent fires after onEnable, but ResourcePackManager may
+                // still be doing its own delayed initial pack merge/autohost. Let that
+                // settle before asking it to merge Metropolis as a second source.
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
                     if (!attemptRegistration(plugin)) scheduleRetry(plugin);
-                });
+                }, 100L);
             }
 
             @EventHandler
