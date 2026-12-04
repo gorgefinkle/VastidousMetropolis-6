@@ -1843,8 +1843,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // plan makes a missing road parcel a population failure that the
          // outer durable retry queue must repair.
          ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes plannedRoads = this.roadShapes();
-         if (plannedRoads != null && plannedRoads.isRoadStreet(chunk.getX(), chunk.getZ())) {
-            throw new IllegalStateException("Planned city road has no parcel at chunk ["
+         if (plannedRoads != null
+                 && plannedRoads.roadTypeAt(chunk.getX(), chunk.getZ()) != null) {
+            throw new IllegalStateException("Planned road/highway cell has no parcel at chunk ["
                     + chunk.getX() + "," + chunk.getZ() + "] in tile ["
                     + this.root.X + "," + this.root.Y + "]");
          }
