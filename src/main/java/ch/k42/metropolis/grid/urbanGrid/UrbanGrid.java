@@ -4980,20 +4980,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
          ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.S,
          ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.W
       };
+      int[] neighbourMasks = new int[4];
+      int excludedSides = 0;
       for (int i = 0; i < 4; i++) {
-         if ((mine & side[i]) == 0) continue;
          int nx = x + dx[i], nz = z + dz[i];
-         if (excluded.contains(cellKey(nx, nz))) continue;
+         if (excluded.contains(cellKey(nx, nz))) {
+            excludedSides |= side[i];
+            continue;
+         }
          Parcel neighbour = this.peekParcel(nx, nz);
          int theirs = this.openSides(neighbour);
          if (theirs < 0 && shapes != null && shapes.covers(nx, nz)) {
             RoadType planned = shapes.roadTypeAt(nx, nz);
             if (planned != null) theirs = ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(planned);
          }
-         if (theirs >= 0 && (theirs & ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opposite(side[i])) != 0)
-            return true;
+         neighbourMasks[i] = Math.max(0, theirs);
       }
-      return false;
+      return ch.k42.metropolis.grid.urbanGrid.layout.CreekApproachTopology
+              .hasReciprocalRoadNeighbour(mine, neighbourMasks, excludedSides);
    }
 
    /** One terrain ownership rule for creek bridge approaches. Natural ground
