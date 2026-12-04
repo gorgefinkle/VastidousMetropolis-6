@@ -9,6 +9,10 @@ provider = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/Clipbo
 start = provider.index("getInitialSchematicFiles()")
 end = provider.index("public List<Clipboard> getRoadFit(RoadType roadType)", start)
 inventory = provider[start:end]
+assert 'new File("plugins/Metropolis/cache")' in inventory
+assert "listFiles(File::isDirectory)" in inventory
+assert "this.clipstore.values()" not in inventory
+assert "Schematic cache group '" in inventory
 assert 'new File(folder, "STREET.schem")' in inventory
 assert 'new File(folder, "NORTH.schem")' in inventory
 assert "neither STREET.schem nor NORTH.schem" in inventory
