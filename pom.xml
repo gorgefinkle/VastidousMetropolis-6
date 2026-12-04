@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV</finalName>
+        <finalName>Metropolis_R44_Morphomos_Corner_Road_Cleanup_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
