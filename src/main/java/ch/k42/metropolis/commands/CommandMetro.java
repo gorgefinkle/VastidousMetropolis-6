@@ -546,15 +546,26 @@ public final class CommandMetro implements CommandExecutor {
             int minZ = slot.z - 1;
             int maxZ = slot.z + slot.length;
             int borderY = PluginConfig.getBuildHeight() + 1;
-            for (int x = minX; x <= maxX; x++) {
-                if (Math.floorDiv(x, 16) != chunkX) continue;
-                placeLowerSlab(x, borderY, minZ);
-                placeLowerSlab(x, borderY, maxZ);
+
+            if (Math.floorDiv(minZ, 16) == chunkZ) {
+                for (int x = minX; x <= maxX; x++) {
+                    if (Math.floorDiv(x, 16) == chunkX) placeLowerSlab(x, borderY, minZ);
+                }
             }
-            for (int z = minZ + 1; z < maxZ; z++) {
-                if (Math.floorDiv(z, 16) != chunkZ) continue;
-                placeLowerSlab(minX, borderY, z);
-                placeLowerSlab(maxX, borderY, z);
+            if (Math.floorDiv(maxZ, 16) == chunkZ) {
+                for (int x = minX; x <= maxX; x++) {
+                    if (Math.floorDiv(x, 16) == chunkX) placeLowerSlab(x, borderY, maxZ);
+                }
+            }
+            if (Math.floorDiv(minX, 16) == chunkX) {
+                for (int z = minZ + 1; z < maxZ; z++) {
+                    if (Math.floorDiv(z, 16) == chunkZ) placeLowerSlab(minX, borderY, z);
+                }
+            }
+            if (Math.floorDiv(maxX, 16) == chunkX) {
+                for (int z = minZ + 1; z < maxZ; z++) {
+                    if (Math.floorDiv(z, 16) == chunkZ) placeLowerSlab(maxX, borderY, z);
+                }
             }
         }
 
