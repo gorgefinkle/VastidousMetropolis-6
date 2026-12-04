@@ -189,10 +189,18 @@ public final class CommandMetro implements CommandExecutor {
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
         private final List<ReservedEntry> reservedPlots = new ArrayList<>();
+        private final Map<Long, List<FloorRect>> claimedFootprintsByChunk = new HashMap<>();
+        private final List<Long> fillerChunkQueue = new ArrayList<>();
+
+        private int minFootprintChunkX = Integer.MAX_VALUE;
+        private int maxFootprintChunkX = Integer.MIN_VALUE;
+        private int minFootprintChunkZ = Integer.MAX_VALUE;
+        private int maxFootprintChunkZ = Integer.MIN_VALUE;
 
         private int prepareIndex;
         private int activeIndex;
         private int reservedIndex;
+        private int fillerIndex;
         private int reservedCount;
         private int processedSlices;
         private World world;
@@ -242,6 +250,10 @@ public final class CommandMetro implements CommandExecutor {
                 }
                 if (reservedIndex < reservedPlots.size()) {
                     processReservedPlot();
+                    return;
+                }
+                if (fillerIndex < fillerChunkQueue.size()) {
+                    processFillerChunk();
                     return;
                 }
                 finish();
@@ -345,8 +357,13 @@ public final class CommandMetro implements CommandExecutor {
                     if (entry == null) throw new IOException("Could not map a packed plot to its source schematic.");
                     entry.slot = slot;
                     activePlots.add(entry);
+                    registerFloorFootprint(slot);
+                }
+                if (slot.unclaimed) {
+                    registerFloorFootprint(slot);
                 }
             }
+            buildFillerChunkQueue();
 
             WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
             creator.environment(World.Environment.NORMAL);
@@ -365,6 +382,85 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage("Building " + PLOTWORLD_NAME + ": " + activePlots.size()
                     + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots.");
             sender.sendMessage("Placement is queued by destination chunk; one bounded 16×height×16 slice is pasted per server tick.");
+        }
+
+
+        /** Claim each plot footprint plus its one-block slab outline. */
+        private void registerFloorFootprint(SchematicPlotLayout.Slot slot) {
+            int minX = slot.x - 1;
+            int maxX = slot.x + slot.width;
+            int minZ = slot.z - 1;
+            int maxZ = slot.z + slot.length;
+            FloorRect rect = new FloorRect(minX, maxX, minZ, maxZ);
+            int minChunkX = Math.floorDiv(minX, 16);
+            int maxChunkX = Math.floorDiv(maxX, 16);
+            int minChunkZ = Math.floorDiv(minZ, 16);
+            int maxChunkZ = Math.floorDiv(maxZ, 16);
+            minFootprintChunkX = Math.min(minFootprintChunkX, minChunkX);
+            maxFootprintChunkX = Math.max(maxFootprintChunkX, maxChunkX);
+            minFootprintChunkZ = Math.min(minFootprintChunkZ, minChunkZ);
+            maxFootprintChunkZ = Math.max(maxFootprintChunkZ, maxChunkZ);
+            for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+                for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                    claimedFootprintsByChunk.computeIfAbsent(chunkKey(cx, cz), ignored -> new ArrayList<>())
+                            .add(rect);
+                }
+            }
+        }
+
+        /**
+         * Fill every chunk in the catalogue's rectangular footprint. Active
+         * and reserved lot pads remain stone brick; all unused columns in the
+         * one-chunk separators and common areas become smooth stone.
+         */
+        private void buildFillerChunkQueue() {
+            if (minFootprintChunkX == Integer.MAX_VALUE) return;
+            for (int cz = minFootprintChunkZ; cz <= maxFootprintChunkZ; cz++) {
+                for (int cx = minFootprintChunkX; cx <= maxFootprintChunkX; cx++) {
+                    fillerChunkQueue.add(chunkKey(cx, cz));
+                }
+            }
+        }
+
+        /** One filler chunk per tick, matching the schematic/outline queue budget. */
+        private void processFillerChunk() {
+            long key = fillerChunkQueue.get(fillerIndex++);
+            int chunkX = (int) (key >> 32);
+            int chunkZ = (int) key;
+            world.getChunkAt(chunkX, chunkZ);
+
+            boolean[] retained = new boolean[256];
+            List<FloorRect> rectangles = claimedFootprintsByChunk.get(key);
+            if (rectangles != null) {
+                int baseX = chunkX << 4;
+                int baseZ = chunkZ << 4;
+                for (FloorRect rect : rectangles) {
+                    int left = Math.max(baseX, rect.minX);
+                    int right = Math.min(baseX + 15, rect.maxX);
+                    int north = Math.max(baseZ, rect.minZ);
+                    int south = Math.min(baseZ + 15, rect.maxZ);
+                    for (int x = left; x <= right; x++) {
+                        for (int z = north; z <= south; z++) {
+                            retained[(x - baseX) * 16 + (z - baseZ)] = true;
+                        }
+                    }
+                }
+            }
+
+            int y = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+            int baseX = chunkX << 4;
+            int baseZ = chunkZ << 4;
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    if (!retained[x * 16 + z]) {
+                        world.getBlockAt(baseX + x, y, baseZ + z).setType(Material.SMOOTH_STONE, false);
+                    }
+                }
+            }
+            if (fillerIndex % 128 == 0 || fillerIndex == fillerChunkQueue.size()) {
+                sender.sendMessage("Plotworld filler floor: " + fillerIndex + "/" + fillerChunkQueue.size()
+                        + " chunks finished in smooth stone.");
+            }
         }
 
         private List<int[]> reservationShapes() {
@@ -680,9 +776,25 @@ public final class CommandMetro implements CommandExecutor {
                 return;
             }
             sender.sendMessage("R52 schematic plotworld complete: " + activePlots.size()
-                    + " original schematics and " + reservedPlots.size() + " unclaimed plots.");
+                    + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
+                    + fillerChunkQueue.size() + " smooth-stone filler chunks.");
             sender.sendMessage("The centered catalogue is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
+        }
+    }
+
+
+    private static final class FloorRect {
+        final int minX;
+        final int maxX;
+        final int minZ;
+        final int maxZ;
+
+        FloorRect(int minX, int maxX, int minZ, int maxZ) {
+            this.minX = minX;
+            this.maxX = maxX;
+            this.minZ = minZ;
+            this.maxZ = maxZ;
         }
     }
 
