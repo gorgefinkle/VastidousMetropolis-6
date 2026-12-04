@@ -115,11 +115,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
         if (args.length == 3 && "tag".equalsIgnoreCase(args[0])
                 && ("add".equalsIgnoreCase(args[1]) || "remove".equalsIgnoreCase(args[1]))) {
-            List<String> contexts = Arrays.stream(ContextType.values())
+            List<String> tags = new ArrayList<>();
+            tags.add("Clear");
+            Arrays.stream(ContextType.values())
                     .filter(value -> value != ContextType.UNDEFINED
                             && value != ContextType.DENSERESIDENTIAL_PRIMARY)
-                    .map(Enum::name).toList();
-            return matching(contexts, args[2]);
+                    .map(Enum::name).forEach(tags::add);
+            return matching(tags, args[2]);
         }
         return List.of();
     }
@@ -274,8 +276,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (rawTag == null || rawTag.isBlank()) {
             PendingInput input = PendingInput.tagName(plot, add);
             this.pending.put(player.getUniqueId(), input);
-            player.sendMessage("Enter a ContextType tag to " + (add ? "add" : "remove")
-                    + " (for example RESIDENTIAL, LOWRISE, HIGHRISE, INDUSTRIAL, FARM, FOREST, PARK, STREET, HIGHWAY, LANDMARK), or type 'cancel'.");
+            player.sendMessage("Enter a tag to " + (add ? "add" : "remove"): Clear, or a ContextType such as RESIDENTIAL, LOWRISE, HIGHRISE, INDUSTRIAL, FARM, FOREST, PARK, STREET, HIGHWAY, LANDMARK. Type 'cancel' to stop.");
+            return;
+        }
+        if ("clear".equalsIgnoreCase(rawTag.trim())) {
+            applyClearTag(player, plot, add);
             return;
         }
         ContextType context;
@@ -293,6 +298,49 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         applyTag(player, plot, add, context);
     }
 
+    private void applyClearTag(Player player, SelectedPlot plot, boolean add) {
+        try {
+            Path configPath;
+            if (plot.original) {
+                configPath = findOriginalConfig(plot);
+            } else {
+                configPath = unincorporatedFolder().resolve(plot.savedName + ".json");
+                if (!Files.isRegularFile(configPath)) {
+                    if (!add) {
+                        player.sendMessage("This new plot has no CONFIG.json, so its Clear tag is already absent.");
+                        return;
+                    }
+                    beginNewConfigWizard(player, plot, null, true);
+                    return;
+                }
+            }
+
+            JsonObject root = readJsonObject(configPath);
+            boolean current = root.has("Clear") && root.get("Clear").isJsonPrimitive()
+                    && root.get("Clear").getAsBoolean();
+            if (current == add) {
+                player.sendMessage("Clear is already " + (add ? "true" : "false") + " on this schematic.");
+                return;
+            }
+
+            // The public config key is intentionally capitalized exactly as
+            // authored: "Clear": true. Accept legacy lowercase when reading,
+            // but normalize every write to the documented spelling.
+            root.remove("clear");
+            root.addProperty("Clear", add);
+            writeJsonAtomically(configPath, root);
+            if (plot.original) syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+
+            player.sendMessage((add ? "Added" : "Removed") + " custom build tag Clear: " + add
+                    + " in " + configPath.toAbsolutePath());
+            player.sendMessage("Road selection now prefers Clear variants per RoadType, with ordinary variants as per-type fallbacks after restart/reimport.");
+            player.sendMessage("The active in-memory schematic index is unchanged until the next Metropolis restart/reimport.");
+        } catch (Exception failure) {
+            player.sendMessage("Could not update the Clear build tag: " + failure.getMessage());
+            plugin.getLogger().warning("Plot Clear tag update failed for " + player.getName() + ": " + failure);
+        }
+    }
+
     private void applyTag(Player player, SelectedPlot plot, boolean add, ContextType context) {
         try {
             Path configPath;
@@ -305,7 +353,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         player.sendMessage("This new plot does not have a CONFIG.json yet. Use /metroplot tag add to create one.");
                         return;
                     }
-                    beginNewConfigWizard(player, plot, context.name());
+                    beginNewConfigWizard(player, plot, context.name(), false);
                     return;
                 }
             }
@@ -339,11 +387,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
-    private void beginNewConfigWizard(Player player, SelectedPlot plot, String firstContext) {
+    private void beginNewConfigWizard(Player player, SelectedPlot plot, String firstContext, boolean clear) {
         PendingInput input = PendingInput.newConfig(plot);
-        input.contexts.add(firstContext);
+        if (firstContext != null && !firstContext.isBlank()) input.contexts.add(firstContext);
+        input.clear = clear;
         this.pending.put(player.getUniqueId(), input);
         player.sendMessage("Creating a new CONFIG.json for '" + plot.savedName + "'.");
+        if (clear) player.sendMessage("Custom build tag: Clear: true");
         player.sendMessage("Question 1/3: What schematic type is this? Reply BUILD, ROAD, HIGHWAY, or FILLER. Type 'cancel' to stop.");
     }
 
@@ -450,6 +500,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         input.contexts.stream().sorted().forEach(contexts::add);
         root.add("context", contexts);
         root.addProperty("roadType", roadType.name());
+        root.addProperty("Clear", input.clear);
         root.addProperty("groundLevelY", 0);
         root.addProperty("rotate", true);
         root.addProperty("roadFacing", true);
@@ -457,7 +508,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
         this.pending.remove(player.getUniqueId());
         player.sendMessage("Created " + config.toAbsolutePath());
-        player.sendMessage("New schematic config tags: " + String.join(", ", input.contexts.stream().sorted().toList()));
+        player.sendMessage("New schematic context tags: " + String.join(", ", input.contexts.stream().sorted().toList()));
+        player.sendMessage("Clear: " + input.clear);
         player.sendMessage("The .schem and .json remain unincorporated; neither was added to the live generator cache.");
     }
 
@@ -659,6 +711,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         final boolean add;
         final Set<String> contexts = new HashSet<>();
         SchematicType schematicType;
+        boolean clear;
 
         private PendingInput(WizardStep step, SelectedPlot plot, boolean add) {
             this.step = step;
