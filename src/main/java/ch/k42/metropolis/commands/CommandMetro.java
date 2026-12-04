@@ -52,7 +52,7 @@ import net.kyori.adventure.text.Component;
 
 /** Root for /metro subcommands. The claim workflow is intentionally separate. */
 public final class CommandMetro implements CommandExecutor {
-    public static final String PLOTWORLD_NAME = "MetropolisPlotworld_R52_1";
+    public static final String PLOTWORLD_NAME = "MetropolisPlotworld_R52_2";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
 
