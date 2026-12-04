@@ -500,6 +500,7 @@ public class MetropolisGenerator extends ChunkGenerator {
       private final AtomicBoolean drainScheduled = new AtomicBoolean();
       private final AtomicInteger nestedLines = new AtomicInteger();
       private final AtomicInteger deferredLines = new AtomicInteger();
+      private final AtomicInteger failedPopulationLines = new AtomicInteger();
       private final AtomicInteger slowLines = new AtomicInteger();
       private final AtomicBoolean watchdogStarted = new AtomicBoolean();
       private volatile Thread outermostThread;
@@ -592,6 +593,13 @@ public class MetropolisGenerator extends ChunkGenerator {
             MetropolisGenerator.this.plugin.recordCityChunk(aWorld, chunk.getX(), chunk.getZ(), cityContext);
             LodCompletionSync.changed(aWorld, chunk.getX(), chunk.getZ());
             populationSucceeded = true;
+         } catch (RuntimeException failure) {
+            // Do not let a failed paste/post-populate stage look like a
+            // completed chunk. Retain a disk-backed retry before publishing
+            // the incomplete flag; dependent branch-growth jobs will remain
+            // parked until the retry finishes this exact chunk successfully.
+            this.deferFailed(chunk, failure);
+            return false;
          } finally {
             ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey,
                     populationSucceeded);
@@ -637,6 +645,30 @@ public class MetropolisGenerator extends ChunkGenerator {
          if (this.deferredLines.getAndIncrement() < DIAGNOSTIC_LINES) {
             Minions.w("DEFERRED populate of chunk [%d,%d]: nesting limit (%d); durable disk backlog %d, RAM window %d",
                     chunk.getX(), chunk.getZ(), MAX_NESTED_POPULATES, this.deferred.pending(), this.deferred.inMemory());
+         }
+         this.scheduleDrain();
+      }
+
+      /**
+       * Preserve a chunk whose population failed after it entered the normal
+       * pass. The same durable spool handles nested-depth deferrals and failed
+       * paste/finalization retries, so restart recovery and bounded RAM behavior
+       * remain identical for both cases.
+       */
+      private void deferFailed(Chunk chunk, RuntimeException failure) {
+         try {
+            if (this.deferred.enqueue(chunk.getX(), chunk.getZ())) this.deferredTotal.incrementAndGet();
+         } catch (IOException queueFailure) {
+            failure.addSuppressed(queueFailure);
+            throw new IllegalStateException("Cannot durably retry failed Metropolis population at ["
+                    + chunk.getX() + "," + chunk.getZ() + "]", failure);
+         }
+         this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
+         this.reportPending();
+         if (this.failedPopulationLines.getAndIncrement() < DIAGNOSTIC_LINES) {
+            Minions.w("POPULATION FAILED chunk=[%d,%d]; durable retry retained (pending=%d): %s",
+                    chunk.getX(), chunk.getZ(), this.deferred.pending(), failure.toString());
+            Minions.e(failure);
          }
          this.scheduleDrain();
       }
