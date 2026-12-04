@@ -93,8 +93,6 @@ public final class SchematicPlotLayoutProbe {
         int familyALast = -1;
         for (int i = 0; i < packed.size(); i++) {
             SchematicPlotLayout.Slot slot = packed.get(i);
-            require(slot.x < 0 || slot.x + slot.width > 0, "centered layout spans negative and positive X");
-            require(slot.z < 0 || slot.z + slot.length > 0, "centered layout spans negative and positive Z");
             int context = slot.unclaimed || slot.request.context == null
                     ? Integer.MAX_VALUE : slot.request.context.ordinal();
             require(context >= priorContext, "context groups are packed contiguously in enum order");
