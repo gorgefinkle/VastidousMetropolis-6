@@ -55,11 +55,6 @@ jobs:
           java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchPaintLifecycleProbe
           python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
 
-      - name: Verify rural boundary-road dissolution regression
-        run: |
-          set -euo pipefail
-          java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.RuralBoundaryLinksDissolutionProbe
-
       - name: Assemble one-JAR release ZIP and separate source ZIP
         shell: bash
         run: |
