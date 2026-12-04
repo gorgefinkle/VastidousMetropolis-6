@@ -46,8 +46,10 @@ must("world:intercity-connector" in highway_names,
 
 must("municipal_sign_owner" in placer and "municipal_sign_assembly" in placer,
      "sign assemblies must retain Metropolis ownership metadata")
-must("Material.SMOOTH_STONE_SLAB" in placer and "Slab.Type.DOUBLE" in placer,
-     "sidewalk footing must be two smooth-stone slabs merged to a double slab")
+must("support.getType().isSolid()" in placer
+     and "above.isPassable() && above2.isPassable()" in placer
+     and "|| !this.customModelsAvailable" not in placer,
+     "sign eligibility must retain the original solid-surface and clear-headroom criteria without requiring ResourcePackManager")
 must("Material.IRON_CHAIN" in placer and "chain.setAxis(Axis.Y)" in placer,
      "post must use two ordinary vertical iron-chain blocks")
 must("Material.NOTE_BLOCK" in placer and "municipal_sign_wing" in placer
