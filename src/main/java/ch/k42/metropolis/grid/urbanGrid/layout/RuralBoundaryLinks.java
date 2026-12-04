@@ -8,7 +8,7 @@ import java.util.Set;
  * Protect ALREADY PLANNED street pieces along a countryside/wilderness
  * boundary, plus their immediate street junctions.  The rectangle's road
  * geometry is not altered: this only records mandatory owners before
- * Morphomos decides which same-context internal streets may disappear.
+ * Morphomos decides which same-family internal streets may disappear.
  *
  * A NATURAL cell is an explicit, committed wilderness parcel in the world
  * plan.  Treating it as UNKNOWN here silently converted FARM/FOREST frontage
