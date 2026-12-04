@@ -63,6 +63,11 @@ must("kindFromItem(event.getItemInHand())" in placer
      "ordinary crimson/warped signs must not be converted into Metropolis-owned items")
 must("OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))" in placer,
      "custom sign drops must be gated by the persistent Metropolis ownership marker")
+must("SignKind.forWallSign" not in placer and "kindFromItem(event.getItemInHand())" in placer,
+     "ordinary vanilla sign items must never be promoted to custom ROAD/HIGHWAY items")
+must('"assets/minecraft/items/crimson_sign.json"' not in pack_contribution
+     and '"assets/minecraft/items/warped_sign.json"' not in pack_contribution,
+     "vanilla crimson/warped inventory item definitions must remain untouched")
 for forbidden in ("ItemDisplay", "TextDisplay", "BlockDisplay", "ArmorStand", "Interaction",
                   "IRON_CHAIN", "placePostBlocks", "spawnBoardAndHitboxes"):
     must(forbidden not in placer, f"old entity/post sign behavior must be absent: {forbidden}")
