@@ -1,0 +1,63 @@
+name: Metropolis R48 Visible Municipal Signs
+on:
+  push:
+    branches:
+      - feature/r48-visible-municipal-signs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Maven clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: R48 visible municipal sign audit
+        run: python3 QA/R45/check_municipal_sign_pack_lifecycle.py
+      - name: R35 municipal route and visible-sign regression
+        run: python3 QA/R35/check_municipal_signs_source.py
+      - name: R42 sign geometry regression
+        run: python3 QA/R42/check_blockbench_sign_model.py
+      - name: R47 schematic plotworld source audit
+        run: python3 QA/R47/check_schematic_plotworld.py
+      - name: R47 schematic plot layout probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+      - name: R46 branch cross-district reach source audit
+        run: python3 QA/R46/check_branch_growth_cross_district_reach.py
+      - name: R46 calculated reach policy probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthBoundsProbe
+      - name: R44 rejected creek crossing Morphomos dissolve audit
+        run: python3 QA/R44/check_rejected_crossing_morphomos_dissolve.py
+      - name: R43 flag-driven readiness and shutdown source audit
+        run: python3 QA/R43/check_flag_driven_growth_and_shutdown.py
+      - name: Assemble complete versioned source archive
+        run: |
+          zip -qr Metropolis_R48_Visible_Municipal_Signs_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+      - name: Assemble exact two-file development package
+        run: |
+          mkdir -p package
+          cp target/Metropolis_R48_Visible_Municipal_Signs_DEV.jar package/Metropolis_R48_Visible_Municipal_Signs_DEV.jar
+          cp Metropolis_R48_Visible_Municipal_Signs_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R48_Visible_Municipal_Signs_DEV_PACKAGE.zip ./*)
+          unzip -t Metropolis_R48_Visible_Municipal_Signs_DEV_PACKAGE.zip
+          test "$(unzip -Z1 Metropolis_R48_Visible_Municipal_Signs_DEV_PACKAGE.zip | wc -l)" -eq 2
+      - name: Upload R48 candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R48_Visible_Municipal_Signs_DEV
+          path: |
+            package/Metropolis_R48_Visible_Municipal_Signs_DEV.jar
+            Metropolis_R48_Visible_Municipal_Signs_SOURCE.zip
+            Metropolis_R48_Visible_Municipal_Signs_DEV_PACKAGE.zip
+          if-no-files-found: error
+          retention-days: 14
