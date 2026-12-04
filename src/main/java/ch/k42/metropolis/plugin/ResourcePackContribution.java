@@ -70,7 +70,7 @@ public final class ResourcePackContribution {
                 reload.invoke(null);
                 plugin.getLogger().info("Registered and reloaded Metropolis municipal sign models with ResourcePackManager from "
                         + PLUGIN_RELATIVE_PATH);
-            } catch (NoSuchMethodException | ReflectiveOperationException | RuntimeException reloadFailure) {
+            } catch (ReflectiveOperationException | RuntimeException reloadFailure) {
                 plugin.getLogger().warning("Municipal sign pack was registered, but ResourcePackManager could not reload the merged pack automatically; "
                         + "run /rspm reload before generating signs: " + reloadFailure.getMessage());
             }
