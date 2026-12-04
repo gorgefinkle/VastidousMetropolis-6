@@ -135,8 +135,9 @@ public class ClipboardWE implements Clipboard {
          Region region = this.clipboard.getRegion();
          LodCompletionSync.changedFootprint(world, base.X, base.Y, region.getWidth(), region.getLength());
       } catch (WorldEditException e) {
-         Minions.w("Placing schematic failed. WorldEdit fucked up.");
+         Minions.w("Placing schematic failed for %s; the chunk population pass must be retried.", this.groupId);
          Minions.e(e);
+         throw new IllegalStateException("Schematic paste failed for " + this.groupId, e);
       }
    }
 
