@@ -4,6 +4,10 @@ import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.plugin.PluginConfig;
 import java.io.File;
+import java.lang.reflect.Proxy;
+import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
@@ -33,6 +37,14 @@ public final class CreekRoadLandingProbe {
     }
 
     public static void main(String[] args) {
+        // PluginConfig logs while loading. Supply only the logger surface it
+        // needs; the road planner itself is pure Java and must not need a live server.
+        Server loggerOnlyServer = (Server) Proxy.newProxyInstance(
+                Server.class.getClassLoader(), new Class<?>[]{Server.class},
+                (proxy, method, arguments) -> method.getName().equals("getLogger")
+                        ? Logger.getLogger("Metropolis-creek-probe") : null);
+        Bukkit.setServer(loggerOnlyServer);
+
         // Match the checked-in generator defaults; PluginConfig's built-in
         // fallback values intentionally differ from the distributed config.
         PluginConfig.loadFromFile(YamlConfiguration.loadConfiguration(
