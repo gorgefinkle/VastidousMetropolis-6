@@ -71,7 +71,62 @@ public final class SchematicPlotLayoutProbe {
         } catch (ArithmeticException expected) {
             overflowRejected = true;
         }
+
         require(overflowRejected, "coordinate overflow is rejected instead of wrapping into existing plots");
+
+        // R52: context first, exact CONFIG-family key second. This keeps
+        // directional/size variants of one authored family together.
+        List<SchematicPlotLayout.Request> requests = List.of(
+                new SchematicPlotLayout.Request("res-b", "family-b", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 40, 20, 32, false),
+                new SchematicPlotLayout.Request("farm-a", "family-farm", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.FARM, 64, 30, 48, false),
+                new SchematicPlotLayout.Request("res-a-large", "family-a", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 64, 24, 48, false),
+                new SchematicPlotLayout.Request("open-small", "UNCLAIMED", null, 16, 1, 16, true),
+                new SchematicPlotLayout.Request("res-a-small", "family-a", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 16, 20, 16, false),
+                new SchematicPlotLayout.Request("park-a", "family-park", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.PARK, 96, 30, 64, false),
+                new SchematicPlotLayout.Request("open-large", "UNCLAIMED", null, 128, 1, 128, true),
+                new SchematicPlotLayout.Request("res-c", "family-c", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 32, 24, 16, false));
+        List<SchematicPlotLayout.Slot> packed = new SchematicPlotLayout().pack(requests);
+        require(packed.size() == requests.size(), "every active and reserved plot receives one slot");
+
+        int priorContext = -1;
+        int familyAFirst = -1;
+        int familyALast = -1;
+        for (int i = 0; i < packed.size(); i++) {
+            SchematicPlotLayout.Slot slot = packed.get(i);
+            require(slot.x < 0 || slot.x + slot.width > 0, "centered layout spans negative and positive X");
+            require(slot.z < 0 || slot.z + slot.length > 0, "centered layout spans negative and positive Z");
+            int context = slot.unclaimed || slot.request.context == null
+                    ? Integer.MAX_VALUE : slot.request.context.ordinal();
+            require(context >= priorContext, "context groups are packed contiguously in enum order");
+            priorContext = context;
+            if (!slot.unclaimed && "family-a".equals(slot.request.variantKey)) {
+                if (familyAFirst < 0) familyAFirst = i;
+                familyALast = i;
+            }
+        }
+        require(familyAFirst >= 0 && familyALast - familyAFirst == 1,
+                "same-context variants of one CONFIG family are adjacent");
+
+        for (int i = 0; i < packed.size(); i++) {
+            SchematicPlotLayout.Slot left = packed.get(i);
+            for (int j = i + 1; j < packed.size(); j++) {
+                SchematicPlotLayout.Slot right = packed.get(j);
+                boolean clearX = (long) left.x + left.width + 18L <= right.x
+                        || (long) right.x + right.width + 18L <= left.x;
+                boolean clearZ = (long) left.z + left.length + 18L <= right.z
+                        || (long) right.z + right.length + 18L <= left.z;
+                require(clearX || clearZ, "plot outlines retain exactly at least 16 clear blocks between their slab rings");
+            }
+        }
+
+        int minX = packed.stream().mapToInt(s -> s.x - 1).min().orElseThrow();
+        int maxX = packed.stream().mapToInt(s -> s.x + s.width).max().orElseThrow();
+        int minZ = packed.stream().mapToInt(s -> s.z - 1).min().orElseThrow();
+        int maxZ = packed.stream().mapToInt(s -> s.z + s.length).max().orElseThrow();
+        require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
+                "catalogue must be centered around spawn and spread into all four directions");
+        require(packed.stream().anyMatch(s -> s.unclaimed), "mixed-size future-build lots are retained as unclaimed plots");
+        System.out.println("R52 centered context-grouped plot layout probe passed");
         System.out.println("R50 schematic plot layout probe passed (" + slots.size() + " non-overlapping plots)");
     }
 
