@@ -6,7 +6,7 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.64-R48-Visible-Municipal-Signs</version>
+    <version>0.1.65-R49-Population-Failure-Recovery</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R48 always-visible municipal signs)</name>
     <description>R48 replaces pack-gated municipal sign displays with always-visible vanilla block-display assemblies</description>
