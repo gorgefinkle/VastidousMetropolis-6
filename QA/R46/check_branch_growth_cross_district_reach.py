@@ -16,7 +16,7 @@ def must(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
-expected_version = "0.1.64-R48-Visible-Municipal-Signs"
+expected_version = "0.1.65-R49-Population-Failure-Recovery"
 must(f"version: {expected_version}" in plugin_yml, "plugin.yml must identify R46")
 
 must("BranchGrowthBoundsPolicy.calculate(" in normal
