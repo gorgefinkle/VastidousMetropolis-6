@@ -45,8 +45,8 @@ must("boolean decayComplete" not in post and "decayComplete =" not in post,
      "remove the old best-effort finalization flag that allowed outer completion")
 
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
-must("plannedRoads.isRoadStreet(chunk.getX(), chunk.getZ())" in urban
-     and "Planned city road has no parcel" in urban,
+must("plannedRoads.roadTypeAt(chunk.getX(), chunk.getZ()) != null" in urban
+     and "Planned road/highway cell has no parcel" in urban,
      "an immutable planned road cell with no owning parcel must not be silently completed")
 
 slice_start = parcel.index("public void populate(")
