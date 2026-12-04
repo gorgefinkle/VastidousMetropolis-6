@@ -21,7 +21,10 @@ for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimete
 
 within = decay[decay.index("boolean withinBounds("):decay.index("void placeLeaf(")]
 assert "sourceChunk" in within and "isPopulationCompleteNeighbourChunk" in within
-assert "boundsMinX" not in within and "boundsMaxX" not in within
+assert "point.x < ctx.boundsMinX" in within
+assert "point.x > ctx.boundsMaxX" in within
+assert "point.y < ctx.boundsMinY" in within
+assert "point.z > ctx.boundsMaxZ" in within
 assert "sourceChunkMinX" in decay and "sourceChunkMaxZ" in decay
 helper = decay[decay.index("private boolean isPopulationCompleteNeighbourChunk"):decay.index("void placeLeaf(")]
 assert "ChunkPopulationFlags.isComplete" in helper
@@ -32,6 +35,7 @@ assert "readinessCache.get(key)" in helper
 assert "incompleteChunks.contains(key)" in helper
 assert "sourceChunkMinX = pending.sourceChunkMinX" in decay
 assert "sourceChunkMinX = source.sourceChunkMinX" in decay
+assert "build.getChunkSizeX()" in decay and "build.getChunkSizeZ()" in decay
 assert "deferForPopulationFlags" in decay
 assert "pending.waitingChunks.addAll(chunkKeys)" in decay
 assert "notifyChunkPopulationComplete" in flags and "ChunkPopulationFlags.isComplete" in drain
