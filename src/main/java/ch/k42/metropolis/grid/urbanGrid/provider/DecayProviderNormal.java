@@ -383,7 +383,7 @@ public class DecayProviderNormal extends DecayProvider {
              this.addVines(world.getBlockAt(ctx.supportHits.x(i), ctx.supportHits.y(i), ctx.supportHits.z(i)),
                      options, ctx.supportHits.decayed(i));
           }
-         this.refreshChunksInBounds(world, ctx);
+         this.refreshChunksForSupportHits(world, ctx.supportHits);
          return;
       }
 
