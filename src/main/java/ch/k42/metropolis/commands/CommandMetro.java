@@ -705,7 +705,9 @@ public final class CommandMetro implements CommandExecutor {
             }
 
             int minY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 2);
-            int height = Math.max(1, world.getMaxHeight() - minY);
+            long footprintArea = (long) currentReserved.slot.width * currentReserved.slot.length;
+            int selectionSafeHeight = (int) Math.max(1L, 16_000_000L / Math.max(1L, footprintArea));
+            int height = Math.max(1, Math.min(world.getMaxHeight() - minY, selectionSafeHeight));
             PlotworldPlotIndex.appendUnclaimed(world, currentReserved.number,
                     currentReserved.slot.x, minY, currentReserved.slot.z,
                     currentReserved.slot.width, height, currentReserved.slot.length);
