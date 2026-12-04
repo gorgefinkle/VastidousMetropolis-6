@@ -63,7 +63,6 @@ generator:
   landmarkZoneMatch: true                            # true = a landmark (and the building a creek is built around) is only placed where its own CONFIG.json "context" zones fit: the zone at its centre must be one it lists, and at least 3 of its 4 sides must be bordered by zones it lists (it does not have to fit inside one band, since landmarks are wider than most bands). e.g. ["LOWRISE","MIDRISE"] sits in a lowrise band with midrise behind it but not with residential on 2+ sides. a schematic with a directional cutout counts as a landmark and is held to its listed zones too. list every zone a landmark may touch. a schematic that names no zone (["LANDMARK"] only) stays unrestricted. needs nothing else, but with districtNeighborRules on it also pins the landmark's district to that zone. false = landmarks go in any district, as before
 
   streetBranchSeedChancePercent: 4
-  clearStreetsOnly: false
   newCityMode: false
 
   iterations: 15                       # leave at 1 for fast generation, turn up for more expensive, cleaner generation.
