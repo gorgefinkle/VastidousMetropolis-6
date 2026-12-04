@@ -25,6 +25,12 @@ public final class MorphomosBoundaryFamilyProbe {
       check(MorphomosBoundaryFamily.compatible(farm, farm), "FARM/FARM");
       check(!MorphomosBoundaryFamily.compatible(farm, natural), "FARM/natural must retain road");
       check(!MorphomosBoundaryFamily.compatible(natural, farm), "natural/FARM reciprocity");
+      check(MorphomosBoundaryFamily.sameFamily(natural, MorphomosBoundaryFamily.of(ContextType.FOREST)),
+              "FOREST and natural ZONE/NATURAL owner use one boundary family");
+      check(!MorphomosBoundaryFamily.sameFamily(farm, natural),
+              "FARM and natural owner are different boundary families");
+      check(!MorphomosBoundaryFamily.sameFamily(MorphomosBoundaryFamily.NONE, natural),
+              "unowned cells do not create same-family seams");
       check(!MorphomosBoundaryFamily.compatible(natural, MorphomosBoundaryFamily.NONE), "unknown owner must not dissolve");
 
       check(MorphomosBoundaryFamily.shouldDissolve(farm, 2, false), "FARM/FARM dissolve");
