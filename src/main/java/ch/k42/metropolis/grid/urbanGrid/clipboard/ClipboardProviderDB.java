@@ -114,35 +114,47 @@ public class ClipboardProviderDB implements ClipboardProvider {
     */
    @Override
    public List<File> getInitialSchematicFiles() {
-      Set<String> groups = new TreeSet<>();
-      for (Clipboard clip : this.clipstore.values()) {
-         if (clip != null && clip.getGroupId() != null) groups.add(clip.getGroupId());
+      // Read the cache inventory itself, not only clipstore. The normal loader
+      // can skip a directory after an IOException or invalid metadata; deriving
+      // this catalogue from clipstore would then silently omit exactly the
+      // source files this editing world is meant to expose.
+      File cacheRoot = new File("plugins/Metropolis/cache");
+      if (!cacheRoot.isDirectory()) {
+         throw new IllegalStateException("Metropolis schematic cache folder is missing: " + cacheRoot.getAbsolutePath());
       }
+      File[] folders = cacheRoot.listFiles(File::isDirectory);
+      if (folders == null) {
+         throw new IllegalStateException("Could not enumerate Metropolis schematic cache folder: " + cacheRoot.getAbsolutePath());
+      }
+      java.util.Arrays.sort(folders, Comparator.comparing(File::getName));
 
       List<File> result = new ArrayList<>();
       Map<File, String> sortNames = new HashMap<>();
-      for (String group : groups) {
-         File folder = new File("plugins/Metropolis/cache", group);
+      for (File folder : folders) {
          File street = new File(folder, "STREET.schem");
          File north = new File(folder, "NORTH.schem");
          File source = street.isFile() ? street : north;
          if (!source.isFile()) {
-            throw new IllegalStateException("Loaded schematic group '" + group
+            throw new IllegalStateException("Schematic cache group '" + folder.getName()
                     + "' has neither STREET.schem nor NORTH.schem; refusing to silently omit it from the plotworld catalogue.");
          }
 
          SchematicConfig config = SchematicConfig.fromFile(new File(folder, "CONFIG.json"));
          if (config == null) {
-            throw new IllegalStateException("Loaded schematic group '" + group
+            throw new IllegalStateException("Schematic cache group '" + folder.getName()
                     + "' has a missing or invalid CONFIG.json; refusing to silently omit it from the plotworld catalogue.");
          }
          String name = config.getBuildName();
-         if (name == null || name.isBlank()) name = group;
+         if (name == null || name.isBlank()) name = folder.getName();
          result.add(source);
          sortNames.put(source, name.toLowerCase(java.util.Locale.ROOT));
       }
 
-      // Parse each CONFIG.json exactly once; comparator callbacks must stay cheap.
+      if (result.isEmpty()) {
+         throw new IllegalStateException("No imported schematic sources were found in " + cacheRoot.getAbsolutePath());
+      }
+
+      // Parse each CONFIG.json exactly once; comparator callbacks stay cheap.
       result.sort(Comparator.comparing((File file) -> sortNames.get(file))
               .thenComparing(file -> file.getParentFile().getName()));
       return result;
