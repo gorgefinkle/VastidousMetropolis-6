@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.65-R49-Population-Failure-Recovery</version>
+    <version>0.1.66-R50-Plotworld-Hardening</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R49 population failure recovery)</name>
-    <description>R49 makes failed parcel population visible and durably retryable</description>
+    <name>Metropolis for Paper 26.2 (R50 schematic plotworld hardening)</name>
+    <description>R50 hardens the schematic plotworld catalogue and preflight</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R49_Population_Failure_Recovery_DEV</finalName>
+        <finalName>Metropolis_R50_Plotworld_Hardening_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
