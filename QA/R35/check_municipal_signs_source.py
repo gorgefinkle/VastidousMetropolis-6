@@ -56,9 +56,12 @@ must("BlockDisplay" not in placer and "spawnGlyphs" not in placer and "glyphRows
 must("ItemDisplay.class" in placer and "TextDisplay.class" in placer
      and "spawnTextFaces" in placer and "for (int face = 0; face < 2; face++)" in placer,
      "only the sign board uses the custom item model, with readable text entities on both faces")
+asset_list = rsp.split("ASSETS = List.of(", 1)[1].split(");", 1)[0]
 must('new NamespacedKey(this.plugin, "street_sign_board")' in placer
-     and "street_sign_pole" not in rsp,
-     "the resource pack may define a custom sign board, never a custom pole")
+     and "street_sign_pole" not in asset_list
+     and rsp.count("street_sign_pole.json") == 2
+     and "Files.deleteIfExists" in rsp,
+     "the resource pack contains only a custom sign board and cleans obsolete pole models from upgrades")
 must("Material.SMOOTH_STONE" in placer and "Material.IRON_CHAIN" in placer
      and "smooth-stone-chain-post-custom-boards-two-sided-text-v4" in placer,
      "the agreed smooth-stone footing and two-chain post must be preserved")
