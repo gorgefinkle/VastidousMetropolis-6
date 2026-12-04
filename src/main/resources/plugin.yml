@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.65-R49-Population-Failure-Recovery
+version: 0.1.66-R50-Plotworld-Hardening
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R48 always-visible municipal sign assemblies and R47 schematic plotworld
+description: Metropolis (1927) — R50 schematic plotworld hardening
 softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
