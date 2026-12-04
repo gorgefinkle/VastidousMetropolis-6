@@ -74,8 +74,8 @@ must("PlayerChunkLoadEvent" in placer and "getSentChunks()" in placer,
 must("removeLegacyNoteBlockCarriers" in placer and "onMunicipalSignChunkLoad" in placer
      and "board.setType(Material.AIR, false)" in placer,
      "old owned sign carriers must be removed before their chunk is sent to clients")
-must("onMunicipalSignWingAttack" in placer and "EntityDamageByEntityEvent" in placer
-     and "onMunicipalSignWingInteract" in placer and "PlayerInteractAtEntityEvent" in placer,
+must("onMunicipalSignWingAttack" in placer and "PrePlayerAttackEntityEvent" in placer
+     and "onMunicipalSignWingInteract" in placer and "PlayerInteractEntityEvent" in placer,
      "sign wings must be independently removable by left-click and suppress item/entity interaction")
 must("BlockBreakEvent" not in placer and "onMunicipalSignWingBreak" not in placer,
      "sign boards must not depend on breaking a carrier block")

@@ -37,12 +37,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.inventory.ItemStack;
@@ -645,7 +645,7 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onMunicipalSignWingInteract(PlayerInteractAtEntityEvent event) {
+    public void onMunicipalSignWingInteract(PlayerInteractEntityEvent event) {
         Entity clicked = event.getRightClicked();
         if (clicked instanceof Interaction && this.isOwnedSignHitbox(clicked)) {
             // A board is a finished sign, not an item stand the player can manipulate.
@@ -654,10 +654,11 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onMunicipalSignWingAttack(EntityDamageByEntityEvent event) {
-        Entity target = event.getEntity();
-        if (!(target instanceof Interaction) || !(event.getDamager() instanceof Player)
-                || !this.isOwnedSignHitbox(target)) return;
+    public void onMunicipalSignWingAttack(PrePlayerAttackEntityEvent event) {
+        Entity target = event.getAttacked();
+        if (!(target instanceof Interaction) || !this.isOwnedSignHitbox(target)) return;
+        // Interaction entities record attacks rather than behaving like damageable blocks.
+        // Cancel before vanilla attack audio/damage logic and remove just this board wing.
         event.setCancelled(true);
         this.removeOwnedSignWing(target);
     }
