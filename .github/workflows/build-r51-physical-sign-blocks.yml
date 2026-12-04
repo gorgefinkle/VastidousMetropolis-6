@@ -1,0 +1,52 @@
+name: Metropolis R51 Physical Sign Blocks and Plot Editing
+on:
+  push:
+    branches:
+      - feature/r51-physical-municipal-sign-blocks
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Maven clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: R47 schematic plotworld source audit
+        run: python3 QA/R47/check_schematic_plotworld.py
+      - name: R50 plotworld hardening source audit
+        run: python3 QA/R50/check_plotworld_hardening.py
+      - name: R51 physical sign and plot-editing source audit
+        run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
+      - name: R47 schematic plot layout probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+      - name: Assemble versioned source archive
+        run: |
+          zip -qr Metropolis_R51_Physical_Sign_Blocks_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+      - name: Assemble exact two-file development package
+        run: |
+          mkdir -p package
+          cp target/Metropolis_R51_Physical_Sign_Blocks_DEV.jar package/Metropolis_R51_Physical_Sign_Blocks_DEV.jar
+          cp Metropolis_R51_Physical_Sign_Blocks_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R51_Physical_Sign_Blocks_PACKAGE.zip ./*)
+          unzip -t Metropolis_R51_Physical_Sign_Blocks_PACKAGE.zip
+      - name: Upload R51 candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R51_Physical_Sign_Blocks
+          path: |
+            package/Metropolis_R51_Physical_Sign_Blocks_DEV.jar
+            Metropolis_R51_Physical_Sign_Blocks_SOURCE.zip
+            Metropolis_R51_Physical_Sign_Blocks_PACKAGE.zip
+          if-no-files-found: error
+          retention-days: 14
