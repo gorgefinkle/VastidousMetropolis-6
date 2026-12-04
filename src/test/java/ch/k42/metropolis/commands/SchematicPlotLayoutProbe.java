@@ -123,6 +123,8 @@ public final class SchematicPlotLayoutProbe {
         int maxZ = packed.stream().mapToInt(s -> s.z + s.length).max().orElseThrow();
         require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
                 "catalogue must be centered around spawn and spread into all four directions");
+        require(packed.stream().map(s -> s.z).distinct().count() > 1,
+                "catalogue must form multiple rows rather than a single side-running strip");
         require(packed.stream().anyMatch(s -> s.unclaimed), "mixed-size future-build lots are retained as unclaimed plots");
         System.out.println("R52 centered context-grouped plot layout probe passed");
         System.out.println("R50 schematic plot layout probe passed (" + slots.size() + " non-overlapping plots)");
