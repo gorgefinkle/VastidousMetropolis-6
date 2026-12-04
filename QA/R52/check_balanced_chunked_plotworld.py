@@ -86,11 +86,12 @@ must(version == "0.1.70-R52-ChunkAligned-FilledPlots" and plugin_version == vers
 must("<finalName>Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV</finalName>" in pom,
      "R52 JAR must use the versioned development name")
 
-# Probe covers mixed footprint packing, context/family adjacency, centering,
-# disjoint outlines and multiple unclaimed shapes.
-for token in ("pack(requests)", "family-a", "UNCLAIMED", "catalogue must be centered around spawn",
-              "clearX || clearZ", "future-build lots"):
-    must(token in probe, f"R52 layout probe missing {token}")
+# Probe covers chunk-grid alignment, context/family adjacency, exact gap
+# constraints and placement of empty lots into leftover populated-row space.
+for token in ("pack(requests)", "family-a", "chunk grid",
+              "one full chunk of separation", "all populated plots are placed before empty plots",
+              "empty lot must occupy the under-height vacancy"):
+    must(token in probe, f"R52.2 layout probe missing {token}")
 
 
 # Never teleport into the newly created world before the placement/filler queues finish.
