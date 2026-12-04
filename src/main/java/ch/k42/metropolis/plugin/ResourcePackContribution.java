@@ -15,7 +15,7 @@ import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** Installs the hidden municipal sign item model and registers it with ResourcePackManager when present. */
+/** Installs the ROAD/HIGHWAY physical sign-block models and registers them with ResourcePackManager when present. */
 public final class ResourcePackContribution {
     private static final String PLUGIN_RELATIVE_PATH = "Metropolis/street-sign-pack";
     private static final String BOARD_MODEL_PATH = "assets/metropolis/models/item/street_sign_board.json";
@@ -23,7 +23,17 @@ public final class ResourcePackContribution {
     private static final List<String> ASSETS = List.of(
             "pack.mcmeta",
             "assets/metropolis/items/street_sign_board.json",
-            BOARD_MODEL_PATH);
+            BOARD_MODEL_PATH,
+            "assets/metropolis/items/road_sign.json",
+            "assets/metropolis/items/highway_sign.json",
+            "assets/metropolis/models/item/road_sign.json",
+            "assets/metropolis/models/item/highway_sign.json",
+            "assets/metropolis/models/block/road_sign.json",
+            "assets/metropolis/models/block/highway_sign.json",
+            "assets/minecraft/blockstates/crimson_wall_sign.json",
+            "assets/minecraft/blockstates/warped_wall_sign.json",
+            "assets/minecraft/items/crimson_sign.json",
+            "assets/minecraft/items/warped_sign.json");
 
     // The exact previous plugin-owned model. Upgrade only an untouched copy so an administrator's
     // customized item model is never silently overwritten.
