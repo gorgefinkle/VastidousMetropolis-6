@@ -286,6 +286,18 @@ public final class CommandMetro implements CommandExecutor {
                 Operations.complete(operation);
             }
 
+            String originalFileName = config.getSchematics().stream()
+                    .filter(name -> name != null && !name.isBlank())
+                    .map(name -> new File(name).getName())
+                    .findFirst()
+                    .orElse(file.getName());
+            String sourceName = originalFileName.toLowerCase(Locale.ROOT).endsWith(".schem")
+                    ? originalFileName.substring(0, originalFileName.length() - ".schem".length())
+                    : originalFileName;
+            PlotworldPlotIndex.append(world, new PlotworldPlotIndex.Plot(
+                    sourceName, originalFileName, configFile.getCanonicalPath(),
+                    slot.x, bottomY, slot.z, width, height, length));
+
             String title = config.getBuildName();
             if (title == null || title.isBlank()) {
                 title = file.getParentFile().getName().substring(0, Math.min(8, file.getParentFile().getName().length()));
