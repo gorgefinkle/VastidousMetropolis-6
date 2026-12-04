@@ -292,7 +292,7 @@ public final class MunicipalSignPlacer {
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
         value.append("|customModels=").append(this.customModelsAvailable);
-        value.append("|assembly=real-stone-chain-post-custom-boards-two-sided-text-v3");
+        value.append("|assembly=smooth-stone-chain-post-custom-boards-two-sided-text-v4");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
