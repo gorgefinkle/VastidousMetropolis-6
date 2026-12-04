@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json
+"""R48 municipal-sign regression: visible without a client pack or pack manager."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -7,78 +7,66 @@ ROOT = Path(__file__).resolve().parents[2]
 def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
-plugin_yml = read("src/main/resources/plugin.yml")
 pom = read("pom.xml")
+plugin_yml = read("src/main/resources/plugin.yml")
 placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
-contribution = read("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.java")
-item_definition = json.loads(read("src/main/resources/street-sign-pack/assets/metropolis/items/street_sign_board.json"))
-board_model = json.loads(read("src/main/resources/street-sign-pack/assets/metropolis/models/item/street_sign_board.json"))
-pack_meta = json.loads(read("src/main/resources/street-sign-pack/pack.mcmeta"))
+generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
 
 def must(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
-expected_version = "0.1.63-R47-Schematic-Plotworld"
-must(f"version: {expected_version}" in plugin_yml and f"<version>{expected_version}</version>" in pom,
-     "plugin.yml and Maven versions must identify R45")
-must("softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]" in plugin_yml
-     and "load: startup" in plugin_yml,
-     "Metropolis must retain startup generator loading and ResourcePackManager soft dependency")
+version = "0.1.64-R48-Visible-Municipal-Signs"
+must(f"version: {version}" in plugin_yml and f"<version>{version}</version>" in pom,
+     "plugin.yml and Maven must identify R48")
+must("load: startup" in plugin_yml and "softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]" in plugin_yml,
+     "existing startup and compatibility dependencies must remain unchanged")
 
-must("PluginEnableEvent" in contribution and "PluginDisableEvent" in contribution,
-     "late ResourcePackManager enable/disable must be observed")
-must("registerLateEnableHook(plugin)" in contribution and "attemptRegistration(plugin)" in contribution
-     and "scheduleRetry(plugin)" in contribution,
-     "late ResourcePackManager enable must trigger registration and a bounded retry")
-must("runTaskLater(plugin" in contribution and "100L" in contribution,
-     "late registration must wait for ResourcePackManager's own initial merge to settle before triggering a second reload")
-must("registered = true;" in contribution and contribution.index("reload.invoke(null);") < contribution.index("registered = true;"),
-     "the contribution is considered available only after merged-pack reload succeeds")
-must("sourceRegistered" in contribution,
-     "a successful local-source registration must not be duplicated when only reload needs retry")
-must("registerLocalResourcePack" in contribution and "reloadResourcePack" in contribution
-     and '"Metropolis/street-sign-pack"' in contribution,
-     "the actual Metropolis sign item pack must be registered and merged")
-must("ResourcePackManager is not enabled yet" in contribution
-     and "Registration will be retried when ResourcePackManager enables" in contribution,
-     "early startup must stage assets instead of permanently disabling municipal signs")
+# The renderer must not use resource-pack status to decide whether any sign part is sent.
+for forbidden in ("ResourcePackContribution", "PlayerResourcePackStatusEvent", "PlayerChunkLoadEvent",
+                  "showToResourcePackReadyPlayers", "ItemDisplay", "setItemModel",
+                  "setVisibleByDefault(false)"):
+    must(forbidden not in placer, f"sign rendering still depends on or hides behind old renderer: {forbidden}")
+must("display.setVisibleByDefault(true)" in placer and "hitbox.setVisibleByDefault(true)" in placer,
+     "all current display geometry must be visible to every client")
+must("BlockDisplay.class" in placer and "TextDisplay.class" in placer,
+     "board and lettering must use vanilla display entities")
+must("Material.STONE_SLAB" in placer and "Material.IRON_BLOCK" in placer
+     and "Material.LIME_CONCRETE" in placer,
+     "visible assembly must have a base, metal mast, lime board and metal edging")
+must("spawnPostStructure" in placer and "spawnBoardAndHitboxes" in placer
+     and "spawnTextFaces" in placer,
+     "the full physical-looking assembly must be built, not just text or hitboxes")
+must("for (int face = 0; face < 2; face++)" in placer
+     and "textDisplay.setRotation(faceYaw, 0f)" in placer,
+     "road lettering must render on both faces")
+must("3 + labels.size() * 11" in placer and "board-frame-" in placer,
+     "the integrity check must account for the mast, panel, frame, hitboxes and both text faces")
 
-populate = placer[placer.index("public int populate("):placer.index("private RouteLabel route(")]
-must("generator.streetSigns.enabled" in populate
-     and "customModelsAvailable" not in populate
-     and "isRegistered()" not in populate,
-     "sign placement must not be gated on resource-pack registration")
-ensure = placer[placer.index("private boolean ensureAssembly("):placer.index("Fingerprint names")]
-must(ensure.index("this.placePostBlocks") < ensure.index("this.spawnBoardAndHitboxes"),
-     "real chain posts must be placed before board model displays")
-must("physical post was retained" in ensure,
-     "board rendering failure must not roll back the physical chain post")
-must("Material.IRON_CHAIN" in placer and "chain.setAxis(Axis.Y)" in placer,
-     "posts must remain real vertical iron-chain world blocks")
+ensure = placer[placer.index("private boolean ensureAssembly("):placer.index("private String revisionSignature(")]
+must("this.spawnPostStructure" in ensure and "this.spawnBoardAndHitboxes" in ensure
+     and ensure.index("this.spawnPostStructure") < ensure.index("for (Entity entity : owned) entity.remove()"),
+     "the replacement assembly must be complete before old Metropolis-owned parts are removed")
+must("previous owned assembly was retained" in ensure,
+     "a failed replacement must preserve the previous owned assembly")
+must("postSpaceClear" in ensure and "sidewalk.getType().isSolid()" in ensure,
+     "the sign may not overwrite authored blocks or float without solid footing")
 
-must("ItemDisplay.class" in placer and "meta.setItemModel(new NamespacedKey(\"metropolis\", \"street_sign_board\"))" in placer,
-     "the Blockbench board geometry must be rendered as the custom item model")
-must("TextDisplay.class" in placer and "for (int face = 0; face < 2; face++)" in placer,
-     "the sign lettering must still render on both faces")
-must("display.setVisibleByDefault(false)" in placer
-     and "hitbox.setVisibleByDefault(false)" in placer
-     and "PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED" in placer
-     and "showToResourcePackReadyPlayers" in placer,
-     "clients must not see paper fallback entities before loading the merged model pack")
+must("Material.IRON_CHAIN" in placer and "postSpaceClear" in placer,
+     "R45 chain segments must be accepted during upgrade and covered by the new mast")
+must("removeLegacyNoteBlockCarriers" in placer and '"NOTE_BLOCK".equals(board.getType().name())' in placer,
+     "only recorded old Metropolis note-block carriers may be removed")
+must("onMunicipalSignWingAttack" in placer and "PrePlayerAttackEntityEvent" in placer
+     and "onMunicipalSignWingInteract" in placer and "PlayerInteractEntityEvent" in placer,
+     "board interaction and manual removal must still work")
+must("event.isNewChunk()" in placer and "generator.getGridProvider().getGrid(chunkX, chunkZ)" in placer
+     and "this.populate(loaded, urban)" in placer,
+     "existing generated chunks must be repaired on load")
 
-chunk_load = placer[placer.index("onMunicipalSignChunkLoad"):placer.index("private void expandMunicipalSignHitboxes")]
-must("!event.isNewChunk()" in chunk_load
-     and "generator.getGridProvider().getGrid(chunkX, chunkZ)" in chunk_load
-     and "this.populate(loaded, urban)" in chunk_load,
-     "already-generated chunks must receive missing signs on load without waiting for new terrain")
+post_populate = generator.index("grid.postPopulate(chunk);")
+place_signs = generator.index("getMunicipalSignPlacer().populate(chunk, urbanGrid);")
+willow = generator.index("BiomeEcology.decorateMotherWillowChunk(chunk, MetropolisGenerator.this);")
+must(post_populate < place_signs < willow,
+     "new chunks must place signs after the road's post-populate pass")
 
-must(item_definition["model"]["type"] == "minecraft:model"
-     and item_definition["model"]["model"] == "metropolis:item/street_sign_board",
-     "the item definition must resolve the namespaced sign model")
-must(len(board_model["elements"]) == 23,
-     "the complete Blockbench 23-cuboid sign board must remain intact")
-must(pack_meta["pack"]["min_format"] == [88, 0] and pack_meta["pack"]["max_format"] == [88, 0],
-     "the pack must remain declared for Minecraft 26.2 format")
-
-print("PASS R45 municipal signs: late pack registration, post independence, hidden item displays, two-sided lettering and existing-chunk repair")
+print("PASS R48 municipal signs: vanilla block-display panels and mast, two-sided lettering, pack-independent visibility, atomic replacement and existing-chunk repair")
