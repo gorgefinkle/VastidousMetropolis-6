@@ -92,7 +92,7 @@ must("ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulatio
 
 # Branch growth remains downstream of successful chunk completion, and the
 # disk queue retains at-least-once jobs through retry rather than acknowledging.
-must("ChunkPopulationFlags.isComplete" in flags
+must("ChunkPopulationFlags.isComplete" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.java")
      and "notifyChunkPopulationComplete" in flags,
      "population completion must continue to wake exact dependent branch jobs")
 must("Files.deleteIfExists(retryMarker(record))" in drain
