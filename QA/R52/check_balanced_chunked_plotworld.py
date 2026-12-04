@@ -116,8 +116,9 @@ must("allocationChunks(" in layout and "Math.multiplyExact(Math.addExact(placeme
      "plot origins must be aligned to 16-block chunk coordinates")
 must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
      "empty lots must be placed into real vacancies after populated plots")
-must("int fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout,
-     "empty lots must use a compact two-dimensional fill envelope")
+must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
+     and "findPlacement(occupied, rowWidth, activeMaxZ" in layout,
+     "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
 must("prepared.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
