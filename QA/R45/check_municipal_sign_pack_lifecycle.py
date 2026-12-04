@@ -71,8 +71,8 @@ must("!event.isNewChunk()" in chunk_load
      and "this.populate(loaded, urban)" in chunk_load,
      "already-generated chunks must receive missing signs on load without waiting for new terrain")
 
-must(item_definition["type"] == "minecraft:model"
-     and item_definition["model"] == "metropolis:item/street_sign_board",
+must(item_definition["model"]["type"] == "minecraft:model"
+     and item_definition["model"]["model"] == "metropolis:item/street_sign_board",
      "the item definition must resolve the namespaced sign model")
 must(len(board_model["elements"]) == 23,
      "the complete Blockbench 23-cuboid sign board must remain intact")
