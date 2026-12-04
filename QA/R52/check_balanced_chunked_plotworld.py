@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def must(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+index = read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
+plot_command = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
+generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java")
+pom = read("pom.xml")
+plugin_yml = read("src/main/resources/plugin.yml")
+
+# Two-dimensional packing: one block outline plus a one-chunk clear separator.
+must("public List<Slot> pack(List<Request> requests)" in layout,
+     "plot catalogue must use the 2D packing API")
+must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
+     "plot footprints require one 16-block gap and a one-block outline")
+must("r.context.ordinal()" in layout and "r.variantKey" in layout,
+     "active plots must be grouped by primary context and CONFIG variant family")
+must("Math.sqrt((double) area)" in layout and "shiftX" in layout and "shiftZ" in layout,
+     "plot catalogue must be compacted and centered around both X and Z axes")
+must("new SchematicPlotLayout().pack(requests)" in command,
+     "catalogue generator must use centered 2D packing")
+must("reservationShapes()" in command and "reservedCount = Math.max(12" in command,
+     "future-build areas must be reserved in multiple footprint sizes")
+
+# The catalogue build itself is chunk queued; there may be no one-operation-per-schematic path.
+must("buildChunkSlices(" in command and "pasteSlice(" in command
+     and "ForwardExtentCopy copy = new ForwardExtentCopy" in command
+     and "Operations.complete(copy)" in command,
+     "schematic placement must be sliced to individual destination chunks")
+must("currentSliceIndex++" in command and "currentSlices.size()" in command,
+     "the plotworld must process one bounded clipboard slice at a time")
+must("processFillerChunk()" in command and "fillerChunkQueue" in command,
+     "filler floor work must also be processed through a bounded chunk queue")
+must("processReservedPlot()" in command and "appendUnclaimed(" in command,
+     "future-build lots must be physically outlined and indexed")
+
+# The exact requested floor: stone brick top at Metropolis buildHeight, dirt below, stone substrate.
+must("PluginConfig.getBuildHeight()" in generator and "Material.STONE_BRICKS" in generator,
+     "work floor must be stone brick at configured buildHeight")
+must("Material.DIRT" in generator and "Material.STONE" in generator,
+     "work floor must have Metropolis-style dirt and stone strata below")
+must("Material.GRASS_BLOCK" not in generator and "Material.PODZOL" not in generator,
+     "the workspace must not grow a grass/soil surface")
+must("new CavePopulator(world.getSeed())" in generator
+     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+     and "new BedrockFloorPopulator(" in generator,
+     "underground ground population must reuse Metropolis cave, ore and bedrock populators")
+
+# Separator floor is smooth stone; plot wrapper is lower smooth-stone slab above the floor.
+must("Material.SMOOTH_STONE" in command and "Material.SMOOTH_STONE_SLAB" in command,
+     "separator and plot border materials must be smooth stone")
+must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
+     "plot border slab must be lower half")
+must("borderY = PluginConfig.getBuildHeight() + 1" in command,
+     "plot border slabs must be exactly one block above buildHeight")
+must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
+     "filler pass must protect each active/reserved plot footprint from repainting")
+
+# R51 worlds are left in place; R52 uses a new world folder to avoid overwriting edits.
+must('"MetropolisPlotworld_R52"' in command,
+     "R52 must use a new workspace name and preserve the R51 world folder")
+
+# v4 adds explicitly indexable unclaimed plots while keeping v3 read compatibility.
+must('"v4"' in index and '"v3"' in index and '"UNCLAIMED"' in index,
+     "plot index must read legacy records and store unclaimed records")
+must("if (plot.unclaimed)" in plot_command and "SelectedPlot.created" in plot_command,
+     "reserved future-build plots must be selectable and savable")
+must("16_000_000L /" in command,
+     "reserved selection height must stay within WorldEdit's region volume guard")
+
+version = re.search(r"<version>([^<]+)</version>", pom).group(1)
+plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
+must(version == "0.1.68-R52-Chunked-Plotworld" and plugin_version == version,
+     "R52 Maven and plugin versions must match")
+must("<finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>" in pom,
+     "R52 JAR must use the versioned development name")
+
+# Probe covers mixed footprint packing, context/family adjacency, centering,
+# disjoint outlines and multiple unclaimed shapes.
+for token in ("layout.pack(requests)", "family-a", "UNCLAIMED", "centered layout",
+              "clearX || clearZ", "future-build lots"):
+    must(token in probe, f"R52 layout probe missing {token}")
+
+print("PASS R52: centered context/family catalogue, chunk-sliced placement, smooth-stone separators, stone-brick floor and selectable future lots")
