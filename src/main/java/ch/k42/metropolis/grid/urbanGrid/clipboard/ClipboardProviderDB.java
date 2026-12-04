@@ -5,6 +5,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.Direction;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
+import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.minions.Minions;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
@@ -13,6 +14,7 @@ import com.sk89q.worldedit.bukkit.WorldEditPlugin;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.PluginManager;
@@ -101,6 +104,41 @@ public class ClipboardProviderDB implements ClipboardProvider {
       }
 
       this.isLoaded = true;
+   }
+
+   /**
+    * Returns one original orientation for each source schematic loaded by
+    * this provider. Build schematics use NORTH.schem; road/highway pieces use
+    * STREET.schem. EAST/WEST/SOUTH and mirrored cache variants are deliberately
+    * excluded so the schematic-editing catalogue does not multiply each source.
+    */
+   @Override
+   public List<File> getInitialSchematicFiles() {
+      Set<String> groups = new TreeSet<>();
+      for (Clipboard clip : this.clipstore.values()) {
+         if (clip != null && clip.getGroupId() != null) groups.add(clip.getGroupId());
+      }
+
+      List<File> result = new ArrayList<>();
+      Map<File, String> sortNames = new HashMap<>();
+      for (String group : groups) {
+         File folder = new File("plugins/Metropolis/cache", group);
+         File street = new File(folder, "STREET.schem");
+         File north = new File(folder, "NORTH.schem");
+         File source = street.isFile() ? street : north;
+         if (!source.isFile()) continue;
+
+         SchematicConfig config = SchematicConfig.fromFile(new File(folder, "CONFIG.json"));
+         String name = config == null ? null : config.getBuildName();
+         if (name == null || name.isBlank()) name = group;
+         result.add(source);
+         sortNames.put(source, name.toLowerCase(java.util.Locale.ROOT));
+      }
+
+      // Parse each CONFIG.json exactly once; comparator callbacks must stay cheap.
+      result.sort(Comparator.comparing((File file) -> sortNames.get(file))
+              .thenComparing(file -> file.getParentFile().getName()));
+      return result;
    }
 
    @Override
