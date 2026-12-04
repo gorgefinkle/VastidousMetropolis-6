@@ -8,8 +8,8 @@
     <artifactId>metropolis</artifactId>
     <version>0.1.65-R49-Population-Failure-Recovery</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R48 always-visible municipal signs)</name>
-    <description>R48 replaces pack-gated municipal sign displays with always-visible vanilla block-display assemblies</description>
+    <name>Metropolis for Paper 26.2 (R49 population failure recovery)</name>
+    <description>R49 makes failed parcel population visible and durably retryable</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R48_Visible_Municipal_Signs_DEV</finalName>
+        <finalName>Metropolis_R49_Population_Failure_Recovery_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
