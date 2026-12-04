@@ -11,6 +11,8 @@ placer = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalS
 topology = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetRouteTopology.java")
 street_index = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/CityStreetRouteIndex.java")
 highway_names = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayRouteNames.java")
+urban_grid = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+creek_topology = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/CreekApproachTopology.java")
 rsp = source("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.java")
 plugin = source("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 plugin_yml = source("src/main/resources/plugin.yml")
@@ -63,6 +65,13 @@ must("municipal_sign_revision" in placer and "revisionSignature" in placer,
 must("entity instanceof Display" in placer and "entity instanceof ArmorStand" in placer,
      "foreign display-based signs must block placement without being modified")
 
+must("hasReciprocalPlannedRoadNeighbour(x, z)" in urban_grid
+     and "hasReciprocalPlannedRoadNeighbour(nx, nz, deck)" in urban_grid,
+     "creek approach selection and bridge pruning must both accept short reciprocal road landings")
+must("CreekApproachTopology.hasReciprocalRoadNeighbour" in urban_grid
+     and "excludedSides" in creek_topology,
+     "bridge-deck cells must be excluded from reciprocal landing validation")
+
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
      "Metropolis assets must register through ResourcePackManager")
 must("ResourcePackManager" in plugin_yml, "ResourcePackManager must be a soft dependency")
@@ -71,4 +80,4 @@ must("ResourcePackContribution.install(this);" in plugin,
 must('"min_format": [88, 0]' in pack_meta and '"max_format": [88, 0]' in pack_meta,
      "resource pack must declare the 26.2 format")
 
-print("PASS municipal signage source audit: lifecycle, ownership, editable long labels, route roles and pack registration")
+print("PASS municipal signage source audit: lifecycle, ownership, voxel lettering, route roles, creek landings and pack registration")
