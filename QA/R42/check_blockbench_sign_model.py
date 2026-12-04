@@ -29,8 +29,8 @@ assert maxs[0] - mins[0] == 48 and maxs[2] - mins[2] == 3
 # Each board then gets its own yaw from its route axis, including separately stacked cross-street boards.
 placer = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(encoding="utf-8")
 assert "float signYaw = label.axisX ? 0f : 90f;" in placer
-assert "spawnBoardAndHitboxes(created, anchor, boardY + 0.5f, assembly, label, signYaw)" in placer
-assert "spawnTextFaces(created, anchor, boardY + 0.5f, signYaw," in placer
+assert "spawnBoardAndHitboxes(created, anchor, boardCenterY, assembly, label, signYaw)" in placer
+assert "spawnTextFaces(created, anchor, boardCenterY, signYaw," in placer
 assert "facingYaw(label.direction)" not in placer
 assert "private static float facingYaw(" not in placer
 assert "hitbox.setInteractionHeight(1.25f)" in placer
