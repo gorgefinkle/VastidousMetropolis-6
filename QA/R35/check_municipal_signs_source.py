@@ -45,14 +45,15 @@ must("entity.remove()" in placer and "OWNER_VALUE.equals(data.get(this.ownerKey"
      "cleanup may only remove the exact Metropolis-owned partial assembly")
 must(".setType(" not in placer and ".setBlockData(" not in placer,
      "sign placement must not mutate world blocks")
-must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRotation" in placer,
-     "custom assemblies need a plate model and directional dynamic lettering")
+must("ItemDisplay.class" in placer and "BlockDisplay.class" in placer
+     and "spawnGlyphs" in placer and "glyphRows" in placer
+     and "Material.WHITE_CONCRETE" in placer and "TextDisplay" not in placer,
+     "lettering must be raised 3D voxel glyph geometry, not floating text displays")
 must("Material.IRON_CHAIN" in placer and "Material.STONE_SLAB" in placer
      and "stacked-two-blade-one-face-v2" in placer,
      "the post must use a stone footing, two chain segments, and vertically stacked blades")
-must("facingYaw(label.direction)" in placer and '"face"' in placer
-     and '"back"' not in placer,
-     "each blade must have one intentional reading face, not duplicate reverse lettering")
+must("facingYaw(label.direction)" in placer and "glyph-" in placer,
+     "each blade must have one directional reading face with owned glyph pieces")
 must("maximumPlateLength" in placer and "splitAtBestSpace" in placer,
      "long street names must wrap instead of being clipped")
 must("plateHeight" in placer and "plateThickness" in placer and "multilinePlateHeight" in placer,
