@@ -5,6 +5,7 @@ import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.plugin.PluginConfig;
 import java.io.File;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.Field;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
@@ -43,7 +44,13 @@ public final class CreekRoadLandingProbe {
                 Server.class.getClassLoader(), new Class<?>[]{Server.class},
                 (proxy, method, arguments) -> method.getName().equals("getLogger")
                         ? Logger.getLogger("Metropolis-creek-probe") : null);
-        Bukkit.setServer(loggerOnlyServer);
+        try {
+            Field serverField = Bukkit.class.getDeclaredField("server");
+            serverField.setAccessible(true);
+            serverField.set(null, loggerOnlyServer);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("could not install logger-only Bukkit stub", failure);
+        }
 
         // Match the checked-in generator defaults; PluginConfig's built-in
         // fallback values intentionally differ from the distributed config.
