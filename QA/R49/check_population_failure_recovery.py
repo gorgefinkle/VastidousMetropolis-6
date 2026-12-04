@@ -52,9 +52,12 @@ must("plannedRoads.isRoadStreet(chunk.getX(), chunk.getZ())" in urban
 slice_start = parcel.index("public void populate(")
 slice_end = parcel.index("private boolean isEligiblePopulationBuild(", slice_start)
 slice_populate = parcel[slice_start:slice_end]
+post_start = parcel.index("public void postPopulate(")
+post_end = parcel.index("public boolean hasCutoutsToward(", post_start)
+slice_post = parcel[post_start:post_end]
 must("Schematic parcel received chunk outside its declared footprint" in slice_populate
-     and "Schematic post-population received chunk outside its declared footprint" in slice_populate
-     and "Schematic slice reached post-population without a successful paste" in slice_populate,
+     and "Schematic post-population received chunk outside its declared footprint" in slice_post
+     and "Schematic slice reached post-population without a successful paste" in slice_post,
      "invalid or never-pasted multi-chunk slices must not silently complete")
 
 # Road-like parcels may become branch-ready only after an actual successful
