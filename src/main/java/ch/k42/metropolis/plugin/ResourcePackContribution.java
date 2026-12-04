@@ -8,15 +8,14 @@ import java.nio.file.Path;
 import java.util.List;
 import org.bukkit.Bukkit;
 
-/** Installs Metropolis-owned models and registers their folder with ResourcePackManager when present. */
+/** Installs the municipal sign-board model and registers it with ResourcePackManager when present. */
 public final class ResourcePackContribution {
     private static final String PLUGIN_RELATIVE_PATH = "Metropolis/street-sign-pack";
     private static final List<String> ASSETS = List.of(
             "pack.mcmeta",
             "assets/metropolis/items/street_sign_board.json",
-            "assets/metropolis/items/street_sign_pole.json",
             "assets/metropolis/models/item/street_sign_board.json",
-            "assets/metropolis/models/item/street_sign_pole.json");
+            "assets/metropolis/models/item/street_sign_board.json");
 
     private static volatile boolean registered;
 
@@ -42,7 +41,7 @@ public final class ResourcePackContribution {
         }
 
         if (!Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager")) {
-            plugin.getLogger().warning("ResourcePackManager is not enabled; municipal signs will use the vanilla display fallback.");
+            plugin.getLogger().warning("ResourcePackManager is not enabled; custom municipal sign boards cannot be placed until the sign resource pack is registered.");
             return;
         }
 
@@ -58,7 +57,7 @@ public final class ResourcePackContribution {
             plugin.getLogger().info("Registered Metropolis municipal sign models with ResourcePackManager from " + PLUGIN_RELATIVE_PATH);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             registered = false;
-            plugin.getLogger().warning("ResourcePackManager is present but its local-pack API could not be called; municipal signs will use the vanilla display fallback: "
+            plugin.getLogger().warning("ResourcePackManager is present but its local-pack API could not be called; custom municipal sign boards are disabled: "
                     + failure.getMessage());
         }
     }
