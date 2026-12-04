@@ -4,7 +4,7 @@ version: 0.1.68-R52-Chunked-Plotworld
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R51 physical ROAD/HIGHWAY sign blocks
+description: Metropolis (1927) — R52 chunk-sliced grouped schematic plotworld
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
