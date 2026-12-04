@@ -73,12 +73,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
 
-        // Repair already-generated chunks containing authoring markers. The search is
-        // local to each loaded chunk and only examines wall-sign blocks with exact marker
-        // text; ordinary signs are never converted.
-        for (WorldChunk worldChunk : loadedChunks()) {
-            scheduleChunkScan(worldChunk.chunk, 1L);
-        }
     }
 
     /** Called at the end of Metropolis chunk population; never places a new sign. */
@@ -88,7 +82,8 @@ public final class MunicipalSignPlacer implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onExistingChunkLoad(ChunkLoadEvent event) {
-        if (!event.isNewChunk()) scheduleChunkScan(event.getChunk(), 1L);
+        if (event.isNewChunk() || this.plugin.generatorForWorld(event.getWorld()) == null) return;
+        scheduleChunkScan(event.getChunk(), 1L);
     }
 
     private void scheduleChunkScan(Chunk chunk, long delay) {
@@ -99,14 +94,6 @@ public final class MunicipalSignPlacer implements Listener {
             if (!this.plugin.isEnabled() || !world.isChunkLoaded(chunkX, chunkZ)) return;
             this.replaceMarkedSignBlocks(world.getChunkAt(chunkX, chunkZ));
         }, delay);
-    }
-
-    private static java.util.List<WorldChunk> loadedChunks() {
-        java.util.List<WorldChunk> result = new java.util.ArrayList<>();
-        for (org.bukkit.World world : Bukkit.getWorlds()) {
-            for (Chunk chunk : world.getLoadedChunks()) result.add(new WorldChunk(chunk));
-        }
-        return result;
     }
 
     private int replaceMarkedSignBlocks(Chunk chunk) {
@@ -302,5 +289,4 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private record WorldChunk(Chunk chunk) { }
 }
