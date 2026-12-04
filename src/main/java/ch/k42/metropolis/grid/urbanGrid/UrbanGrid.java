@@ -5110,7 +5110,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
                if (!(q instanceof RoadParcel || q instanceof HighwayParcel || q instanceof BridgeParcel)) {
                   continue;
                }
-               if (!this.roadLeadsSomewhere(nx, nz, deck)) {
+               // A short planned street is a valid bridge landing when
+               // it has at least one reciprocal road edge away from the deck.
+               // Apply the same local topology rule used by creekApproachPath();
+               // otherwise pruneDanglingBridges() would undo the very crossing
+               // that the creek planner just accepted.
+               if (!this.roadLeadsSomewhere(nx, nz, deck)
+                       && !this.hasReciprocalPlannedRoadNeighbour(nx, nz)) {
                   continue;
                }
                west |= nx < runMinX;
