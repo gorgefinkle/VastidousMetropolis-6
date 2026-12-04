@@ -407,7 +407,7 @@ public final class MunicipalSignPlacer implements Listener {
         List<Entity> created = new ArrayList<>();
         try {
             Location anchor = new Location(world, blockX, baseY, blockZ);
-            this.spawnPostStructure(created, anchor, orderedLabels.size());
+            this.spawnPostStructure(created, anchor, assembly, orderedLabels.size());
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
                 int boardY = baseY + 2 + i;
@@ -443,14 +443,14 @@ public final class MunicipalSignPlacer implements Listener {
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
-    private void spawnPostStructure(List<Entity> created, Location base, int boardCount) {
+    private void spawnPostStructure(List<Entity> created, Location base, String assembly, int boardCount) {
         BlockDisplay footing = base.getWorld().spawn(base, BlockDisplay.class);
         created.add(footing);
         footing.setBlock(Material.STONE_SLAB.createBlockData());
         footing.setTransformation(new Transformation(
                 new Vector3f(0.075f, 0f, 0.075f), new Quaternionf(),
                 new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
-        this.configureDisplay(footing, null, "post-footing", null);
+        this.configureDisplay(footing, assembly, "post-footing", null);
 
         float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.0f;
         BlockDisplay mast = base.getWorld().spawn(base, BlockDisplay.class);
@@ -459,7 +459,7 @@ public final class MunicipalSignPlacer implements Listener {
         mast.setTransformation(new Transformation(
                 new Vector3f(0.42f, 0.25f, 0.42f), new Quaternionf(),
                 new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
-        this.configureDisplay(mast, null, "post-mast", null);
+        this.configureDisplay(mast, assembly, "post-mast", null);
 
         BlockDisplay clamp = base.getWorld().spawn(base, BlockDisplay.class);
         created.add(clamp);
@@ -467,7 +467,7 @@ public final class MunicipalSignPlacer implements Listener {
         clamp.setTransformation(new Transformation(
                 new Vector3f(0.25f, 0.5f + mastHeight - 0.06f, 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
-        this.configureDisplay(clamp, null, "post-clamp", null);
+        this.configureDisplay(clamp, assembly, "post-clamp", null);
     }
 
     private void spawnBlockDisplay(List<Entity> created, Location center, Material material,
