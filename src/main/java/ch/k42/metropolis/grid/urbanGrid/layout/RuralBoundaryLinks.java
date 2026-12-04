@@ -3,14 +3,9 @@ package ch.k42.metropolis.grid.urbanGrid.layout;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 
 /**
- * Protect ALREADY PLANNED street pieces along a countryside/wilderness
- * boundary, plus their immediate street junctions.  The rectangle's road
- * geometry is not altered: this only records mandatory owners before
- * Morphomos decides which same-context internal streets may disappear.
- *
- * A NATURAL cell is an explicit, committed wilderness parcel in the world
- * plan.  Treating it as UNKNOWN here silently converted FARM/FOREST frontage
- * into an eligible FARM/FARM seam and stranded creek-side road corners.
+ * Protect only ALREADY PLANNED street pieces that directly separate FARM
+ * from wilderness. Adjacent connectors do not inherit boundary ownership;
+ * they remain subject to the normal Morphomos dissolution rule.
  */
 final class RuralBoundaryLinks {
     private RuralBoundaryLinks() {}
@@ -52,4 +47,5 @@ final class RuralBoundaryLinks {
             if(direct(d,water,x,z) && d.ruralBoundaryRoads.add(key(x,z))) added++;
         }
         return added;
+    }
 }
