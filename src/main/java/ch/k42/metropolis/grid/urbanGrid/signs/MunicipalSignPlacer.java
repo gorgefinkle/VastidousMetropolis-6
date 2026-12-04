@@ -223,9 +223,7 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private boolean footingMatches(World world, int x, int surfaceY, int z) {
-        Block block = world.getBlockAt(x, surfaceY, z);
-        return block.getType() == Material.SMOOTH_STONE_SLAB
-                && block.getBlockData() instanceof Slab slab && slab.getType() == Slab.Type.DOUBLE;
+        return world.getBlockAt(x, surfaceY, z).getType().isSolid();
     }
 
     private boolean legacyPostMatches(World world, int x, int baseY, int z) {
