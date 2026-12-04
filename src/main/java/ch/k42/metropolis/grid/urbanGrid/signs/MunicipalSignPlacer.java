@@ -135,13 +135,13 @@ public final class MunicipalSignPlacer {
         if (highway) {
             HighwayRouteNames.Route route = HighwayRouteNames.routeAt(world, x, z, directionIndex(direction));
             if (route == null) return null;
-            return new RouteLabel(route.id(), route.name(), direction == PieceOpenness.E || direction == PieceOpenness.W);
+            return new RouteLabel(route.id(), route.name(), direction == PieceOpenness.E || direction == PieceOpenness.W, direction);
         }
         CityStreetRouteIndex index = CityStreetRouteIndex.forChunk(world, x, z);
         if (index == null) return null;
         CityStreetRouteIndex.Route route = index.routeAt(x, z, directionIndex(direction));
         if (route == null) return null;
-        return new RouteLabel(route.id(), route.name(), route.axis() == CityStreetRouteIndex.Axis.X);
+        return new RouteLabel(route.id(), route.name(), route.axis() == CityStreetRouteIndex.Axis.X, direction);
     }
 
     private static int directionIndex(int side) {
@@ -209,7 +209,7 @@ public final class MunicipalSignPlacer {
                 owned.add(entity);
             }
         }
-        int expected = 2 + labels.size() * 3; // pole + clamp + board + two-sided lettering per route name
+        int expected = 4 + labels.size() * 2; // stone base + two chain blocks + clamp + plate and one face per blade
         String revision = this.revisionSignature(labels, highway);
         boolean current = owned.size() == expected && owned.stream().allMatch(entity ->
                 revision.equals(entity.getPersistentDataContainer().get(this.revisionKey, PersistentDataType.STRING)));
@@ -250,32 +250,31 @@ public final class MunicipalSignPlacer {
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
         value.append("|customModels=").append(this.customModelsAvailable);
+        value.append("|assembly=stacked-two-blade-one-face-v2");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
     private void spawnPole(List<Entity> created, Location base, String assembly) {
-        float height = (float) this.configDouble("poleHeight", 2.0, 1.6, 3.5);
-        if (this.customModelsAvailable) {
-            ItemDisplay pole = base.getWorld().spawn(base, ItemDisplay.class);
-            created.add(pole);
-            ItemStack stack = new ItemStack(Material.PAPER);
-            ItemMeta meta = stack.getItemMeta();
-            meta.setItemModel(new NamespacedKey(this.plugin, "street_sign_pole"));
-            stack.setItemMeta(meta);
-            pole.setItemStack(stack);
-            pole.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            pole.setTransformation(new Transformation(
-                    new Vector3f(), new Quaternionf(),
-                    new Vector3f(1f, height, 1f), new Quaternionf()));
-            this.configureDisplay(pole, assembly, "pole");
-        } else {
-            BlockDisplay pole = base.getWorld().spawn(base, BlockDisplay.class);
-            created.add(pole);
-            pole.setBlock(Material.IRON_BLOCK.createBlockData());
-            pole.setTransformation(new Transformation(
-                    new Vector3f(0.4375f, 0f, 0.4375f), new Quaternionf(),
-                    new Vector3f(0.125f, height, 0.125f), new Quaternionf()));
-            this.configureDisplay(pole, assembly, "pole");
+        // The sketch's footing is a broad stone half-slab, followed by two
+        // distinct chain blocks. Keep these as block geometry rather than a
+        // stretched iron rod or a custom item silhouette.
+        BlockDisplay footing = base.getWorld().spawn(base, BlockDisplay.class);
+        created.add(footing);
+        footing.setBlock(Material.STONE_SLAB.createBlockData());
+        footing.setTransformation(new Transformation(
+                new Vector3f(0.125f, 0f, 0.125f), new Quaternionf(),
+                new Vector3f(0.75f, 0.5f, 0.75f), new Quaternionf()));
+        this.configureDisplay(footing, assembly, "stone-footing");
+
+        for (int segment = 0; segment < 2; segment++) {
+            Location chainLocation = base.clone().add(0.0, 0.5 + segment, 0.0);
+            BlockDisplay chain = base.getWorld().spawn(chainLocation, BlockDisplay.class);
+            created.add(chain);
+            chain.setBlock(Material.CHAIN.createBlockData());
+            chain.setTransformation(new Transformation(
+                    new Vector3f(0.375f, 0f, 0.375f), new Quaternionf(),
+                    new Vector3f(0.25f, 1f, 0.25f), new Quaternionf()));
+            this.configureDisplay(chain, assembly, "chain-" + segment);
         }
     }
 
@@ -295,7 +294,11 @@ public final class MunicipalSignPlacer {
         float plateWidth = text.plateWidth;
         float plateHeight = text.plateHeight;
         float plateThickness = text.plateThickness;
-        float yaw = label.axisX ? 90f : 0f;
+        // Each route gets one blade. X-running streets use the north/south
+        // blade; Z-running streets use the east/west blade. Stack the two
+        // blades vertically so they do not intersect into an X at the post.
+        float centerY = centerY + (label.axisX ? 0.34f : -0.34f);
+        float yaw = facingYaw(label.direction);
         float yRotation = (float) Math.toRadians(yaw);
 
         if (this.customModelsAvailable) {
@@ -332,12 +335,25 @@ public final class MunicipalSignPlacer {
         }
 
         float fontScale = text.fontScale;
-        float normalX = label.axisX ? -(float) Math.sin(yRotation) : 0f;
+        float normalX = -(float) Math.sin(yRotation);
         float normalZ = (float) Math.cos(yRotation);
         float facingX = normalX * 0.08f;
         float facingZ = normalZ * 0.08f;
-        this.spawnText(created, anchor, centerY, facingX, facingZ, yaw, text, fontScale, assembly, label, "front");
-        this.spawnText(created, anchor, centerY, -facingX, -facingZ, yaw + 180f, text, fontScale, assembly, label, "back");
+        // One intentional reading face per blade; no duplicate lettering on
+        // the reverse side to make each blade look like two opposed signs.
+        this.spawnText(created, anchor, centerY, facingX, facingZ, yaw, text, fontScale, assembly, label, "face");
+    }
+
+    private static float facingYaw(int direction) {
+        // Face approaching traffic: an eastbound route is read from its west
+        // side, a southbound route from its north side, and so on.
+        return switch (direction) {
+            case PieceOpenness.N -> 0f;
+            case PieceOpenness.E -> 90f;
+            case PieceOpenness.S -> 180f;
+            case PieceOpenness.W -> 270f;
+            default -> 0f;
+        };
     }
 
     private void spawnText(List<Entity> created, Location anchor, float centerY, float offsetX, float offsetZ,
@@ -476,10 +492,12 @@ public final class MunicipalSignPlacer {
         final String id;
         final String name;
         final boolean axisX;
-        RouteLabel(String id, String name, boolean axisX) {
+        final int direction;
+        RouteLabel(String id, String name, boolean axisX, int direction) {
             this.id = id;
             this.name = name;
             this.axisX = axisX;
+            this.direction = direction;
         }
     }
 
