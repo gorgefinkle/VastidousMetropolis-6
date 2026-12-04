@@ -176,7 +176,17 @@ public class ClipboardProviderDB implements ClipboardProvider {
          cached = clips;
       }
 
-      return new LinkedList<>(cached);
+      // Prefer explicitly tagged Clear schematics independently for each
+      // road piece. If this exact RoadType has no Clear candidate, retain
+      // its ordinary candidates as a guaranteed fallback. The filter lives
+      // here so RoadParcel and HighwayParcel share identical selection rules.
+      List<Clipboard> clear = new LinkedList<>();
+      for (Clipboard clip : cached) {
+         if (clip != null && clip.getConfig() != null && clip.getConfig().isClear()) {
+            clear.add(clip);
+         }
+      }
+      return new LinkedList<>(clear.isEmpty() ? cached : clear);
    }
 
    @Override
