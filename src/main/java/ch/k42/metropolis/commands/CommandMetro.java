@@ -335,13 +335,15 @@ public final class CommandMetro implements CommandExecutor {
             }
 
             List<int[]> shapes = reservationShapes();
-            reservedCount = Math.max(12, Math.min(48, (prepared.size() + 4) / 5));
+            // Empty lots are fill pieces, not another distant section of the
+            // catalogue. Supply enough templates for them to occupy the real
+            // vacancies left by irregular schematic footprints.
+            reservedCount = Math.max(48, Math.min(512, prepared.size() * 2));
             for (int i = 0; i < reservedCount; i++) {
-                int shapeIndex = reservedCount == 1 ? shapes.size() / 2
-                        : (int) Math.round(i * (shapes.size() - 1.0) / (reservedCount - 1.0));
-                int chunksX = shapes.get(shapeIndex)[0];
-                int chunksZ = shapes.get(shapeIndex)[1];
-                String key = String.format(Locale.ROOT, "UNCLAIMED-%03d", i + 1);
+                int[] shape = shapes.get(i % shapes.size());
+                int chunksX = shape[0];
+                int chunksZ = shape[1];
+                String key = String.format(Locale.ROOT, "UNCLAIMED-%04d", i + 1);
                 SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
                         key, "UNCLAIMED", null, chunksX * 16, 1, chunksZ * 16, true);
                 requests.add(request);
@@ -463,24 +465,18 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         private List<int[]> reservationShapes() {
-            Map<String, int[]> unique = new HashMap<>();
+            // Sizes are expressed in whole chunks. Rotations are explicit so
+            // narrow leftover spaces can be filled without turning every
+            // reserved lot into a square.
             int[][] defaults = {
-                    {1, 1}, {2, 1}, {2, 2}, {3, 2},
-                    {3, 3}, {4, 4}, {6, 4}, {8, 8}
+                    {1, 1}, {2, 1}, {1, 2}, {2, 2},
+                    {3, 2}, {2, 3}, {3, 3}, {4, 4},
+                    {6, 4}, {4, 6}, {8, 8}
             };
-            for (int[] shape : defaults) {
-                unique.put(shape[0] + "x" + shape[1], shape);
-            }
-            for (PlotEntry entry : prepared) {
-                int chunksX = Math.max(1, Math.floorDiv(entry.width + 15, 16));
-                int chunksZ = Math.max(1, Math.floorDiv(entry.length + 15, 16));
-                if ((long) chunksX * chunksZ <= 240L) {
-                    unique.put(chunksX + "x" + chunksZ, new int[]{chunksX, chunksZ});
-                }
-            }
-            List<int[]> result = new ArrayList<>(unique.values());
-            result.sort(Comparator.comparingLong((int[] s) -> (long) s[0] * s[1])
-                    .thenComparingInt(s -> s[0]).thenComparingInt(s -> s[1]));
+            List<int[]> result = new ArrayList<>();
+            for (int[] shape : defaults) result.add(shape);
+            result.sort(Comparator.comparingLong((int[] shape) -> (long) shape[0] * shape[1])
+                    .thenComparingInt(shape -> shape[0]).thenComparingInt(shape -> shape[1]));
             return result;
         }
 
