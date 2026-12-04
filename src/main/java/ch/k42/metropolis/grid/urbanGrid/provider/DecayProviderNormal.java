@@ -182,22 +182,29 @@ public class DecayProviderNormal extends DecayProvider {
     * already near them -- indistinguishable from "no branches generated"
     * during ordinary live testing.
     */
-   private void refreshChunksInBounds(World world, Ctx ctx) {
-      if (world == null) {
-         return;
+   /**
+    * Vines are written only around the original support hits; branch leaves
+    * are refreshed by commitBranchPaintPlan() per exact target chunk. Do not
+    * refresh the entire geometric reach envelope: cross-district growth can
+    * legitimately span hundreds of blocks, and scanning every chunk in that
+    * rectangle would turn a visual refresh into a large generation-time cost.
+    */
+   private void refreshChunksForSupportHits(World world, BranchSupportBuffer supportHits) {
+      if (world == null || supportHits == null || supportHits.isEmpty()) return;
+      Set<Long> refreshed = new HashSet<>();
+      for (int i = 0; i < supportHits.size(); i++) {
+         int chunkX = supportHits.x(i) >> 4;
+         int chunkZ = supportHits.z(i) >> 4;
+         long key = growthChunkKey(chunkX, chunkZ);
+         if (!refreshed.add(key) || !world.isChunkLoaded(chunkX, chunkZ)) continue;
+         world.refreshChunk(chunkX, chunkZ);
+         LodCompletionSync.changed(world, chunkX, chunkZ);
       }
-      int chunkMinX = ctx.boundsMinX >> 4;
-      int chunkMaxX = ctx.boundsMaxX >> 4;
-      int chunkMinZ = ctx.boundsMinZ >> 4;
-      int chunkMaxZ = ctx.boundsMaxZ >> 4;
-      for (int cx = chunkMinX; cx <= chunkMaxX; cx++) {
-         for (int cz = chunkMinZ; cz <= chunkMaxZ; cz++) {
-            if (world.isChunkLoaded(cx, cz)) {
-               world.refreshChunk(cx, cz);
-               LodCompletionSync.changed(world, cx, cz);
-            }
-         }
-      }
+   }
+
+   private static int offsetBound(int value, int offset) {
+      long result = (long) value + offset;
+      return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, result));
    }
 
    Block safeBlockAt(World world, int x, int y, int z) {
@@ -237,13 +244,35 @@ public class DecayProviderNormal extends DecayProvider {
       ctx.sourceChunkMinZ = z1 >> 4;
       ctx.sourceChunkMaxZ = Math.max(z1, z2 - 1) >> 4;
 
-      int margin = PluginConfig.getBranchBoundsMargin();
-      ctx.boundsMinX = x1 - margin;
-      ctx.boundsMaxX = x2 + margin;
-      ctx.boundsMinY = y1 - margin;
-      ctx.boundsMaxY = y2 + margin;
-      ctx.boundsMinZ = z1 - margin;
-      ctx.boundsMaxZ = z2 + margin;
+      // A seed originates in this parcel, but its chain is configured to make
+      // up to ten 50-block hops. The former unconditional 10-block box clipped
+      // those otherwise-valid chains at the source lot boundary, even with
+      // generator.branchConstrainToOwnLot=false. Calculate the finite envelope
+      // from the actual geometry limits; keep the population-complete checks
+      // in withinBounds() for every non-source chunk it enters.
+      BranchGrowthBoundsPolicy.Margins reach = BranchGrowthBoundsPolicy.calculate(
+              PluginConfig.isBranchConstrainToOwnLot(),
+              PluginConfig.getBranchBoundsMargin(),
+              PluginConfig.getBranchMinSpan(),
+              PluginConfig.getBranchMaxHorizontalSpan(),
+              PluginConfig.getBranchMaxVerticalToHorizontalRatio(),
+              PluginConfig.getBranchMaxHeight(),
+              PluginConfig.getBranchMaxChainLength(),
+              PluginConfig.getBranchSagRatio(),
+              PluginConfig.getBranchHangMaxLength(),
+              PluginConfig.getSlimeMaxLength(),
+              PluginConfig.getSlimeMaxClimbHeight(),
+              PluginConfig.getBranchMaxThickness(),
+              PluginConfig.getSlimeMaxThicknessHorizontal(),
+              PluginConfig.getSlimeMaxThicknessVertical());
+      int horizontalReach = reach.horizontal();
+      int verticalReach = reach.vertical();
+      ctx.boundsMinX = offsetBound(x1, -horizontalReach);
+      ctx.boundsMaxX = offsetBound(x2, horizontalReach);
+      ctx.boundsMinY = offsetBound(y1, -verticalReach);
+      ctx.boundsMaxY = offsetBound(y2, verticalReach);
+      ctx.boundsMinZ = offsetBound(z1, -horizontalReach);
+      ctx.boundsMaxZ = offsetBound(z2, horizontalReach);
 
       int chunksX = (Math.max(1, x2 - x1) + 15) / 16;
       int chunksZ = (Math.max(1, z2 - z1) + 15) / 16;
@@ -627,12 +656,10 @@ public class DecayProviderNormal extends DecayProvider {
                  pending.supportHits.x(i), pending.supportHits.y(i), pending.supportHits.z(i)),
                  pending.options, pending.supportHits.decayed(i));
       }
-      Ctx refresh = new Ctx();
-      refresh.boundsMinX = pending.boundsMinX;
-      refresh.boundsMaxX = pending.boundsMaxX;
-      refresh.boundsMinZ = pending.boundsMinZ;
-      refresh.boundsMaxZ = pending.boundsMaxZ;
-      this.refreshChunksInBounds(pending.world, refresh);
+      // The paint plan already refreshed every exact target chunk. Vines
+      // touch only the source support-hit chunks, so refresh those directly
+      // rather than iterating the now much larger full-chain bounds.
+      this.refreshChunksForSupportHits(pending.world, pending.supportHits);
       this.removePendingBuild(build, pending);
    }
 
