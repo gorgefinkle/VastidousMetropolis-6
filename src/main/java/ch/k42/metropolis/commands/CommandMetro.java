@@ -52,7 +52,7 @@ import net.kyori.adventure.text.Component;
 
 /** Root for /metro subcommands. The claim workflow is intentionally separate. */
 public final class CommandMetro implements CommandExecutor {
-    public static final String PLOTWORLD_NAME = "MetropolisPlotworld_R52";
+    public static final String PLOTWORLD_NAME = "MetropolisPlotworld_R52_1";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
 
@@ -378,7 +378,6 @@ public final class CommandMetro implements CommandExecutor {
                     "R52 chunk-sliced context-grouped schematic catalogue generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
-            teleport(sender, world);
             sender.sendMessage("Building " + PLOTWORLD_NAME + ": " + activePlots.size()
                     + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots.");
             sender.sendMessage("Placement is queued by destination chunk; one bounded 16×height×16 slice is pasted per server tick.");
@@ -768,6 +767,15 @@ public final class CommandMetro implements CommandExecutor {
             cancel();
             building = false;
             try {
+                // Keep players out until every queued schematic, border and filler
+                // chunk has been placed. The first arrival is inside a reserved,
+                // empty plot so it cannot land inside a building.
+                ReservedEntry spawnLot = reservedPlots.get(0);
+                int spawnX = spawnLot.slot.x + spawnLot.slot.width / 2;
+                int spawnZ = spawnLot.slot.z + spawnLot.slot.length / 2;
+                int spawnY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 1);
+                world.setSpawnLocation(spawnX, spawnY, spawnZ);
+
                 Files.deleteIfExists(activeMarker.toPath());
                 Files.writeString(new File(world.getWorldFolder(), COMPLETE_MARKER).toPath(),
                         "schematics=" + activePlots.size() + "\nunclaimed=" + reservedPlots.size() + "\n",
@@ -782,6 +790,7 @@ public final class CommandMetro implements CommandExecutor {
                     + fillerChunkQueue.size() + " smooth-stone filler chunks.");
             sender.sendMessage("The centered catalogue is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
+            teleport(sender, world);
         }
     }
 
