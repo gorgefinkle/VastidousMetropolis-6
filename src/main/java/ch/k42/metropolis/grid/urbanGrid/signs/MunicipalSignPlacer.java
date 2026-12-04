@@ -79,8 +79,7 @@ public final class MunicipalSignPlacer implements Listener {
 
     /** Called once after the road chunk's populate and postPopulate passes have both completed. */
     public int populate(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                || !this.customModelsAvailable)
+        if (chunk == null || grid == null || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true))
             return 0;
         World world = chunk.getWorld();
         if (world.getEnvironment() != World.Environment.NORMAL) return 0;
@@ -187,29 +186,24 @@ public final class MunicipalSignPlacer implements Listener {
             Block support = chunk.getBlock(localX, y, localZ);
             Block above = chunk.getBlock(localX, y + 1, localZ);
             Block above2 = chunk.getBlock(localX, y + 2, localZ);
-            if (support.getType() == Material.SMOOTH_STONE_SLAB
-                    && support.getBlockData() instanceof Slab
-                    && above.isPassable() && above2.isPassable()) return y;
+            if (support.getType().isSolid() && above.isPassable() && above2.isPassable()) return y;
         }
         return Integer.MIN_VALUE;
     }
 
     private boolean hasExistingSignOrObstruction(World world, int x, int surfaceY, int z) {
-        int baseY = surfaceY + 1;
-        boolean ourPost = this.postBlocksMatch(world, x, baseY, z);
-        boolean legacyPost = this.legacyPostMatches(world, x, baseY, z)
-                && this.hasOwnedDisplay(world, x, baseY, z);
-        if (!ourPost && !legacyPost && !this.postSpaceClear(world, x, baseY, z)) return true;
-
-        for (int y = baseY + 2; y <= baseY + 3; y++) {
-            Block board = world.getBlockAt(x, y, z);
-            if (!board.isPassable() && !this.isOwnedBoardBlock(board, null)) return true;
+        for (int y = surfaceY + 1; y <= surfaceY + 3; y++) {
+            Material material = world.getBlockAt(x, y, z).getType();
+            String name = material.name();
+            if (name.endsWith("_SIGN") || name.endsWith("_WALL_SIGN")
+                    || name.endsWith("_HANGING_SIGN") || name.endsWith("_WALL_HANGING_SIGN"))
+                return true;
         }
-        Location check = new Location(world, x + 0.5, baseY + 1.0, z + 0.5);
-        for (Entity entity : world.getNearbyEntities(check, 0.45, 5.0, 0.45)) {
-            if (!(entity instanceof Display)) continue;
+        Location check = new Location(world, x + 0.5, surfaceY + 1.0, z + 0.5);
+        for (Entity entity : world.getNearbyEntities(check, 0.30, 3.0, 0.30)) {
+            if (!(entity instanceof Display) && !(entity instanceof ArmorStand)) continue;
             String owner = entity.getPersistentDataContainer().get(this.ownerKey, PersistentDataType.STRING);
-            if (!OWNER_VALUE.equals(owner)) return true; // leave foreign display-based signs untouched
+            if (!OWNER_VALUE.equals(owner)) return true;
         }
         return false;
     }
@@ -317,8 +311,7 @@ public final class MunicipalSignPlacer implements Listener {
         String revision = this.revisionSignature(labels, highway);
         World world = chunk.getWorld();
         Block sidewalk = world.getBlockAt(blockX, baseY - 1, blockZ);
-        boolean slabAvailable = sidewalk.getType() == Material.SMOOTH_STONE_SLAB
-                && sidewalk.getBlockData() instanceof Slab;
+        boolean footingAvailable = sidewalk.getType().isSolid();
         boolean footingMatches = this.footingMatches(world, blockX, baseY - 1, blockZ);
         boolean postMatches = this.postBlocksMatch(world, blockX, baseY, blockZ);
         boolean legacyPost = !owned.isEmpty() && this.legacyPostMatches(world, blockX, baseY, blockZ);
@@ -328,7 +321,7 @@ public final class MunicipalSignPlacer implements Listener {
         boolean textMatches = owned.size() == labels.size() * 2 && owned.stream().allMatch(entity ->
                 revision.equals(entity.getPersistentDataContainer().get(this.revisionKey, PersistentDataType.STRING)));
         if (footingMatches && postMatches && boardsMatch && textMatches) return false;
-        if (!slabAvailable || (!postMatches && !postPlaceable)) return false;
+        if (!footingAvailable || (!postMatches && !postPlaceable)) return false;
         for (int i = 0; i < orderedLabels.size(); i++) {
             Block board = world.getBlockAt(blockX, baseY + 2 + i, blockZ);
             if (!board.isPassable() && !this.isOwnedBoardBlock(board, assembly)) return false;
@@ -336,17 +329,9 @@ public final class MunicipalSignPlacer implements Listener {
 
         for (Entity entity : owned) entity.remove();
         List<Entity> created = new ArrayList<>();
-        org.bukkit.block.data.BlockData oldFooting = sidewalk.getBlockData().clone();
-        boolean changedFooting = false;
         boolean placedPost = false;
         List<Block> placedBoards = new ArrayList<>();
         try {
-            if (!footingMatches) {
-                Slab slab = (Slab) sidewalk.getBlockData();
-                slab.setType(Slab.Type.DOUBLE);
-                sidewalk.setBlockData(slab, false);
-                changedFooting = true;
-            }
             if (legacyPost) {
                 world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
                 world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
@@ -378,7 +363,6 @@ public final class MunicipalSignPlacer implements Listener {
                 world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
                 world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
             }
-            if (changedFooting) sidewalk.setBlockData(oldFooting, false);
             this.plugin.getLogger().log(Level.WARNING,
                     "Could not place municipal sign assembly " + assembly + "; new wings, text and post rolled back", failure);
             return false;
