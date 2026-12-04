@@ -126,10 +126,17 @@ public class ClipboardProviderDB implements ClipboardProvider {
          File street = new File(folder, "STREET.schem");
          File north = new File(folder, "NORTH.schem");
          File source = street.isFile() ? street : north;
-         if (!source.isFile()) continue;
+         if (!source.isFile()) {
+            throw new IllegalStateException("Loaded schematic group '" + group
+                    + "' has neither STREET.schem nor NORTH.schem; refusing to silently omit it from the plotworld catalogue.");
+         }
 
          SchematicConfig config = SchematicConfig.fromFile(new File(folder, "CONFIG.json"));
-         String name = config == null ? null : config.getBuildName();
+         if (config == null) {
+            throw new IllegalStateException("Loaded schematic group '" + group
+                    + "' has a missing or invalid CONFIG.json; refusing to silently omit it from the plotworld catalogue.");
+         }
+         String name = config.getBuildName();
          if (name == null || name.isBlank()) name = group;
          result.add(source);
          sortNames.put(source, name.toLowerCase(java.util.Locale.ROOT));
