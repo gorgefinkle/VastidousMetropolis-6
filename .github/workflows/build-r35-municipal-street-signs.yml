@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/r35-municipal-street-signs
+      - feature/r36-municipal-signs-creek-repair
   pull_request:
     branches:
       - rework/silo-rocket-loot-no-underground-facility
