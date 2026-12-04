@@ -168,25 +168,27 @@ public class ClipboardProviderDB implements ClipboardProvider {
 
       List<Clipboard> cached = this.roadFitCache.get(roadType);
       if (cached == null) {
-         List<Clipboard> clips = new LinkedList<>();
+         List<Clipboard> all = new LinkedList<>();
          for (String hash : this.dao.findAllClipboardRoadHashes(roadType)) {
-            clips.add(this.clipstore.get(hash));
+            all.add(this.clipstore.get(hash));
          }
-         this.roadFitCache.put(roadType, clips);
-         cached = clips;
+
+         // Prefer explicitly tagged Clear schematics independently for each
+         // road piece. If this exact RoadType has no Clear candidate, retain
+         // its ordinary candidates as a guaranteed fallback. Resolve this
+         // once per RoadType, then cache the final pool; getRoadFit() is
+         // queried for every road/highway chunk during generation.
+         List<Clipboard> clear = new LinkedList<>();
+         for (Clipboard clip : all) {
+            if (clip != null && clip.getConfig() != null && clip.getConfig().isClear()) {
+               clear.add(clip);
+            }
+         }
+         cached = clear.isEmpty() ? all : clear;
+         this.roadFitCache.put(roadType, cached);
       }
 
-      // Prefer explicitly tagged Clear schematics independently for each
-      // road piece. If this exact RoadType has no Clear candidate, retain
-      // its ordinary candidates as a guaranteed fallback. The filter lives
-      // here so RoadParcel and HighwayParcel share identical selection rules.
-      List<Clipboard> clear = new LinkedList<>();
-      for (Clipboard clip : cached) {
-         if (clip != null && clip.getConfig() != null && clip.getConfig().isClear()) {
-            clear.add(clip);
-         }
-      }
-      return new LinkedList<>(clear.isEmpty() ? cached : clear);
+      return new LinkedList<>(cached);
    }
 
    @Override
