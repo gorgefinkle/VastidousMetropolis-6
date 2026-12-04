@@ -53,21 +53,21 @@ jobs:
         run: |
           mkdir -p delivery/release
           cp target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar delivery/release/
-          (cd delivery/release && zip -q ../Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip *.jar)
+          (cd delivery/release && zip -q ../Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip *.jar)
           rm -rf delivery/release
           zip -qr delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source.zip .gitattributes .gitignore .github pom.xml README*.md QA src
-          cp target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar delivery/
+          cp target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar delivery/
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
-          unzip -Z1 delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip > target/r40-release-files.txt
-          test "$(wc -l < target/r40-release-files.txt)" -eq 1
-          grep -qx 'Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar' target/r40-release-files.txt
-          unzip -t delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip
+          unzip -Z1 delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip > target/r41-release-files.txt
+          test "$(wc -l < target/r41-release-files.txt)" -eq 1
+          grep -qx 'Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar' target/r41-release-files.txt
+          unzip -t delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip
           ls -lh delivery
 
       - name: Upload current JAR, one-JAR release ZIP, source ZIP, and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R40_Bilateral_Road_Dissolution
+          name: Metropolis_R41_Hidden_Municipal_Sign_Carriers
           path: delivery/*
           if-no-files-found: error
           retention-days: 14
