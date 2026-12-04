@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R40_Bilateral_Road_Dissolution_DEV</finalName>
+        <finalName>Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

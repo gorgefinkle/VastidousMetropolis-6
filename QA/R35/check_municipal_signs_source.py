@@ -102,6 +102,7 @@ assets_end = rsp.index(");", assets_start)
 asset_list = rsp[assets_start:assets_end]
 must('"assets/metropolis/items/street_sign_board.json"' in asset_list
      and "BOARD_MODEL_PATH" in asset_list
+     and "private static final String BOARD_MODEL_PATH = \"assets/metropolis/models/item/street_sign_board.json\";" in rsp
      and "LEGACY_NOTE_BLOCK_PATH" not in asset_list,
      "only the custom item definition and model may be contributed; no global note-block override")
 must(not (ROOT / "src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json").exists(),
