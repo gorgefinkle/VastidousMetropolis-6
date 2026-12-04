@@ -25,6 +25,10 @@ public final class ResourcePackContribution {
     public static void install(MetropolisPlugin plugin) {
         Path root = plugin.getDataFolder().toPath().resolve("street-sign-pack");
         try {
+            // Remove the obsolete custom-pole item/model from installations upgraded from
+            // the earlier proxy design. The post is now exclusively smooth stone + iron chain.
+            Files.deleteIfExists(root.resolve("assets/metropolis/items/street_sign_pole.json"));
+            Files.deleteIfExists(root.resolve("assets/metropolis/models/item/street_sign_pole.json"));
             for (String relative : ASSETS) {
                 Path target = root.resolve(relative);
                 if (Files.exists(target)) continue; // preserve administrator-edited model assets
