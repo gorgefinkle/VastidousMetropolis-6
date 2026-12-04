@@ -75,6 +75,7 @@ public final class ResourcePackContribution {
     public static boolean isRegistered() { return registered; }
 
     public static void install(MetropolisPlugin plugin) {
+        registered = false;
         Path root = plugin.getDataFolder().toPath().resolve("street-sign-pack");
         try {
             Files.deleteIfExists(root.resolve("assets/metropolis/items/street_sign_pole.json"));
@@ -107,8 +108,9 @@ public final class ResourcePackContribution {
                 plugin.getLogger().info("Registered and reloaded Metropolis municipal sign item models with ResourcePackManager from "
                         + PLUGIN_RELATIVE_PATH);
             } catch (ReflectiveOperationException | RuntimeException reloadFailure) {
+                registered = false;
                 plugin.getLogger().warning("Municipal sign pack was registered, but ResourcePackManager could not reload the merged pack automatically; "
-                        + "run /rspm reload before generating signs: " + reloadFailure.getMessage());
+                        + "municipal signs are withheld until /rspm reload succeeds: " + reloadFailure.getMessage());
             }
         } catch (ReflectiveOperationException | RuntimeException failure) {
             registered = false;

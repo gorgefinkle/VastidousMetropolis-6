@@ -97,9 +97,12 @@ must('"model": "metropolis:item/street_sign_board"' in item_definition
 must('"from": [' in board_model and '"to": [' in board_model
      and "-16" in board_model and "32" in board_model,
      "board item model must keep the same fixed, wide, shallow geometry")
-must('"assets/metropolis/items/street_sign_board.json"' in rsp
-     and '"assets/metropolis/models/item/street_sign_board.json"' in rsp
-     and '"assets/minecraft/blockstates/note_block.json"' not in rsp,
+assets_start = rsp.index("private static final List<String> ASSETS")
+assets_end = rsp.index(");", assets_start)
+asset_list = rsp[assets_start:assets_end]
+must('"assets/metropolis/items/street_sign_board.json"' in asset_list
+     and "BOARD_MODEL_PATH" in asset_list
+     and "LEGACY_NOTE_BLOCK_PATH" not in asset_list,
      "only the custom item definition and model may be contributed; no global note-block override")
 must(not (ROOT / "src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json").exists(),
      "the obsolete global note-block model override must be deleted from source")
