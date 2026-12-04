@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV
+version: 0.1.60-R44-Morphomos-Corner-Road-Cleanup-DEV
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R43 flag-driven growth, shutdown safety, creek rollback and municipal sign fixes
+description: Metropolis (1927) — R44 Morphomos corner-road cleanup
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
