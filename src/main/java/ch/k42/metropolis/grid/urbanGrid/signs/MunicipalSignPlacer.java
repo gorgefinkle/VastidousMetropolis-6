@@ -10,12 +10,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.Objects;
 import java.util.logging.Level;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Axis;
+import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -36,6 +39,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.inventory.ItemStack;
@@ -69,6 +76,7 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey revisionKey;
     private final NamespacedKey wingKey;
     private final boolean customModelsAvailable;
+    private final Set<UUID> resourcePackReadyPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -79,6 +87,132 @@ public final class MunicipalSignPlacer implements Listener {
         this.wingKey = new NamespacedKey(plugin, "municipal_sign_wing");
         this.customModelsAvailable = ResourcePackContribution.isRegistered();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        // Purge owned pre-R41 note-block carriers from already-loaded chunks before they can
+        // be resent to clients. Future chunks are covered by ChunkLoadEvent below.
+        for (World loadedWorld : Bukkit.getWorlds()) {
+            for (Chunk loadedChunk : loadedWorld.getLoadedChunks()) this.removeLegacyNoteBlockCarriers(loadedChunk);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMunicipalSignResourcePackStatus(PlayerResourcePackStatusEvent event) {
+        Player player = event.getPlayer();
+        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
+            this.resourcePackReadyPlayers.add(player.getUniqueId());
+            this.setNearbySignVisibility(player, true);
+        } else {
+            // ACCEPTED is not enough: the client may still render the PAPER fallback until
+            // the merged pack is fully applied. Declined, discarded, and failed states hide it.
+            this.resourcePackReadyPlayers.remove(player.getUniqueId());
+            this.setNearbySignVisibility(player, false);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMunicipalSignPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        if (player.getResourcePackStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
+            this.resourcePackReadyPlayers.add(player.getUniqueId());
+            this.setNearbySignVisibility(player, true);
+        } else {
+            this.resourcePackReadyPlayers.remove(player.getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMunicipalSignPlayerQuit(PlayerQuitEvent event) {
+        this.resourcePackReadyPlayers.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMunicipalSignChunkSent(PlayerChunkLoadEvent event) {
+        Player player = event.getPlayer();
+        if (this.resourcePackReadyPlayers.contains(player.getUniqueId())) {
+            this.setSignVisibilityInChunk(player, event.getChunk(), true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onMunicipalSignChunkLoad(org.bukkit.event.world.ChunkLoadEvent event) {
+        // Run before the chunk is sent. This removes the old visible note-block carriers
+        // immediately on upgrade, even when the chunk is not repopulated yet.
+        this.removeLegacyNoteBlockCarriers(event.getChunk());
+    }
+
+    private void setNearbySignVisibility(Player player, boolean visible) {
+        for (Chunk chunk : player.getSentChunks()) this.setSignVisibilityInChunk(player, chunk, visible);
+    }
+
+    private void setSignVisibilityInChunk(Player player, Chunk chunk, boolean visible) {
+        for (Entity entity : chunk.getEntities()) {
+            if (!this.isOwnedSignVisual(entity)) continue;
+            if (visible) player.showEntity(this.plugin, entity);
+            else player.hideEntity(this.plugin, entity);
+        }
+    }
+
+    private void showToResourcePackReadyPlayers(Entity entity) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (this.resourcePackReadyPlayers.contains(player.getUniqueId())) {
+                player.showEntity(this.plugin, entity);
+            }
+        }
+    }
+
+    private boolean isOwnedSignVisual(Entity entity) {
+        if (!(entity instanceof ItemDisplay) && !(entity instanceof TextDisplay)
+                && !(entity instanceof Interaction)) return false;
+        return OWNER_VALUE.equals(entity.getPersistentDataContainer()
+                .get(this.ownerKey, PersistentDataType.STRING));
+    }
+
+    /**
+     * Legacy carrier records are chunk PDC entries keyed by local board coordinates. Only the
+     * exact owned note-blocks recorded by Metropolis are removed; player-placed note blocks stay.
+     * Old text entities in the same assembly are removed too, avoiding floating text without a board.
+     */
+    private void removeLegacyNoteBlockCarriers(Chunk chunk) {
+        var chunkData = chunk.getPersistentDataContainer();
+        Set<String> legacyAssemblies = new java.util.HashSet<>();
+        for (NamespacedKey key : new java.util.HashSet<>(chunkData.getKeys())) {
+            String rawKey = key.getKey();
+            if (!rawKey.startsWith("signblock_x")) continue;
+            String[] parts = rawKey.split("_", -1);
+            if (parts.length != 4 || !parts[1].startsWith("x")
+                    || !parts[2].startsWith("y") || !parts[3].startsWith("z")) continue;
+            try {
+                int localX = Integer.parseInt(parts[1].substring(1));
+                String encodedY = parts[2].substring(1);
+                int localY = Integer.parseInt(encodedY.substring(1));
+                if (encodedY.charAt(0) == 'n') localY = -localY;
+                else if (encodedY.charAt(0) != 'p') continue;
+                int localZ = Integer.parseInt(parts[3].substring(1));
+                if (localX < 0 || localX > 15 || localZ < 0 || localZ > 15) continue;
+                String record = chunkData.get(key, PersistentDataType.STRING);
+                if (record == null) continue;
+                int separator = record.indexOf('|');
+                if (separator <= 0) continue;
+                String assembly = record.substring(0, separator);
+                Block board = chunk.getBlock(localX, localY, localZ);
+                if (!"NOTE_BLOCK".equals(board.getType().name())) continue;
+                legacyAssemblies.add(assembly);
+                chunkData.remove(key);
+                board.setType(Material.AIR, false);
+            } catch (IllegalArgumentException malformedKey) {
+                // Unknown chunk PDC values are not Metropolis sign records.
+            }
+        }
+        if (legacyAssemblies.isEmpty()) return;
+        for (Entity entity : chunk.getEntities()) {
+            String assembly = entity.getPersistentDataContainer()
+                    .get(this.assemblyKey, PersistentDataType.STRING);
+            if (OWNER_VALUE.equals(entity.getPersistentDataContainer()
+                    .get(this.ownerKey, PersistentDataType.STRING))
+                    && legacyAssemblies.contains(assembly)) entity.remove();
+        }
+        this.plugin.getLogger().info("Removed " + legacyAssemblies.size()
+                + " legacy municipal sign carrier assembly/assemblies from chunk "
+                + chunk.getX() + "," + chunk.getZ() + " before client delivery.");
     }
 
     /** Called once after the road chunk's populate and postPopulate passes have both completed. */
@@ -355,10 +489,16 @@ public final class MunicipalSignPlacer implements Listener {
         // Old owned note-block boards may occupy these slots. Preserve them until the complete
         // display assembly has spawned successfully; never replace an unowned block.
         List<Block> legacyBoards = new ArrayList<>();
+        // There can be one or two prior route plates. Sweep both historical slots so a
+        // sign whose route labels changed cannot leave an obsolete second note block behind.
+        for (int offset = 0; offset < 2; offset++) {
+            Block priorBoard = world.getBlockAt(blockX, baseY + 2 + offset, blockZ);
+            if (this.isOwnedLegacyBoardBlock(priorBoard, assembly)) legacyBoards.add(priorBoard);
+        }
         for (int i = 0; i < orderedLabels.size(); i++) {
             Block boardSlot = world.getBlockAt(blockX, baseY + 2 + i, blockZ);
-            if (this.isOwnedLegacyBoardBlock(boardSlot, assembly)) legacyBoards.add(boardSlot);
-            else if (!boardSlot.isPassable()) return false;
+            if (this.isOwnedLegacyBoardBlock(boardSlot, assembly)) continue;
+            if (!boardSlot.isPassable()) return false;
         }
 
         List<Entity> created = new ArrayList<>();
@@ -445,6 +585,8 @@ public final class MunicipalSignPlacer implements Listener {
             hitbox.setInteractionHeight(0.50f);
             hitbox.setResponsive(true);
             hitbox.setPersistent(true);
+            hitbox.setVisibleByDefault(false);
+            this.showToResourcePackReadyPlayers(hitbox);
             hitbox.setGravity(false);
             hitbox.setSilent(true);
             PersistentDataContainer data = hitbox.getPersistentDataContainer();
@@ -560,6 +702,8 @@ public final class MunicipalSignPlacer implements Listener {
     private void configureDisplay(Display display, String assembly, String part, String wing) {
         display.setBillboard(Display.Billboard.FIXED);
         display.setPersistent(true);
+        display.setVisibleByDefault(false);
+        this.showToResourcePackReadyPlayers(display);
         display.setGravity(false);
         display.setInvulnerable(true);
         display.setSilent(true);

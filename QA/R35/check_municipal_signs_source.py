@@ -61,6 +61,19 @@ must("ItemDisplay.class" in placer and "Interaction.class" in placer
 must("setInteractionWidth(0.75f)" in placer and "setInteractionHeight(0.50f)" in placer
      and "setResponsive(true)" in placer and "board-hitbox-" in placer,
      "each board must have precise invisible hitboxes rather than a player-visible backing block")
+must("display.setVisibleByDefault(false)" in placer
+     and "hitbox.setVisibleByDefault(false)" in placer
+     and "showToResourcePackReadyPlayers" in placer,
+     "display carriers and interaction hitboxes must be invisible until the player loads the merged pack")
+must("PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED" in placer
+     and "setNearbySignVisibility(player, true)" in placer
+     and "setNearbySignVisibility(player, false)" in placer,
+     "sign visuals must be shown only after successful pack load and hidden on decline/failure")
+must("PlayerChunkLoadEvent" in placer and "getSentChunks()" in placer,
+     "pack-ready visibility must cover existing chunks and chunks sent later")
+must("removeLegacyNoteBlockCarriers" in placer and "onMunicipalSignChunkLoad" in placer
+     and "board.setType(Material.AIR, false)" in placer,
+     "old owned sign carriers must be removed before their chunk is sent to clients")
 must("onMunicipalSignWingAttack" in placer and "EntityDamageByEntityEvent" in placer
      and "onMunicipalSignWingInteract" in placer and "PlayerInteractAtEntityEvent" in placer,
      "sign wings must be independently removable by left-click and suppress item/entity interaction")
