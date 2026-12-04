@@ -60,7 +60,7 @@ must('new NamespacedKey(this.plugin, "street_sign_board")' in placer
      and "street_sign_pole" not in rsp,
      "the resource pack may define a custom sign board, never a custom pole")
 must("Material.SMOOTH_STONE" in placer and "Material.IRON_CHAIN" in placer
-     and "real-stone-chain-post-custom-boards-two-sided-text-v3" in placer,
+     and "smooth-stone-chain-post-custom-boards-two-sided-text-v4" in placer,
      "the agreed smooth-stone footing and two-chain post must be preserved")
 must("boardHeight: 2.45" in sign_config,
      "the sign blades must be configured above player head height")
