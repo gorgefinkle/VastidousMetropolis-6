@@ -35,7 +35,11 @@ assert "facingYaw(label.direction)" not in placer
 assert "private static float facingYaw(" not in placer
 assert "hitbox.setInteractionHeight(1.25f)" in placer
 assert "expandMunicipalSignHitboxes" in placer
-assert "fixed-size-v7-blockbench-panel" in placer
+assert "always-visible-vanilla-blockdisplay-mast-lime-panel-iron-frame-v8" in placer
+assert "BlockDisplay.class" in placer and "Material.LIME_CONCRETE" in placer
+assert "Material.IRON_BLOCK" in placer and "display.setVisibleByDefault(true)" in placer
+assert "ItemDisplay" not in placer and "setItemModel" not in placer
+assert "ResourcePackContribution" not in placer and "PlayerResourcePackStatusEvent" not in placer
 
 # Confirm that Metropolis references the client's vanilla textures rather than bundling overrides.
 vanilla_textures = ROOT / "src/main/resources/street-sign-pack/assets/minecraft/textures/block"
