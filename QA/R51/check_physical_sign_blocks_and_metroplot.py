@@ -147,7 +147,7 @@ must("beginNewConfigWizard(player, plot, null, true)" in metroplot
      and "input.clear = clear" in metroplot,
      "tag add Clear on a new plot must run the config wizard and retain the tag")
 must("clip.getConfig().isClear()" in provider
-     and "clear.isEmpty() ? cached : clear" in provider,
+     and "cached = clear.isEmpty() ? all : clear" in provider,
      "road selection must prefer Clear candidates per exact RoadType and fall back when none exist")
 must("cprovider.getRoadFit(straight)" in road_parcel
      and 'contains("CLEAR")' not in road_parcel
