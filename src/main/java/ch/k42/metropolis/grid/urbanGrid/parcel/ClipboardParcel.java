@@ -333,7 +333,8 @@ public class ClipboardParcel extends Parcel {
                        this.grid,this.getDistrict());
             } catch (Exception ex) {
                Minions.e(ex);
-               return;  // Do not acknowledge a failed decay completion.
+               throw new IllegalStateException("Schematic slice post-population failed for "
+                       + this.clipboard.getGroupId() + " at chunk [" + chunk.getX() + "," + chunk.getZ() + "]", ex);
             }
          }
          PlacedParcels.of(generator).buildingChunkFinished(this,chunk.getX(),chunk.getZ(),generator);
@@ -359,15 +360,9 @@ public class ClipboardParcel extends Parcel {
          try {
             generator.getDecayProvider().destroyChunks(this.chunkX, this.chunkZ, this.chunkSizeX, this.chunkSizeZ, this.clipboard.getBottom(this.effectiveBuildHeight()), this.clipboard.getSize().Y, this.clipboard.getConfig().getDecayOption(), this.grid, this.getDistrict());
          } catch (Exception e) {
-            decayComplete = false;
-            Minions.d("CLIPBOARD PARCEL DECAY DIDNT WORK HERES SOME INFO");
-            Minions.d("Generator null? : " + (generator == null));
-            Minions.d("Generator decay provider null? : " + (generator.getDecayProvider() == null));
-            Minions.d("clipboard group ID : " + this.clipboard.getGroupId());
-            Minions.d("clipboard.hashCode null? : " + this.clipboard.hashCode());
-            Minions.d("clipboard.getConfig null? : " + (this.clipboard.getConfig() == null));
-            Minions.d("clipboard.getConfig.getDecayOption null? : " + (this.clipboard.getConfig().getDecayOption() == null));
-            e.printStackTrace();
+            Minions.e(e);
+            throw new IllegalStateException("Schematic post-population decay failed for "
+                    + this.clipboard.getGroupId() + " at chunk [" + chunk.getX() + "," + chunk.getZ() + "]", e);
          }
 
          // destroyChunks() above caches this building's own growth
@@ -381,10 +376,8 @@ public class ClipboardParcel extends Parcel {
          // neighbour for anyone next to it once its populate() runs.
 
          PlacedParcels.of(generator).buildingFinished(this, generator);   // after the decay pass: cuts toward roads that finished first
-         if (decayComplete) {
-            collectLoadedFootprintInteriors(generator);
-            this.exportCompletedBuild(generator);
-         }
+         collectLoadedFootprintInteriors(generator);
+         this.exportCompletedBuild(generator);
 
          if (generator.getWorld() != null) {
             generator.getWorld().refreshChunk(chunk.getX(), chunk.getZ());
