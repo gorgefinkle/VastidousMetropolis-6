@@ -12,17 +12,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Axis;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.entity.ArmorStand;
-import org.bukkit.entity.BlockDisplay;
+import org.bukkit.block.data.type.Chain;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -32,10 +36,10 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Places seed-stable, route-owned municipal sign assemblies after the final road parcel has painted.
- *
- * The feature creates display entities only. It never writes or replaces a world block, a vanilla
- * sign, a schematic, or an entity not bearing this plugin's ownership tag.
+ * Places seed-stable municipal signs after road painting. The post is made from real vanilla
+ * world blocks (one stone-brick footing and two vertical iron-chain blocks); only the sign boards
+ * use custom item models. Each board has two ordinary TextDisplay faces for readable lettering.
+ * Existing terrain and non-Metropolis entities are never replaced.
  */
 public final class MunicipalSignPlacer {
     private static final int[][] CORNER_DIRECTIONS = {
@@ -66,7 +70,8 @@ public final class MunicipalSignPlacer {
 
     /** Called once after the road chunk's populate and postPopulate passes have both completed. */
     public int populate(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true))
+        if (chunk == null || grid == null || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
+                || !this.customModelsAvailable)
             return 0;
         World world = chunk.getWorld();
         if (world.getEnvironment() != World.Environment.NORMAL) return 0;
@@ -179,20 +184,42 @@ public final class MunicipalSignPlacer {
     }
 
     private boolean hasExistingSignOrObstruction(World world, int x, int surfaceY, int z) {
-        for (int y = surfaceY + 1; y <= surfaceY + 3; y++) {
-            Material material = world.getBlockAt(x, y, z).getType();
-            String name = material.name();
-            if (name.endsWith("_SIGN") || name.endsWith("_WALL_SIGN")
-                    || name.endsWith("_HANGING_SIGN") || name.endsWith("_WALL_HANGING_SIGN"))
-                return true;
-        }
-        Location check = new Location(world, x + 0.5, surfaceY + 1.0, z + 0.5);
-        for (Entity entity : world.getNearbyEntities(check, 0.30, 3.0, 0.30)) {
-            if (!(entity instanceof Display) && !(entity instanceof ArmorStand)) continue;
+        int baseY = surfaceY + 1;
+        boolean ourPost = this.postBlocksMatch(world, x, baseY, z);
+        if (!ourPost && !this.postSpaceClear(world, x, baseY, z)) return true;
+
+        Location check = new Location(world, x + 0.5, baseY + 1.0, z + 0.5);
+        for (Entity entity : world.getNearbyEntities(check, 0.45, 5.0, 0.45)) {
+            if (!(entity instanceof Display)) continue;
             String owner = entity.getPersistentDataContainer().get(this.ownerKey, PersistentDataType.STRING);
-            if (!OWNER_VALUE.equals(owner)) return true; // leave all foreign display/armor-stand sign systems untouched
+            if (!OWNER_VALUE.equals(owner)) return true; // leave foreign display-based signs untouched
         }
         return false;
+    }
+
+    private boolean postBlocksMatch(World world, int x, int baseY, int z) {
+        if (world.getBlockAt(x, baseY, z).getType() != Material.STONE_BRICKS
+                || world.getBlockAt(x, baseY + 1, z).getType() != Material.IRON_CHAIN
+                || world.getBlockAt(x, baseY + 2, z).getType() != Material.IRON_CHAIN) return false;
+        org.bukkit.block.data.BlockData first = world.getBlockAt(x, baseY + 1, z).getBlockData();
+        org.bukkit.block.data.BlockData second = world.getBlockAt(x, baseY + 2, z).getBlockData();
+        return first instanceof Chain firstChain && second instanceof Chain secondChain
+                && firstChain.getAxis() == Axis.Y && secondChain.getAxis() == Axis.Y;
+    }
+
+    private boolean postSpaceClear(World world, int x, int baseY, int z) {
+        for (int y = baseY; y <= baseY + 2; y++) {
+            if (!world.getBlockAt(x, y, z).isPassable()) return false;
+        }
+        return true;
+    }
+
+    private void placePostBlocks(World world, int x, int baseY, int z) {
+        world.getBlockAt(x, baseY, z).setType(Material.STONE_BRICKS, false);
+        Chain chain = (Chain) Material.IRON_CHAIN.createBlockData();
+        chain.setAxis(Axis.Y);
+        world.getBlockAt(x, baseY + 1, z).setBlockData(chain, false);
+        world.getBlockAt(x, baseY + 2, z).setBlockData(chain, false);
     }
 
     private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
@@ -205,27 +232,37 @@ public final class MunicipalSignPlacer {
                 owned.add(entity);
             }
         }
-        int expected = 4; // stone base + two chain blocks + clamp
-        for (RouteLabel label : labels.values()) {
-            TextLayout layout = this.layoutText(label.name);
-            expected += 1 + glyphRectangleCount(layout.text); // one plate plus raised voxel-letter pieces
-        }
+        int expected = labels.size() * 3; // one custom-model board and two readable text faces per route
+        boolean postMatches = this.postBlocksMatch(chunk.getWorld(), blockX, baseY, blockZ);
+        boolean postPlaceable = this.postSpaceClear(chunk.getWorld(), blockX, baseY, blockZ);
         String revision = this.revisionSignature(labels, highway);
-        boolean current = owned.size() == expected && owned.stream().allMatch(entity ->
+        boolean current = postMatches && owned.size() == expected && owned.stream().allMatch(entity ->
                 revision.equals(entity.getPersistentDataContainer().get(this.revisionKey, PersistentDataType.STRING)));
         if (current) return false;
-        // A prior interrupted or older assembly is replaced only when every entity carries Metropolis' exact assembly key.
+        if (!postMatches && !postPlaceable) return false; // never replace a block placed by a player or another generator
+
+        // Remove only entities bearing this exact Metropolis assembly identity. The ordinary
+        // world blocks are either already this assembly's post or an empty, verified space.
         for (Entity entity : owned) entity.remove();
 
         List<Entity> created = new ArrayList<>();
+        boolean placedPost = false;
         try {
             Location anchor = new Location(chunk.getWorld(), blockX, baseY, blockZ);
-            this.spawnPole(created, anchor, assembly);
-            this.spawnClamp(created, anchor, assembly);
+            if (!postMatches) {
+                this.placePostBlocks(chunk.getWorld(), blockX, baseY, blockZ);
+                placedPost = true;
+            }
 
-            float boardCenterY = baseY + (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8);
+            float boardCenterY = baseY + (float) this.configDouble("boardHeight", 2.45, 2.20, 3.50);
+            float tallestPlate = labels.values().stream()
+                    .map(label -> this.layoutText(label.name).plateHeight)
+                    .max(Float::compare)
+                    .orElse(0.52f);
+            float bladeOffset = labels.size() > 1 ? tallestPlate / 2f + 0.03f : 0f;
             for (RouteLabel label : labels.values()) {
-                this.spawnBoard(created, anchor, boardCenterY, assembly, label, highway);
+                float bladeY = boardCenterY + (label.axisX ? bladeOffset : -bladeOffset);
+                this.spawnBoard(created, anchor, bladeY, assembly, label);
             }
             for (Entity entity : created) {
                 entity.getPersistentDataContainer().set(this.revisionKey, PersistentDataType.STRING, revision);
@@ -233,8 +270,13 @@ public final class MunicipalSignPlacer {
             return true;
         } catch (RuntimeException failure) {
             for (Entity entity : created) if (entity.isValid()) entity.remove();
+            if (placedPost) {
+                for (int y = baseY; y <= baseY + 2; y++) {
+                    chunk.getWorld().getBlockAt(blockX, y, blockZ).setType(Material.AIR, false);
+                }
+            }
             this.plugin.getLogger().log(Level.WARNING,
-                    "Could not place municipal sign assembly " + assembly + "; newly spawned Metropolis entities rolled back", failure);
+                    "Could not place municipal sign assembly " + assembly + "; newly spawned entities and post blocks rolled back", failure);
             return false;
         }
     }
@@ -245,98 +287,96 @@ public final class MunicipalSignPlacer {
         labels.values().stream().sorted(java.util.Comparator.comparing(label -> label.id))
                 .forEach(label -> value.append('|').append(label.id).append('=').append(label.name));
         for (String key : List.of("font", "textColor", "textScale", "minimumPlateLength", "maximumPlateLength",
-                "plateHeight", "multilinePlateHeight", "plateThickness", "poleHeight", "boardHeight", "viewRange")) {
+                "plateHeight", "multilinePlateHeight", "plateThickness", "boardHeight", "viewRange")) {
             value.append('|').append(key).append('=')
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
         value.append("|customModels=").append(this.customModelsAvailable);
-        value.append("|assembly=stacked-two-blade-one-face-v2");
+        value.append("|assembly=real-stone-chain-post-custom-boards-two-sided-text-v3");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
-    private void spawnPole(List<Entity> created, Location base, String assembly) {
-        // The sketch's footing is a broad stone half-slab, followed by two
-        // distinct chain blocks. Keep these as block geometry rather than a
-        // stretched iron rod or a custom item silhouette.
-        BlockDisplay footing = base.getWorld().spawn(base, BlockDisplay.class);
-        created.add(footing);
-        footing.setBlock(Material.STONE_SLAB.createBlockData());
-        footing.setTransformation(new Transformation(
-                new Vector3f(0.125f, 0f, 0.125f), new Quaternionf(),
-                new Vector3f(0.75f, 0.5f, 0.75f), new Quaternionf()));
-        this.configureDisplay(footing, assembly, "stone-footing");
+    // No BlockDisplay is used for the pole: its footing and both chain segments are actual
+    // world blocks with native block states, collision, lighting and physics.
 
-        for (int segment = 0; segment < 2; segment++) {
-            Location chainLocation = base.clone().add(0.0, 0.5 + segment, 0.0);
-            BlockDisplay chain = base.getWorld().spawn(chainLocation, BlockDisplay.class);
-            created.add(chain);
-            chain.setBlock(Material.IRON_CHAIN.createBlockData());
-            chain.setTransformation(new Transformation(
-                    new Vector3f(0.375f, 0f, 0.375f), new Quaternionf(),
-                    new Vector3f(0.25f, 1f, 0.25f), new Quaternionf()));
-            this.configureDisplay(chain, assembly, "chain-" + segment);
-        }
-    }
-
-    private void spawnClamp(List<Entity> created, Location base, String assembly) {
-        BlockDisplay clamp = base.getWorld().spawn(base, BlockDisplay.class);
-        created.add(clamp);
-        clamp.setBlock(Material.BLACKSTONE.createBlockData());
-        clamp.setTransformation(new Transformation(
-                new Vector3f(0.25f, (float) this.configDouble("boardHeight", 1.35, 1.1, 1.8) - 0.06f, 0.25f), new Quaternionf(),
-                new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
-        this.configureDisplay(clamp, assembly, "clamp");
-    }
-
-    private void spawnBoard(List<Entity> created, Location anchor, float centerY, String assembly,
-                            RouteLabel label, boolean highway) {
+    private void spawnBoard(List<Entity> created, Location anchor, float bladeCenterY, String assembly,
+                            RouteLabel label) {
         TextLayout text = layoutText(label.name);
         float plateWidth = text.plateWidth;
         float plateHeight = text.plateHeight;
         float plateThickness = text.plateThickness;
-        // Each route gets one blade. X-running streets use the north/south
-        // blade; Z-running streets use the east/west blade. Stack the two
-        // blades vertically so they do not intersect into an X at the post.
-        float bladeCenterY = centerY + (label.axisX ? 0.50f : -0.50f);
         float yaw = facingYaw(label.direction);
         float yRotation = (float) Math.toRadians(yaw);
 
-        if (this.customModelsAvailable) {
-            ItemDisplay board = anchor.getWorld().spawn(
-                    new Location(anchor.getWorld(), anchor.getX() + 0.5, bladeCenterY, anchor.getZ() + 0.5),
-                    ItemDisplay.class);
-            created.add(board);
-            ItemStack stack = new ItemStack(Material.PAPER);
-            ItemMeta meta = stack.getItemMeta();
-            meta.setItemModel(new NamespacedKey(this.plugin, "street_sign_board"));
-            stack.setItemMeta(meta);
-            board.setItemStack(stack);
-            board.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            board.setTransformation(new Transformation(
-                    new Vector3f(), new Quaternionf().rotateY(yRotation),
-                    new Vector3f(plateWidth, plateHeight * (16f / 6f), plateThickness * 8f), new Quaternionf()));
-            board.setBillboard(Display.Billboard.FIXED);
-            this.configureDisplay(board, assembly, "plate-" + label.id);
-        } else {
-            BlockDisplay board = anchor.getWorld().spawn(
-                    new Location(anchor.getWorld(), anchor.getX() + 0.5, bladeCenterY, anchor.getZ() + 0.5),
-                    BlockDisplay.class);
-            created.add(board);
-            board.setBlock(Material.GREEN_CONCRETE.createBlockData());
-            Vector3f translation = label.axisX
-                    ? new Vector3f(-plateThickness / 2f, -plateHeight / 2f, -plateWidth / 2f)
-                    : new Vector3f(-plateWidth / 2f, -plateHeight / 2f, -plateThickness / 2f);
-            Vector3f scale = label.axisX
-                    ? new Vector3f(plateThickness, plateHeight, plateWidth)
-                    : new Vector3f(plateWidth, plateHeight, plateThickness);
-            board.setTransformation(new Transformation(translation, new Quaternionf(), scale, new Quaternionf()));
-            board.setBillboard(Display.Billboard.FIXED);
-            this.configureDisplay(board, assembly, "plate-" + label.id);
-        }
+        ItemDisplay board = anchor.getWorld().spawn(
+                new Location(anchor.getWorld(), anchor.getX() + 0.5, bladeCenterY, anchor.getZ() + 0.5),
+                ItemDisplay.class);
+        created.add(board);
+        ItemStack stack = new ItemStack(Material.PAPER);
+        ItemMeta meta = stack.getItemMeta();
+        meta.setItemModel(new NamespacedKey(this.plugin, "street_sign_board"));
+        stack.setItemMeta(meta);
+        board.setItemStack(stack);
+        board.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+        board.setTransformation(new Transformation(
+                new Vector3f(), new Quaternionf().rotateY(yRotation),
+                new Vector3f(plateWidth, plateHeight * (16f / 6f), plateThickness * 8f), new Quaternionf()));
+        board.setBillboard(Display.Billboard.FIXED);
+        this.configureDisplay(board, assembly, "plate-" + label.id);
 
-        // Raised 3D voxel glyphs are built from small white-concrete cuboids.
-        // Each blade has one intentional reading face; no floating text entity.
-        this.spawnGlyphs(created, anchor, bladeCenterY, yaw, text, assembly, label);
+        // Real font rendering replaces tiny concrete proxy cuboids. Two text faces point
+        // in opposite directions so the same route name is readable from either side.
+        this.spawnTextFaces(created, anchor, bladeCenterY, yaw, text, assembly, label);
+    }
+
+    private void spawnTextFaces(List<Entity> created, Location anchor, float centerY, float yaw,
+                                TextLayout layout, String assembly, RouteLabel label) {
+        String[] lines = layout.text.split("\\n", -1);
+        int maxWidth = 1;
+        for (String line : lines) maxWidth = Math.max(maxWidth, measurePixels(line));
+        float measuredWidth = maxWidth / 16f;
+        float widthFit = (layout.plateWidth - 0.24f) / Math.max(0.1f, measuredWidth);
+        float heightFit = (layout.plateHeight - 0.08f) / (lines.length * 0.48f);
+        float preferred = (float) this.configDouble("textScale", 0.96, 0.70, 1.25);
+        float scale = Math.max(0.55f, Math.min(preferred, Math.min(widthFit, heightFit)));
+
+        String configuredColor = this.plugin.getConfig().getString("generator.streetSigns.textColor", "#FFFFFF");
+        TextColor color = TextColor.fromHexString(configuredColor == null ? "#FFFFFF" : configuredColor);
+        if (color == null) color = TextColor.color(0xFFFFFF);
+        String configuredFont = this.plugin.getConfig().getString("generator.streetSigns.font", "minecraft:default");
+        Key font;
+        try {
+            font = Key.key(configuredFont == null || configuredFont.isBlank() ? "minecraft:default" : configuredFont);
+        } catch (IllegalArgumentException invalidFont) {
+            font = Key.key("minecraft:default");
+        }
+        Component component = Component.text(layout.text).color(color).font(font);
+
+        float normalOffset = layout.plateThickness / 2f + 0.012f;
+        float normalX = -(float) Math.sin(Math.toRadians(yaw));
+        float normalZ = (float) Math.cos(Math.toRadians(yaw));
+        for (int face = 0; face < 2; face++) {
+            float side = face == 0 ? 1f : -1f;
+            float faceYaw = yaw + (face == 0 ? 0f : 180f);
+            Location position = new Location(anchor.getWorld(),
+                    anchor.getX() + 0.5 + normalX * normalOffset * side,
+                    centerY,
+                    anchor.getZ() + 0.5 + normalZ * normalOffset * side);
+            TextDisplay textDisplay = anchor.getWorld().spawn(position, TextDisplay.class);
+            created.add(textDisplay);
+            textDisplay.text(component);
+            textDisplay.setAlignment(TextDisplay.TextAlignment.CENTER);
+            textDisplay.setLineWidth(Math.max(1, Math.round(layout.plateWidth * 16f)));
+            textDisplay.setDefaultBackground(false);
+            textDisplay.setTextOpacity((byte) 255);
+            textDisplay.setShadowed(true);
+            textDisplay.setSeeThrough(false);
+            textDisplay.setBillboard(Display.Billboard.FIXED);
+            textDisplay.setRotation(faceYaw, 0f);
+            textDisplay.setTransformation(new Transformation(
+                    new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
+            this.configureDisplay(textDisplay, assembly, "text-" + label.id + "-face-" + face);
+        }
     }
 
     private static float facingYaw(int direction) {
