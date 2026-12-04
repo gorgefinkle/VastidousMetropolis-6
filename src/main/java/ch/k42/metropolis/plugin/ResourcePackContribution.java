@@ -108,6 +108,7 @@ public final class ResourcePackContribution {
     private static volatile boolean registered;
     private static volatile boolean sourceRegistered;
     private static volatile boolean enableHookRegistered;
+    private static int registrationFailures;
     private static BukkitTask retryTask;
 
     private ResourcePackContribution() { }
@@ -118,6 +119,9 @@ public final class ResourcePackContribution {
     public static void install(MetropolisPlugin plugin) {
         registered = false;
         sourceRegistered = false;
+        enableHookRegistered = false;
+        registrationFailures = 0;
+        if (retryTask != null) { retryTask.cancel(); retryTask = null; }
         Path root = plugin.getDataFolder().toPath().resolve("street-sign-pack");
         try {
             Files.deleteIfExists(root.resolve("assets/metropolis/items/street_sign_pole.json"));
@@ -191,14 +195,18 @@ public final class ResourcePackContribution {
                 Method reload = api.getMethod("reloadResourcePack");
                 reload.invoke(null);
                 registered = true;
+                registrationFailures = 0;
                 plugin.getLogger().info("ResourcePackManager successfully merged/reloaded the Metropolis municipal sign models.");
             }
             return true;
         } catch (ReflectiveOperationException | RuntimeException failure) {
             registered = false;
-            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
-            plugin.getLogger().warning("Municipal sign resource-pack registration/reload is not ready yet; "
-                    + "will retry without suppressing physical sign posts: " + cause);
+            registrationFailures++;
+            if (registrationFailures == 1 || registrationFailures % 30 == 0) {
+                Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+                plugin.getLogger().warning("Municipal sign resource-pack registration/reload is not ready yet; "
+                        + "will retry without suppressing physical sign posts (attempt " + registrationFailures + "): " + cause);
+            }
             return false;
         }
     }
