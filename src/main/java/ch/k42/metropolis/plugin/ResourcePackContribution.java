@@ -31,9 +31,7 @@ public final class ResourcePackContribution {
             "assets/metropolis/models/block/road_sign.json",
             "assets/metropolis/models/block/highway_sign.json",
             "assets/minecraft/blockstates/crimson_wall_sign.json",
-            "assets/minecraft/blockstates/warped_wall_sign.json",
-            "assets/minecraft/items/crimson_sign.json",
-            "assets/minecraft/items/warped_sign.json");
+            "assets/minecraft/blockstates/warped_wall_sign.json");
 
     // The exact previous plugin-owned model. Upgrade only an untouched copy so an administrator's
     // customized item model is never silently overwritten.
