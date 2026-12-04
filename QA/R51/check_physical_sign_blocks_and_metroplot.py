@@ -120,7 +120,8 @@ must("getOriginalSchematicName(File cachedSchematic)" in clipboard_provider
      and "getOriginalSchematicName(File cachedSchematic)" in clipboard_provider_db,
      "clipboard providers must expose original cached-schematic source identity")
 must("findOriginalSourceNames(neededHashes)" in clipboard_provider_db
-     and "Minions.getMD5Checksum(path.toFile())" in clipboard_provider_db
+     and "md5ForPlotIndex(path.toFile())" in clipboard_provider_db
+     and "Minions.getMD5Checksum(originalSchematic)" in clipboard_provider_db
      and '"plugins/Metropolis/done"' in clipboard_provider_db,
      "plotworld must resolve exact original filenames by the importer's cache hash")
 must("getOriginalSchematicName(file)" in plot_command
