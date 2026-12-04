@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.62-R46-Branch-Growth-Cross-District-Reach
+version: 0.1.63-R47-Schematic-Plotworld
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R46 cross-district branch growth reach; includes R45 municipal sign fixes
+description: Metropolis (1927) — R47 isolated one-per-source schematic plotworld; includes R46 branch and R45 sign fixes
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
@@ -13,6 +13,10 @@ commands:
   metropolis:
     description: asks Maria kindly to travel to Metropolis
     usage: /metropolis [worldname] [environment]
+    permission: metropolis.command
+  metro:
+    description: Metropolis schematic workspace commands
+    usage: /metro plotworld
     permission: metropolis.command
   freder:
     description: retrieves info about the location
