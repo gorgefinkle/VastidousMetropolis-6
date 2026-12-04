@@ -65,7 +65,7 @@ must("display.setVisibleByDefault(false)" in placer
      and "showToResourcePackReadyPlayers" in placer,
      "clients must not see paper fallback entities before loading the merged model pack")
 
-chunk_load = placer[placer.index("onMunicipalSignChunkLoad"):placer.index("expandMunicipalSignHitboxes")]
+chunk_load = placer[placer.index("onMunicipalSignChunkLoad"):placer.index("private void expandMunicipalSignHitboxes")]
 must("!event.isNewChunk()" in chunk_load
      and "generator.getGridProvider().getGrid(chunkX, chunkZ)" in chunk_load
      and "this.populate(loaded, urban)" in chunk_load,
