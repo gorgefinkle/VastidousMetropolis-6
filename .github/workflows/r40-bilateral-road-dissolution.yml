@@ -1,9 +1,10 @@
-name: R41 Hidden Municipal Sign Carriers + R40 Bilateral Road Dissolution
+name: R42 Blockbench Municipal Sign Model + R41 Hidden Carriers + R40 Bilateral Road Dissolution
 
 on:
   push:
     branches:
       - feature/r36-municipal-signs-creek-repair
+      - feature/r42-blockbench-municipal-sign-model
   workflow_dispatch:
 
 permissions:
@@ -44,30 +45,30 @@ jobs:
 
       - name: Verify embedded plugin version
         run: |
-          expected='0.1.57-R41-Hidden-Municipal-Sign-Carriers-DEV'
-          actual="$(unzip -p target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar plugin.yml | sed -n 's/^version: //p')"
+          expected='0.1.57-R42-Blockbench-Municipal-Sign-Model-DEV'
+          actual="$(unzip -p target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
 
       - name: Assemble release and source packages
         run: |
           mkdir -p delivery/release
-          cp target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar delivery/release/
-          (cd delivery/release && zip -q ../Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip *.jar)
+          cp target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar delivery/release/
+          (cd delivery/release && zip -q ../Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip *.jar)
           rm -rf delivery/release
-          zip -qr delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source.zip .gitattributes .gitignore .github pom.xml README*.md QA src
-          cp target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar delivery/
+          zip -qr delivery/Metropolis_R42_Blockbench_Municipal_Sign_Model_Source.zip .gitattributes .gitignore .github pom.xml README*.md QA src
+          cp target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar delivery/
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
-          unzip -Z1 delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip > target/r41-release-files.txt
+          unzip -Z1 delivery/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip > target/r41-release-files.txt
           test "$(wc -l < target/r41-release-files.txt)" -eq 1
-          grep -qx 'Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar' target/r41-release-files.txt
-          unzip -t delivery/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip
+          grep -qx 'Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar' target/r41-release-files.txt
+          unzip -t delivery/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip
           ls -lh delivery
 
       - name: Upload current JAR, one-JAR release ZIP, source ZIP, and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R41_Hidden_Municipal_Sign_Carriers
+          name: Metropolis_R42_Blockbench_Municipal_Sign_Model
           path: delivery/*
           if-no-files-found: error
           retention-days: 14

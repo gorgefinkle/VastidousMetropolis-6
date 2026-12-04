@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.57-R41-Hidden-Municipal-Sign-Carriers-DEV</version>
+    <version>0.1.58-R42-Blockbench-Municipal-Sign-Model-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R41 hidden municipal sign carriers)</name>
-    <description>R41 removes visible sign backing blocks; retains R40 bilateral road dissolution and R39 branch readiness</description>
+    <name>Metropolis for Paper 26.2 (R42 Blockbench municipal sign model)</name>
+    <description>R42 imports the Blockbench municipal sign model with route-aligned lettering; retains R41 hidden carriers, R40 road dissolution and R39 branch readiness</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV</finalName>
+        <finalName>Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -1,10 +1,11 @@
-name: R41 hidden municipal sign carriers, R40 road dissolution, and R39 street branch continuity
+name: R42 Blockbench sign model, R41 hidden carriers, R40 road dissolution, and R39 branch continuity
 
 on:
   push:
     branches:
       - feature/r35-municipal-street-signs
       - feature/r36-municipal-signs-creek-repair
+      - feature/r42-blockbench-municipal-sign-model
   pull_request:
     branches:
       - rework/silo-rocket-loot-no-underground-facility
@@ -46,6 +47,9 @@ jobs:
       - name: Verify signage lifecycle, ownership, and resource-pack wiring
         run: python3 QA/R35/check_municipal_signs_source.py
 
+      - name: Verify imported Blockbench geometry, client textures, and route-aligned lettering
+        run: python3 QA/R42/check_blockbench_sign_model.py
+
       - name: Build full Paper 26.2 plugin with Java 25
         run: mvn --batch-mode --no-transfer-progress clean package
 
@@ -65,9 +69,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source.zip"
+          JAR="target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R42_Blockbench_Municipal_Sign_Model_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -77,23 +81,23 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R42_Blockbench_Municipal_Sign_Model_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip"
+          archive = "target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar"], entries
+          assert entries == ["Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R41-Hidden-Municipal-Sign-Carriers
+          name: Metropolis-R42-Blockbench-Municipal-Sign-Model
           path: |
-            target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.zip
-            target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source.zip
+            target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.zip
+            target/Metropolis_R42_Blockbench_Municipal_Sign_Model_Source.zip
           if-no-files-found: error
           compression-level: 0

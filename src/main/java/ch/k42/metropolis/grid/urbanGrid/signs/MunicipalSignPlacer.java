@@ -90,7 +90,10 @@ public final class MunicipalSignPlacer implements Listener {
         // Purge owned pre-R41 note-block carriers from already-loaded chunks before they can
         // be resent to clients. Future chunks are covered by ChunkLoadEvent below.
         for (World loadedWorld : Bukkit.getWorlds()) {
-            for (Chunk loadedChunk : loadedWorld.getLoadedChunks()) this.removeLegacyNoteBlockCarriers(loadedChunk);
+            for (Chunk loadedChunk : loadedWorld.getLoadedChunks()) {
+                this.removeLegacyNoteBlockCarriers(loadedChunk);
+                this.expandMunicipalSignHitboxes(loadedChunk);
+            }
         }
     }
 
@@ -137,6 +140,24 @@ public final class MunicipalSignPlacer implements Listener {
         // Run before the chunk is sent. This removes the old visible note-block carriers
         // immediately on upgrade, even when the chunk is not repopulated yet.
         this.removeLegacyNoteBlockCarriers(event.getChunk());
+        this.expandMunicipalSignHitboxes(event.getChunk());
+    }
+
+    /**
+     * R42 expands the panel to 1.25 blocks tall. Resize existing R41 hitboxes in-place so
+     * previously generated cities remain clickable without requiring a repopulate pass.
+     */
+    private void expandMunicipalSignHitboxes(Chunk chunk) {
+        for (Entity entity : chunk.getEntities()) {
+            if (!(entity instanceof Interaction hitbox)) continue;
+            PersistentDataContainer data = hitbox.getPersistentDataContainer();
+            if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) continue;
+            String part = data.get(this.partKey, PersistentDataType.STRING);
+            if (part == null || !part.startsWith("board-hitbox-")) continue;
+            hitbox.setInteractionWidth(0.75f);
+            hitbox.setInteractionHeight(1.25f);
+            hitbox.setResponsive(true);
+        }
     }
 
     private void setNearbySignVisibility(Player player, boolean visible) {
@@ -450,7 +471,7 @@ public final class MunicipalSignPlacer implements Listener {
                         && entity instanceof Interaction interaction) {
                     if (!interaction.isResponsive()
                             || Math.abs(interaction.getInteractionWidth() - 0.75f) > 0.01f
-                            || Math.abs(interaction.getInteractionHeight() - 0.50f) > 0.01f) return false;
+                            || Math.abs(interaction.getInteractionHeight() - 1.25f) > 0.01f) return false;
                     hitboxes++;
                 } else if (part != null && part.startsWith("text-" + label.id + "-face-")
                         && entity instanceof TextDisplay) {
@@ -518,8 +539,9 @@ public final class MunicipalSignPlacer implements Listener {
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
                 int boardY = baseY + 2 + i;
-                this.spawnBoardAndHitboxes(created, anchor, boardY + 0.5f, assembly, label);
-                this.spawnTextFaces(created, anchor, boardY + 0.5f, facingYaw(label.direction),
+                float signYaw = label.axisX ? 0f : 90f;
+                this.spawnBoardAndHitboxes(created, anchor, boardY + 0.5f, assembly, label, signYaw);
+                this.spawnTextFaces(created, anchor, boardY + 0.5f, signYaw,
                         this.layoutText(label.name), assembly, label);
             }
             for (Entity entity : created) {
@@ -554,13 +576,12 @@ public final class MunicipalSignPlacer implements Listener {
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
         value.append("|customModels=").append(this.customModelsAvailable);
-        value.append("|assembly=double-slab-two-chain-hidden-itemdisplay-wings-interaction-hitboxes-fixed-size-v6");
+        value.append("|assembly=double-slab-two-chain-hidden-itemdisplay-wings-interaction-hitboxes-fixed-size-v7-blockbench-panel");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
 
     private void spawnBoardAndHitboxes(List<Entity> created, Location anchor, float centerY,
-                                       String assembly, RouteLabel label) {
-        float boardYaw = label.axisX ? 0f : 90f;
+                                       String assembly, RouteLabel label, float boardYaw) {
         Location center = new Location(anchor.getWorld(),
                 anchor.getBlockX() + 0.5, centerY, anchor.getBlockZ() + 0.5);
 
@@ -573,8 +594,8 @@ public final class MunicipalSignPlacer implements Listener {
                 new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), new Quaternionf()));
         this.configureDisplay(board, assembly, "board-item-" + label.id, label.id);
 
-        // Four adjoining square hitboxes make a 3-block-wide target without a large, exposed
-        // interaction volume behind the sign. They are invisible and do not use any block carrier.
+        // Four adjoining hitboxes span the model's 3-block road-aligned length and the full 1.25-block panel height.
+        // They are invisible and do not use any block carrier.
         for (int i = 0; i < 4; i++) {
             float offset = (i - 1.5f) * 0.75f;
             Location hitLocation = center.clone();
@@ -583,7 +604,7 @@ public final class MunicipalSignPlacer implements Listener {
             Interaction hitbox = hitLocation.getWorld().spawn(hitLocation, Interaction.class);
             created.add(hitbox);
             hitbox.setInteractionWidth(0.75f);
-            hitbox.setInteractionHeight(0.50f);
+            hitbox.setInteractionHeight(1.25f);
             hitbox.setResponsive(true);
             hitbox.setPersistent(true);
             hitbox.setVisibleByDefault(false);
@@ -687,18 +708,6 @@ public final class MunicipalSignPlacer implements Listener {
                         && wing.equals(entityData.get(this.wingKey, PersistentDataType.STRING))) entity.remove();
             }
         });
-    }
-
-    private static float facingYaw(int direction) {
-        // Face approaching traffic: an eastbound route is read from its west
-        // side, a southbound route from its north side, and so on.
-        return switch (direction) {
-            case PieceOpenness.N -> 0f;
-            case PieceOpenness.E -> 90f;
-            case PieceOpenness.S -> 180f;
-            case PieceOpenness.W -> 270f;
-            default -> 0f;
-        };
     }
 
     private void configureDisplay(Display display, String assembly, String part, String wing) {

@@ -58,9 +58,10 @@ must("Material.NOTE_BLOCK" not in placer and "org.bukkit.block.data.type.NoteBlo
 must("ItemDisplay.class" in placer and "Interaction.class" in placer
      and "setItemModel" in placer and 'new NamespacedKey("metropolis", "street_sign_board")' in placer,
      "each wing must render from a dedicated custom item model, not a visible carrier block")
-must("setInteractionWidth(0.75f)" in placer and "setInteractionHeight(0.50f)" in placer
-     and "setResponsive(true)" in placer and "board-hitbox-" in placer,
-     "each board must have precise invisible hitboxes rather than a player-visible backing block")
+must("setInteractionWidth(0.75f)" in placer and "setInteractionHeight(1.25f)" in placer
+     and "setResponsive(true)" in placer and "expandMunicipalSignHitboxes" in placer
+     and "board-hitbox-" in placer,
+     "each board must have full-height invisible hitboxes, including migrated R41 entities")
 must("display.setVisibleByDefault(false)" in placer
      and "hitbox.setVisibleByDefault(false)" in placer
      and "showToResourcePackReadyPlayers" in placer,

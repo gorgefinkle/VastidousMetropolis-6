@@ -50,6 +50,37 @@ public final class ResourcePackContribution {
             }
             """;
 
+    // Exact R41 built-in model. Upgrade this known default to the Blockbench model while leaving
+    // administrator-edited models untouched.
+    private static final String R41_DEFAULT_ITEM_MODEL = """
+            {
+              "textures": {
+                "plate": "minecraft:block/green_concrete",
+                "edge": "minecraft:block/light_gray_concrete"
+              },
+              "elements": [
+                {
+                  "from": [-16, 4, 7],
+                  "to": [32, 12, 9],
+                  "faces": {
+                    "north": { "texture": "#plate", "uv": [0, 4, 16, 12] },
+                    "south": { "texture": "#plate", "uv": [0, 4, 16, 12] },
+                    "east": { "texture": "#edge" },
+                    "west": { "texture": "#edge" },
+                    "up": { "texture": "#edge" },
+                    "down": { "texture": "#edge" }
+                  }
+                }
+              ],
+              "display": {
+                "fixed": {
+                  "translation": [0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            }
+            """;
+
     // Delete only the original plugin file. A combined/custom note-block definition is preserved.
     private static final String LEGACY_NOTE_BLOCK_BLOCKSTATE = """
             {
@@ -122,9 +153,11 @@ public final class ResourcePackContribution {
     private static void installAsset(MetropolisPlugin plugin, Path root, String relative) throws IOException {
         Path target = root.resolve(relative);
         if (Files.exists(target)) {
-            if (relative.equals(BOARD_MODEL_PATH)
-                    && compact(Files.readString(target, StandardCharsets.UTF_8)).equals(compact(LEGACY_ITEM_MODEL))) {
-                copyBundled(plugin, relative, target, true);
+            if (relative.equals(BOARD_MODEL_PATH)) {
+                String existing = compact(Files.readString(target, StandardCharsets.UTF_8));
+                boolean knownPluginDefault = existing.equals(compact(LEGACY_ITEM_MODEL))
+                        || existing.equals(compact(R41_DEFAULT_ITEM_MODEL));
+                if (knownPluginDefault) copyBundled(plugin, relative, target, true);
             }
             return; // Preserve administrator-edited assets.
         }
