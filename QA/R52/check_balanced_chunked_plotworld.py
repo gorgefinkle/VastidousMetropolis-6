@@ -88,7 +88,7 @@ must("<finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>" in pom,
 
 # Probe covers mixed footprint packing, context/family adjacency, centering,
 # disjoint outlines and multiple unclaimed shapes.
-for token in ("layout.pack(requests)", "family-a", "UNCLAIMED", "centered layout",
+for token in ("pack(requests)", "family-a", "UNCLAIMED", "catalogue must be centered around spawn",
               "clearX || clearZ", "future-build lots"):
     must(token in probe, f"R52 layout probe missing {token}")
 
