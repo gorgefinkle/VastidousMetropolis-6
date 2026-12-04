@@ -11,13 +11,9 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.World;
 
-/**
- * Persistent source-name and bounds index for the schematic editing world.
- * The index never points into the active import cache as a destination; it only
- * records the cached CONFIG.json source used to locate the matching original.
- */
+/** Persistent source-name and bounds index for the editable schematic plotworld. */
 final class PlotworldPlotIndex {
-    private static final String INDEX_FILE = ".metropolis-plot-index-v2.tsv";
+    private static final String INDEX_FILE = ".metropolis-plot-index-v3.tsv";
 
     private PlotworldPlotIndex() { }
 
@@ -25,7 +21,7 @@ final class PlotworldPlotIndex {
         Path index = indexPath(world);
         Files.createDirectories(index.getParent());
         String line = String.join("\t",
-                "v2", encode(plot.sourceName), encode(plot.schematicFileName), encode(plot.cacheConfigPath),
+                "v3", encode(plot.sourceName), encode(plot.schematicFileName), encode(plot.cacheConfigPath),
                 Integer.toString(plot.minX), Integer.toString(plot.minY), Integer.toString(plot.minZ),
                 Integer.toString(plot.width), Integer.toString(plot.height), Integer.toString(plot.length))
                 + System.lineSeparator();
@@ -42,8 +38,9 @@ final class PlotworldPlotIndex {
             lineNumber++;
             if (line.isBlank()) continue;
             String[] fields = line.split("\t", -1);
-            if (fields.length != 10 || !"v2".equals(fields[0])) {
-                throw new IOException("Invalid plot index record at line " + lineNumber);
+            if (fields.length != 10 || !"v3".equals(fields[0])) {
+                throw new IOException("Invalid plot index record at line " + lineNumber
+                        + ". The plotworld catalogue may have been created by an older Metropolis version.");
             }
             try {
                 String sourceName = decode(fields[1]);
