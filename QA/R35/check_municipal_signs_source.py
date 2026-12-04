@@ -48,8 +48,8 @@ must("municipal_sign_owner" in placer and "municipal_sign_assembly" in placer,
      "sign assemblies must retain Metropolis ownership metadata")
 must("support.getType().isSolid()" in placer
      and "above.isPassable() && above2.isPassable()" in placer
-     and "|| !this.customModelsAvailable" in placer,
-     "sign eligibility must retain the original terrain criteria and withhold signs unless the custom model pack is registered")
+     and "|| !this.customModelsAvailable" not in placer,
+     "sign eligibility must retain the original terrain criteria without gating physical signs on the resource pack")
 must("Material.IRON_CHAIN" in placer and "chain.setAxis(Axis.Y)" in placer,
      "post must use two ordinary vertical iron-chain blocks")
 must("Material.NOTE_BLOCK" not in placer and "org.bukkit.block.data.type.NoteBlock" not in placer
@@ -138,5 +138,21 @@ must("ResourcePackContribution.install(this);" in plugin,
      "resource-pack contribution must initialize during plugin enable")
 must('"min_format": [88, 0]' in pack_meta and '"max_format": [88, 0]' in pack_meta,
      "resource pack must declare the 26.2 format")
+
+
+ensure = placer[placer.index("private boolean ensureAssembly("):placer.index("Fingerprint names")]
+must(ensure.index("this.placePostBlocks") < ensure.index("this.spawnBoardAndHitboxes"),
+     "real iron-chain posts must be created before resource-pack-dependent board displays")
+must("physical post was retained" in ensure,
+     "a board/model rendering failure must never roll back the physical post")
+must("PluginEnableEvent" in rsp and "scheduleRetry(plugin)" in rsp
+     and "attemptRegistration(plugin)" in rsp,
+     "ResourcePackManager loading after Metropolis must trigger late registration and bounded retry")
+must("ResourcePackManager is not enabled yet" in rsp
+     and "Registration will be retried when ResourcePackManager enables" in rsp,
+     "startup before ResourcePackManager must stage assets rather than permanently withhold signs")
+must("event.isNewChunk()" in placer and "generator.getGridProvider().getGrid(chunkX, chunkZ)" in placer
+     and "repaired " in placer,
+     "already-generated chunks must be repaired on load after the old R44 sign gate")
 
 print("PASS municipal signage source audit: lifecycle, ownership, voxel lettering, route roles, creek landings and pack registration")
