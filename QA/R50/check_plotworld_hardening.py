@@ -35,15 +35,19 @@ assert "no world was created" in command
 assert ".metropolis-plotworld-in-progress" in command
 assert ".metropolis-plotworld-complete" in command
 assert ".metropolis-plotworld-failed" in command
-assert "ignoreAirBlocks(false)" in command
-assert "Operations.complete(operation)" in command
+assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
+assert "Operations.complete(copy)" in command
+assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
 assert "MetropolisGenerator" not in command
-assert "no wilderness" in command.lower()
+assert "no grass surface" in generator.lower() or "no grass block" in generator.lower()
 
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.SMOOTH_STONE" in generator
-assert "Collections.emptyList()" in generator
+assert "Material.BEDROCK" in generator and "Material.STONE_BRICKS" in generator
+assert "Material.DIRT" in generator and "Material.STONE" in generator
+assert "new CavePopulator(world.getSeed())" in generator
+assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "MetropolisGenerator" not in generator
 assert "VanillaWilderness" not in generator
@@ -62,11 +66,14 @@ assert plugin_version == pom_version
 assert plugin_version in {
     "0.1.66-R50-Plotworld-Hardening",
     "0.1.67-R51-Physical-Sign-Blocks",
+    "0.1.68-R52-Chunked-Plotworld",
 }
 expected_final_name = (
     "Metropolis_R50_Plotworld_Hardening_DEV"
     if plugin_version.startswith("0.1.66-R50")
     else "Metropolis_R51_Physical_Sign_Blocks_DEV"
+    if plugin_version.startswith("0.1.67-R51")
+    else "Metropolis_R52_Chunked_Plotworld_DEV"
 )
 assert f"<finalName>{expected_final_name}</finalName>" in pom
 
