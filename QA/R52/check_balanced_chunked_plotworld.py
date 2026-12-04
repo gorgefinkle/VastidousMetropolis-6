@@ -67,7 +67,7 @@ must("borderY = PluginConfig.getBuildHeight() + 1" in command,
 must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
      "filler pass must protect each active/reserved plot footprint from repainting")
 
-# R51 and failed R52 worlds are left in place; R52.1 uses a clean world folder to avoid overwriting edits.
+# R51 and failed R52 worlds are left in place; R52.2 uses a clean world folder to avoid overwriting edits.
 must('"MetropolisPlotworld_R52_2"' in command,
      "R52.2 must use a clean workspace name and preserve the failed R52 world folder")
 
@@ -107,7 +107,7 @@ must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
      "completed plotworld must spawn inside a reserved empty lot")
 must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender, world)"),
      "teleport must occur only after the completed-world marker is written")
-must('"MetropolisPlotworld_R52_1"' in command,
+must('"MetropolisPlotworld_R52_2"' in command,
      "placement fix must use a fresh world folder instead of reusing the failed R52 world")
 
 # Every R52.2 origin is calculated in whole chunk units, and empty templates
