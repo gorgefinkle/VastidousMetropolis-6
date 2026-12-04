@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.51-R35-Municipal-Street-Signs-DEV</version>
+    <version>0.1.52-R36-Municipal-Signs-Creek-Road-Repair-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R35 municipal street signs)</name>
-    <description>R35 topology-based numbered and named city streets with persistent municipal street and highway signs</description>
+    <name>Metropolis for Paper 26.2 (R36 municipal signs and creek road repair)</name>
+    <description>R36 stacked directional municipal signs and validated creek road crossings</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R35_Municipal_Street_Signs_DEV</finalName>
+        <finalName>Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
