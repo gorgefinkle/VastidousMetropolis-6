@@ -1,0 +1,66 @@
+name: R39 Street Branch Continuity
+
+on:
+  push:
+    branches:
+      - feature/r36-municipal-signs-creek-repair
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Run street-crossing branch regression
+        run: |
+          python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
+          python3 QA/BranchGrowthOpportunistic/check_branch_growth_queue.py
+          mkdir -p qa-out
+          javac -d qa-out \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthQueuePolicy.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthWaitIndex.java \
+            QA/R14_6/BranchGrowthOpportunisticProbe.java \
+            QA/R14_6/BranchGrowthWaitIndexProbe.java
+          java -cp qa-out ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthOpportunisticProbe
+          java -cp qa-out ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthWaitIndexProbe
+
+      - name: Build plugin JAR
+        run: mvn --batch-mode --no-transfer-progress clean package
+
+      - name: Verify embedded plugin version
+        run: |
+          expected='0.1.55-R39-Street-Branch-Continuity-DEV'
+          actual="$(unzip -p target/Metropolis_R39_Street_Branch_Continuity_DEV.jar plugin.yml | sed -n 's/^version: //p')"
+          test "$actual" = "$expected"
+          echo "Embedded plugin version: $actual"
+
+      - name: Assemble test delivery
+        run: |
+          mkdir -p delivery/release
+          cp target/Metropolis_R39_Street_Branch_Continuity_DEV.jar delivery/release/
+          (cd delivery/release && zip -q ../Metropolis_R39_Street_Branch_Continuity_DEV.zip *.jar)
+          rm -rf delivery/release
+          zip -qr delivery/Metropolis_R39_Street_Branch_Continuity_Source.zip pom.xml src QA README_*.md .github .gitattributes .gitignore
+          (cd delivery && sha256sum *.zip > SHA256SUMS.txt)
+          ls -lh delivery
+          unzip -l delivery/Metropolis_R39_Street_Branch_Continuity_DEV.zip
+
+      - name: Upload JAR release and full source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R39_Street_Branch_Continuity
+          path: delivery/*
+          if-no-files-found: error
+          retention-days: 14

@@ -206,6 +206,9 @@ public class RoadParcel extends StreetParcel {
          Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
                  this, type);
       }
+      // A road is branch-traversable after its own paste attempt has completed.
+      this.markPopulated();
+
    }
 
    /**

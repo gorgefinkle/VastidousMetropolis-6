@@ -87,4 +87,33 @@ assert "return neighbour != null && neighbour.isPopulated();" in normal
 assert "private void commitBranchGeometry" in branch
 assert "private boolean commitBranchGeometry" not in branch
 
-print("PASS: branch plans wait for every actual target chunk; confirmed writes retain origin and destination markers.")
+
+# Road/highway parcels must publish the same pasted-state marker used by
+# withinBounds(), otherwise a street remains a false branch barrier forever.
+road = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+highway = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
+bridge = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
+def method_body(text: str, signature: str) -> str:
+    start = text.index(signature)
+    end = text.index("\\n   /**", start)
+    return text[start:end]
+road_populate = method_body(road, "public void populate(MetropolisGenerator generator, Chunk chunk)")
+highway_populate = method_body(highway, "public void populate(MetropolisGenerator generator, Chunk chunk)")
+bridge_populate = method_body(bridge, "public void populate(MetropolisGenerator generator, Chunk chunk)")
+assert road_populate.rfind("this.markPopulated();") > road_populate.rfind("this.road.paste(")
+assert highway_populate.rfind("this.markPopulated();") > highway_populate.rfind("findAndPlaceClip(generator, chunk, this.resolveRoadType())")
+assert "this.markPopulated();" in bridge_populate
+assert "if (!neighbour.isPopulated())" in normal
+assert "waitingCells.add(growthChunkKey(x, z));" in normal
+assert "frontier.add(new ParcelDepth(neighbour, depth));" in normal
+# Even the watchdog must preserve known street dependencies instead of
+# generating geometry while withinBounds() would still reject the road span.
+timeout_start = normal.index("private void flushBuildOnTimeout")
+timeout_end = normal.index("private boolean pluginEnabled", timeout_start)
+timeout = normal[timeout_start:timeout_end]
+assert "Set<Long> streetWaits = new HashSet<>();" in timeout
+assert "Parcel.isStreet(neighbour) && !neighbour.isPopulated()" in timeout
+assert "this.scheduleGrowthTimeout(build, pending, 200);" in timeout
+assert timeout.index("streetWaits") < timeout.index("pending.growthReady = true;")
+
+print("PASS: branches wait for populated street parcels, preserve cutout ordering, and only paint after target chunks complete.")

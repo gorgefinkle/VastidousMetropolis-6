@@ -550,6 +550,30 @@ public class DecayProviderNormal extends DecayProvider {
          this.scheduleGrowthTimeout(build, pending, 200);
          return;
       }
+      // A timeout may relax dependencies on unknown or unrelated
+      // neighbouring parcels, but it must never force a branch plan while
+      // a known road/highway/bridge is still unpasted. That would make
+      // withinBounds() skip the street span before the road can wake it.
+      if (pending.grid != null) {
+         Set<Long> outstanding = new HashSet<>();
+         this.collectNeighbourhoodWaitCells(build, pending.grid, outstanding);
+         Set<Long> streetWaits = new HashSet<>();
+         for (long key : outstanding) {
+            int chunkX = (int) (key >> 32);
+            int chunkZ = (int) key;
+            Parcel neighbour = pending.grid.peekParcel(chunkX, chunkZ);
+            if (Parcel.isStreet(neighbour) && !neighbour.isPopulated()) {
+               streetWaits.add(key);
+            }
+         }
+         if (!streetWaits.isEmpty()) {
+            this.registerParcelWait(build, pending, streetWaits);
+            this.scheduleGrowthTimeout(build, pending, 200);
+            Minions.dNodeVerbose("[BUILD][WAIT-ROAD-PASTE] %s -- timeout retained %d unfinished street dependencies; branch geometry will not be truncated.",
+                    this.describeBuild(build), streetWaits.size());
+            return;
+         }
+      }
       this.clearParcelWait(build, pending);
       pending.growthReady = true;
       this.markGrowthReady(pending);
@@ -874,7 +898,11 @@ public class DecayProviderNormal extends DecayProvider {
     * build's own bounds once its neighbour is populated. All this method
     * does is decide WHEN it's worth rolling growth at all, by making
     * that landing spot likely to already exist on the two nearest rings
-    * of real neighbours, on every side, before this build ever rolls.
+    * of real neighbours, on every side, before this build ever rolls. Street
+    * parcels are also explicit dependencies until their populate() pass
+    * has pasted the road/highway/bridge surface: traversing a street without
+    * waiting for that marker lets withinBounds() reject the blocks needed
+    * to cross it.
     *
     * A null neighbour (an unloaded/ungenerated cell across a tile
     * boundary -- see UrbanGrid.peekParcel()) is treated as NOT ready:
@@ -921,6 +949,15 @@ public class DecayProviderNormal extends DecayProvider {
                waitingCells.add(growthChunkKey(x, z));
             } else if (neighbour != parcel && !visited.contains(neighbour)) {
                if (Parcel.isStreet(neighbour)) {
+                  // Streets are traversable for branch geometry, but they
+                  // must first finish their own paste. Otherwise
+                  // withinBounds() rejects every point whose destination
+                  // street parcel is not yet populated, leaving a gap across
+                  // the road. Mark the exact street cell as a dependency and
+                  // keep traversing through it to discover the far-side lot.
+                  if (!neighbour.isPopulated()) {
+                     waitingCells.add(growthChunkKey(x, z));
+                  }
                   frontier.add(new ParcelDepth(neighbour, depth));
                } else if (!neighbour.isPopulated()) {
                   // Coordinate keys survive planner replacement of a
