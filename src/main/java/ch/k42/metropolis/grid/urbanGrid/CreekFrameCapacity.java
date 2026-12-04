@@ -5,19 +5,20 @@ import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 /**
  * World-plan-only reservation permission for a creek-side district replacement
  * ring. The same cell gets the same answer whichever 64x64 tile is generated
- * first. No shoreline / NATURAL / foreign district cell may be taken by the
- * renderer's later local repartitioning step.
+ * first. A street is reusable only when the immutable road plan keeps it.
  */
 public final class CreekFrameCapacity {
     private CreekFrameCapacity() {}
 
     /**
-     * A replacement ring can reuse an existing public road or move inward
-     * over the SAME original city block. Existing ZONE/NATURAL reservations
-     * are not an unclaimed road budget: they already belong to ecology.
+     * A replacement ring can reuse an existing surviving public road or move
+     * inward over the SAME original city block. A planned street marked for
+     * dissolution is not spare road capacity; it belongs to Morphomos.
      */
-    public static boolean allows(int plannedKind, boolean belongsToOriginalBlock) {
-        return plannedKind == WorldLayout.STREET || plannedKind == WorldLayout.LANE
+    public static boolean allows(int plannedKind, boolean belongsToOriginalBlock,
+                                 boolean survivingPlannedStreet) {
+        return (plannedKind == WorldLayout.STREET && survivingPlannedStreet)
+                || plannedKind == WorldLayout.LANE
                 || (plannedKind == WorldLayout.BLOCK && belongsToOriginalBlock);
     }
 }

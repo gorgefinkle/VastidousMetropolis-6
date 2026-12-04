@@ -1,0 +1,76 @@
+name: R40 Bilateral Road Dissolution
+
+on:
+  push:
+    branches:
+      - feature/r36-municipal-signs-creek-repair
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Audit bilateral plan and creek ownership
+        run: python3 QA/R40/check_bilateral_road_dissolution.py
+
+      - name: Preserve R39 street-branch continuity regressions
+        run: |
+          python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
+          python3 QA/BranchGrowthOpportunistic/check_branch_growth_queue.py
+
+      - name: Compile and run isolated policy probes
+        run: |
+          mvn --batch-mode --no-transfer-progress clean package
+          mkdir -p target/qa-r39 target/qa-r40
+          javac -d target/qa-r39 \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthQueuePolicy.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthWaitIndex.java \
+            QA/R14_6/BranchGrowthOpportunisticProbe.java \
+            QA/R14_6/BranchGrowthWaitIndexProbe.java
+          java -cp target/qa-r39 ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthOpportunisticProbe
+          java -cp target/qa-r39 ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthWaitIndexProbe
+          javac -cp target/classes -d target/qa-r40 QA/R40/RoadDissolutionOwnershipProbe.java
+          java -cp target/classes:target/qa-r40 ch.k42.metropolis.grid.urbanGrid.RoadDissolutionOwnershipProbe
+
+      - name: Verify embedded plugin version
+        run: |
+          expected='0.1.56-R40-Bilateral-Road-Dissolution-DEV'
+          actual="$(unzip -p target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar plugin.yml | sed -n 's/^version: //p')"
+          test "$actual" = "$expected"
+          echo "Embedded plugin version: $actual"
+
+      - name: Assemble release and source packages
+        run: |
+          mkdir -p delivery/release
+          cp target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar delivery/release/
+          (cd delivery/release && zip -q ../Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip *.jar)
+          rm -rf delivery/release
+          zip -qr delivery/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip .gitattributes .gitignore .github pom.xml README*.md QA src
+          cp target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar delivery/
+          (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
+          unzip -Z1 delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip > delivery/release-files.txt
+          test "$(wc -l < delivery/release-files.txt)" -eq 1
+          grep -qx 'Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar' delivery/release-files.txt
+          unzip -t delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip
+          ls -lh delivery
+
+      - name: Upload current JAR, one-JAR release ZIP, source ZIP, and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R40_Bilateral_Road_Dissolution
+          path: delivery/*
+          if-no-files-found: error
+          retention-days: 14

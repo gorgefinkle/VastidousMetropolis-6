@@ -3,24 +3,25 @@ package ch.k42.metropolis.grid.urbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 
 /**
- * During the normal parcel-ownership handoff, a later creek-frame commitment
- * supersedes an earlier countryside plan to dissolve that exact street.
- * No unaccepted planned street is protected by this rule.
+ * Creek ownership is subordinate to the immutable world plan. A validated
+ * creek road may occupy an original BLOCK cell, but it may not resurrect a
+ * STREET that PlanRegions has marked for dissolution.
  */
 public final class CreekRoadOwnership {
     private CreekRoadOwnership() {}
-    public static boolean preservesStreet(int plannedKind, boolean dissolved,
-                                          boolean committedCreekRoad) {
-        return committedCreekRoad && (plannedKind == WorldLayout.BLOCK
-                || (plannedKind == WorldLayout.STREET && dissolved));
+
+    /** Preserve a creek-owned replacement only over the original city block. */
+    public static boolean preservesCreekOwnedBlock(int plannedKind, boolean committedCreekRoad) {
+        return committedCreekRoad && plannedKind == WorldLayout.BLOCK;
     }
 
-    /** A creek-local road supersedes the obsolete branch classification.
-     * Its ownership was accepted before population and must not be retired.
+    /**
+     * A temporary creek branch may stop pruning only at an accepted creek
+     * road, a surviving planned street, or a highway lane. A raw STREET kind
+     * is insufficient: PlanRegions may have dissolved it.
      */
-    public static boolean protectsFromPrune(int plannedKind, boolean cityRoad,
-                                            boolean committedCreekRoad) {
-        return committedCreekRoad || cityRoad || plannedKind == WorldLayout.STREET
-                || plannedKind == WorldLayout.LANE;
+    public static boolean protectsFromPrune(int plannedKind, boolean survivingPlannedStreet,
+                                             boolean committedCreekRoad) {
+        return committedCreekRoad || survivingPlannedStreet || plannedKind == WorldLayout.LANE;
     }
 }

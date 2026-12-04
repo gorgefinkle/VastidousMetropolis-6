@@ -1199,7 +1199,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   // gaps on cross-tile districts. Any planned creek bank,
                   // NATURAL forest, or an unrelated city block is immutable.
                   int planned=layout.kindAt(x,z);
-                  if(!CreekFrameCapacity.allows(planned,other==block)) {
+                  // The original bilateral plan decides whether a STREET is
+                  // still pavement. A creek frame cannot claim a street that
+                  // PlanRegions already marked for dissolution.
+                  boolean survivingPlannedStreet = planned == WorldLayout.STREET
+                          && !this.isDissolvedPlannedStreet(x,z);
+                  if(!CreekFrameCapacity.allows(planned,other==block,survivingPlannedStreet)) {
                      blocker="planOwner="+planned+"("+x+","+z+")";valid=false;break;
                   }
                   if(ringReservations.contains(key))continue;
@@ -2028,8 +2033,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // for the normal same-context farmland/forest handoff.
       Parcel previous = this.peekParcel(chunkX, chunkZ);
       if (previous instanceof StreetParcel && !(parcel instanceof StreetParcel)) {
-         boolean creekOwned = this.creekPerimeterCells.contains(cellKey(chunkX,chunkZ))
-                 || this.creekApproachCells.contains(cellKey(chunkX,chunkZ));
+         boolean creekOwned = this.isAcceptedCreekLocalRoad(chunkX,chunkZ);
          boolean highwayOwned = previous instanceof HighwayParcel;
          ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes planned = this.roadShapes();
          boolean layoutOwned = planned != null && planned.isRoadStreet(chunkX,chunkZ);
@@ -3183,7 +3187,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             // RoadParcel (and its schematic), causing ring gaps/dead ends.
             // This is an ownership handoff during the existing zoning pass,
             // never a post-generation rebuild or blanket road-retention rule.
-            if (CreekRoadOwnership.preservesStreet(kind, street,
+            if (CreekRoadOwnership.preservesCreekOwnedBlock(kind,
                     this.isAcceptedCreekLocalRoad(x, z))) {
                continue;
             }
@@ -4659,10 +4663,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
             // its former cells may still read as BLOCK or dissolved STREET.
             // Preserve that committed ring/approach just like any original
             // planned road, before retiring any alleged dead-end branch.
+            int plannedKind = committed == null ? WorldLayout.UNCLAIMED : committed.kindAt(cx,cz);
+            boolean survivingPlannedStreet = plannedKind == WorldLayout.STREET
+                    && !this.isDissolvedPlannedStreet(cx,cz);
             if (!(current instanceof RoadParcel) || this.inLotFootprint(cx,cz)
                     || CreekRoadOwnership.protectsFromPrune(
-                        committed == null ? WorldLayout.UNCLAIMED : committed.kindAt(cx,cz),
-                        committed != null && committed.isCityRoadCell(cx,cz),
+                        plannedKind, survivingPlannedStreet,
                         this.isAcceptedCreekLocalRoad(cx,cz))) {
                eligible=false;break;
             }
@@ -4860,10 +4866,22 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * arbitrary unplanned STREET cells, they have a validated local owner.
     * Keep this query read-only so parcel-shape resolution cannot construct
     * districts, modify water or trigger a population repair pass. */
+   /** The immutable plan has final say on every planned street. A creek road
+    * can replace an original BLOCK cell, but cannot resurrect a STREET that
+    * PlanRegions has marked for dissolution.
+    */
+   private boolean isDissolvedPlannedStreet(int x, int z) {
+      WorldLayout planned = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      if (planned == null || planned.kindAt(x,z) != WorldLayout.STREET) return false;
+      ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
+      return shapes == null || !shapes.isRoadStreet(x,z);
+   }
+
    public boolean isAcceptedCreekLocalRoad(int x, int z) {
       long key = cellKey(x,z);
-      return (this.creekPerimeterCells.contains(key) || this.creekApproachCells.contains(key))
-              && this.peekParcel(x,z) instanceof RoadParcel;
+      if (!(this.creekPerimeterCells.contains(key) || this.creekApproachCells.contains(key))
+              || !(this.peekParcel(x,z) instanceof RoadParcel)) return false;
+      return !this.isDissolvedPlannedStreet(x,z);
    }
 
    private boolean touchesCreekPerimeter(int x, int z) {
@@ -4881,6 +4899,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private boolean creekRoadNeighbor(int x, int z) {
+      if (this.isDissolvedPlannedStreet(x,z)) return false;
       Parcel p = this.peekParcel(x, z);
       if (p instanceof RoadParcel || p instanceof BridgeParcel) return true;
       if (p instanceof HighwayParcel) {
@@ -4913,6 +4932,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // lead somewhere. They were formerly excluded just for being in
          // creekRoadCells, making the origin T-junction impossible to attach.
          if ((p instanceof RoadParcel || p instanceof HighwayParcel)
+                 && !this.isDissolvedPlannedStreet(x,z)
                  && (this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
                      || this.hasReciprocalPlannedRoadNeighbour(x, z)
                      || this.creekOriginJunctionRoad(band, x, z))) {
@@ -4939,7 +4959,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
             if (prev.containsKey(key)) continue;
             Parcel next = this.peekParcel(nx, nz);
             if (creekDryApproachCell(band, nx, nz)
-                    || next instanceof RoadParcel || next instanceof HighwayParcel) {
+                    || (next instanceof RoadParcel && !this.isDissolvedPlannedStreet(nx,nz))
+                    || next instanceof HighwayParcel) {
                prev.put(key, cellKey(x, z));
                q.add(new int[]{nx, nz, steps + 1});
             }
@@ -4963,6 +4984,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private boolean hasReciprocalPlannedRoadNeighbour(int x, int z, Set<Long> excluded) {
+      // Do not use stale RoadParcel masks after the immutable plan has
+      // dissolved this cell. Agreement must hold at both endpoints.
+      if (this.isDissolvedPlannedStreet(x,z)) return false;
       ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
       Parcel here = this.peekParcel(x, z);
       int mine = this.openSides(here);
@@ -4988,6 +5012,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             excludedSides |= side[i];
             continue;
          }
+         if (this.isDissolvedPlannedStreet(nx,nz)) continue;
          Parcel neighbour = this.peekParcel(nx, nz);
          int theirs = this.openSides(neighbour);
          if (theirs < 0 && shapes != null && shapes.covers(nx, nz)) {
@@ -5033,7 +5058,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          int z = band.alongZ ? along : across;
          Parcel p = this.peekParcel(x, z);
          if (p instanceof HighwayParcel || (p instanceof RoadParcel
-                 && !this.creekRoadCells.contains(cellKey(x, z)))) {
+                 && !this.creekRoadCells.contains(cellKey(x, z))
+                 && !this.isDissolvedPlannedStreet(x,z))) {
             if (this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())) {
                return new int[]{across, p instanceof HighwayParcel ? 1 : 0};
             }
@@ -5156,6 +5182,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * yet. A road reduced to a few cells by a forest reclaiming the rest is false.
     */
    private boolean roadLeadsSomewhere(int x, int z, Set<Long> deck) {
+      if (this.isDissolvedPlannedStreet(x,z)) return false;
       Set<Long> seen = new HashSet<Long>();
       java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<int[]>();
       queue.add(new int[]{x, z});
@@ -5180,6 +5207,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
             boolean inTile = nx >= this.root.X && nx <= this.root.X + 63 && nz >= this.root.Y && nz <= this.root.Y + 63;
             Parcel q = this.peekParcel(nx, nz);
+            if (q instanceof RoadParcel && this.isDissolvedPlannedStreet(nx,nz)) continue;
             if (!inTile) {
                if (q == null || q instanceof RoadParcel || q instanceof HighwayParcel || q instanceof BridgeParcel) {
                   return true;
