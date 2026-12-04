@@ -1,0 +1,58 @@
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+
+def read(path):
+    return (root / path).read_text(encoding="utf-8")
+
+provider = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
+start = provider.index("getInitialSchematicFiles()")
+end = provider.index("public List<Clipboard> getRoadFit(RoadType roadType)", start)
+inventory = provider[start:end]
+assert 'new File(folder, "STREET.schem")' in inventory
+assert 'new File(folder, "NORTH.schem")' in inventory
+assert "neither STREET.schem nor NORTH.schem" in inventory
+assert "missing or invalid CONFIG.json" in inventory
+assert "EAST.schem" not in inventory
+assert "SOUTH.schem" not in inventory
+assert "NORTH_M.schem" not in inventory
+
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+assert "validateCatalogue(schematics)" in command
+assert command.index("validateCatalogue(schematics)") < command.index("WorldCreator creator")
+validation_start = command.index("private static void validateCatalogue")
+validation_end = command.index("private static void configureWorld", validation_start)
+validation = command[validation_start:validation_end]
+assert "isFile()" in validation and "canRead()" in validation and "length() == 0L" in validation
+assert "getCanonicalPath()" in validation and "seen.add(canonical)" in validation
+assert "ClipboardFormats.findByFile(schematic)" in validation
+assert "SchematicConfig.fromFile(configFile)" in validation
+assert "no world was created" in command
+assert ".metropolis-plotworld-in-progress" in command
+assert ".metropolis-plotworld-complete" in command
+assert ".metropolis-plotworld-failed" in command
+assert "ignoreAirBlocks(false)" in command
+assert "Operations.complete(operation)" in command
+assert "DecayProvider" not in command
+assert "MetropolisGenerator" not in command
+assert "no wilderness" in command.lower()
+
+generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+assert "Material.BEDROCK" in generator and "Material.SMOOTH_STONE" in generator
+assert "Collections.emptyList()" in generator
+assert "return false;" in generator
+assert "MetropolisGenerator" not in generator
+assert "VanillaWilderness" not in generator
+
+layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+assert "GAP_BLOCKS = 16" in layout
+assert "MAX_ROW_WIDTH_BLOCKS" in layout
+
+plugin_yml = read("src/main/resources/plugin.yml")
+assert "version: 0.1.66-R50-Plotworld-Hardening" in plugin_yml
+assert "usage: /metro plotworld" in plugin_yml
+pom = read("pom.xml")
+assert "<version>0.1.66-R50-Plotworld-Hardening</version>" in pom
+assert "<finalName>Metropolis_R50_Plotworld_Hardening_DEV</finalName>" in pom
+
+print("R50 schematic plotworld hardening source audit passed")
