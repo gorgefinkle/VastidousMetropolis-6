@@ -15,18 +15,22 @@ assert "SOUTH.schem" not in base_sources
 assert "NORTH_M.schem" not in base_sources
 
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.SMOOTH_STONE" in generator
-assert "Collections.emptyList()" in generator
+assert "Material.BEDROCK" in generator and "Material.STONE_BRICKS" in generator
+assert "Material.DIRT" in generator and "Material.STONE" in generator
+assert "new CavePopulator(world.getSeed())" in generator
+assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "MetropolisGenerator" not in generator
 assert "VanillaWilderness" not in generator
 
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
-assert '"MetropolisPlotworld"' in command
-assert "ignoreAirBlocks(false)" in command
-assert "Operations.complete(operation)" in command
+assert '"MetropolisPlotworld_R52"' in command
+assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
+assert "Operations.complete(copy)" in command
+assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
-assert "no wilderness" in command.lower()
+assert "no grass surface" in generator.lower() or "no grass block" in generator.lower()
 assert "getInitialSchematicFiles()" in command
 assert "new SchematicPlotLayout()" in command
 assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
