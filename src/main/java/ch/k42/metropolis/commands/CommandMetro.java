@@ -338,9 +338,13 @@ public final class CommandMetro implements CommandExecutor {
             // Empty lots are fill pieces, not another distant section of the
             // catalogue. Supply enough templates for them to occupy the real
             // vacancies left by irregular schematic footprints.
-            reservedCount = Math.max(48, Math.min(512, prepared.size() * 2));
+            reservedCount = Math.max(48, Math.min(256, prepared.size() * 2));
             for (int i = 0; i < reservedCount; i++) {
-                int[] shape = shapes.get(i % shapes.size());
+                // Seed every available shape once, then use compact 2–3 chunk
+                // templates for the bulk of the vacancy-filling lots.
+                int shapeIndex = i < shapes.size()
+                        ? i : 3 + ((i - shapes.size()) % 5);
+                int[] shape = shapes.get(shapeIndex);
                 int chunksX = shape[0];
                 int chunksZ = shape[1];
                 String key = String.format(Locale.ROOT, "UNCLAIMED-%04d", i + 1);
