@@ -8,29 +8,24 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
 
 /**
  * Persistent source-name and bounds index for the schematic editing world.
- *
- * The tab-separated sidecar deliberately lives in the plotworld save folder,
- * not in the active schematic cache. Each catalogue entry is appended only
- * after its schematic paste succeeds.
+ * The index never points into the active import cache as a destination; it only
+ * records the cached CONFIG.json source used to locate the matching original.
  */
 final class PlotworldPlotIndex {
-    private static final String INDEX_FILE = ".metropolis-plot-index-v1.tsv";
+    private static final String INDEX_FILE = ".metropolis-plot-index-v2.tsv";
 
     private PlotworldPlotIndex() { }
 
     static void append(World world, Plot plot) throws IOException {
         Path index = indexPath(world);
         Files.createDirectories(index.getParent());
-        String encodedName = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(plot.sourceName.getBytes(StandardCharsets.UTF_8));
         String line = String.join("\t",
-                "v1", encodedName,
+                "v2", encode(plot.sourceName), encode(plot.schematicFileName), encode(plot.cacheConfigPath),
                 Integer.toString(plot.minX), Integer.toString(plot.minY), Integer.toString(plot.minZ),
                 Integer.toString(plot.width), Integer.toString(plot.height), Integer.toString(plot.length))
                 + System.lineSeparator();
@@ -47,21 +42,25 @@ final class PlotworldPlotIndex {
             lineNumber++;
             if (line.isBlank()) continue;
             String[] fields = line.split("\t", -1);
-            if (fields.length != 8 || !"v1".equals(fields[0])) {
+            if (fields.length != 10 || !"v2".equals(fields[0])) {
                 throw new IOException("Invalid plot index record at line " + lineNumber);
             }
             try {
-                String name = new String(Base64.getUrlDecoder().decode(fields[1]), StandardCharsets.UTF_8);
-                int x = Integer.parseInt(fields[2]);
-                int y = Integer.parseInt(fields[3]);
-                int z = Integer.parseInt(fields[4]);
-                int width = Integer.parseInt(fields[5]);
-                int height = Integer.parseInt(fields[6]);
-                int length = Integer.parseInt(fields[7]);
-                if (name.isBlank() || width < 1 || height < 1 || length < 1) {
-                    throw new IllegalArgumentException("blank name or non-positive dimensions");
+                String sourceName = decode(fields[1]);
+                String schematicFileName = decode(fields[2]);
+                String cacheConfigPath = decode(fields[3]);
+                int x = Integer.parseInt(fields[4]);
+                int y = Integer.parseInt(fields[5]);
+                int z = Integer.parseInt(fields[6]);
+                int width = Integer.parseInt(fields[7]);
+                int height = Integer.parseInt(fields[8]);
+                int length = Integer.parseInt(fields[9]);
+                if (sourceName.isBlank() || schematicFileName.isBlank() || cacheConfigPath.isBlank()
+                        || width < 1 || height < 1 || length < 1) {
+                    throw new IllegalArgumentException("blank source path or non-positive dimensions");
                 }
-                plots.add(new Plot(name, x, y, z, width, height, length));
+                plots.add(new Plot(sourceName, schematicFileName, cacheConfigPath,
+                        x, y, z, width, height, length));
             } catch (RuntimeException malformed) {
                 throw new IOException("Invalid plot index record at line " + lineNumber, malformed);
             }
@@ -83,12 +82,23 @@ final class PlotworldPlotIndex {
         return null;
     }
 
+    private static String encode(String value) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String decode(String value) {
+        return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+    }
+
     private static Path indexPath(World world) {
         return world.getWorldFolder().toPath().resolve(INDEX_FILE);
     }
 
     static final class Plot {
         final String sourceName;
+        final String schematicFileName;
+        final String cacheConfigPath;
         final int minX;
         final int minY;
         final int minZ;
@@ -96,8 +106,11 @@ final class PlotworldPlotIndex {
         final int height;
         final int length;
 
-        Plot(String sourceName, int minX, int minY, int minZ, int width, int height, int length) {
+        Plot(String sourceName, String schematicFileName, String cacheConfigPath,
+             int minX, int minY, int minZ, int width, int height, int length) {
             this.sourceName = sourceName;
+            this.schematicFileName = schematicFileName;
+            this.cacheConfigPath = cacheConfigPath;
             this.minX = minX;
             this.minY = minY;
             this.minZ = minZ;
