@@ -17,7 +17,7 @@ public final class SchematicPlotLayoutProbe {
 
         SchematicPlotLayout.Slot c = layout.next(480, 20, 24);
         SchematicPlotLayout.Slot d = layout.next(32, 10, 18);
-        require(d.x == SchematicPlotLayout.BORDER_BLOCKS, "wrapped row restarts at border");
+        require(d.x == SchematicPlotLayout.BORDER_CHUNK_BLOCKS, "wrapped legacy row restarts at its historical origin");
         require(d.z - (c.z + c.length) == 16, "rows keep one chunk between their deepest footprints");
         slots.add(c);
         slots.add(d);
