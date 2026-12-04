@@ -13,7 +13,7 @@ signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSign
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 plugin_yml = read("src/main/resources/plugin.yml")
 
-expected_version = "0.1.61-R45-Municipal-Sign-Pack-Lifecycle"
+expected_version = "0.1.62-R46-Branch-Growth-Cross-District-Reach"
 assert f"version: {expected_version}" in plugin_yml
 for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimeter",
                   "growthWaitIndex", "ParcelDepth", "GrowthTimeout"):
