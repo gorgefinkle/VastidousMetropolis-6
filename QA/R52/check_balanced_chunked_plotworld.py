@@ -81,9 +81,9 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.68-R52-Chunked-Plotworld" and plugin_version == version,
+must(version == "0.1.69-R52-Placement-Fix" and plugin_version == version,
      "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>" in pom,
+must("<finalName>Metropolis_R52_1_Plotworld_Placement_Fix_DEV</finalName>" in pom,
      "R52 JAR must use the versioned development name")
 
 # Probe covers mixed footprint packing, context/family adjacency, centering,
@@ -92,4 +92,21 @@ for token in ("pack(requests)", "family-a", "UNCLAIMED", "catalogue must be cent
               "clearX || clearZ", "future-build lots"):
     must(token in probe, f"R52 layout probe missing {token}")
 
-print("PASS R52: centered context/family catalogue, chunk-sliced placement, smooth-stone separators, stone-brick floor and selectable future lots")
+
+# Never teleport into the newly created world before the placement/filler queues finish.
+init_start = command.index("private void initializeWorldAndLayout()")
+init_end = command.index("private void registerFloorFootprint", init_start)
+init_body = command[init_start:init_end]
+must("teleport(sender, world)" not in init_body,
+     "player must not be teleported into the world while it is still an empty stone-brick floor")
+finish_start = command.index("private void finish()")
+finish_body = command[finish_start:]
+must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
+     and "world.setSpawnLocation(spawnX, spawnY, spawnZ)" in finish_body,
+     "completed plotworld must spawn inside a reserved empty lot")
+must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender, world)"),
+     "teleport must occur only after the completed-world marker is written")
+must('"MetropolisPlotworld_R52_1"' in command,
+     "placement fix must use a fresh world folder instead of reusing the failed R52 world")
+
+print("PASS R52.1: centered context/family catalogue, chunk-sliced placement, smooth-stone separators, stone-brick floor and selectable future lots")
