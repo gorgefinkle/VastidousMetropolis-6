@@ -47,7 +47,7 @@ must(".setType(" not in placer and ".setBlockData(" not in placer,
      "sign placement must not mutate world blocks")
 must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRotation" in placer,
      "custom assemblies need a plate model and directional dynamic lettering")
-must("Material.CHAIN" in placer and "Material.STONE_SLAB" in placer
+must("Material.IRON_CHAIN" in placer and "Material.STONE_SLAB" in placer
      and "stacked-two-blade-one-face-v2" in placer,
      "the post must use a stone footing, two chain segments, and vertically stacked blades")
 must("facingYaw(label.direction)" in placer and '"face"' in placer
