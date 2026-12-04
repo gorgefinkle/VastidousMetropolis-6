@@ -45,6 +45,15 @@ jobs:
       - name: Build full Paper 26.2 plugin with Java 25
         run: mvn --batch-mode --no-transfer-progress clean package
 
+      - name: Verify seed-locked creek road landings
+        run: |
+          set -euo pipefail
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.outputFile=target/qa-classpath.txt
+          mkdir -p target/qa-creek
+          CP="target/classes:$(cat target/qa-classpath.txt)"
+          javac -cp "$CP" -d target/qa-creek QA/R35/CreekRoadLandingProbe.java
+          java -cp "target/qa-creek:$CP" CreekRoadLandingProbe
+
       - name: Assemble one-JAR release ZIP and separate source ZIP
         shell: bash
         run: |
