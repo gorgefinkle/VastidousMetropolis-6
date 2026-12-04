@@ -81,10 +81,10 @@ jobs:
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip"
+          archive = "target/Metropolis_R39_Street_Branch_Continuity_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R38_Opportunistic_Branch_Queue_DEV.jar"], entries
+          assert entries == ["Metropolis_R39_Street_Branch_Continuity_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
@@ -93,7 +93,7 @@ jobs:
         with:
           name: Metropolis-R39-Street-Branch-Continuity
           path: |
-            target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip
-            target/Metropolis_R38_Opportunistic_Branch_Queue_Source.zip
+            target/Metropolis_R39_Street_Branch_Continuity_DEV.zip
+            target/Metropolis_R39_Street_Branch_Continuity_Source.zip
           if-no-files-found: error
           compression-level: 0
