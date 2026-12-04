@@ -473,7 +473,7 @@ public final class WorldLayout {
                int sx=x==r.minX-1?1:-1, sz=z==r.minZ-1?1:-1;
                int hx=x+sx, hz=z, vx=x, vz=z+sz;
                if(d.kindAt(hx,hz)!=STREET||d.kindAt(vx,vz)!=STREET)continue;
-               if(sameCountrysideSeam(d,hx,hz)&&sameCountrysideSeam(d,vx,vz))continue;
+               if(sameBoundaryFamilyOpposite(d,hx,hz)&&sameBoundaryFamilyOpposite(d,vx,vz))continue;
                d.kind[x-d.minX][z-d.minZ]=STREET;
                if(d.contexts.get(r)!=null && d.contexts.get(r).isMorphomos())
                   d.ruralBoundaryRoads.add(key(x,z));
@@ -483,13 +483,27 @@ public final class WorldLayout {
       }
    }
 
-   private boolean sameCountrysideSeam(Domain d,int x,int z) {
-      ContextType west=localContext(d,x-1,z),east=localContext(d,x+1,z);
-      ContextType north=localContext(d,x,z-1),south=localContext(d,x,z+1);
-      return west!=null&&west==east&&west.isMorphomos()
-                ||north!=null&&north==south&&north.isMorphomos();
+   /**
+    * The boundary family at a planned cell, using the same ownership mapping
+    * as PlanRegions: FARM is distinct; FOREST, ZONE (including creek banks),
+    * and NATURAL are one natural family.
+    */
+   static int boundaryFamilyAt(Domain d,int x,int z) {
+      int kind=d.kindAt(x,z);
+      if(kind==BLOCK)return MorphomosBoundaryFamily.of(localContext(d,x,z));
+      if(kind==ZONE||kind==NATURAL)return MorphomosBoundaryFamily.NATURAL;
+      return MorphomosBoundaryFamily.NONE;
    }
-   private ContextType localContext(Domain d,int x,int z) {
+
+   /** True when a road lies between equal non-empty boundary families. */
+   static boolean sameBoundaryFamilyOpposite(Domain d,int x,int z) {
+      int west=boundaryFamilyAt(d,x-1,z),east=boundaryFamilyAt(d,x+1,z);
+      int north=boundaryFamilyAt(d,x,z-1),south=boundaryFamilyAt(d,x,z+1);
+      return west!=MorphomosBoundaryFamily.NONE&&west==east
+              ||north!=MorphomosBoundaryFamily.NONE&&north==south;
+   }
+
+   private static ContextType localContext(Domain d,int x,int z) {
       if(d.kindAt(x,z)!=BLOCK)return null;
       for(Rect r:d.blocks)if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)
          return d.contexts.get(r);
