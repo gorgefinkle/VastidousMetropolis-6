@@ -37,7 +37,7 @@ import org.joml.Vector3f;
 
 /**
  * Places seed-stable municipal signs after road painting. The post is made from real vanilla
- * world blocks (one stone-brick footing and two vertical iron-chain blocks); only the sign boards
+ * world blocks (one smooth-stone footing and two vertical iron-chain blocks); only the sign boards
  * use custom item models. Each board has two ordinary TextDisplay faces for readable lettering.
  * Existing terrain and non-Metropolis entities are never replaced.
  */
@@ -198,7 +198,7 @@ public final class MunicipalSignPlacer {
     }
 
     private boolean postBlocksMatch(World world, int x, int baseY, int z) {
-        if (world.getBlockAt(x, baseY, z).getType() != Material.STONE_BRICKS
+        if (world.getBlockAt(x, baseY, z).getType() != Material.SMOOTH_STONE
                 || world.getBlockAt(x, baseY + 1, z).getType() != Material.IRON_CHAIN
                 || world.getBlockAt(x, baseY + 2, z).getType() != Material.IRON_CHAIN) return false;
         org.bukkit.block.data.BlockData first = world.getBlockAt(x, baseY + 1, z).getBlockData();
@@ -215,7 +215,7 @@ public final class MunicipalSignPlacer {
     }
 
     private void placePostBlocks(World world, int x, int baseY, int z) {
-        world.getBlockAt(x, baseY, z).setType(Material.STONE_BRICKS, false);
+        world.getBlockAt(x, baseY, z).setType(Material.SMOOTH_STONE, false);
         Chain chain = (Chain) Material.IRON_CHAIN.createBlockData();
         chain.setAxis(Axis.Y);
         world.getBlockAt(x, baseY + 1, z).setBlockData(chain, false);
@@ -295,9 +295,6 @@ public final class MunicipalSignPlacer {
         value.append("|assembly=real-stone-chain-post-custom-boards-two-sided-text-v3");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
-
-    // No BlockDisplay is used for the pole: its footing and both chain segments are actual
-    // world blocks with native block states, collision, lighting and physics.
 
     private void spawnBoard(List<Entity> created, Location anchor, float bladeCenterY, String assembly,
                             RouteLabel label) {
@@ -389,146 +386,6 @@ public final class MunicipalSignPlacer {
             case PieceOpenness.W -> 270f;
             default -> 0f;
         };
-    }
-
-    private void spawnGlyphs(List<Entity> created, Location anchor, float centerY, float yaw,
-                              TextLayout layout, String assembly, RouteLabel label) {
-        String[] lines = layout.text.toUpperCase(java.util.Locale.ROOT).split("\\n", -1);
-        int maxColumns = 1;
-        for (String line : lines) maxColumns = Math.max(maxColumns, line.length() * 6 - 1);
-        int totalRows = lines.length * 7 + Math.max(0, lines.length - 1) * 2;
-        float cell = Math.min((layout.plateWidth - 0.30f) / maxColumns,
-                (layout.plateHeight * 0.68f) / totalRows);
-        cell = Math.max(0.018f, cell);
-        float totalHeight = totalRows * cell;
-        float rightX = (float) Math.cos(Math.toRadians(yaw));
-        float rightZ = -(float) Math.sin(Math.toRadians(yaw));
-        float normalX = -(float) Math.sin(Math.toRadians(yaw));
-        float normalZ = (float) Math.cos(Math.toRadians(yaw));
-        float depth = Math.max(0.025f, Math.min(0.055f, layout.plateThickness * 0.45f));
-        int glyphIndex = 0;
-
-        for (int lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-            String line = lines[lineIndex];
-            float lineWidth = (line.length() * 6 - 1) * cell;
-            float left = -lineWidth / 2f;
-            for (int charIndex = 0; charIndex < line.length(); charIndex++) {
-                char character = line.charAt(charIndex);
-                List<GlyphRect> rectangles = glyphRectangles(character);
-                for (GlyphRect rectangle : rectangles) {
-                    float localX = left + (charIndex * 6 + rectangle.x + rectangle.width / 2f) * cell;
-                    float localY = totalHeight / 2f
-                            - (lineIndex * 9 + rectangle.y + rectangle.height / 2f) * cell;
-                    double worldX = anchor.getX() + 0.5 + rightX * localX + normalX * 0.085;
-                    double worldZ = anchor.getZ() + 0.5 + rightZ * localX + normalZ * 0.085;
-                    double worldY = centerY + localY;
-                    BlockDisplay pixel = anchor.getWorld().spawn(
-                            new Location(anchor.getWorld(), worldX, worldY, worldZ), BlockDisplay.class);
-                    created.add(pixel);
-                    pixel.setBlock(Material.WHITE_CONCRETE.createBlockData());
-                    pixel.setTransformation(new Transformation(
-                            new Vector3f(-rectangle.width * cell / 2f, -rectangle.height * cell / 2f, -depth / 2f),
-                            new Quaternionf().rotateY((float) Math.toRadians(yaw)),
-                            new Vector3f(rectangle.width * cell, rectangle.height * cell, depth),
-                            new Quaternionf()));
-                    this.configureDisplay(pixel, assembly, "glyph-" + label.id + "-" + glyphIndex++);
-                }
-            }
-        }
-    }
-
-    /** Greedy rectangle decomposition keeps the voxel lettering readable without one entity per lit pixel. */
-    private static List<GlyphRect> glyphRectangles(char input) {
-        String[] rows = glyphRows(Character.toUpperCase(input));
-        boolean[][] used = new boolean[7][5];
-        List<GlyphRect> out = new ArrayList<>();
-        for (int y = 0; y < 7; y++) {
-            for (int x = 0; x < 5; x++) {
-                if (used[y][x] || rows[y].charAt(x) != '1') continue;
-                int width = 1;
-                while (x + width < 5 && !used[y][x + width] && rows[y].charAt(x + width) == '1') width++;
-                int height = 1;
-                boolean extend = true;
-                while (y + height < 7 && extend) {
-                    for (int xx = x; xx < x + width; xx++) {
-                        if (used[y + height][xx] || rows[y + height].charAt(xx) != '1') {
-                            extend = false;
-                            break;
-                        }
-                    }
-                    if (extend) height++;
-                }
-                for (int yy = y; yy < y + height; yy++)
-                    for (int xx = x; xx < x + width; xx++) used[yy][xx] = true;
-                out.add(new GlyphRect(x, y, width, height));
-            }
-        }
-        return out;
-    }
-
-    private static int glyphRectangleCount(String value) {
-        int count = 0;
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c != '\n' && c != ' ') count += glyphRectangles(c).size();
-        }
-        return count;
-    }
-
-    private static String[] glyphRows(char c) {
-        return switch (c) {
-            case 'A' -> new String[]{"01110","10001","10001","11111","10001","10001","10001"};
-            case 'B' -> new String[]{"11110","10001","10001","11110","10001","10001","11110"};
-            case 'C' -> new String[]{"01111","10000","10000","10000","10000","10000","01111"};
-            case 'D' -> new String[]{"11110","10001","10001","10001","10001","10001","11110"};
-            case 'E' -> new String[]{"11111","10000","10000","11110","10000","10000","11111"};
-            case 'F' -> new String[]{"11111","10000","10000","11110","10000","10000","10000"};
-            case 'G' -> new String[]{"01111","10000","10000","10111","10001","10001","01111"};
-            case 'H' -> new String[]{"10001","10001","10001","11111","10001","10001","10001"};
-            case 'I' -> new String[]{"11111","00100","00100","00100","00100","00100","11111"};
-            case 'J' -> new String[]{"00111","00010","00010","00010","10010","10010","01100"};
-            case 'K' -> new String[]{"10001","10010","10100","11000","10100","10010","10001"};
-            case 'L' -> new String[]{"10000","10000","10000","10000","10000","10000","11111"};
-            case 'M' -> new String[]{"10001","11011","10101","10101","10001","10001","10001"};
-            case 'N' -> new String[]{"10001","11001","10101","10011","10001","10001","10001"};
-            case 'O' -> new String[]{"01110","10001","10001","10001","10001","10001","01110"};
-            case 'P' -> new String[]{"11110","10001","10001","11110","10000","10000","10000"};
-            case 'Q' -> new String[]{"01110","10001","10001","10001","10101","10010","01101"};
-            case 'R' -> new String[]{"11110","10001","10001","11110","10100","10010","10001"};
-            case 'S' -> new String[]{"01111","10000","10000","01110","00001","00001","11110"};
-            case 'T' -> new String[]{"11111","00100","00100","00100","00100","00100","00100"};
-            case 'U' -> new String[]{"10001","10001","10001","10001","10001","10001","01110"};
-            case 'V' -> new String[]{"10001","10001","10001","10001","10001","01010","00100"};
-            case 'W' -> new String[]{"10001","10001","10001","10101","10101","10101","01010"};
-            case 'X' -> new String[]{"10001","10001","01010","00100","01010","10001","10001"};
-            case 'Y' -> new String[]{"10001","10001","01010","00100","00100","00100","00100"};
-            case 'Z' -> new String[]{"11111","00001","00010","00100","01000","10000","11111"};
-            case '0' -> new String[]{"01110","10001","10011","10101","11001","10001","01110"};
-            case '1' -> new String[]{"00100","01100","00100","00100","00100","00100","01110"};
-            case '2' -> new String[]{"01110","10001","00001","00010","00100","01000","11111"};
-            case '3' -> new String[]{"11110","00001","00001","01110","00001","00001","11110"};
-            case '4' -> new String[]{"00010","00110","01010","10010","11111","00010","00010"};
-            case '5' -> new String[]{"11111","10000","10000","11110","00001","00001","11110"};
-            case '6' -> new String[]{"01110","10000","10000","11110","10001","10001","01110"};
-            case '7' -> new String[]{"11111","00001","00010","00100","01000","01000","01000"};
-            case '8' -> new String[]{"01110","10001","10001","01110","10001","10001","01110"};
-            case '9' -> new String[]{"01110","10001","10001","01111","00001","00001","01110"};
-            case ' ' -> new String[]{"00000","00000","00000","00000","00000","00000","00000"};
-            case '-' -> new String[]{"00000","00000","00000","11111","00000","00000","00000"};
-            case '.' -> new String[]{"00000","00000","00000","00000","00000","00100","00100"};
-            case '\'' -> new String[]{"00100","00100","00010","00000","00000","00000","00000"};
-            default -> new String[]{"11111","00001","00010","00100","00100","00000","00100"};
-        };
-    }
-
-    private static final class GlyphRect {
-        final int x, y, width, height;
-        GlyphRect(int x, int y, int width, int height) {
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
-        }
     }
 
     private void configureDisplay(Display display, String assembly, String part) {
