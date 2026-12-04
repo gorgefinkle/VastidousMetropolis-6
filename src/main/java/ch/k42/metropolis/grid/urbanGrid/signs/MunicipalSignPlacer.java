@@ -28,6 +28,7 @@ import org.bukkit.block.data.type.NoteBlock;
 import org.bukkit.block.data.type.Chain;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
