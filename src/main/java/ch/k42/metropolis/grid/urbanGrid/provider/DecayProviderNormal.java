@@ -1026,7 +1026,8 @@ public class DecayProviderNormal extends DecayProvider {
     * A branch may extend beyond its source footprint only into a chunk whose
     * full Metropolis population marker is complete. One cached byte-flag
     * lookup per reached chunk replaces the old parcel-perimeter BFS and
-    * cross-tile cache traversal. Unloaded chunks are not ticketed or awaited.
+    * cross-tile cache traversal. Unloaded chunks are recorded as dependencies
+    * but are never loaded or ticketed by this growth path.
     */
    private boolean isPopulationCompleteNeighbourChunk(World world, int worldX, int worldZ,
                                                        Set<Long> incompleteChunks,
@@ -1044,7 +1045,10 @@ public class DecayProviderNormal extends DecayProvider {
       boolean ready = loaded
               && ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey);
       readinessCache.put(key, ready);
-      if (loaded && !ready) incompleteChunks.add(key);
+      // The drain parks on this key even when the chunk is currently
+      // unloaded. A natural ChunkLoad/ChunkPopulationFlags.finish event
+      // releases it; the growth system never requests the chunk itself.
+      if (!ready) incompleteChunks.add(key);
       return ready;
    }
 

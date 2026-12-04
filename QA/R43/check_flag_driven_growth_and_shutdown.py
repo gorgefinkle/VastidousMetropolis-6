@@ -37,6 +37,7 @@ assert "pending.waitingChunks.addAll(chunkKeys)" in decay
 assert "notifyChunkPopulationComplete" in flags and "ChunkPopulationFlags.isComplete" in drain
 assert "if (!world.isChunkLoaded(chunkX, chunkZ)) return false;" not in helper
 assert "boolean loaded = world.isChunkLoaded(chunkX, chunkZ);" in helper
+assert "if (!ready) incompleteChunks.add(key);" in helper
 assert "getChunkAtAsync" not in decay
 
 assert "SchematicOverflowDrain.shutdownNow();" in plugin
