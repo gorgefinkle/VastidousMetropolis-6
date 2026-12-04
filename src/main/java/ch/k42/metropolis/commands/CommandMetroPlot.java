@@ -276,7 +276,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (rawTag == null || rawTag.isBlank()) {
             PendingInput input = PendingInput.tagName(plot, add);
             this.pending.put(player.getUniqueId(), input);
-            player.sendMessage("Enter a tag to " + (add ? "add" : "remove"): Clear, or a ContextType such as RESIDENTIAL, LOWRISE, HIGHRISE, INDUSTRIAL, FARM, FOREST, PARK, STREET, HIGHWAY, LANDMARK. Type 'cancel' to stop.");
+            player.sendMessage("Enter a tag to " + (add ? "add" : "remove")
+                    + ": Clear, or a ContextType such as RESIDENTIAL, LOWRISE, HIGHRISE, INDUSTRIAL, FARM, FOREST, PARK, STREET, HIGHWAY, LANDMARK. Type 'cancel' to stop.");
             return;
         }
         if ("clear".equalsIgnoreCase(rawTag.trim())) {
@@ -316,8 +317,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             }
 
             JsonObject root = readJsonObject(configPath);
-            boolean current = root.has("Clear") && root.get("Clear").isJsonPrimitive()
-                    && root.get("Clear").getAsBoolean();
+            JsonElement clearValue = root.has("Clear") ? root.get("Clear") : root.get("clear");
+            boolean current = clearValue != null && clearValue.isJsonPrimitive()
+                    && clearValue.getAsBoolean();
             if (current == add) {
                 player.sendMessage("Clear is already " + (add ? "true" : "false") + " on this schematic.");
                 return;
