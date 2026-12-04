@@ -39,7 +39,7 @@ generator:
     multilinePlateHeight: 0.82            # blocks; plate height for two-line names
     plateThickness: 0.12                  # blocks; physical depth of each sign plate
     poleHeight: 2.0                       # blocks from the pole base (one block above pavement)
-    boardHeight: 1.35                     # blocks above the pole base; plate center is about 2.35 blocks above pavement
+    boardHeight: 2.45                     # blocks above the pole base; keeps every blade clearly above player head height
     viewRange: 1.0                        # display entity view-range multiplier
     namedStreetRoots: [Oak, Maple, Cedar, Pine, Elm, Birch, Ash, Willow, Chestnut, Walnut, Sycamore, Juniper, Magnolia, Poplar, Spruce, Beech, Hemlock, Laurel, Hickory, Dogwood, River, Lake, Hill, Church, Market, Main, Broad, Union, Washington, Jefferson, Franklin, Lincoln, Madison, Grant, Park, Garden, Prospect, Highland, Meadow, Orchard, College, Depot, Mill, Foundry, Harbor, Quarry, Sunset, Ridge, Valley, Spring, Veterans, Liberty, Memorial, Civic, Central, Railway, Station]
     namedStreetSuffixes: [Street, Avenue, Road, Drive, Boulevard, Lane, Way, Place, Court]
