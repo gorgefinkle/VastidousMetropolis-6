@@ -58,9 +58,9 @@ jobs:
           zip -qr delivery/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip .gitattributes .gitignore .github pom.xml README*.md QA src
           cp target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar delivery/
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
-          unzip -Z1 delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip > delivery/release-files.txt
-          test "$(wc -l < delivery/release-files.txt)" -eq 1
-          grep -qx 'Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar' delivery/release-files.txt
+          unzip -Z1 delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip > target/r40-release-files.txt
+          test "$(wc -l < target/r40-release-files.txt)" -eq 1
+          grep -qx 'Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar' target/r40-release-files.txt
           unzip -t delivery/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip
           ls -lh delivery
 

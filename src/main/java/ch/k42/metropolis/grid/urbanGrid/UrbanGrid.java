@@ -4860,12 +4860,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
       return w ? RoadType.STREET_D_W : null;
    }
 
-   /** True only for creek-side road cells published into the parcel grid by
-    * the accepted creek ring or complete creek crossing route. These roads
-    * may not occur in the older immutable RoadShapes snapshot: unlike
-    * arbitrary unplanned STREET cells, they have a validated local owner.
-    * Keep this query read-only so parcel-shape resolution cannot construct
-    * districts, modify water or trigger a population repair pass. */
    /** The immutable plan has final say on every planned street. A creek road
     * can replace an original BLOCK cell, but cannot resurrect a STREET that
     * PlanRegions has marked for dissolution.
@@ -4877,6 +4871,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
       return shapes == null || !shapes.isRoadStreet(x,z);
    }
 
+   /** True only for creek-side road cells published into the parcel grid by
+    * the accepted creek ring or complete creek crossing route. The marker is
+    * only advisory: a planned STREET must still survive PlanRegions.
+    */
    public boolean isAcceptedCreekLocalRoad(int x, int z) {
       long key = cellKey(x,z);
       if (!(this.creekPerimeterCells.contains(key) || this.creekApproachCells.contains(key))
