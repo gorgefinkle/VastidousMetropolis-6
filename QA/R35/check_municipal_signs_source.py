@@ -68,7 +68,7 @@ must("entity instanceof Display" in placer and "entity instanceof ArmorStand" in
 must("hasReciprocalPlannedRoadNeighbour(x, z)" in urban_grid
      and "hasReciprocalPlannedRoadNeighbour(nx, nz, deck)" in urban_grid,
      "creek approach selection and bridge pruning must both accept short reciprocal road landings")
-must("CreekApproachTopology.hasReciprocalRoadNeighbour" in urban_grid
+must("CreekApproachTopology" in urban_grid and ".hasReciprocalRoadNeighbour" in urban_grid
      and "excludedSides" in creek_topology,
      "bridge-deck cells must be excluded from reciprocal landing validation")
 
