@@ -59,7 +59,21 @@ public final class ResourcePackContribution {
                     boolean.class, boolean.class, boolean.class, String.class);
             register.invoke(null, plugin.getName(), PLUGIN_RELATIVE_PATH, false, false, false, "metropolis signs reload");
             registered = true;
-            plugin.getLogger().info("Registered Metropolis municipal sign models with ResourcePackManager from " + PLUGIN_RELATIVE_PATH);
+
+            // Metropolis soft-depends on ResourcePackManager, so it normally
+            // enables after the manager's first merge. Registration records
+            // this contribution but does not rebuild or distribute the pack.
+            // Reload once now so the note-block model is present before signs
+            // are populated and players join.
+            try {
+                Method reload = api.getMethod("reloadResourcePack");
+                reload.invoke(null);
+                plugin.getLogger().info("Registered and reloaded Metropolis municipal sign models with ResourcePackManager from "
+                        + PLUGIN_RELATIVE_PATH);
+            } catch (NoSuchMethodException | ReflectiveOperationException | RuntimeException reloadFailure) {
+                plugin.getLogger().warning("Municipal sign pack was registered, but ResourcePackManager could not reload the merged pack automatically; "
+                        + "run /rspm reload before generating signs: " + reloadFailure.getMessage());
+            }
         } catch (ReflectiveOperationException | RuntimeException failure) {
             registered = false;
             plugin.getLogger().warning("ResourcePackManager is present but its local-pack API could not be called; custom municipal sign boards are disabled: "

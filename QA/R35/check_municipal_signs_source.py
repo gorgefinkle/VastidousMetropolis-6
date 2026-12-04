@@ -93,8 +93,14 @@ must('"assets/minecraft/blockstates/note_block.json"' in rsp
      and '"assets/metropolis/models/block/street_sign_board.json"' in rsp,
      "the custom blockstate and block model must be installed in the contributed pack")
 
-must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
-     "Metropolis assets must register through ResourcePackManager")
+must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp
+     and "reloadResourcePack" in rsp,
+     "Metropolis assets must register and trigger a ResourcePackManager merge")
+must(".setCustomName(" not in placer and ".customName(" not in placer,
+     "municipal sign lettering must never use an entity custom-name/player-nametag path")
+must("TextDisplay.class" in placer and "Display.Billboard.FIXED" in placer
+     and "setRotation(faceYaw, 0f)" in placer,
+     "dynamic lettering must remain fixed to the physical sign faces, not billboard above an entity")
 must("ResourcePackManager" in plugin_yml, "ResourcePackManager must be a soft dependency")
 must("ResourcePackContribution.install(this);" in plugin,
      "resource-pack contribution must initialize during plugin enable")
