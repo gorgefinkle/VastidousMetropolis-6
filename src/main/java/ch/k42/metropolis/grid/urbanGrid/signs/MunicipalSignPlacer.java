@@ -397,8 +397,12 @@ public final class MunicipalSignPlacer implements Listener {
 
         List<RouteLabel> orderedLabels = new ArrayList<>(labels.values());
         for (int i = 0; i < orderedLabels.size(); i++) {
-            Block boardSlot = world.getBlockAt(blockX, baseY + 2 + i, blockZ);
-            if (!boardSlot.isPassable()) return false;
+            float boardCenterY = baseY + 2.5f + i * 1.5f;
+            int firstBoardY = (int) Math.floor(boardCenterY - 0.625f);
+            int lastBoardY = (int) Math.floor(boardCenterY + 0.625f);
+            for (int boardY = firstBoardY; boardY <= lastBoardY; boardY++) {
+                if (!world.getBlockAt(blockX, boardY, blockZ).isPassable()) return false;
+            }
         }
 
         String revision = this.revisionSignature(labels, highway);
@@ -410,10 +414,10 @@ public final class MunicipalSignPlacer implements Listener {
             this.spawnPostStructure(created, anchor, assembly, orderedLabels.size());
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
-                int boardY = baseY + 2 + i;
+                float boardCenterY = baseY + 2.5f + i * 1.5f;
                 float signYaw = label.axisX ? 0f : 90f;
-                this.spawnBoardAndHitboxes(created, anchor, boardY + 0.5f, assembly, label, signYaw);
-                this.spawnTextFaces(created, anchor, boardY + 0.5f, signYaw,
+                this.spawnBoardAndHitboxes(created, anchor, boardCenterY, assembly, label, signYaw);
+                this.spawnTextFaces(created, anchor, boardCenterY, signYaw,
                         this.layoutText(label.name), assembly, label);
             }
             for (Entity entity : created) {
@@ -452,7 +456,7 @@ public final class MunicipalSignPlacer implements Listener {
                 new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
         this.configureDisplay(footing, assembly, "post-footing", null);
 
-        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.0f;
+        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.5f;
         BlockDisplay mast = base.getWorld().spawn(base, BlockDisplay.class);
         created.add(mast);
         mast.setBlock(Material.IRON_BLOCK.createBlockData());
