@@ -8,6 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /** Installs the hidden municipal sign item model and registers it with ResourcePackManager when present. */
 public final class ResourcePackContribution {
@@ -100,13 +106,18 @@ public final class ResourcePackContribution {
             """;
 
     private static volatile boolean registered;
+    private static volatile boolean sourceRegistered;
+    private static volatile boolean enableHookRegistered;
+    private static BukkitTask retryTask;
 
     private ResourcePackContribution() { }
 
+    /** True only after the contribution has been merged successfully by ResourcePackManager. */
     public static boolean isRegistered() { return registered; }
 
     public static void install(MetropolisPlugin plugin) {
         registered = false;
+        sourceRegistered = false;
         Path root = plugin.getDataFolder().toPath().resolve("street-sign-pack");
         try {
             Files.deleteIfExists(root.resolve("assets/metropolis/items/street_sign_pole.json"));
@@ -118,36 +129,101 @@ public final class ResourcePackContribution {
             return;
         }
 
-        if (!Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager")) {
-            plugin.getLogger().warning("ResourcePackManager is not enabled; municipal signs are withheld so players never see a fallback carrier item.");
-            return;
+        // Metropolis is a STARTUP plugin, while ResourcePackManager may be POSTWORLD.
+        // A softdepend cannot make a STARTUP plugin wait for a later load phase. Listen
+        // for the actual enable event and register after that plugin has completed onEnable.
+        registerLateEnableHook(plugin);
+        if (!attemptRegistration(plugin)) {
+            if (Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager")) {
+                scheduleRetry(plugin);
+            } else {
+                plugin.getLogger().info("Municipal sign assets installed; ResourcePackManager is not enabled yet. "
+                        + "Registration will be retried when ResourcePackManager enables.");
+            }
+        }
+    }
+
+    private static synchronized void registerLateEnableHook(MetropolisPlugin plugin) {
+        if (enableHookRegistered) return;
+        Bukkit.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onPluginEnable(PluginEnableEvent event) {
+                if (!"ResourcePackManager".equalsIgnoreCase(event.getPlugin().getName())) return;
+                // PluginEnableEvent fires after onEnable; one tick keeps us outside the
+                // manager's own initialization stack while its public API becomes ready.
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!attemptRegistration(plugin)) scheduleRetry(plugin);
+                });
+            }
+
+            @EventHandler
+            public void onPluginDisable(PluginDisableEvent event) {
+                if (!"ResourcePackManager".equalsIgnoreCase(event.getPlugin().getName())) return;
+                registered = false;
+                sourceRegistered = false;
+            }
+        }, plugin);
+        enableHookRegistered = true;
+    }
+
+    private static synchronized boolean attemptRegistration(MetropolisPlugin plugin) {
+        if (!plugin.isEnabled() || !Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager")) {
+            return false;
         }
 
         try {
-            var manager = Bukkit.getPluginManager().getPlugin("ResourcePackManager");
+            Plugin manager = Bukkit.getPluginManager().getPlugin("ResourcePackManager");
             if (manager == null) throw new IllegalStateException("ResourcePackManager was enabled but not found");
             Class<?> api = Class.forName("com.magmaguy.resourcepackmanager.api.ResourcePackManagerAPI",
                     true, manager.getClass().getClassLoader());
-            Method register = api.getMethod("registerLocalResourcePack", String.class, String.class,
-                    boolean.class, boolean.class, boolean.class, String.class);
-            register.invoke(null, plugin.getName(), PLUGIN_RELATIVE_PATH, false, false, false, "metropolis signs reload");
-            registered = true;
 
-            try {
+            if (!sourceRegistered) {
+                Method register = api.getMethod("registerLocalResourcePack", String.class, String.class,
+                        boolean.class, boolean.class, boolean.class, String.class);
+                register.invoke(null, plugin.getName(), PLUGIN_RELATIVE_PATH, false, false, false,
+                        "metropolis signs reload");
+                sourceRegistered = true;
+                plugin.getLogger().info("Registered Metropolis municipal sign item models with ResourcePackManager from "
+                        + PLUGIN_RELATIVE_PATH);
+            }
+
+            if (!registered) {
                 Method reload = api.getMethod("reloadResourcePack");
                 reload.invoke(null);
-                plugin.getLogger().info("Registered and reloaded Metropolis municipal sign item models with ResourcePackManager from "
-                        + PLUGIN_RELATIVE_PATH);
-            } catch (ReflectiveOperationException | RuntimeException reloadFailure) {
-                registered = false;
-                plugin.getLogger().warning("Municipal sign pack was registered, but ResourcePackManager could not reload the merged pack automatically; "
-                        + "municipal signs are withheld until /rspm reload succeeds: " + reloadFailure.getMessage());
+                registered = true;
+                plugin.getLogger().info("ResourcePackManager successfully merged/reloaded the Metropolis municipal sign models.");
             }
+            return true;
         } catch (ReflectiveOperationException | RuntimeException failure) {
             registered = false;
-            plugin.getLogger().warning("ResourcePackManager is present but its local-pack API could not be called; municipal signs are withheld to avoid exposing their carrier item: "
-                    + failure.getMessage());
+            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+            plugin.getLogger().warning("Municipal sign resource-pack registration/reload is not ready yet; "
+                    + "will retry without suppressing physical sign posts: " + cause);
+            return false;
         }
+    }
+
+    private static synchronized void scheduleRetry(MetropolisPlugin plugin) {
+        if (retryTask != null || !plugin.isEnabled()) return;
+        final int[] attempts = {0};
+        retryTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!plugin.isEnabled() || registered) {
+                retryTask.cancel();
+                retryTask = null;
+                return;
+            }
+            if (!Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager")) return;
+            attempts[0]++;
+            if (attemptRegistration(plugin)) {
+                retryTask.cancel();
+                retryTask = null;
+            } else if (attempts[0] >= 300) {
+                plugin.getLogger().severe("Municipal sign resource-pack registration did not succeed after 5 minutes. "
+                        + "Physical posts are still enabled; custom boards remain hidden until the pack can be merged.");
+                retryTask.cancel();
+                retryTask = null;
+            }
+        }, 20L, 20L);
     }
 
     private static void installAsset(MetropolisPlugin plugin, Path root, String relative) throws IOException {
