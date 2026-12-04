@@ -20,7 +20,7 @@ commands:
     permission: metropolis.command
   metroplot:
     description: Select, save and tag Metropolis schematic plots
-    usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]
+    usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]
     permission: metropolis.command
   freder:
     description: retrieves info about the location
