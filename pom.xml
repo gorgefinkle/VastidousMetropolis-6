@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.60-R44-Rejected-Creek-Morphomos-Dissolve</version>
+    <version>0.1.61-R45-Municipal-Sign-Pack-Lifecycle</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R44 rejected creek crossing Morphomos dissolve)</name>
-    <description>R43 uses population flags for branch readiness, prevents shutdown task races, and hardens municipal sign migration</description>
+    <name>Metropolis for Paper 26.2 (R45 municipal sign pack lifecycle)</name>
+    <description>R45 retries late ResourcePackManager registration and keeps physical sign posts independent of custom board models</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R44_Rejected_Creek_Morphomos_Dissolve_DEV</finalName>
+        <finalName>Metropolis_R45_Municipal_Sign_Pack_Lifecycle_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
