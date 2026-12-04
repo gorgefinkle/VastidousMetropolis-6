@@ -17,7 +17,7 @@ def must(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
-version = "0.1.64-R48-Visible-Municipal-Signs"
+version = "0.1.65-R49-Population-Failure-Recovery"
 must(f"version: {version}" in plugin_yml and f"<version>{version}</version>" in pom,
      "plugin.yml and Maven must identify R48")
 must("load: startup" in plugin_yml and "softdepend: [WorldEdit, LodServerSupport]" in plugin_yml,
