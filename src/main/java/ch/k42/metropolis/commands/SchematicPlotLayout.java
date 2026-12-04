@@ -128,37 +128,19 @@ public final class SchematicPlotLayout {
                         (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
                 .thenComparing(r -> safe(r.stableKey)));
 
-        long combinedArea = paddedArea;
-        int widestTemplate = 1;
-        int maxTemplateLength = 1;
+        // First exhaust the active layout's true vacancies. This catches
+        // under-height rectangles beside short schematics and partial row ends
+        // before creating any additional reserved-lot area.
+        List<Request> remainingTemplates = new ArrayList<>();
         for (Request template : emptyTemplates) {
             int allocationWidth = allocationChunks(template.width);
             int allocationLength = allocationChunks(template.length);
-            combinedArea = Math.addExact(combinedArea,
-                    Math.multiplyExact((long) allocationWidth, allocationLength));
-            widestTemplate = Math.max(widestTemplate, allocationWidth);
-            maxTemplateLength = Math.max(maxTemplateLength, allocationLength);
-        }
-        // The empty-lot district gets a near-square envelope sized for its
-        // templates. This spreads those lots in two dimensions rather than
-        // creating one long tail, while populated plot coordinates stay fixed.
-        int fillWidth = Math.max(Math.max(rowWidth, widestTemplate),
-                Math.toIntExact((long) Math.ceil(Math.sqrt((double) combinedArea) * 1.10)));
-        long searchDepthLong = (long) activeMaxZ
-                + (long) (emptyTemplates.size() + 1) * (maxTemplateLength + 1L);
-        int searchDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, searchDepthLong));
-
-        // Search the already packed footprint first. Remaining templates
-        // continue into a near-square expansion around the populated cluster.
-        // This preserves every populated coordinate and avoids a distant,
-        // one-directional strip of empty lots.
-        for (Request template : emptyTemplates) {
-            int allocationWidth = allocationChunks(template.width);
-            int allocationLength = allocationChunks(template.length);
-            int[] position = findPlacement(occupied, fillWidth, searchDepth,
+            int[] position = findPlacement(occupied, rowWidth, activeMaxZ,
                     allocationWidth, allocationLength);
-            if (position == null) continue;
-
+            if (position == null) {
+                remainingTemplates.add(template);
+                continue;
+            }
             Placement placement = new Placement(template, position[0], position[1],
                     allocationWidth, allocationLength);
             placements.add(placement);
@@ -166,6 +148,45 @@ public final class SchematicPlotLayout {
                     placement.allocationWidth, placement.allocationLength);
             maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
             maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
+        }
+
+        // Only templates that cannot fit inside the populated footprint take
+        // part in the expansion calculation. The resulting fill area is
+        // near-square, so empty plots form a compact district rather than one
+        // long strip. Existing populated coordinates are never changed.
+        int fillWidth = rowWidth;
+        int maxTemplateLength = 1;
+        int widestTemplate = 1;
+        long combinedArea = paddedArea;
+        for (Request template : remainingTemplates) {
+            int allocationWidth = allocationChunks(template.width);
+            int allocationLength = allocationChunks(template.length);
+            combinedArea = Math.addExact(combinedArea,
+                    Math.multiplyExact((long) allocationWidth, allocationLength));
+            widestTemplate = Math.max(widestTemplate, allocationWidth);
+            maxTemplateLength = Math.max(maxTemplateLength, allocationLength);
+        }
+        if (!remainingTemplates.isEmpty()) {
+            fillWidth = Math.max(Math.max(rowWidth, widestTemplate),
+                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) combinedArea) * 1.10)));
+            long searchDepthLong = (long) maxZ
+                    + (long) (remainingTemplates.size() + 1) * (maxTemplateLength + 1L);
+            int searchDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, searchDepthLong));
+            for (Request template : remainingTemplates) {
+                int allocationWidth = allocationChunks(template.width);
+                int allocationLength = allocationChunks(template.length);
+                int[] position = findPlacement(occupied, fillWidth, searchDepth,
+                        allocationWidth, allocationLength);
+                if (position == null) continue;
+
+                Placement placement = new Placement(template, position[0], position[1],
+                        allocationWidth, allocationLength);
+                placements.add(placement);
+                occupy(occupied, placement.chunkX, placement.chunkZ,
+                        placement.allocationWidth, placement.allocationLength);
+                maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+                maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
+            }
         }
 
         // Center in integer chunk units. Multiplication by 16 happens only
