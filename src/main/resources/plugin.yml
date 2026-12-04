@@ -5,7 +5,7 @@ load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
 description: Metropolis (1927) — R48 always-visible municipal sign assemblies and R47 schematic plotworld
-softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
+softdepend: [WorldEdit, LodServerSupport]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
 prefix: Metropolis
