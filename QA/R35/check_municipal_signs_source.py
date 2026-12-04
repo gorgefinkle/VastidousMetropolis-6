@@ -17,6 +17,8 @@ rsp = source("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.ja
 plugin = source("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 plugin_yml = source("src/main/resources/plugin.yml")
 pack_meta = source("src/main/resources/street-sign-pack/pack.mcmeta")
+blockstate = source("src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json")
+board_model = source("src/main/resources/street-sign-pack/assets/metropolis/models/block/street_sign_board.json")
 sign_config = source("src/main/resources/config.yml")
 
 def must(condition: bool, message: str) -> None:
@@ -77,6 +79,17 @@ must("hasReciprocalPlannedRoadNeighbour(x, z)" in urban_grid
 must("CreekApproachTopology" in urban_grid and ".hasReciprocalRoadNeighbour" in urban_grid
      and "excludedSides" in creek_topology,
      "bridge-deck cells must be excluded from reciprocal landing validation")
+
+must('"instrument=harp,note=20,powered=false"' in blockstate
+     and '"instrument=harp,note=21,powered=false"' in blockstate
+     and "metropolis:block/street_sign_board" in blockstate,
+     "custom note-block states must render the sign board model in both board orientations")
+must('"from": [' in board_model and '"to": [' in board_model
+     and "-16" in board_model and "32" in board_model,
+     "board model must keep one fixed, wide, shallow block geometry")
+must('"assets/minecraft/blockstates/note_block.json"' in rsp
+     and '"assets/metropolis/models/block/street_sign_board.json"' in rsp,
+     "the custom blockstate and block model must be installed in the contributed pack")
 
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp,
      "Metropolis assets must register through ResourcePackManager")
