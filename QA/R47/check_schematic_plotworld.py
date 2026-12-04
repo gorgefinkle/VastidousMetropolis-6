@@ -1,0 +1,42 @@
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+def read(path):
+    return (root / path).read_text(encoding="utf-8")
+
+provider = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
+start = provider.index("getInitialSchematicFiles()")
+end = provider.index("public List<Clipboard> getRoadFit(RoadType roadType)", start)
+base_sources = provider[start:end]
+assert 'new File(folder, "STREET.schem")' in base_sources
+assert 'new File(folder, "NORTH.schem")' in base_sources
+assert "EAST.schem" not in base_sources
+assert "SOUTH.schem" not in base_sources
+assert "NORTH_M.schem" not in base_sources
+
+generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+assert "Material.BEDROCK" in generator and "Material.SMOOTH_STONE" in generator
+assert "Collections.emptyList()" in generator
+assert "return false;" in generator
+assert "MetropolisGenerator" not in generator
+assert "VanillaWilderness" not in generator
+
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+assert '"MetropolisPlotworld"' in command
+assert "ignoreAirBlocks(false)" in command
+assert "Operations.complete(operation)" in command
+assert "DecayProvider" not in command
+assert "no wilderness" in command.lower()
+assert "getInitialSchematicFiles()" in command
+assert "new SchematicPlotLayout()" in command
+assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
+
+layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+assert "GAP_BLOCKS = 16" in layout
+assert "MAX_ROW_WIDTH_BLOCKS" in layout
+
+plugin_yml = read("src/main/resources/plugin.yml")
+assert "  metro:" in plugin_yml and "usage: /metro plotworld" in plugin_yml
+plugin_java = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+assert 'getCommand("metro")' in plugin_java
+print("R47 schematic plotworld source audit passed")
