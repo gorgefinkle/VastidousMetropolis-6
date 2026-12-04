@@ -31,6 +31,8 @@ must("PluginEnableEvent" in contribution and "PluginDisableEvent" in contributio
 must("registerLateEnableHook(plugin)" in contribution and "attemptRegistration(plugin)" in contribution
      and "scheduleRetry(plugin)" in contribution,
      "late ResourcePackManager enable must trigger registration and a bounded retry")
+must("runTaskLater(plugin" in contribution and "100L" in contribution,
+     "late registration must wait for ResourcePackManager's own initial merge to settle before triggering a second reload")
 must("registered = true;" in contribution and contribution.index("reload.invoke(null);") < contribution.index("registered = true;"),
      "the contribution is considered available only after merged-pack reload succeeds")
 must("sourceRegistered" in contribution,
