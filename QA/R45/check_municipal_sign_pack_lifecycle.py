@@ -40,7 +40,7 @@ must("spawnPostStructure" in placer and "spawnBoardAndHitboxes" in placer
 must("for (int face = 0; face < 2; face++)" in placer
      and "textDisplay.setRotation(faceYaw, 0f)" in placer,
      "road lettering must render on both faces")
-must("3 + labels.size() * 11" in placer and "board-frame-" in placer,
+must("3 + labels.size() * 15" in placer and "board-frame-" in placer and "frames != 8" in placer,
      "the integrity check must account for the mast, panel, frame, hitboxes and both text faces")
 
 ensure = placer[placer.index("private boolean ensureAssembly("):placer.index("private String revisionSignature(")]
