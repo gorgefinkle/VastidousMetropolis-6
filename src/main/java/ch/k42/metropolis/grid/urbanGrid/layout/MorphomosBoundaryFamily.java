@@ -23,6 +23,11 @@ public final class MorphomosBoundaryFamily {
       return NONE;
    }
 
+   /** True only when two non-empty owners belong to the same Morphomos boundary family. */
+   public static boolean sameFamily(int left, int right) {
+      return left != NONE && left == right;
+   }
+
    /** A non-empty neighbor can join the current family only when equal. */
    public static boolean compatible(int current, int neighbor) {
       return neighbor != NONE && (current == NONE || current == neighbor);
