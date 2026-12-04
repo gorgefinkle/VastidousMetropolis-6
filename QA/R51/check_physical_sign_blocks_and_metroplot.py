@@ -30,7 +30,7 @@ version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
 must(version == "0.1.68-R52-Chunked-Plotworld" and plugin_version == version,
      "R52 Maven and plugin.yml versions must match")
-must("<finalName>Metropolis_R51_Physical_Sign_Blocks_DEV</finalName>" in pom,
+must("<finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>" in pom,
      "R52 development JAR must have the versioned filename")
 must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
