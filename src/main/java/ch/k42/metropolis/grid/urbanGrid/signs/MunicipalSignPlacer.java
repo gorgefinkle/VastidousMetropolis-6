@@ -176,7 +176,8 @@ public final class MunicipalSignPlacer implements Listener {
         Set<String> legacyAssemblies = new java.util.HashSet<>();
         for (NamespacedKey key : new java.util.HashSet<>(chunkData.getKeys())) {
             String rawKey = key.getKey();
-            if (!rawKey.startsWith("signblock_x")) continue;
+            if (!key.getNamespace().equalsIgnoreCase(this.plugin.getName())
+                    || !rawKey.startsWith("signblock_x")) continue;
             String[] parts = rawKey.split("_", -1);
             if (parts.length != 4 || !parts[1].startsWith("x")
                     || !parts[2].startsWith("y") || !parts[3].startsWith("z")) continue;

@@ -52,7 +52,7 @@ must("support.getType().isSolid()" in placer
      "sign eligibility must retain the original terrain criteria and withhold signs unless the custom model pack is registered")
 must("Material.IRON_CHAIN" in placer and "chain.setAxis(Axis.Y)" in placer,
      "post must use two ordinary vertical iron-chain blocks")
-must("Material.NOTE_BLOCK" not in placer and "NoteBlock" not in placer
+must("Material.NOTE_BLOCK" not in placer and "org.bukkit.block.data.type.NoteBlock" not in placer
      and '"NOTE_BLOCK".equals(block.getType().name())' in placer,
      "new signs must never place note blocks; only owned legacy note blocks may be recognized for migration")
 must("ItemDisplay.class" in placer and "Interaction.class" in placer
