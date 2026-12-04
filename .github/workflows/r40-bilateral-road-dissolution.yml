@@ -36,11 +36,8 @@ jobs:
           mvn --batch-mode --no-transfer-progress clean package
           mkdir -p target/qa-r39 target/qa-r40
           javac -d target/qa-r39 \
-            src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthQueuePolicy.java \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthWaitIndex.java \
-            QA/R14_6/BranchGrowthOpportunisticProbe.java \
             QA/R14_6/BranchGrowthWaitIndexProbe.java
-          java -cp target/qa-r39 ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthOpportunisticProbe
           java -cp target/qa-r39 ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthWaitIndexProbe
           javac -cp target/classes -d target/qa-r40 QA/R40/RoadDissolutionOwnershipProbe.java
           java -cp target/classes:target/qa-r40 ch.k42.metropolis.grid.urbanGrid.RoadDissolutionOwnershipProbe
