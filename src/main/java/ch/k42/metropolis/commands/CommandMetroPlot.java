@@ -148,6 +148,18 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         try {
             PlotworldPlotIndex.Plot plot = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
             if (plot != null) {
+                if (plot.unclaimed) {
+                    BlockVector3 min = BlockVector3.at(plot.minX, plot.minY, plot.minZ);
+                    BlockVector3 max = BlockVector3.at(plot.minX + plot.width - 1,
+                            plot.minY + plot.height - 1, plot.minZ + plot.length - 1);
+                    SelectedPlot selectedPlot = SelectedPlot.created(player.getWorld(), min, max);
+                    setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
+                    this.selected.put(player.getUniqueId(), selectedPlot);
+                    player.sendMessage("Selected reserved future-build plot '" + plot.sourceName + "' ("
+                            + plot.width + "×" + plot.length + " blocks, full build height).");
+                    player.sendMessage("Build inside the selected bounds, then use /metroplot save <name> to save it as an unincorporated schematic.");
+                    return;
+                }
                 SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), plot);
                 setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
                 this.selected.put(player.getUniqueId(), selectedPlot);
