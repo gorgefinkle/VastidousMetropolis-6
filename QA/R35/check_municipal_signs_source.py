@@ -17,8 +17,8 @@ rsp = source("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.ja
 plugin = source("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 plugin_yml = source("src/main/resources/plugin.yml")
 pack_meta = source("src/main/resources/street-sign-pack/pack.mcmeta")
-blockstate = source("src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json")
-board_model = source("src/main/resources/street-sign-pack/assets/metropolis/models/block/street_sign_board.json")
+item_definition = source("src/main/resources/street-sign-pack/assets/metropolis/items/street_sign_board.json")
+board_model = source("src/main/resources/street-sign-pack/assets/metropolis/models/item/street_sign_board.json")
 sign_config = source("src/main/resources/config.yml")
 
 def must(condition: bool, message: str) -> None:
@@ -48,15 +48,24 @@ must("municipal_sign_owner" in placer and "municipal_sign_assembly" in placer,
      "sign assemblies must retain Metropolis ownership metadata")
 must("support.getType().isSolid()" in placer
      and "above.isPassable() && above2.isPassable()" in placer
-     and "|| !this.customModelsAvailable" not in placer,
-     "sign eligibility must retain the original solid-surface and clear-headroom criteria without requiring ResourcePackManager")
+     and "|| !this.customModelsAvailable" in placer,
+     "sign eligibility must retain the original terrain criteria and withhold signs unless the custom model pack is registered")
 must("Material.IRON_CHAIN" in placer and "chain.setAxis(Axis.Y)" in placer,
      "post must use two ordinary vertical iron-chain blocks")
-must("Material.NOTE_BLOCK" in placer and "municipal_sign_wing" in placer
-     and "onMunicipalSignWingBreak" in placer and "BlockBreakEvent" in placer,
-     "each sign wing must be an independently breakable custom block")
-must("ItemDisplay" not in placer and "BlockDisplay" not in placer,
-     "sign boards and post must not be display-entity proxies")
+must("Material.NOTE_BLOCK" not in placer and "NoteBlock" not in placer
+     and '"NOTE_BLOCK".equals(block.getType().name())' in placer,
+     "new signs must never place note blocks; only owned legacy note blocks may be recognized for migration")
+must("ItemDisplay.class" in placer and "Interaction.class" in placer
+     and "setItemModel" in placer and 'new NamespacedKey("metropolis", "street_sign_board")' in placer,
+     "each wing must render from a dedicated custom item model, not a visible carrier block")
+must("setInteractionWidth(0.75f)" in placer and "setInteractionHeight(0.50f)" in placer
+     and "setResponsive(true)" in placer and "board-hitbox-" in placer,
+     "each board must have precise invisible hitboxes rather than a player-visible backing block")
+must("onMunicipalSignWingAttack" in placer and "EntityDamageByEntityEvent" in placer
+     and "onMunicipalSignWingInteract" in placer and "PlayerInteractAtEntityEvent" in placer,
+     "sign wings must be independently removable by left-click and suppress item/entity interaction")
+must("BlockBreakEvent" not in placer and "onMunicipalSignWingBreak" not in placer,
+     "sign boards must not depend on breaking a carrier block")
 must("TextDisplay.class" in placer and "for (int face = 0; face < 2; face++)" in placer,
      "each custom board must show lettering on both faces")
 must("abbreviateForBoard" in placer and 'case "STREET" -> "ST"' in placer
@@ -82,16 +91,21 @@ must("CreekApproachTopology" in urban_grid and ".hasReciprocalRoadNeighbour" in 
      and "excludedSides" in creek_topology,
      "bridge-deck cells must be excluded from reciprocal landing validation")
 
-must('"instrument=harp,note=20,powered=false"' in blockstate
-     and '"instrument=harp,note=21,powered=false"' in blockstate
-     and "metropolis:block/street_sign_board" in blockstate,
-     "custom note-block states must render the sign board model in both board orientations")
+must('"model": "metropolis:item/street_sign_board"' in item_definition
+     and '"type": "minecraft:model"' in item_definition,
+     "the dedicated item definition must resolve the sign display model")
 must('"from": [' in board_model and '"to": [' in board_model
      and "-16" in board_model and "32" in board_model,
-     "board model must keep one fixed, wide, shallow block geometry")
-must('"assets/minecraft/blockstates/note_block.json"' in rsp
-     and '"assets/metropolis/models/block/street_sign_board.json"' in rsp,
-     "the custom blockstate and block model must be installed in the contributed pack")
+     "board item model must keep the same fixed, wide, shallow geometry")
+must('"assets/metropolis/items/street_sign_board.json"' in rsp
+     and '"assets/metropolis/models/item/street_sign_board.json"' in rsp
+     and '"assets/minecraft/blockstates/note_block.json"' not in rsp,
+     "only the custom item definition and model may be contributed; no global note-block override")
+must(not (ROOT / "src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json").exists(),
+     "the obsolete global note-block model override must be deleted from source")
+must("LEGACY_NOTE_BLOCK_BLOCKSTATE" in rsp and "removeLegacyNoteBlockOverride" in rsp
+     and "compact(existing).equals(compact(LEGACY_NOTE_BLOCK_BLOCKSTATE))" in rsp,
+     "installation must remove only the untouched old Metropolis note-block override and preserve customized files")
 
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp
      and "reloadResourcePack" in rsp,

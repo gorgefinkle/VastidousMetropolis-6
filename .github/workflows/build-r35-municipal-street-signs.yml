@@ -1,4 +1,4 @@
-name: R40 bilateral road dissolution, R39 street branch continuity, and municipal signs
+name: R41 hidden municipal sign carriers, R40 road dissolution, and R39 street branch continuity
 
 on:
   push:
@@ -65,9 +65,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar"
+          JAR="target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_DEV.jar"
           RELEASE_ZIP="target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip"
+          SOURCE_ZIP="target/Metropolis_R41_Hidden_Municipal_Sign_Carriers_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -91,7 +91,7 @@ jobs:
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R40-Bilateral-Road-Dissolution
+          name: Metropolis-R41-Hidden-Municipal-Sign-Carriers
           path: |
             target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip
             target/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip
