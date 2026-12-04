@@ -351,7 +351,6 @@ public class ClipboardParcel extends Parcel {
       }
 
       if (this.clipboard != null) {
-         boolean decayComplete = true;
          // Note: cutouts toward roads are NOT applied here, other than for a road that was already finished (above). The road's
          // postPopulate() calls notifyNeighboursToRecut() as its final
          // step, which triggers makeCutoutsToward() on this building after
