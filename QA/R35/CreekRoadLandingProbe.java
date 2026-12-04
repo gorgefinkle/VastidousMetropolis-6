@@ -2,6 +2,9 @@ import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
+import ch.k42.metropolis.plugin.PluginConfig;
+import java.io.File;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
  * Seed-locked regression probe for the creek crossing at tile root (-320,-192).
@@ -30,6 +33,10 @@ public final class CreekRoadLandingProbe {
     }
 
     public static void main(String[] args) {
+        // Match the checked-in generator defaults; PluginConfig's built-in
+        // fallback values intentionally differ from the distributed config.
+        PluginConfig.loadFromFile(YamlConfiguration.loadConfiguration(
+                new File("src/main/resources/config.yml")));
         RoadShapes shapes = WorldLayouts.roadShapesFor(SEED);
         require(shapes != null, "seed must produce the world road plan");
 
