@@ -297,13 +297,13 @@ public final class MunicipalSignPlacer {
         // Each route gets one blade. X-running streets use the north/south
         // blade; Z-running streets use the east/west blade. Stack the two
         // blades vertically so they do not intersect into an X at the post.
-        float centerY = centerY + (label.axisX ? 0.34f : -0.34f);
+        float bladeCenterY = centerY + (label.axisX ? 0.34f : -0.34f);
         float yaw = facingYaw(label.direction);
         float yRotation = (float) Math.toRadians(yaw);
 
         if (this.customModelsAvailable) {
             ItemDisplay board = anchor.getWorld().spawn(
-                    new Location(anchor.getWorld(), anchor.getX() + 0.5, centerY, anchor.getZ() + 0.5),
+                    new Location(anchor.getWorld(), anchor.getX() + 0.5, bladeCenterY, anchor.getZ() + 0.5),
                     ItemDisplay.class);
             created.add(board);
             ItemStack stack = new ItemStack(Material.PAPER);
@@ -341,7 +341,7 @@ public final class MunicipalSignPlacer {
         float facingZ = normalZ * 0.08f;
         // One intentional reading face per blade; no duplicate lettering on
         // the reverse side to make each blade look like two opposed signs.
-        this.spawnText(created, anchor, centerY, facingX, facingZ, yaw, text, fontScale, assembly, label, "face");
+        this.spawnText(created, anchor, bladeCenterY, facingX, facingZ, yaw, text, fontScale, assembly, label, "face");
     }
 
     private static float facingYaw(int direction) {
