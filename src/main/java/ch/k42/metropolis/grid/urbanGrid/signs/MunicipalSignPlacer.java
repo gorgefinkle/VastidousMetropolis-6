@@ -198,8 +198,8 @@ public final class MunicipalSignPlacer implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCustomSignPlaced(BlockPlaceEvent event) {
-        SignKind kind = SignKind.forWallSign(event.getBlockPlaced().getType());
-        if (kind == null) return;
+        SignKind kind = kindFromItem(event.getItemInHand());
+        if (kind == null || event.getBlockPlaced().getType() != kind.wallSign) return;
 
         Block placed = event.getBlockPlaced();
         if (!(placed.getState() instanceof Sign sign)) return;
@@ -242,10 +242,22 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private SignKind kindOf(Sign sign) {
-        String stored = sign.getPersistentDataContainer().get(this.kindKey, PersistentDataType.STRING);
+        PersistentDataContainer data = sign.getPersistentDataContainer();
+        if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) return null;
+        String stored = data.get(this.kindKey, PersistentDataType.STRING);
         if (SignKind.ROAD.id.equals(stored)) return SignKind.ROAD;
         if (SignKind.HIGHWAY.id.equals(stored)) return SignKind.HIGHWAY;
-        return SignKind.forWallSign(sign.getType());
+        return null;
+    }
+
+    private SignKind kindFromItem(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
+        PersistentDataContainer data = item.getItemMeta().getPersistentDataContainer();
+        if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) return null;
+        String stored = data.get(this.kindKey, PersistentDataType.STRING);
+        if (SignKind.ROAD.id.equals(stored)) return SignKind.ROAD;
+        if (SignKind.HIGHWAY.id.equals(stored)) return SignKind.HIGHWAY;
+        return null;
     }
 
     private ItemStack createCustomItem(Sign sign, SignKind kind) {
@@ -283,10 +295,6 @@ public final class MunicipalSignPlacer implements Listener {
             this.item = item;
         }
 
-        static SignKind forWallSign(Material material) {
-            for (SignKind kind : values()) if (kind.wallSign == material) return kind;
-            return null;
-        }
     }
 
 }
