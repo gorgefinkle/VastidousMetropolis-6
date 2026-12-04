@@ -6,12 +6,16 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.List;
 import java.util.Set;
 
 public interface ClipboardProvider {
    void loadClips(MetropolisPlugin var1) throws FileNotFoundException;
+
+   /** One unrotated source file per imported schematic (STREET for road pieces, NORTH for buildings). */
+   List<File> getInitialSchematicFiles();
 
    @Deprecated
    List<Clipboard> getRoadFit(RoadType var1);
