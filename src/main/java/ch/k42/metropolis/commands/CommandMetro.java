@@ -99,7 +99,7 @@ public final class CommandMetro implements CommandExecutor {
                     WorldCreator saved = new WorldCreator(PLOTWORLD_NAME);
                     saved.environment(World.Environment.NORMAL);
                     saved.generateStructures(false);
-                    saved.generator(new PlotworldChunkGenerator());
+                    saved.generator(new PlotworldChunkGenerator(plugin));
                     existing = Bukkit.createWorld(saved);
                 }
                 if (existing != null) {
@@ -173,7 +173,7 @@ public final class CommandMetro implements CommandExecutor {
         world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
         world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
         world.setGameRule(GameRule.DO_FIRE_TICK, false);
-        world.setSpawnLocation(8, 64, 8);
+        world.setSpawnLocation(8, PluginConfig.getBuildHeight() + 1, 8);
         world.getChunkAt(0, 0);
     }
 
@@ -351,7 +351,7 @@ public final class CommandMetro implements CommandExecutor {
             WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
             creator.environment(World.Environment.NORMAL);
             creator.generateStructures(false);
-            creator.generator(new PlotworldChunkGenerator());
+            creator.generator(new PlotworldChunkGenerator(plugin));
             world = Bukkit.createWorld(creator);
             if (world == null) throw new IOException("Paper could not create " + PLOTWORLD_NAME + ".");
 
@@ -448,7 +448,7 @@ public final class CommandMetro implements CommandExecutor {
                 groundLevel = estimateGroundLevel(currentClipboard);
                 entry.config.setGroundLevelY(groundLevel);
             }
-            currentBottomY = 64 - groundLevel;
+            currentBottomY = PluginConfig.getBuildHeight() + 1 - groundLevel;
             currentSlices = buildChunkSlices(entry.slot, currentSourceMin,
                     entry.width, entry.height, entry.length, currentBottomY);
             currentSliceIndex = 0;
