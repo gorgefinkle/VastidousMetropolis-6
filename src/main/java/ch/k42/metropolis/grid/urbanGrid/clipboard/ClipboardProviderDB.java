@@ -13,6 +13,11 @@ import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.WorldEditPlugin;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.NoSuchAlgorithmException;
+import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,6 +40,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
    private ClipboardDAO dao;
    private Map<String, Clipboard> clipstore = new HashMap<>();
    private boolean isLoaded = false;
+   private final Map<String, String> originalSourceNamesByCacheHash = new ConcurrentHashMap<>();
 
    // ------------------------------------------------------------------
    // Query result caches. getFit()/getRoadFit()/getLandmarkSizes() were
@@ -128,6 +134,11 @@ public class ClipboardProviderDB implements ClipboardProvider {
       }
       java.util.Arrays.sort(folders, Comparator.comparing(File::getName));
 
+      Set<String> neededHashes = new java.util.HashSet<>();
+      for (File folder : folders) neededHashes.add(folder.getName());
+      Map<String, String> sourceNames = findOriginalSourceNames(neededHashes);
+      this.originalSourceNamesByCacheHash.clear();
+
       List<File> result = new ArrayList<>();
       Map<File, String> sortNames = new HashMap<>();
       for (File folder : folders) {
@@ -144,8 +155,24 @@ public class ClipboardProviderDB implements ClipboardProvider {
             throw new IllegalStateException("Schematic cache group '" + folder.getName()
                     + "' has a missing or invalid CONFIG.json; refusing to silently omit it from the plotworld catalogue.");
          }
+
+         String originalName = sourceNames.get(folder.getName());
+         if (originalName == null) {
+            List<String> configuredNames = config.getSchematics().stream()
+                    .filter(name -> name != null && !name.isBlank())
+                    .map(name -> new File(name).getName()).toList();
+            if (configuredNames.size() == 1) {
+               originalName = configuredNames.get(0);
+            } else {
+               throw new IllegalStateException("Cannot identify the exact original .schem filename for cache group '"
+                       + folder.getName() + "'. Its CONFIG.json lists " + configuredNames.size()
+                       + " sources and the original files were not found under plugins/Metropolis/import or done.");
+            }
+         }
+         this.originalSourceNamesByCacheHash.put(folder.getName(), originalName);
+
          String name = config.getBuildName();
-         if (name == null || name.isBlank()) name = folder.getName();
+         if (name == null || name.isBlank()) name = originalName;
          result.add(source);
          sortNames.put(source, name.toLowerCase(java.util.Locale.ROOT));
       }
@@ -154,10 +181,50 @@ public class ClipboardProviderDB implements ClipboardProvider {
          throw new IllegalStateException("No imported schematic sources were found in " + cacheRoot.getAbsolutePath());
       }
 
-      // Parse each CONFIG.json exactly once; comparator callbacks stay cheap.
       result.sort(Comparator.comparing((File file) -> sortNames.get(file))
               .thenComparing(file -> file.getParentFile().getName()));
       return result;
+   }
+
+   /**
+    * Cache directory names are the MD5 of the original imported .schem file.
+    * Resolve that identity once while building the plot catalogue so each
+    * saved plot keeps its own source filename even when one CONFIG.json lists
+    * several unrelated schematic files.
+    */
+   private static Map<String, String> findOriginalSourceNames(Set<String> neededHashes) {
+      Map<String, String> result = new HashMap<>();
+      for (String rootName : List.of("plugins/Metropolis/import", "plugins/Metropolis/done")) {
+         Path root = Path.of(rootName);
+         if (!Files.isDirectory(root)) continue;
+         try (Stream<Path> files = Files.walk(root)) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".schem"))
+                    .forEach(path -> {
+                       try {
+                          String hash = Minions.getMD5Checksum(path.toFile());
+                          if (!neededHashes.contains(hash)) return;
+                          String name = path.getFileName().toString();
+                          String previous = result.putIfAbsent(hash, name);
+                          if (previous != null && !previous.equals(name)) {
+                             throw new IllegalStateException("Different imported schematics share cache hash "
+                                     + hash + ": " + previous + " and " + name);
+                          }
+                       } catch (NoSuchAlgorithmException failure) {
+                          throw new IllegalStateException("Could not hash original schematic " + path, failure);
+                       }
+                    });
+         } catch (IOException failure) {
+            throw new IllegalStateException("Could not scan original schematic folder " + root, failure);
+         }
+      }
+      return result;
+   }
+
+   @Override
+   public String getOriginalSchematicName(File cachedSchematic) {
+      if (cachedSchematic == null || cachedSchematic.getParentFile() == null) return null;
+      return this.originalSourceNamesByCacheHash.get(cachedSchematic.getParentFile().getName());
    }
 
    @Override
