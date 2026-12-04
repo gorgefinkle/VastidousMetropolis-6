@@ -148,7 +148,7 @@ must("findOriginalSourceNames(neededHashes)" in clipboard_provider_db
      and "Minions.getMD5Checksum(originalSchematic)" in clipboard_provider_db
      and '"plugins/Metropolis/done"' in clipboard_provider_db,
      "plotworld must resolve exact original filenames by the importer's cache hash")
-must("getOriginalSchematicName(file)" in plot_command
+must("getOriginalSchematicName(entry.file)" in plot_command
      and "configuredNames.size() != 1" in plot_command,
      "plot index must not guess among multi-file CONFIG.json source names")
 
