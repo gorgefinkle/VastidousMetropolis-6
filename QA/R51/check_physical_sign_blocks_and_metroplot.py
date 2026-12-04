@@ -58,6 +58,11 @@ must("onCustomSignDropped(BlockDropItemEvent event)" in placer
      "breaking the custom blocks must return their correct custom item")
 must("onCustomSignPlaced(BlockPlaceEvent event)" in placer,
      "custom sign items must be placeable")
+must("kindFromItem(event.getItemInHand())" in placer
+     and "OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))" in placer,
+     "ordinary crimson/warped signs must not be converted into Metropolis-owned items")
+must("OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))" in placer,
+     "custom sign drops must be gated by the persistent Metropolis ownership marker")
 for forbidden in ("ItemDisplay", "TextDisplay", "BlockDisplay", "ArmorStand", "Interaction",
                   "IRON_CHAIN", "placePostBlocks", "spawnBoardAndHitboxes"):
     must(forbidden not in placer, f"old entity/post sign behavior must be absent: {forbidden}")
@@ -93,8 +98,6 @@ for asset in (
     "assets/metropolis/models/block/highway_sign.json",
     "assets/minecraft/blockstates/crimson_wall_sign.json",
     "assets/minecraft/blockstates/warped_wall_sign.json",
-    "assets/minecraft/items/crimson_sign.json",
-    "assets/minecraft/items/warped_sign.json",
 ):
     must(f'"{asset}"' in pack_contribution, f"ResourcePackContribution missing {asset}")
 
