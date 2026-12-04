@@ -1838,7 +1838,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  "AFTER populate " + p.getClass().getSimpleName() + " parcel@"
                  + p.getChunkX() + "," + p.getChunkZ());
       } else {
-         Minions.w("Parcel not found");
+         // A planned city-road cell must always have an owning parcel. Ordinary
+         // unclaimed land remains valid natural ground; the immutable road
+         // plan makes a missing road parcel a population failure that the
+         // outer durable retry queue must repair.
+         ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes plannedRoads = this.roadShapes();
+         if (plannedRoads != null && plannedRoads.isRoadStreet(chunk.getX(), chunk.getZ())) {
+            throw new IllegalStateException("Planned city road has no parcel at chunk ["
+                    + chunk.getX() + "," + chunk.getZ() + "] in tile ["
+                    + this.root.X + "," + this.root.Y + "]");
+         }
+         Minions.w("Parcel not found at chunk [%d,%d]; preserving intentionally unclaimed natural ground",
+                 chunk.getX(), chunk.getZ());
       }
    }
 
