@@ -76,7 +76,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         // Match the ordinary Metropolis substrate: open void below Y=0 when
         // underworld mode is disabled; otherwise use deepslate below the
         // transition and ordinary stone above it.
-        int firstStone = Math.max(1, bedrockFloor + 5);
+        int firstStone = bedrockFloor + 5;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 data.setBlock(x, bedrockFloor, z, Material.BEDROCK);
