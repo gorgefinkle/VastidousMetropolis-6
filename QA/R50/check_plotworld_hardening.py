@@ -66,6 +66,8 @@ assert plugin_version in {
     "0.1.66-R50-Plotworld-Hardening",
     "0.1.67-R51-Physical-Sign-Blocks",
     "0.1.68-R52-Chunked-Plotworld",
+    "0.1.69-R52-Placement-Fix",
+    "0.1.70-R52-ChunkAligned-FilledPlots",
 }
 expected_final_name = (
     "Metropolis_R50_Plotworld_Hardening_DEV"
@@ -73,6 +75,10 @@ expected_final_name = (
     else "Metropolis_R51_Physical_Sign_Blocks_DEV"
     if plugin_version.startswith("0.1.67-R51")
     else "Metropolis_R52_Chunked_Plotworld_DEV"
+    if plugin_version.startswith("0.1.68-R52")
+    else "Metropolis_R52_1_Plotworld_Placement_Fix_DEV"
+    if plugin_version.startswith("0.1.69-R52")
+    else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
 )
 assert f"<finalName>{expected_final_name}</finalName>" in pom
 
