@@ -201,17 +201,13 @@ public class ClipboardProviderDB implements ClipboardProvider {
             files.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".schem"))
                     .forEach(path -> {
-                       try {
-                          String hash = Minions.getMD5Checksum(path.toFile());
-                          if (!neededHashes.contains(hash)) return;
-                          String name = path.getFileName().toString();
-                          String previous = result.putIfAbsent(hash, name);
-                          if (previous != null && !previous.equals(name)) {
-                             throw new IllegalStateException("Different imported schematics share cache hash "
-                                     + hash + ": " + previous + " and " + name);
-                          }
-                       } catch (IOException | NoSuchAlgorithmException failure) {
-                          throw new IllegalStateException("Could not hash original schematic " + path, failure);
+                       String hash = md5ForPlotIndex(path.toFile());
+                       if (!neededHashes.contains(hash)) return;
+                       String name = path.getFileName().toString();
+                       String previous = result.putIfAbsent(hash, name);
+                       if (previous != null && !previous.equals(name)) {
+                          throw new IllegalStateException("Different imported schematics share cache hash "
+                                  + hash + ": " + previous + " and " + name);
                        }
                     });
          } catch (IOException failure) {
@@ -219,6 +215,14 @@ public class ClipboardProviderDB implements ClipboardProvider {
          }
       }
       return result;
+   }
+
+   private static String md5ForPlotIndex(File originalSchematic) {
+      try {
+         return Minions.getMD5Checksum(originalSchematic);
+      } catch (IOException | NoSuchAlgorithmException failure) {
+         throw new IllegalStateException("Could not hash original schematic " + originalSchematic, failure);
+      }
    }
 
    @Override
