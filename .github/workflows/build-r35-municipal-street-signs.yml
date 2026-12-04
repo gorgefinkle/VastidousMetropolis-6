@@ -1,4 +1,4 @@
-name: R39 street branch continuity, municipal signs and restored road baseline
+name: R40 bilateral road dissolution, R39 street branch continuity, and municipal signs
 
 on:
   push:
@@ -65,9 +65,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R39_Street_Branch_Continuity_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R39_Street_Branch_Continuity_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R39_Street_Branch_Continuity_Source.zip"
+          JAR="target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -77,21 +77,21 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R39_Street_Branch_Continuity_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R40_Bilateral_Road_Dissolution_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R39_Street_Branch_Continuity_DEV.zip"
+          archive = "target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R39_Street_Branch_Continuity_DEV.jar"], entries
+          assert entries == ["Metropolis_R40_Bilateral_Road_Dissolution_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R39-Street-Branch-Continuity
+          name: Metropolis-R40-Bilateral-Road-Dissolution
           path: |
             target/Metropolis_R39_Street_Branch_Continuity_DEV.zip
             target/Metropolis_R39_Street_Branch_Continuity_Source.zip
