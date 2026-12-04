@@ -76,7 +76,6 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey revisionKey;
     private final NamespacedKey wingKey;
     private final NamespacedKey hitboxMigrationKey;
-    private final boolean customModelsAvailable;
     private final Set<UUID> resourcePackReadyPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
@@ -87,10 +86,9 @@ public final class MunicipalSignPlacer implements Listener {
         this.revisionKey = new NamespacedKey(plugin, "municipal_sign_revision");
         this.wingKey = new NamespacedKey(plugin, "municipal_sign_wing");
         this.hitboxMigrationKey = new NamespacedKey(plugin, "municipal_sign_hitbox_migration_v1");
-        this.customModelsAvailable = ResourcePackContribution.isRegistered();
         plugin.getLogger().info("[MUNICIPAL-SIGNS] enabled="
                 + plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                + " customModelsRegistered=" + this.customModelsAvailable
+                + " customModelsRegistered=" + ResourcePackContribution.isRegistered()
                 + " resourcePackManagerEnabled=" + Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager"));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         // Purge owned pre-R41 note-block carriers from already-loaded chunks before they can
@@ -254,13 +252,12 @@ public final class MunicipalSignPlacer implements Listener {
     /** Called once after the road chunk's populate and postPopulate passes have both completed. */
     public int populate(Chunk chunk, UrbanGrid grid) {
         if (chunk == null || grid == null) return 0;
-        if (!this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                || !this.customModelsAvailable) {
-            this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] withheld chunk=" + chunk.getX() + "," + chunk.getZ()
-                    + " configEnabled=" + this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                    + " customModelsRegistered=" + this.customModelsAvailable);
+        if (!this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) {
             return 0;
         }
+        // Physical iron-chain posts and hidden display assemblies are generated even
+        // while ResourcePackManager is still starting. Displays stay hidden by default
+        // and are shown only to players who report SUCCESSFULLY_LOADED for the merged pack.
         World world = chunk.getWorld();
         if (world.getEnvironment() != World.Environment.NORMAL) return 0;
 
@@ -515,24 +512,41 @@ public final class MunicipalSignPlacer implements Listener {
                 owned.add(entity);
             }
         }
-        String revision = this.revisionSignature(labels, highway);
+
         World world = chunk.getWorld();
         Block sidewalk = world.getBlockAt(blockX, baseY - 1, blockZ);
-        boolean footingAvailable = sidewalk.getType().isSolid();
-        boolean footingMatches = this.footingMatches(world, blockX, baseY - 1, blockZ);
+        if (!sidewalk.getType().isSolid()) return false;
+
+        // The physical support is independent of the client resource pack. Establish it
+        // before checking board clearance or attempting any ItemDisplay/TextDisplay work.
         boolean postMatches = this.postBlocksMatch(world, blockX, baseY, blockZ);
         boolean legacyPost = !owned.isEmpty() && this.legacyPostMatches(world, blockX, baseY, blockZ);
-        boolean postPlaceable = this.postSpaceClear(world, blockX, baseY, blockZ) || legacyPost;
-        List<RouteLabel> orderedLabels = new ArrayList<>(labels.values());
-        boolean boardsMatch = this.boardDisplaysMatch(owned, orderedLabels, revision);
-        if (footingMatches && postMatches && boardsMatch) return false;
-        if (!footingAvailable || (!postMatches && !postPlaceable)) return false;
+        boolean postChanged = false;
+        if (!postMatches) {
+            if (!this.postSpaceClear(world, blockX, baseY, blockZ) && !legacyPost) return false;
+            try {
+                if (legacyPost) {
+                    world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
+                    world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
+                    world.getBlockAt(blockX, baseY + 2, blockZ).setType(Material.AIR, false);
+                }
+                this.placePostBlocks(world, blockX, baseY, blockZ);
+                postChanged = true;
+            } catch (RuntimeException failure) {
+                this.plugin.getLogger().log(Level.WARNING,
+                        "Could not place municipal sign's physical iron-chain post at "
+                                + blockX + "," + baseY + "," + blockZ, failure);
+                return false;
+            }
+        }
 
-        // Old owned note-block boards may occupy these slots. Preserve them until the complete
-        // display assembly has spawned successfully; never replace an unowned block.
+        List<RouteLabel> orderedLabels = new ArrayList<>(labels.values());
+        String revision = this.revisionSignature(labels, highway);
+        boolean boardsMatch = this.boardDisplaysMatch(owned, orderedLabels, revision);
+        if (boardsMatch) return postChanged;
+
+        // Board obstruction must not roll back or suppress the physical post.
         List<Block> legacyBoards = new ArrayList<>();
-        // There can be one or two prior route plates. Sweep both historical slots so a
-        // sign whose route labels changed cannot leave an obsolete second note block behind.
         for (int offset = 0; offset < 2; offset++) {
             Block priorBoard = world.getBlockAt(blockX, baseY + 2 + offset, blockZ);
             if (this.isOwnedLegacyBoardBlock(priorBoard, assembly)) legacyBoards.add(priorBoard);
@@ -540,21 +554,11 @@ public final class MunicipalSignPlacer implements Listener {
         for (int i = 0; i < orderedLabels.size(); i++) {
             Block boardSlot = world.getBlockAt(blockX, baseY + 2 + i, blockZ);
             if (this.isOwnedLegacyBoardBlock(boardSlot, assembly)) continue;
-            if (!boardSlot.isPassable()) return false;
+            if (!boardSlot.isPassable()) return postChanged;
         }
 
         List<Entity> created = new ArrayList<>();
-        boolean placedPost = false;
         try {
-            if (legacyPost) {
-                world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
-                world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
-                world.getBlockAt(blockX, baseY + 2, blockZ).setType(Material.AIR, false);
-            }
-            if (!postMatches) {
-                this.placePostBlocks(world, blockX, baseY, blockZ);
-                placedPost = true;
-            }
             Location anchor = new Location(world, blockX, baseY, blockZ);
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
@@ -568,20 +572,18 @@ public final class MunicipalSignPlacer implements Listener {
                 entity.getPersistentDataContainer().set(this.revisionKey, PersistentDataType.STRING, revision);
             }
 
-            // Swap only after the new visual assembly is complete. This also migrates old R35/R40
-            // note-block carriers without touching ordinary player-placed note blocks.
+            // Replace only this owned assembly after every new board and both text faces exist.
             for (Entity entity : owned) entity.remove();
             for (Block legacyBoard : legacyBoards) this.removeLegacyBoardBlock(legacyBoard);
             return true;
         } catch (RuntimeException failure) {
             for (Entity entity : created) if (entity.isValid()) entity.remove();
-            if (placedPost) {
-                world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
-                world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
-            }
+            // Keep the independently placed real-block post. A display/model failure must
+            // never erase the part of the sign that does not depend on the resource pack.
             this.plugin.getLogger().log(Level.WARNING,
-                    "Could not place municipal sign assembly " + assembly + "; new display boards, text and post rolled back", failure);
-            return false;
+                    "Could not place municipal sign board/text assembly " + assembly
+                            + "; display entities rolled back but the physical post was retained", failure);
+            return postChanged;
         }
     }
 
@@ -595,7 +597,6 @@ public final class MunicipalSignPlacer implements Listener {
             value.append('|').append(key).append('=')
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
-        value.append("|customModels=").append(this.customModelsAvailable);
         value.append("|assembly=double-slab-two-chain-hidden-itemdisplay-wings-interaction-hitboxes-fixed-size-v7-blockbench-panel");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
     }
