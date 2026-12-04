@@ -475,25 +475,33 @@ public final class WorldLayout {
                if(d.kindAt(hx,hz)!=STREET||d.kindAt(vx,vz)!=STREET)continue;
                if(sameCountrysideSeam(d,hx,hz)&&sameCountrysideSeam(d,vx,vz))continue;
                d.kind[x-d.minX][z-d.minZ]=STREET;
-               if(d.contexts.get(r)!=null && d.contexts.get(r).isMorphomos())
-                  d.ruralBoundaryRoads.add(key(x,z));
-               else d.urbanBoundaryRoads.add(key(x,z));
+               ContextType ownerContext=d.contexts.get(r);
+               // A Morphomos-owned corner is not automatically a mandatory rural road.
+               // Leave it to PlanRegions' single, family-aware dissolution decision:
+               // FARM/natural remains a mixed boundary, while FOREST/natural dissolves.
+               // Marking it ruralBoundaryRoads here short-circuited that decision.
+               if(ownerContext==null || !ownerContext.isMorphomos())
+                  d.urbanBoundaryRoads.add(key(x,z));
             }
          }
       }
    }
 
    private boolean sameCountrysideSeam(Domain d,int x,int z) {
-      ContextType west=localContext(d,x-1,z),east=localContext(d,x+1,z);
-      ContextType north=localContext(d,x,z-1),south=localContext(d,x,z+1);
-      return west!=null&&west==east&&west.isMorphomos()
-                ||north!=null&&north==south&&north.isMorphomos();
+      int west=cornerBoundaryFamilyAt(d,x-1,z), east=cornerBoundaryFamilyAt(d,x+1,z);
+      int north=cornerBoundaryFamilyAt(d,x,z-1), south=cornerBoundaryFamilyAt(d,x,z+1);
+      return MorphomosBoundaryFamily.sameFamily(west,east)
+                || MorphomosBoundaryFamily.sameFamily(north,south);
    }
-   private ContextType localContext(Domain d,int x,int z) {
-      if(d.kindAt(x,z)!=BLOCK)return null;
-      for(Rect r:d.blocks)if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)
-         return d.contexts.get(r);
-      return null;
+
+   /** The same owners PlanRegions sees: countryside blocks plus every ZONE/NATURAL cell. */
+   private int cornerBoundaryFamilyAt(Domain d,int x,int z) {
+      int kind=d.kindAt(x,z);
+      if(kind==ZONE || kind==NATURAL) return MorphomosBoundaryFamily.NATURAL;
+      if(kind!=BLOCK) return MorphomosBoundaryFamily.NONE;
+      for(Rect r:d.blocks) if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)
+         return MorphomosBoundaryFamily.of(d.contexts.get(r));
+      return MorphomosBoundaryFamily.NONE;
    }
 
    /** What the block holding chunk (x, z) is zoned as, or null if the chunk is not in a block (lane, street, water, ground). */
