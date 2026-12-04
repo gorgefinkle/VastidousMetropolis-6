@@ -10,6 +10,7 @@ flags = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopul
 overflow = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
 plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 
 for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimeter",
                   "growthWaitIndex", "ParcelDepth", "GrowthTimeout"):
@@ -38,4 +39,14 @@ assert "closed = true;" in drain
 assert "municipal_sign_hitbox_migration_v1" in signs
 assert "expandMunicipalSignHitboxes(Chunk chunk, boolean newChunk)" in signs
 assert "event.isNewChunk()" in signs
-print("R43 source audit PASS: flag-driven growth, shutdown-safe tasks, and one-time sign migration")
+
+# A bridge crossing is transactional: rejected decks also undo approach roads,
+# their creek-ownership markers, and explicit route-side bits.
+assert "CreekCrossingRollback" in urban
+assert "rollbackRejectedCreekCrossings();" in urban
+assert "originalDeckParcels" in urban
+assert "originalApproachParcels" in urban
+assert "originalRouteSides" in urban
+assert "creekApproachCells.remove(key)" in urban
+assert "CREEK CROSSING ROLLBACK" in urban
+print("R43 source audit PASS: flag-driven growth, shutdown-safe tasks, one-time sign migration, atomic creek rollback")

@@ -1011,7 +1011,7 @@ public class DecayProviderNormal extends DecayProvider {
       long key = growthChunkKey(chunkX, chunkZ);
       Boolean cached = readinessCache.get(key);
       if (cached != null) {
-         if (!cached && world.isChunkLoaded(chunkX, chunkZ)) incompleteChunks.add(key);
+         if (!cached && incompleteChunks.contains(key)) return false;
          return cached;
       }
       boolean loaded = world.isChunkLoaded(chunkX, chunkZ);

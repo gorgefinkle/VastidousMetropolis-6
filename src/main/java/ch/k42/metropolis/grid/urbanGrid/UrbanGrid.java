@@ -154,6 +154,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    // the river" -- see isCrossingStreet().
    private final Set<Long> creekRoadCells = new HashSet<>();
    private final Set<Long> creekApproachCells = new HashSet<>();
+   private final List<CreekCrossingRollback> creekCrossingRollbacks = new ArrayList<>();
    // Explicit edges of an accepted creek crossing. Unlike parcel-neighbour
    // inference, these requirements survive when an approach neighbours
    // another parcel kind or its neighbouring tile is not yet populated.
@@ -3604,6 +3605,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
       int maxZ() { return this.alongZ ? this.alongHi : this.acrossHi; }
    }
 
+   /** Exact state changed by one provisional crossing, restored if any deck segment is rejected. */
+   private static final class CreekCrossingRollback {
+      final Set<Long> deckCells = new HashSet<>();
+      final Map<Long, Parcel> originalDeckParcels = new HashMap<>();
+      final Map<Long, Parcel> originalApproachParcels = new HashMap<>();
+      final Map<Long, Integer> originalRouteSides = new HashMap<>();
+      final Set<Long> newlyMarkedApproachCells = new HashSet<>();
+   }
+
    /**
     * The lot of a creek site's building plus its road ring: a rectangle ordinary carving treats as
     * an obstacle. The ring exists only on sides with room for one (the highway ring is the road
@@ -4462,8 +4472,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
                        this.root.X, this.root.Y, a);
                continue;
             }
-            this.commitCreekRouteEdges(negative);
-            this.commitCreekRouteEdges(positive);
+            CreekCrossingRollback rollback = new CreekCrossingRollback();
+            this.rememberCreekRouteEdges(rollback, negative);
+            this.rememberCreekRouteEdges(rollback, positive);
             // Two shore-to-deck connections are part of the accepted route.
             int lowBankX = band.alongZ ? firstWet - 1 : a;
             int lowBankZ = band.alongZ ? a : firstWet - 1;
@@ -4473,6 +4484,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
             int highBankZ = band.alongZ ? a : lastWet + 1;
             int highDeckX = band.alongZ ? lastWet : a;
             int highDeckZ = band.alongZ ? a : lastWet;
+            this.rememberCreekRouteCell(rollback, lowBankX, lowBankZ);
+            this.rememberCreekRouteCell(rollback, lowDeckX, lowDeckZ);
+            this.rememberCreekRouteCell(rollback, highBankX, highBankZ);
+            this.rememberCreekRouteCell(rollback, highDeckX, highDeckZ);
+            this.commitCreekRouteEdges(negative);
+            this.commitCreekRouteEdges(positive);
             this.commitCreekRouteEdge(lowBankX, lowBankZ, lowDeckX, lowDeckZ);
             this.commitCreekRouteEdge(highBankX, highBankZ, highDeckX, highDeckZ);
             // Both approaches are checked before any mutation. Reserve the
@@ -4481,7 +4498,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
                for (int[] point : path) {
                   Parcel existing = this.peekParcel(point[0], point[1]);
                   if (existing == null || existing instanceof RiverParcel || existing instanceof MorphomosParcel) {
-                     this.creekApproachCells.add(cellKey(point[0], point[1]));
+                     long key = cellKey(point[0], point[1]);
+                     rollback.originalApproachParcels.put(key, existing);
+                     if (this.creekApproachCells.add(key)) rollback.newlyMarkedApproachCells.add(key);
                      this.setParcel(point[0], point[1],
                              new RoadParcel(this, new Cartesian2D(point[0], point[1])));
                   }
@@ -4492,13 +4511,19 @@ public class UrbanGrid extends Grid implements DistrictHost {
                // Even when open water narrows between bends, its dry chunk
                // remains street rather than getting an unnecessary deck.
                if (band.creek.isRiver(x, z)) {
+                  long key = cellKey(x, z);
+                  rollback.originalDeckParcels.put(key, this.peekParcel(x, z));
                   this.placeBridge(x, z, band.alongZ, false, band.creek, placed, replaced);
+                  rollback.deckCells.add(key);
                   bridgesPlaced++;
                } else if (this.peekParcel(x, z) instanceof RiverParcel) {
-                  this.creekApproachCells.add(cellKey(x, z));
+                  long key = cellKey(x, z);
+                  rollback.originalApproachParcels.put(key, this.peekParcel(x, z));
+                  if (this.creekApproachCells.add(key)) rollback.newlyMarkedApproachCells.add(key);
                   this.setParcel(x, z, new RoadParcel(this, new Cartesian2D(x, z)));
                }
             }
+            if (!rollback.deckCells.isEmpty()) this.creekCrossingRollbacks.add(rollback);
             builtCrossings.add(a);
             Minions.dRiver("CREEK CONNECTED CROSSING tile=(%d,%d) along=%d deck=[%d,%d] approaches=%d,%d",
                     this.root.X, this.root.Y, a, firstWet, lastWet, negative.size(), positive.size());
@@ -4799,6 +4824,21 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  }
                  return false;
               });
+   }
+
+   /** Capture pre-crossing edge values so a failed transaction can restore them exactly. */
+   private void rememberCreekRouteCell(CreekCrossingRollback rollback, int x, int z) {
+      long key = cellKey(x, z);
+      rollback.originalRouteSides.putIfAbsent(key, this.creekRouteSides.getOrDefault(key, 0));
+   }
+
+   private void rememberCreekRouteEdges(CreekCrossingRollback rollback, java.util.List<int[]> route) {
+      for (int i = 1; i < route.size(); i++) {
+         int[] from = route.get(i - 1);
+         int[] to = route.get(i);
+         this.rememberCreekRouteCell(rollback, from[0], from[1]);
+         this.rememberCreekRouteCell(rollback, to[0], to[1]);
+      }
    }
 
    /** Keep accepted creek-route edges distinct from ordinary road adjacency.
@@ -5171,7 +5211,69 @@ public class UrbanGrid extends Grid implements DistrictHost {
          Minions.dRiver("tile root=(%d,%d) -- bridge run x=[%d,%d] z=[%d,%d] has no road on both ends, taken back",
                  this.root.X, this.root.Y, runMinX, runMaxX, runMinZ, runMaxZ);
       }
+      undone += this.rollbackRejectedCreekCrossings();
       return undone;
+   }
+
+   /** Roll back an entire crossing if even one of its deck runs was pruned. */
+   private int rollbackRejectedCreekCrossings() {
+      int undoneDecks = 0;
+      for (CreekCrossingRollback rollback : this.creekCrossingRollbacks) {
+         boolean rejected = false;
+         for (long key : rollback.deckCells) {
+            int x = (int) (key >> 32);
+            int z = (int) key;
+            if (!(this.peekParcel(x, z) instanceof BridgeParcel)) {
+               rejected = true;
+               break;
+            }
+         }
+         if (!rejected) continue;
+
+         // Make the crossing atomic: restore surviving deck cells too, so a
+         // partially accepted multi-span route cannot leave a broken bridge.
+         for (Map.Entry<Long, Parcel> entry : rollback.originalDeckParcels.entrySet()) {
+            long key = entry.getKey();
+            int x = (int) (key >> 32);
+            int z = (int) key;
+            if (!(this.peekParcel(x, z) instanceof BridgeParcel)) continue;
+            Parcel original = entry.getValue();
+            this.setParcel(x, z, original);
+            if (this.peekParcel(x, z) != original) {
+               this.parcels[getChunkOffset(x)][getChunkOffset(z)] = original;
+            }
+            undoneDecks++;
+         }
+
+         // Only undo approach cells that this transaction actually changed.
+         // Remove its ownership marker before calling the normal setter, then
+         // restore a pre-existing marker if another creek feature owned it.
+         for (Map.Entry<Long, Parcel> entry : rollback.originalApproachParcels.entrySet()) {
+            long key = entry.getKey();
+            int x = (int) (key >> 32);
+            int z = (int) key;
+            boolean markerWasPresent = this.creekApproachCells.remove(key);
+            if (this.peekParcel(x, z) instanceof RoadParcel) {
+               Parcel original = entry.getValue();
+               this.setParcel(x, z, original);
+               if (this.peekParcel(x, z) != original) {
+                  this.parcels[getChunkOffset(x)][getChunkOffset(z)] = original;
+               }
+            }
+            if (markerWasPresent && !rollback.newlyMarkedApproachCells.contains(key)) {
+               this.creekApproachCells.add(key);
+            }
+         }
+
+         for (Map.Entry<Long, Integer> entry : rollback.originalRouteSides.entrySet()) {
+            if (entry.getValue() == 0) this.creekRouteSides.remove(entry.getKey());
+            else this.creekRouteSides.put(entry.getKey(), entry.getValue());
+         }
+         Minions.dRiver("CREEK CROSSING ROLLBACK tile=(%d,%d) restored %d deck and %d approach cell(s) after deck rejection",
+                 this.root.X, this.root.Y, undoneDecks, rollback.originalApproachParcels.size());
+      }
+      this.creekCrossingRollbacks.clear();
+      return undoneDecks;
    }
 
    /**
