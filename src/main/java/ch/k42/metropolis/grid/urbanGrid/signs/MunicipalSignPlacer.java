@@ -6,19 +6,16 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
-import ch.k42.metropolis.plugin.ResourcePackContribution;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.Objects;
 import java.util.logging.Level;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
-import org.bukkit.Axis;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -26,38 +23,28 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.type.Chain;
-import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Interaction;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerResourcePackStatusEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
-import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Places seed-stable municipal signs after road painting. The footing is the existing sidewalk
- * smooth-stone slab doubled with one matching slab; the post is two real vertical iron-chain blocks.
- * Each wing is a custom item-model display with invisible interaction hitboxes and two readable
- * text faces. No backing block is placed for the board, so players never see or interact with a carrier.
- * Existing terrain and non-Metropolis entities are never replaced.
+ * Places seed-stable municipal signs after road painting. The assembly uses always-visible vanilla
+ * BlockDisplays for the footing, metal mast, lime panel and iron edging, with two-sided TextDisplays.
+ * It does not depend on a custom item model or on client resource-pack status. Existing terrain and
+ * non-Metropolis entities are never replaced.
  */
 public final class MunicipalSignPlacer implements Listener {
     private static final int[][] CORNER_DIRECTIONS = {
@@ -77,7 +64,6 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey revisionKey;
     private final NamespacedKey wingKey;
     private final NamespacedKey hitboxMigrationKey;
-    private final Set<UUID> resourcePackReadyPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -89,8 +75,7 @@ public final class MunicipalSignPlacer implements Listener {
         this.hitboxMigrationKey = new NamespacedKey(plugin, "municipal_sign_hitbox_migration_v1");
         plugin.getLogger().info("[MUNICIPAL-SIGNS] enabled="
                 + plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                + " customModelsRegistered=" + ResourcePackContribution.isRegistered()
-                + " resourcePackManagerEnabled=" + Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager"));
+                + " renderer=visible-vanilla-block-displays");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         // Purge owned pre-R41 note-block carriers from already-loaded chunks before they can
         // be resent to clients. Future chunks are covered by ChunkLoadEvent below.
@@ -99,44 +84,6 @@ public final class MunicipalSignPlacer implements Listener {
                 this.removeLegacyNoteBlockCarriers(loadedChunk);
                 this.expandMunicipalSignHitboxes(loadedChunk, false);
             }
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMunicipalSignResourcePackStatus(PlayerResourcePackStatusEvent event) {
-        Player player = event.getPlayer();
-        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
-            this.resourcePackReadyPlayers.add(player.getUniqueId());
-            this.setNearbySignVisibility(player, true);
-        } else {
-            // ACCEPTED is not enough: the client may still render the PAPER fallback until
-            // the merged pack is fully applied. Declined, discarded, and failed states hide it.
-            this.resourcePackReadyPlayers.remove(player.getUniqueId());
-            this.setNearbySignVisibility(player, false);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMunicipalSignPlayerJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (player.getResourcePackStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
-            this.resourcePackReadyPlayers.add(player.getUniqueId());
-            this.setNearbySignVisibility(player, true);
-        } else {
-            this.resourcePackReadyPlayers.remove(player.getUniqueId());
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMunicipalSignPlayerQuit(PlayerQuitEvent event) {
-        this.resourcePackReadyPlayers.remove(event.getPlayer().getUniqueId());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMunicipalSignChunkSent(PlayerChunkLoadEvent event) {
-        Player player = event.getPlayer();
-        if (this.resourcePackReadyPlayers.contains(player.getUniqueId())) {
-            this.setSignVisibilityInChunk(player, event.getChunk(), true);
         }
     }
 
@@ -194,33 +141,6 @@ public final class MunicipalSignPlacer implements Listener {
             hitbox.setResponsive(true);
         }
         chunkData.set(this.hitboxMigrationKey, PersistentDataType.BYTE, (byte) 1);
-    }
-
-    private void setNearbySignVisibility(Player player, boolean visible) {
-        for (Chunk chunk : player.getSentChunks()) this.setSignVisibilityInChunk(player, chunk, visible);
-    }
-
-    private void setSignVisibilityInChunk(Player player, Chunk chunk, boolean visible) {
-        for (Entity entity : chunk.getEntities()) {
-            if (!this.isOwnedSignVisual(entity)) continue;
-            if (visible) player.showEntity(this.plugin, entity);
-            else player.hideEntity(this.plugin, entity);
-        }
-    }
-
-    private void showToResourcePackReadyPlayers(Entity entity) {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (this.resourcePackReadyPlayers.contains(player.getUniqueId())) {
-                player.showEntity(this.plugin, entity);
-            }
-        }
-    }
-
-    private boolean isOwnedSignVisual(Entity entity) {
-        if (!(entity instanceof ItemDisplay) && !(entity instanceof TextDisplay)
-                && !(entity instanceof Interaction)) return false;
-        return OWNER_VALUE.equals(entity.getPersistentDataContainer()
-                .get(this.ownerKey, PersistentDataType.STRING));
     }
 
     /**
@@ -409,105 +329,41 @@ public final class MunicipalSignPlacer implements Listener {
         return false;
     }
 
-    private boolean postBlocksMatch(World world, int x, int baseY, int z) {
-        if (world.getBlockAt(x, baseY, z).getType() != Material.IRON_CHAIN
-                || world.getBlockAt(x, baseY + 1, z).getType() != Material.IRON_CHAIN) return false;
-        org.bukkit.block.data.BlockData first = world.getBlockAt(x, baseY, z).getBlockData();
-        org.bukkit.block.data.BlockData second = world.getBlockAt(x, baseY + 1, z).getBlockData();
-        return first instanceof Chain firstChain && second instanceof Chain secondChain
-                && firstChain.getAxis() == Axis.Y && secondChain.getAxis() == Axis.Y;
-    }
-
-    private boolean postSpaceClear(World world, int x, int baseY, int z) {
-        return world.getBlockAt(x, baseY, z).isPassable()
-                && world.getBlockAt(x, baseY + 1, z).isPassable();
-    }
-
-    private boolean footingMatches(World world, int x, int surfaceY, int z) {
-        return world.getBlockAt(x, surfaceY, z).getType().isSolid();
-    }
-
-    private boolean legacyPostMatches(World world, int x, int baseY, int z) {
-        if (world.getBlockAt(x, baseY, z).getType() != Material.SMOOTH_STONE
-                || world.getBlockAt(x, baseY + 1, z).getType() != Material.IRON_CHAIN
-                || world.getBlockAt(x, baseY + 2, z).getType() != Material.IRON_CHAIN) return false;
-        return world.getBlockAt(x, baseY + 1, z).getBlockData() instanceof Chain a
-                && world.getBlockAt(x, baseY + 2, z).getBlockData() instanceof Chain b
-                && a.getAxis() == Axis.Y && b.getAxis() == Axis.Y;
-    }
-
-    private boolean hasOwnedDisplay(World world, int x, int baseY, int z) {
-        Location center = new Location(world, x + 0.5, baseY + 1.0, z + 0.5);
-        for (Entity entity : world.getNearbyEntities(center, 0.45, 5.0, 0.45)) {
-            if (OWNER_VALUE.equals(entity.getPersistentDataContainer().get(this.ownerKey, PersistentDataType.STRING))) return true;
-        }
-        return false;
-    }
-
-    private void placePostBlocks(World world, int x, int baseY, int z) {
-        Chain chain = (Chain) Material.IRON_CHAIN.createBlockData();
-        chain.setAxis(Axis.Y);
-        world.getBlockAt(x, baseY, z).setBlockData(chain, false);
-        world.getBlockAt(x, baseY + 1, z).setBlockData(chain, false);
-    }
-
-    private NamespacedKey boardBlockKey(Block block) {
-        int y = block.getY();
-        String encodedY = y < 0 ? "n" + -(long) y : "p" + y;
-        return new NamespacedKey(this.plugin, "signblock_x" + (block.getX() & 15)
-                + "_y" + encodedY + "_z" + (block.getZ() & 15));
-    }
-
-    private String boardBlockRecord(Block block) {
-        return block.getChunk().getPersistentDataContainer().get(this.boardBlockKey(block), PersistentDataType.STRING);
-    }
-
     /**
-     * Recognizes only boards placed by the previous note-block implementation. This is migration
-     * support only: R41 never places a note block, and a player-owned note block is never removed.
+     * The display-built mast must not occupy an authored block. Older R45 chain segments
+     * are tolerated during migration and are simply hidden inside the thicker new mast.
      */
-    private boolean isOwnedLegacyBoardBlock(Block block, String assembly) {
-        if (!"NOTE_BLOCK".equals(block.getType().name())) return false;
-        String record = this.boardBlockRecord(block);
-        if (record == null) return false;
-        int separator = record.indexOf('|');
-        String recordedAssembly = separator < 0 ? record : record.substring(0, separator);
-        return assembly.equals(recordedAssembly);
-    }
-
-    private void removeLegacyBoardBlock(Block block) {
-        block.getChunk().getPersistentDataContainer().remove(this.boardBlockKey(block));
-        block.setType(Material.AIR, false);
-    }
-
-    private ItemStack createBoardItem() {
-        ItemStack item = new ItemStack(Material.PAPER);
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) throw new IllegalStateException("Paper item metadata is unavailable for municipal sign model");
-        meta.setItemModel(new NamespacedKey("metropolis", "street_sign_board"));
-        item.setItemMeta(meta);
-        return item;
+    private boolean postSpaceClear(World world, int x, int baseY, int z) {
+        Material first = world.getBlockAt(x, baseY, z).getType();
+        Material second = world.getBlockAt(x, baseY + 1, z).getType();
+        return (first.isAir() || first == Material.IRON_CHAIN)
+                && (second.isAir() || second == Material.IRON_CHAIN);
     }
 
     private boolean boardDisplaysMatch(List<Entity> owned, List<RouteLabel> labels, String revision) {
-        if (owned.size() != labels.size() * 7) return false;
+        if (owned.size() != 3 + labels.size() * 11) return false;
+        int footing = 0, mast = 0, clamp = 0;
+        for (Entity entity : owned) {
+            PersistentDataContainer data = entity.getPersistentDataContainer();
+            if (!revision.equals(data.get(this.revisionKey, PersistentDataType.STRING))) return false;
+            String part = data.get(this.partKey, PersistentDataType.STRING);
+            if ("post-footing".equals(part) && entity instanceof BlockDisplay) footing++;
+            else if ("post-mast".equals(part) && entity instanceof BlockDisplay) mast++;
+            else if ("post-clamp".equals(part) && entity instanceof BlockDisplay) clamp++;
+        }
+        if (footing != 1 || mast != 1 || clamp != 1) return false;
+
         for (RouteLabel label : labels) {
-            int boardItems = 0;
-            int hitboxes = 0;
-            int textFaces = 0;
+            int panels = 0, frames = 0, hitboxes = 0, textFaces = 0;
             for (Entity entity : owned) {
                 PersistentDataContainer data = entity.getPersistentDataContainer();
-                if (!revision.equals(data.get(this.revisionKey, PersistentDataType.STRING))) return false;
                 if (!label.id.equals(data.get(this.wingKey, PersistentDataType.STRING))) continue;
                 String part = data.get(this.partKey, PersistentDataType.STRING);
-                if (("board-item-" + label.id).equals(part) && entity instanceof ItemDisplay display) {
-                    ItemStack stack = display.getItemStack();
-                    if (stack == null || stack.getType() != Material.PAPER) return false;
-                    ItemMeta meta = stack.getItemMeta();
-                    if (meta == null
-                            || !new NamespacedKey("metropolis", "street_sign_board").equals(meta.getItemModel())
-                            || display.getItemDisplayTransform() != ItemDisplay.ItemDisplayTransform.FIXED) return false;
-                    boardItems++;
+                if (("board-panel-" + label.id).equals(part) && entity instanceof BlockDisplay) {
+                    panels++;
+                } else if (part != null && part.startsWith("board-frame-" + label.id + "-")
+                        && entity instanceof BlockDisplay) {
+                    frames++;
                 } else if (part != null && part.startsWith("board-hitbox-" + label.id + "-")
                         && entity instanceof Interaction interaction) {
                     if (!interaction.isResponsive()
@@ -515,18 +371,7 @@ public final class MunicipalSignPlacer implements Listener {
                             || Math.abs(interaction.getInteractionHeight() - 1.25f) > 0.01f) return false;
                     hitboxes++;
                 } else if (part != null && part.startsWith("text-" + label.id + "-face-")
-                        && entity instanceof TextDisplay) {
-                    textFaces++;
-                } else {
-                    return false;
-                }
-            }
-            if (boardItems != 1 || hitboxes != 4 || textFaces != 2) return false;
-        }
-        return true;
-    }
-
-    private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
+                        && entity instanceof T    private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
                                    Map<String, RouteLabel> labels, boolean highway) {
         List<Entity> owned = new ArrayList<>();
         for (Entity entity : chunk.getEntities()) {
@@ -539,51 +384,21 @@ public final class MunicipalSignPlacer implements Listener {
 
         World world = chunk.getWorld();
         Block sidewalk = world.getBlockAt(blockX, baseY - 1, blockZ);
-        if (!sidewalk.getType().isSolid()) return false;
-
-        // The physical support is independent of the client resource pack. Establish it
-        // before checking board clearance or attempting any ItemDisplay/TextDisplay work.
-        boolean postMatches = this.postBlocksMatch(world, blockX, baseY, blockZ);
-        boolean legacyPost = !owned.isEmpty() && this.legacyPostMatches(world, blockX, baseY, blockZ);
-        boolean postChanged = false;
-        if (!postMatches) {
-            if (!this.postSpaceClear(world, blockX, baseY, blockZ) && !legacyPost) return false;
-            try {
-                if (legacyPost) {
-                    world.getBlockAt(blockX, baseY, blockZ).setType(Material.AIR, false);
-                    world.getBlockAt(blockX, baseY + 1, blockZ).setType(Material.AIR, false);
-                    world.getBlockAt(blockX, baseY + 2, blockZ).setType(Material.AIR, false);
-                }
-                this.placePostBlocks(world, blockX, baseY, blockZ);
-                postChanged = true;
-            } catch (RuntimeException failure) {
-                this.plugin.getLogger().log(Level.WARNING,
-                        "Could not place municipal sign's physical iron-chain post at "
-                                + blockX + "," + baseY + "," + blockZ, failure);
-                return false;
-            }
-        }
+        if (!sidewalk.getType().isSolid() || !this.postSpaceClear(world, blockX, baseY, blockZ)) return false;
 
         List<RouteLabel> orderedLabels = new ArrayList<>(labels.values());
-        String revision = this.revisionSignature(labels, highway);
-        boolean boardsMatch = this.boardDisplaysMatch(owned, orderedLabels, revision);
-        if (boardsMatch) return postChanged;
-
-        // Board obstruction must not roll back or suppress the physical post.
-        List<Block> legacyBoards = new ArrayList<>();
-        for (int offset = 0; offset < 2; offset++) {
-            Block priorBoard = world.getBlockAt(blockX, baseY + 2 + offset, blockZ);
-            if (this.isOwnedLegacyBoardBlock(priorBoard, assembly)) legacyBoards.add(priorBoard);
-        }
         for (int i = 0; i < orderedLabels.size(); i++) {
             Block boardSlot = world.getBlockAt(blockX, baseY + 2 + i, blockZ);
-            if (this.isOwnedLegacyBoardBlock(boardSlot, assembly)) continue;
-            if (!boardSlot.isPassable()) return postChanged;
+            if (!boardSlot.isPassable()) return false;
         }
+
+        String revision = this.revisionSignature(labels, highway);
+        if (this.boardDisplaysMatch(owned, orderedLabels, revision)) return false;
 
         List<Entity> created = new ArrayList<>();
         try {
             Location anchor = new Location(world, blockX, baseY, blockZ);
+            this.spawnPostStructure(created, anchor, assembly, orderedLabels.size());
             for (int i = 0; i < orderedLabels.size(); i++) {
                 RouteLabel label = orderedLabels.get(i);
                 int boardY = baseY + 2 + i;
@@ -596,51 +411,103 @@ public final class MunicipalSignPlacer implements Listener {
                 entity.getPersistentDataContainer().set(this.revisionKey, PersistentDataType.STRING, revision);
             }
 
-            // Replace only this owned assembly after every new board and both text faces exist.
+            // Replace only this assembly after the complete, visible block-display and text assembly exists.
             for (Entity entity : owned) entity.remove();
-            for (Block legacyBoard : legacyBoards) this.removeLegacyBoardBlock(legacyBoard);
             return true;
         } catch (RuntimeException failure) {
             for (Entity entity : created) if (entity.isValid()) entity.remove();
-            // Keep the independently placed real-block post. A display/model failure must
-            // never erase the part of the sign that does not depend on the resource pack.
             this.plugin.getLogger().log(Level.WARNING,
-                    "Could not place municipal sign board/text assembly " + assembly
-                            + "; display entities rolled back but the physical post was retained", failure);
-            return postChanged;
+                    "Could not place visible municipal sign assembly " + assembly
+                            + "; previous owned assembly was retained", failure);
+            return false;
         }
     }
 
     /** Fingerprint names and visual settings so a repopulate refreshes only our own outdated assemblies. */
+    /** Fingerprint route labels and visible vanilla-block geometry for idempotent refreshes. */
     private String revisionSignature(Map<String, RouteLabel> labels, boolean highway) {
         StringBuilder value = new StringBuilder(highway ? "highway" : "street");
         labels.values().stream().sorted(java.util.Comparator.comparing(label -> label.id))
                 .forEach(label -> value.append('|').append(label.id).append('=').append(label.name));
-        for (String key : List.of("font", "textColor", "textScale", "minimumPlateLength", "maximumPlateLength",
-                "plateHeight", "multilinePlateHeight", "plateThickness", "boardHeight", "viewRange")) {
+        for (String key : List.of("font", "textColor", "textScale", "viewRange")) {
             value.append('|').append(key).append('=')
                     .append(this.plugin.getConfig().getString("generator.streetSigns." + key, ""));
         }
-        value.append("|assembly=double-slab-two-chain-hidden-itemdisplay-wings-interaction-hitboxes-fixed-size-v7-blockbench-panel");
+        value.append("|assembly=always-visible-vanilla-blockdisplay-mast-lime-panel-iron-frame-v8");
         return Integer.toUnsignedString(value.toString().hashCode(), 36);
+    }
+
+    private void spawnPostStructure(List<Entity> created, Location base, String assembly, int boardCount) {
+        BlockDisplay footing = base.getWorld().spawn(base, BlockDisplay.class);
+        created.add(footing);
+        footing.setBlock(Material.STONE_SLAB.createBlockData());
+        footing.setTransformation(new Transformation(
+                new Vector3f(0.075f, 0f, 0.075f), new Quaternionf(),
+                new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
+        this.configureDisplay(footing, assembly, "post-footing", null);
+
+        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.0f;
+        BlockDisplay mast = base.getWorld().spawn(base, BlockDisplay.class);
+        created.add(mast);
+        mast.setBlock(Material.IRON_BLOCK.createBlockData());
+        mast.setTransformation(new Transformation(
+                new Vector3f(0.42f, 0.25f, 0.42f), new Quaternionf(),
+                new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
+        this.configureDisplay(mast, assembly, "post-mast", null);
+
+        BlockDisplay clamp = base.getWorld().spawn(base, BlockDisplay.class);
+        created.add(clamp);
+        clamp.setBlock(Material.IRON_BLOCK.createBlockData());
+        clamp.setTransformation(new Transformation(
+                new Vector3f(0.25f, 0.5f + mastHeight - 0.06f, 0.25f), new Quaternionf(),
+                new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
+        this.configureDisplay(clamp, assembly, "post-clamp", null);
+    }
+
+    private void spawnBlockDisplay(List<Entity> created, Location center, Material material,
+                                   float yaw, Vector3f translation, Vector3f scale,
+                                   String assembly, String part, String wing) {
+        BlockDisplay display = center.getWorld().spawn(center, BlockDisplay.class);
+        created.add(display);
+        display.setBlock(material.createBlockData());
+        display.setRotation(yaw, 0f);
+        display.setTransformation(new Transformation(
+                translation, new Quaternionf(), scale, new Quaternionf()));
+        this.configureDisplay(display, assembly, part, wing);
     }
 
     private void spawnBoardAndHitboxes(List<Entity> created, Location anchor, float centerY,
                                        String assembly, RouteLabel label, float boardYaw) {
+        TextLayout layout = this.layoutText(label.name);
         Location center = new Location(anchor.getWorld(),
                 anchor.getBlockX() + 0.5, centerY, anchor.getBlockZ() + 0.5);
+        float width = layout.plateWidth;
+        float height = 1.25f;
+        float thickness = 0.1875f;
+        float frame = 0.075f;
 
-        ItemDisplay board = center.getWorld().spawn(center, ItemDisplay.class);
-        created.add(board);
-        board.setItemStack(this.createBoardItem());
-        board.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-        board.setRotation(boardYaw, 0f);
-        board.setTransformation(new Transformation(
-                new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), new Quaternionf()));
-        this.configureDisplay(board, assembly, "board-item-" + label.id, label.id);
+        this.spawnBlockDisplay(created, center, Material.LIME_CONCRETE, boardYaw,
+                new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
+                new Vector3f(width, height, thickness),
+                assembly, "board-panel-" + label.id, label.id);
+        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                new Vector3f(-width / 2f, height / 2f - frame, -thickness / 2f),
+                new Vector3f(width, frame, thickness),
+                assembly, "board-frame-" + label.id + "-top", label.id);
+        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
+                new Vector3f(width, frame, thickness),
+                assembly, "board-frame-" + label.id + "-bottom", label.id);
+        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
+                new Vector3f(frame, height, thickness),
+                assembly, "board-frame-" + label.id + "-left", label.id);
+        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                new Vector3f(width / 2f - frame, -height / 2f, -thickness / 2f),
+                new Vector3f(frame, height, thickness),
+                assembly, "board-frame-" + label.id + "-right", label.id);
 
-        // Four adjoining hitboxes span the model's 3-block road-aligned length and the full 1.25-block panel height.
-        // They are invisible and do not use any block carrier.
+        // Four adjoining, invisible hitboxes cover the full 3-block board length and 1.25-block height.
         for (int i = 0; i < 4; i++) {
             float offset = (i - 1.5f) * 0.75f;
             Location hitLocation = center.clone();
@@ -652,8 +519,7 @@ public final class MunicipalSignPlacer implements Listener {
             hitbox.setInteractionHeight(1.25f);
             hitbox.setResponsive(true);
             hitbox.setPersistent(true);
-            hitbox.setVisibleByDefault(false);
-            this.showToResourcePackReadyPlayers(hitbox);
+            hitbox.setVisibleByDefault(true);
             hitbox.setGravity(false);
             hitbox.setSilent(true);
             PersistentDataContainer data = hitbox.getPersistentDataContainer();
@@ -758,8 +624,7 @@ public final class MunicipalSignPlacer implements Listener {
     private void configureDisplay(Display display, String assembly, String part, String wing) {
         display.setBillboard(Display.Billboard.FIXED);
         display.setPersistent(true);
-        display.setVisibleByDefault(false);
-        this.showToResourcePackReadyPlayers(display);
+        display.setVisibleByDefault(true);
         display.setGravity(false);
         display.setInvulnerable(true);
         display.setSilent(true);
@@ -768,7 +633,7 @@ public final class MunicipalSignPlacer implements Listener {
         data.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
         data.set(this.assemblyKey, PersistentDataType.STRING, assembly);
         data.set(this.partKey, PersistentDataType.STRING, part);
-        data.set(this.wingKey, PersistentDataType.STRING, wing);
+        if (wing != null) data.set(this.wingKey, PersistentDataType.STRING, wing);
     }
 
     private TextLayout layoutText(String value) {
