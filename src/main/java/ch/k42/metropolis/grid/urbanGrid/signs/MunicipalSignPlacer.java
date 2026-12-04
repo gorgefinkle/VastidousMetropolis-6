@@ -341,7 +341,7 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private boolean boardDisplaysMatch(List<Entity> owned, List<RouteLabel> labels, String revision) {
-        if (owned.size() != 3 + labels.size() * 11) return false;
+        if (owned.size() != 3 + labels.size() * 15) return false;
         int footing = 0, mast = 0, clamp = 0;
         for (Entity entity : owned) {
             PersistentDataContainer data = entity.getPersistentDataContainer();
@@ -375,7 +375,7 @@ public final class MunicipalSignPlacer implements Listener {
                     textFaces++;
                 }
             }
-            if (panels != 1 || frames != 4 || hitboxes != 4 || textFaces != 2) return false;
+            if (panels != 1 || frames != 8 || hitboxes != 4 || textFaces != 2) return false;
         }
         return true;
     }
@@ -490,22 +490,33 @@ public final class MunicipalSignPlacer implements Listener {
         float height = 1.25f;
         float thickness = 0.1875f;
         float frame = 0.075f;
+        float frameDepth = 0.0625f;
 
         this.spawnBlockDisplay(created, center, Material.LIME_CONCRETE, boardYaw,
                 new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
                 new Vector3f(width, height, thickness), assembly, "board-panel-" + label.id, label.id);
-        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
-                new Vector3f(-width / 2f, height / 2f - frame, -thickness / 2f),
-                new Vector3f(width, frame, thickness), assembly, "board-frame-" + label.id + "-top", label.id);
-        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
-                new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
-                new Vector3f(width, frame, thickness), assembly, "board-frame-" + label.id + "-bottom", label.id);
-        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
-                new Vector3f(-width / 2f, -height / 2f, -thickness / 2f),
-                new Vector3f(frame, height, thickness), assembly, "board-frame-" + label.id + "-left", label.id);
-        this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
-                new Vector3f(width / 2f - frame, -height / 2f, -thickness / 2f),
-                new Vector3f(frame, height, thickness), assembly, "board-frame-" + label.id + "-right", label.id);
+
+        // A separate iron border is placed just outside each face to avoid coplanar z-fighting.
+        for (int face = 0; face < 2; face++) {
+            float side = face == 0 ? 1f : -1f;
+            float frameCenterZ = side * (thickness / 2f + frameDepth / 2f + 0.001f);
+            float frameTranslationZ = frameCenterZ - frameDepth / 2f;
+            Vector3f top = new Vector3f(-width / 2f, height / 2f - frame, frameTranslationZ);
+            Vector3f bottom = new Vector3f(-width / 2f, -height / 2f, frameTranslationZ);
+            Vector3f left = new Vector3f(-width / 2f, -height / 2f, frameTranslationZ);
+            Vector3f right = new Vector3f(width / 2f - frame, -height / 2f, frameTranslationZ);
+            Vector3f horizontal = new Vector3f(width, frame, frameDepth);
+            Vector3f vertical = new Vector3f(frame, height, frameDepth);
+            String facePrefix = "board-frame-" + label.id + "-" + face + "-";
+            this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                    top, horizontal, assembly, facePrefix + "top", label.id);
+            this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                    bottom, horizontal, assembly, facePrefix + "bottom", label.id);
+            this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                    left, vertical, assembly, facePrefix + "left", label.id);
+            this.spawnBlockDisplay(created, center, Material.IRON_BLOCK, boardYaw,
+                    right, vertical, assembly, facePrefix + "right", label.id);
+        }
 
         for (int i = 0; i < 4; i++) {
             float offset = (i - 1.5f) * 0.75f;
@@ -548,7 +559,7 @@ public final class MunicipalSignPlacer implements Listener {
         }
         Component component = Component.text(layout.text).color(color).font(font);
 
-        float normalOffset = layout.plateThickness / 2f + 0.012f;
+        float normalOffset = 0.1875f / 2f + 0.012f; // outside the vanilla lime-concrete panel face
         float normalX = -(float) Math.sin(Math.toRadians(yaw));
         float normalZ = (float) Math.cos(Math.toRadians(yaw));
         for (int face = 0; face < 2; face++) {
