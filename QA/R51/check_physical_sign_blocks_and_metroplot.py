@@ -28,10 +28,10 @@ pack_contribution = read("src/main/java/ch/k42/metropolis/plugin/ResourcePackCon
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.67-R51-Physical-Sign-Blocks" and plugin_version == version,
-     "R51 Maven and plugin.yml versions must match")
+must(version == "0.1.68-R52-Chunked-Plotworld" and plugin_version == version,
+     "R52 Maven and plugin.yml versions must match")
 must("<finalName>Metropolis_R51_Physical_Sign_Blocks_DEV</finalName>" in pom,
-     "R51 development JAR must have the versioned filename")
+     "R52 development JAR must have the versioned filename")
 must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
 must('this.getCommand("metroplot")' in plugin and "new ch.k42.metropolis.commands.CommandMetroPlot(this)" in plugin,
@@ -111,11 +111,35 @@ for asset in (
 # Plotworld indexing occurs after each paste and retains exact, non-chunk-aligned bounds.
 must("PlotworldPlotIndex.append(world" in plot_command,
      "each successfully pasted catalogue schematic must be indexed")
-must(plot_command.index("Operations.complete(operation)") < plot_command.index("PlotworldPlotIndex.append(world"),
-     "plot bounds must not be committed before a successful paste")
+must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
+     and "Operations.complete(copy)" in plot_command
+     and "buildChunkSlices(" in plot_command
+     and "pasteSlice(" in plot_command
+     and "currentSliceIndex++" in plot_command,
+     "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
+must("processFillerChunk()" in plot_command and "Material.SMOOTH_STONE" in plot_command
+     and "registerFloorFootprint(slot)" in plot_command,
+     "unoccupied separator/common floor columns must be filled with smooth stone through a chunk queue")
+must("new PlotworldChunkGenerator(plugin)" in plot_command
+     and "PluginConfig.getBuildHeight() + 1 - groundLevel" in plot_command,
+     "plotworld must use the configured Metropolis ground height and its normal underground generator")
+plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+must("Material.STONE_BRICKS" in plotworld_generator
+     and "Material.DIRT" in plotworld_generator
+     and "Material.STONE" in plotworld_generator
+     and "new CavePopulator(world.getSeed())" in plotworld_generator
+     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
+     and "new BedrockFloorPopulator(" in plotworld_generator,
+     "plotworld must have a stone-brick work floor, dirt/stone strata and Metropolis cave/ore/bedrock populators")
+must("Material.GRASS_BLOCK" not in plotworld_generator
+     and "ForestGenerator" not in plotworld_generator
+     and "WildDecor" not in plotworld_generator,
+     "plotworld must not add a grass surface or wilderness vegetation")
 must(".metropolis-plot-index-v3.tsv" in plot_index
-     and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index,
-     "plot index must preserve source filename and cache-config identity")
+     and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index
+     and '"v4"' in plot_index and '"UNCLAIMED"' in plot_index
+     and "appendUnclaimed(" in plot_index,
+     "plot index must preserve source filename/config identity and record future-build lots")
 must("getOriginalSchematicName(File cachedSchematic)" in clipboard_provider
      and "getOriginalSchematicName(File cachedSchematic)" in clipboard_provider_db,
      "clipboard providers must expose original cached-schematic source identity")
