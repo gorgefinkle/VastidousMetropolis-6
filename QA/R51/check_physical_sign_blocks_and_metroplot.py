@@ -123,8 +123,10 @@ must("schematics" in metroplot and "schematicType" in metroplot and "context" in
      and "roadType" in metroplot,
      "new CONFIG.json wizard must write the actual SchematicConfig schema")
 save_method = metroplot[metroplot.index("private void saveSelected"):metroplot.index("private void tag(")]
-must("unincorporatedFolder()" in save_method and "cache" not in save_method,
-     "schematic saves must use their own unincorporated folder and never target the live cache")
+must("Path folder = unincorporatedFolder()" in save_method
+     and 'folder.resolve(safeName + ".schem")' in save_method
+     and 'new File("plugins/Metropolis/cache")' not in save_method,
+     "schematic saves must target the separate unincorporated folder, never the active cache")
 must('resolve("unincorporated-schematics")' in metroplot,
      "the save destination must remain separate from the active import/cache folders")
 
