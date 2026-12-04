@@ -53,10 +53,21 @@ assert "GAP_BLOCKS = 16" in layout
 assert "MAX_ROW_WIDTH_BLOCKS" in layout
 
 plugin_yml = read("src/main/resources/plugin.yml")
-assert "version: 0.1.66-R50-Plotworld-Hardening" in plugin_yml
 assert "usage: /metro plotworld" in plugin_yml
 pom = read("pom.xml")
-assert "<version>0.1.66-R50-Plotworld-Hardening</version>" in pom
-assert "<finalName>Metropolis_R50_Plotworld_Hardening_DEV</finalName>" in pom
+import re
+pom_version = re.search(r"<version>([^<]+)</version>", pom).group(1)
+plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
+assert plugin_version == pom_version
+assert plugin_version in {
+    "0.1.66-R50-Plotworld-Hardening",
+    "0.1.67-R51-Physical-Sign-Blocks",
+}
+expected_final_name = (
+    "Metropolis_R50_Plotworld_Hardening_DEV"
+    if plugin_version.startswith("0.1.66-R50")
+    else "Metropolis_R51_Physical_Sign_Blocks_DEV"
+)
+assert f"<finalName>{expected_final_name}</finalName>" in pom
 
 print("R50 schematic plotworld hardening source audit passed")
