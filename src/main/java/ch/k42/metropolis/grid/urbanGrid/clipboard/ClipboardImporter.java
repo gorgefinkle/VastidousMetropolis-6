@@ -361,37 +361,6 @@ public class ClipboardImporter {
       }
    }
 
-   /**
-    * True if this street/highway schematic's buildName or raw filename
-    * marks it as a damaged variant (rubble, holes, wreckage) rather than
-    * a clean one. The asset pack uses four consistent suffixes wherever a
-    * piece has damage variants at all -- CLEAR, COLLAPSED, DEEP, OBSTRUCT
-    * (e.g. HIGHWAY_SIDE_N_OBSTRUCT.json, STREET_I_EW_COLLAPSED.json) --
-    * some base pieces (HIGHWAY_C_*, STREET_T_*, STREET_X) have no variant
-    * suffix at all and are always clean already, so they're correctly
-    * left alone by this check regardless.
-    *
-    * Originally only checked for "OBSTRUCT" specifically, which missed
-    * COLLAPSED and DEEP entirely -- those are just as much "not clean" as
-    * OBSTRUCT, so clearStreetsOnly was still letting two-thirds of the
-    * damaged variants straight through.
-    */
-   private static final String[] DAMAGED_STREET_MARKERS = {"OBSTRUCT", "COLLAPSED", "DEEP"};
-
-   private boolean isDamagedStreetVariant(SchematicConfig config, File file) {
-      String buildName = config.getBuildName();
-      String upperBuildName = buildName != null ? buildName.toUpperCase() : null;
-      String upperFileName = file.getName().toUpperCase();
-
-      for (String marker : DAMAGED_STREET_MARKERS) {
-         if ((upperBuildName != null && upperBuildName.contains(marker)) || upperFileName.contains(marker)) {
-            return true;
-         }
-      }
-
-      return false;
-   }
-
    private boolean cacheStreet(File file) throws IOException, NoSuchAlgorithmException {
       SchematicConfig config = this.findConfig(file.getName());
       if (config == null) {
@@ -467,10 +436,12 @@ public class ClipboardImporter {
             Minions.d("No config for '" + file.getName() + "' found.");
          } else {
             try {
-               boolean isStreetOrHighway = config.getContext().contains(ContextType.STREET) || config.getContext().contains(ContextType.HIGHWAY);
-               if (isStreetOrHighway && PluginConfig.isClearStreetsOnly() && isDamagedStreetVariant(config, file)) {
-                  Minions.d("Skipping damaged-variant street/highway '" + file.getName() + "' (clearStreetsOnly enabled).");
-               } else if (!isStreetOrHighway) {
+               boolean isStreetOrHighway = config.getContext().contains(ContextType.STREET)
+                       || config.getContext().contains(ContextType.HIGHWAY);
+               // Import every road piece. Clear preference is applied later
+               // per RoadType by ClipboardProviderDB, with ordinary candidates
+               // retained as a fallback whenever that type has no Clear tag.
+               if (!isStreetOrHighway) {
                   this.rotateAndCacheSchematic(file);
                } else {
                   this.cacheStreet(file);
