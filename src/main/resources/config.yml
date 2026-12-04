@@ -285,13 +285,13 @@ generator:
   branchMaxVerticalToHorizontalRatio: 3.0   # how steep a hop can be vs how far it reaches sideways
   branchGroundConnectDistance: 4     # how close to true ground before a chain stops
   branchChainAttempts: 90             # retries per hop before giving up on that direction
-  branchConstrainToOwnLot: false
+  branchConstrainToOwnLot: false       # true caps growth to branchBoundsMargin around the source parcel; false permits the full configured chain reach across lots/districts
   branchMaxChainLength: 10
   branchHangChancePercent: 17
   branchHangMinLength: 2
   branchHangMaxLength: 5
   branchNodeReseedAttempts: 8
-  branchBoundsMargin: 10
+  branchBoundsMargin: 10              # extra safety padding; the distance cap only applies when branchConstrainToOwnLot is true
 
   slimeMaxLength: 33
   slimeContinueChancePercent: 98
