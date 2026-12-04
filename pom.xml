@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.62-R46-Branch-Growth-Cross-District-Reach</version>
+    <version>0.1.63-R47-Schematic-Plotworld</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R46 branch growth cross-district reach)</name>
-    <description>R46 restores configured cross-district branch-chain reach while retaining natural chunk readiness gates and R45 municipal sign fixes</description>
+    <name>Metropolis for Paper 26.2 (R47 isolated schematic plotworld catalogue)</name>
+    <description>R47 adds an isolated one-per-source schematic plotworld catalogue on top of R46 and R45 fixes</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV</finalName>
+        <finalName>Metropolis_R47_Schematic_Plotworld_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
