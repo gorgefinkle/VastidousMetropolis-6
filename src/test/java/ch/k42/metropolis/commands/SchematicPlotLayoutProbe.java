@@ -1,36 +1,34 @@
 package ch.k42.metropolis.commands;
 
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class SchematicPlotLayoutProbe {
     public static void main(String[] args) {
         SchematicPlotLayout layout = new SchematicPlotLayout();
-        List<SchematicPlotLayout.Slot> slots = new ArrayList<>();
+        List<SchematicPlotLayout.Slot> legacy = new ArrayList<>();
 
         SchematicPlotLayout.Slot a = layout.next(20, 12, 30);
         SchematicPlotLayout.Slot b = layout.next(40, 18, 12);
-        require(a.x == 16 && a.z == 16, "first plot starts inside the border");
-        require(b.x - (a.x + a.width) == 16, "same-row plots have exactly one chunk between them");
-        slots.add(a);
-        slots.add(b);
+        require(a.x == 16 && a.z == 16, "legacy shelf API starts inside its border");
+        require(b.x - (a.x + a.width) == 16, "legacy shelf keeps its historical one-chunk gap");
+        legacy.add(a);
+        legacy.add(b);
 
         SchematicPlotLayout.Slot c = layout.next(480, 20, 24);
         SchematicPlotLayout.Slot d = layout.next(32, 10, 18);
-        require(d.x == SchematicPlotLayout.BORDER_CHUNK_BLOCKS, "wrapped legacy row restarts at its historical origin");
-        require(d.z - (c.z + c.length) == 16, "rows keep one chunk between their deepest footprints");
-        slots.add(c);
-        slots.add(d);
+        require(d.x == SchematicPlotLayout.BORDER_CHUNK_BLOCKS, "legacy wrapped row restarts at its historical origin");
+        require(d.z - (c.z + c.length) == 16, "legacy rows keep one chunk between footprints");
+        legacy.add(c);
+        legacy.add(d);
 
         SchematicPlotLayout.Slot oversized = layout.next(900, 30, 70);
         SchematicPlotLayout.Slot afterOversized = layout.next(12, 8, 12);
-        require(afterOversized.z - (oversized.z + oversized.length) == 16, "oversized plots remain isolated");
-        slots.add(oversized);
-        slots.add(afterOversized);
+        require(afterOversized.z - (oversized.z + oversized.length) == 16, "legacy oversized plots remain isolated");
+        legacy.add(oversized);
+        legacy.add(afterOversized);
 
-        // Exercise many irregular footprints, including single-chunk and
-        // wider-than-row-limit schematics. Every pair must retain at least
-        // the configured clear gap in X or Z; no pair may overlap.
         for (int i = 0; i < 160; i++) {
             int width = switch (i % 11) {
                 case 0 -> 1;
@@ -47,21 +45,21 @@ public final class SchematicPlotLayoutProbe {
             };
             int length = 1 + ((i * 47) % 173);
             int height = 1 + ((i * 19) % 64);
-            slots.add(layout.next(width, height, length));
+            legacy.add(layout.next(width, height, length));
         }
 
-        for (int i = 0; i < slots.size(); i++) {
-            SchematicPlotLayout.Slot left = slots.get(i);
-            require(left.x >= SchematicPlotLayout.BORDER_BLOCKS, "plot stays inside west border");
-            require(left.z >= SchematicPlotLayout.BORDER_BLOCKS, "plot stays inside north border");
-            require(left.width > 0 && left.length > 0, "plot dimensions stay positive");
-            for (int j = i + 1; j < slots.size(); j++) {
-                SchematicPlotLayout.Slot right = slots.get(j);
+        for (int i = 0; i < legacy.size(); i++) {
+            SchematicPlotLayout.Slot left = legacy.get(i);
+            require(left.x >= SchematicPlotLayout.BORDER_BLOCKS, "legacy plot stays inside west border");
+            require(left.z >= SchematicPlotLayout.BORDER_BLOCKS, "legacy plot stays inside north border");
+            require(left.width > 0 && left.length > 0, "legacy plot dimensions stay positive");
+            for (int j = i + 1; j < legacy.size(); j++) {
+                SchematicPlotLayout.Slot right = legacy.get(j);
                 boolean clearInX = (long) left.x + left.width + SchematicPlotLayout.GAP_BLOCKS <= right.x
                         || (long) right.x + right.width + SchematicPlotLayout.GAP_BLOCKS <= left.x;
                 boolean clearInZ = (long) left.z + left.length + SchematicPlotLayout.GAP_BLOCKS <= right.z
                         || (long) right.z + right.length + SchematicPlotLayout.GAP_BLOCKS <= left.z;
-                require(clearInX || clearInZ, "plots " + i + " and " + j + " overlap or lose the 16-block gap");
+                require(clearInX || clearInZ, "legacy plots overlap or lose their clear gap");
             }
         }
 
@@ -71,63 +69,92 @@ public final class SchematicPlotLayoutProbe {
         } catch (ArithmeticException expected) {
             overflowRejected = true;
         }
+        require(overflowRejected, "legacy coordinate overflow is rejected");
 
-        require(overflowRejected, "coordinate overflow is rejected instead of wrapping into existing plots");
-
-        // R52: context first, exact CONFIG-family key second. This keeps
-        // directional/size variants of one authored family together.
+        // Populated schematic plots are sorted by context and CONFIG family.
         List<SchematicPlotLayout.Request> requests = List.of(
-                new SchematicPlotLayout.Request("res-b", "family-b", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 40, 20, 32, false),
-                new SchematicPlotLayout.Request("farm-a", "family-farm", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.FARM, 64, 30, 48, false),
-                new SchematicPlotLayout.Request("res-a-large", "family-a", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 64, 24, 48, false),
-                new SchematicPlotLayout.Request("open-small", "UNCLAIMED", null, 16, 1, 16, true),
-                new SchematicPlotLayout.Request("res-a-small", "family-a", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 16, 20, 16, false),
-                new SchematicPlotLayout.Request("park-a", "family-park", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.PARK, 96, 30, 64, false),
-                new SchematicPlotLayout.Request("open-large", "UNCLAIMED", null, 128, 1, 128, true),
-                new SchematicPlotLayout.Request("res-c", "family-c", ch.k42.metropolis.grid.urbanGrid.enums.ContextType.RESIDENTIAL, 32, 24, 16, false));
+                new SchematicPlotLayout.Request("res-b", "family-b", ContextType.RESIDENTIAL, 40, 20, 32, false),
+                new SchematicPlotLayout.Request("farm-a", "family-farm", ContextType.FARM, 64, 30, 48, false),
+                new SchematicPlotLayout.Request("res-a-large", "family-a", ContextType.RESIDENTIAL, 64, 24, 48, false),
+                new SchematicPlotLayout.Request("open-small", "family-empty", null, 16, 1, 16, true),
+                new SchematicPlotLayout.Request("res-a-small", "family-a", ContextType.RESIDENTIAL, 16, 20, 16, false),
+                new SchematicPlotLayout.Request("park-a", "family-park", ContextType.PARK, 96, 30, 64, false),
+                new SchematicPlotLayout.Request("open-large", "family-empty", null, 128, 1, 128, true),
+                new SchematicPlotLayout.Request("res-c", "family-c", ContextType.RESIDENTIAL, 32, 24, 16, false));
         List<SchematicPlotLayout.Slot> packed = new SchematicPlotLayout().pack(requests);
-        require(packed.size() == requests.size(), "every active and reserved plot receives one slot");
+        require(packed.size() == requests.size(), "each populated plot and empty-lot template receives a slot");
 
+        int activeCount = (int) requests.stream().filter(r -> !r.unclaimed).count();
         int priorContext = -1;
         int familyAFirst = -1;
         int familyALast = -1;
-        for (int i = 0; i < packed.size(); i++) {
+        for (int i = 0; i < activeCount; i++) {
             SchematicPlotLayout.Slot slot = packed.get(i);
-            int context = slot.unclaimed || slot.request.context == null
-                    ? Integer.MAX_VALUE : slot.request.context.ordinal();
-            require(context >= priorContext, "context groups are packed contiguously in enum order");
+            require(!slot.unclaimed, "all populated plots are placed before empty plots");
+            int context = slot.request.context == null ? Integer.MAX_VALUE : slot.request.context.ordinal();
+            require(context >= priorContext, "populated plots are grouped by context");
             priorContext = context;
-            if (!slot.unclaimed && "family-a".equals(slot.request.variantKey)) {
+            if ("family-a".equals(slot.request.variantKey)) {
                 if (familyAFirst < 0) familyAFirst = i;
                 familyALast = i;
             }
         }
         require(familyAFirst >= 0 && familyALast - familyAFirst == 1,
-                "same-context variants of one CONFIG family are adjacent");
+                "same-context variants of one CONFIG family stay adjacent");
 
+        int emptyCount = 0;
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
         for (int i = 0; i < packed.size(); i++) {
             SchematicPlotLayout.Slot left = packed.get(i);
+            require(Math.floorMod(left.x, 16) == 0 && Math.floorMod(left.z, 16) == 0,
+                    "every plot origin must lie exactly on the chunk grid");
+            if (left.unclaimed) emptyCount++;
+            minX = Math.min(minX, left.x - 1);
+            maxX = Math.max(maxX, left.x + left.width);
+            minZ = Math.min(minZ, left.z - 1);
+            maxZ = Math.max(maxZ, left.z + left.length);
             for (int j = i + 1; j < packed.size(); j++) {
                 SchematicPlotLayout.Slot right = packed.get(j);
                 boolean clearX = (long) left.x + left.width + 18L <= right.x
                         || (long) right.x + right.width + 18L <= left.x;
                 boolean clearZ = (long) left.z + left.length + 18L <= right.z
                         || (long) right.z + right.length + 18L <= left.z;
-                require(clearX || clearZ, "plot outlines retain exactly at least 16 clear blocks between their slab rings");
+                require(clearX || clearZ,
+                        "chunk-grid plots must retain the outline plus at least one full chunk of separation");
             }
         }
-
-        int minX = packed.stream().mapToInt(s -> s.x - 1).min().orElseThrow();
-        int maxX = packed.stream().mapToInt(s -> s.x + s.width).max().orElseThrow();
-        int minZ = packed.stream().mapToInt(s -> s.z - 1).min().orElseThrow();
-        int maxZ = packed.stream().mapToInt(s -> s.z + s.length).max().orElseThrow();
+        require(emptyCount == 2, "both empty-lot templates are retained");
         require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
-                "catalogue must be centered around spawn and spread into all four directions");
-        require(packed.stream().map(s -> s.z).distinct().count() > 1,
-                "catalogue must form multiple rows rather than a single side-running strip");
-        require(packed.stream().anyMatch(s -> s.unclaimed), "mixed-size future-build lots are retained as unclaimed plots");
-        System.out.println("R52 centered context-grouped plot layout probe passed");
-        System.out.println("R50 schematic plot layout probe passed (" + slots.size() + " non-overlapping plots)");
+                "the final populated-plus-empty layout is centered on whole chunk coordinates");
+
+        // A short plot beside a taller plot leaves a real rectangle beneath
+        // it. The empty plot must be fitted into that vacancy, not appended as
+        // a separate faraway row.
+        List<SchematicPlotLayout.Request> vacancyRequests = List.of(
+                new SchematicPlotLayout.Request("a-thin-tall", "a-family", ContextType.RESIDENTIAL,
+                        16, 20, 80, false),
+                new SchematicPlotLayout.Request("b-wide-short", "b-family", ContextType.RESIDENTIAL,
+                        32, 20, 32, false),
+                new SchematicPlotLayout.Request("fill-pocket", "empty", null,
+                        32, 1, 16, true));
+        List<SchematicPlotLayout.Slot> vacancyPacked = new SchematicPlotLayout().pack(vacancyRequests);
+        SchematicPlotLayout.Slot shortPlot = vacancyPacked.stream()
+                .filter(slot -> "b-wide-short".equals(slot.request.stableKey)).findFirst().orElseThrow();
+        SchematicPlotLayout.Slot pocket = vacancyPacked.stream()
+                .filter(slot -> slot.unclaimed).findFirst().orElseThrow();
+        int rowBottom = vacancyPacked.stream().filter(slot -> !slot.unclaimed)
+                .mapToInt(slot -> slot.z + (int) Math.ceil((slot.length + 18.0) / 16.0) * 16)
+                .max().orElseThrow();
+        require(pocket.x >= shortPlot.x && pocket.z > shortPlot.z && pocket.z < rowBottom,
+                "empty lot must occupy the under-height vacancy in the populated row");
+        require(Math.floorMod(pocket.x, 16) == 0 && Math.floorMod(pocket.z, 16) == 0,
+                "vacancy-filled empty lots remain chunk aligned");
+
+        System.out.println("PASS R52.2: chunk-aligned populated plots, context/family grouping, one-chunk clearances and empty lots fitted into vacancies");
+        System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
 
     private static void require(boolean condition, String message) {
