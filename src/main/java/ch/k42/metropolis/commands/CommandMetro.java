@@ -379,7 +379,9 @@ public final class CommandMetro implements CommandExecutor {
             for (PlotEntry entry : prepared) {
                 int chunksX = Math.max(1, Math.floorDiv(entry.width + 15, 16));
                 int chunksZ = Math.max(1, Math.floorDiv(entry.length + 15, 16));
-                unique.put(chunksX + "x" + chunksZ, new int[]{chunksX, chunksZ});
+                if ((long) chunksX * chunksZ <= 240L) {
+                    unique.put(chunksX + "x" + chunksZ, new int[]{chunksX, chunksZ});
+                }
             }
             List<int[]> result = new ArrayList<>(unique.values());
             result.sort(Comparator.comparingLong((int[] s) -> (long) s[0] * s[1])
@@ -606,7 +608,7 @@ public final class CommandMetro implements CommandExecutor {
                 return;
             }
 
-            int minY = PluginConfig.getBuildHeight() + 1;
+            int minY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 2);
             int height = Math.max(1, world.getMaxHeight() - minY);
             PlotworldPlotIndex.appendUnclaimed(world, currentReserved.number,
                     currentReserved.slot.x, minY, currentReserved.slot.z,
