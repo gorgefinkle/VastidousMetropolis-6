@@ -45,11 +45,20 @@ public final class ChunkPopulationFlags implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChunkLoad(ChunkLoadEvent event) {
         Chunk chunk = event.getChunk();
-        if (chunk.getPersistentDataContainer().has(this.key, PersistentDataType.BYTE)) return;
-        // Old disk chunks are stable and predate this marker. New chunks stay
-        // incomplete until Metropolis finishes its complete population path.
-        chunk.getPersistentDataContainer().set(this.key, PersistentDataType.BYTE,
-                event.isNewChunk() ? (byte) 0 : (byte) 1);
+        Byte complete = chunk.getPersistentDataContainer().get(this.key, PersistentDataType.BYTE);
+        if (complete == null) {
+            // Old disk chunks are stable and predate this marker. New chunks stay
+            // incomplete until Metropolis finishes its complete population path.
+            complete = event.isNewChunk() ? (byte) 0 : (byte) 1;
+            chunk.getPersistentDataContainer().set(this.key, PersistentDataType.BYTE, complete);
+        }
+        // A previously completed chunk may be unloaded while branch jobs are
+        // waiting for it. Wake those jobs on its natural reload; never request
+        // the load from the branch queue itself.
+        if (complete.byteValue() == 1) {
+            BranchGrowthDrain.notifyChunkPopulationComplete(
+                    chunk.getWorld(), chunk.getX(), chunk.getZ());
+        }
     }
 
     public static void begin(Chunk chunk, NamespacedKey key) {

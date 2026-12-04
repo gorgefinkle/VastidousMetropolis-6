@@ -1,4 +1,4 @@
-name: R37 branch paint lifecycle, municipal signs and creek road repair
+name: R38 opportunistic branch queue, municipal signs and restored road baseline
 
 on:
   push:
@@ -55,13 +55,19 @@ jobs:
           java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchPaintLifecycleProbe
           python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
 
+      - name: Verify opportunistic branch queue has no chunk-load or ticket path
+        run: |
+          set -euo pipefail
+          java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthOpportunisticProbe
+          python3 QA/BranchGrowthOpportunistic/check_branch_growth_queue.py
+
       - name: Assemble one-JAR release ZIP and separate source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R37_Branch_Paint_Lifecycle_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R37_Branch_Paint_Lifecycle_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R37_Branch_Paint_Lifecycle_Source.zip"
+          JAR="target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R38_Opportunistic_Branch_Queue_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -71,23 +77,23 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R37_Branch_Paint_Lifecycle_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R38_Opportunistic_Branch_Queue_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R37_Branch_Paint_Lifecycle_DEV.zip"
+          archive = "target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
-          assert entries == ["Metropolis_R37_Branch_Paint_Lifecycle_DEV.jar"], entries
+          assert entries == ["Metropolis_R38_Opportunistic_Branch_Queue_DEV.jar"], entries
           print("Release ZIP contains exactly one correctly named JAR.")
           PY
 
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R37-Branch-Paint-Lifecycle
+          name: Metropolis-R38-Opportunistic-Branch-Queue
           path: |
-            target/Metropolis_R37_Branch_Paint_Lifecycle_DEV.zip
-            target/Metropolis_R37_Branch_Paint_Lifecycle_Source.zip
+            target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip
+            target/Metropolis_R38_Opportunistic_Branch_Queue_Source.zip
           if-no-files-found: error
           compression-level: 0

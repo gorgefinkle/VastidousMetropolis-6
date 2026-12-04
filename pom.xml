@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.53-R37-Branch-Paint-Lifecycle-DEV</version>
+    <version>0.1.54-R38-Opportunistic-Branch-Queue-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R37 branch paint lifecycle, municipal signs and creek road repair)</name>
-    <description>R37 deferred branch painting, full target-chunk completion, municipal signs and validated creek road crossings</description>
+    <name>Metropolis for Paper 26.2 (R38 opportunistic branch queue)</name>
+    <description>R38 opportunistic prioritized branch queue; no proactive branch chunk loads or tickets; municipal signs and restored road baseline</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R37_Branch_Paint_Lifecycle_DEV</finalName>
+        <finalName>Metropolis_R38_Opportunistic_Branch_Queue_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
