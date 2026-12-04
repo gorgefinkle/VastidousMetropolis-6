@@ -26,11 +26,11 @@ must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
 must("r.context.ordinal()" in layout and "r.variantKey" in layout,
      "active plots must be grouped by primary context and CONFIG variant family")
-must("Math.sqrt((double) area)" in layout and "shiftX" in layout and "shiftZ" in layout,
+must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
      "plot catalogue must be compacted and centered around both X and Z axes")
 must("new SchematicPlotLayout().pack(requests)" in command,
      "catalogue generator must use centered 2D packing")
-must("reservationShapes()" in command and "reservedCount = Math.max(12" in command,
+must("reservationShapes()" in command and "reservedCount = Math.max(48" in command,
      "future-build areas must be reserved in multiple footprint sizes")
 
 # The catalogue build itself is chunk queued; there may be no one-operation-per-schematic path.
@@ -81,9 +81,9 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.69-R52-Placement-Fix" and plugin_version == version,
+must(version == "0.1.70-R52-ChunkAligned-FilledPlots" and plugin_version == version,
      "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_R52_1_Plotworld_Placement_Fix_DEV</finalName>" in pom,
+must("<finalName>Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV</finalName>" in pom,
      "R52 JAR must use the versioned development name")
 
 # Probe covers mixed footprint packing, context/family adjacency, centering,
@@ -109,4 +109,15 @@ must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender
 must('"MetropolisPlotworld_R52_1"' in command,
      "placement fix must use a fresh world folder instead of reusing the failed R52 world")
 
-print("PASS R52.1: centered context/family catalogue, chunk-sliced placement, smooth-stone separators, stone-brick floor and selectable future lots")
+# Every R52.2 origin is calculated in whole chunk units, and empty templates
+# are fitted after the active build coordinates have been fixed.
+must("allocationChunks(" in layout and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout,
+     "plot origins must be aligned to 16-block chunk coordinates")
+must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
+     "empty lots must be placed into real vacancies after populated plots")
+must("int fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout,
+     "empty lots must use a compact two-dimensional fill envelope")
+must("prepared.size() * 2" in command and "i % shapes.size()" not in command,
+     "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
+
+print("PASS R52.2: chunk-aligned grouped plots, one-chunk spacing, compact vacancy-filling empty lots, delayed arrival")
