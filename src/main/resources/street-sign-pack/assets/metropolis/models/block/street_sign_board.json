@@ -1,0 +1,52 @@
+{
+  "textures": {
+    "plate": "minecraft:block/green_concrete",
+    "edge": "minecraft:block/light_gray_concrete"
+  },
+  "elements": [
+    {
+      "from": [
+        -16,
+        4,
+        7
+      ],
+      "to": [
+        32,
+        12,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#plate",
+          "uv": [
+            0,
+            4,
+            16,
+            12
+          ]
+        },
+        "south": {
+          "texture": "#plate",
+          "uv": [
+            0,
+            4,
+            16,
+            12
+          ]
+        },
+        "east": {
+          "texture": "#edge"
+        },
+        "west": {
+          "texture": "#edge"
+        },
+        "up": {
+          "texture": "#edge"
+        },
+        "down": {
+          "texture": "#edge"
+        }
+      }
+    }
+  ]
+}

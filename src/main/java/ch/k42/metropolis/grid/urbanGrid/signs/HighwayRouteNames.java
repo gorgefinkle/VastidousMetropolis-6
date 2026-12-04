@@ -61,10 +61,10 @@ public final class HighwayRouteNames {
 
             if (horizontal && (chunkZ == city.cz || chunkZ == city.cz + 1))
                 return new Route("city:" + city.a + ":" + city.b + ":through-x",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityEastWestSuffix", "Parkway"), Role.CITY_EAST_WEST);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityEastWestSuffix", "Boulevard"), Role.CITY_EAST_WEST);
             if (vertical && (chunkX == city.cx || chunkX == city.cx + 1))
                 return new Route("city:" + city.a + ":" + city.b + ":through-z",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityNorthSouthSuffix", "Expressway"), Role.CITY_NORTH_SOUTH);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " " + configuredString("cityNorthSouthSuffix", "Boulevard"), Role.CITY_NORTH_SOUTH);
 
             // Tangential travel along the four perimeter bands is one continuous ring identity.
             boolean ringTangent = horizontal
@@ -80,10 +80,10 @@ public final class HighwayRouteNames {
             // under the appropriate city axis identity rather than manufacturing an X/Z name.
             if (horizontal)
                 return new Route("city:" + city.a + ":" + city.b + ":through-x",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " Parkway", Role.CITY_EAST_WEST);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " Boulevard", Role.CITY_EAST_WEST);
             if (vertical)
                 return new Route("city:" + city.a + ":" + city.b + ":through-z",
-                        CityNameExporter.nameFor(world, city.a, city.b) + " Expressway", Role.CITY_NORTH_SOUTH);
+                        CityNameExporter.nameFor(world, city.a, city.b) + " Boulevard", Role.CITY_NORTH_SOUTH);
         }
 
         // Link rectangles outside city boxes are all one interconnected highway route.

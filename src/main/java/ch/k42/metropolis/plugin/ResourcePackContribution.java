@@ -14,7 +14,9 @@ public final class ResourcePackContribution {
     private static final List<String> ASSETS = List.of(
             "pack.mcmeta",
             "assets/metropolis/items/street_sign_board.json",
-            "assets/metropolis/models/item/street_sign_board.json");
+            "assets/metropolis/models/item/street_sign_board.json",
+            "assets/minecraft/blockstates/note_block.json",
+            "assets/metropolis/models/block/street_sign_board.json");
 
     private static volatile boolean registered;
 

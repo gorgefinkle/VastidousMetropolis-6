@@ -32,21 +32,21 @@ generator:
     enabled: true                         # Metropolis-owned municipal sign assemblies on city-street and highway junctions
     font: "minecraft:default"             # resource-pack font identifier used by both faces of every plate
     textColor: "#FFFFFF"                  # hexadecimal lettering color
-    textScale: 0.86                       # lettering scale before long-name fit is applied
-    minimumPlateLength: 1.6               # blocks; dynamic board width never goes below this
-    maximumPlateLength: 5.8               # blocks; long names wrap to two lines rather than being clipped
-    plateHeight: 0.52                    # blocks; standard single-line plate height
-    multilinePlateHeight: 0.82            # blocks; plate height for two-line names
-    plateThickness: 0.12                  # blocks; physical depth of each sign plate
+    textScale: 0.86                       # fixed lettering scale; long roots are abbreviated, never shrunk
+    minimumPlateLength: 3.0               # fixed board width (all signs use the same size)
+    maximumPlateLength: 3.0               # fixed board width (all signs use the same size)
+    plateHeight: 0.50                    # fixed board height
+    multilinePlateHeight: 0.50            # retained for old configs; signs remain one line
+    plateThickness: 0.125                 # fixed board depth
     poleHeight: 2.0                       # blocks from the pole base (one block above pavement)
     boardHeight: 2.45                     # blocks above the pole base; keeps every blade clearly above player head height
     viewRange: 1.0                        # display entity view-range multiplier
     namedStreetRoots: [Oak, Maple, Cedar, Pine, Elm, Birch, Ash, Willow, Chestnut, Walnut, Sycamore, Juniper, Magnolia, Poplar, Spruce, Beech, Hemlock, Laurel, Hickory, Dogwood, River, Lake, Hill, Church, Market, Main, Broad, Union, Washington, Jefferson, Franklin, Lincoln, Madison, Grant, Park, Garden, Prospect, Highland, Meadow, Orchard, College, Depot, Mill, Foundry, Harbor, Quarry, Sunset, Ridge, Valley, Spring, Veterans, Liberty, Memorial, Civic, Central, Railway, Station]
-    namedStreetSuffixes: [Street, Avenue, Road, Drive, Boulevard, Lane, Way, Place, Court]
+    namedStreetSuffixes: [Street, Avenue, Road, Boulevard, Drive, Lane, Way, Court, Highway]
     highways:
       cityRingSuffix: Beltway
-      cityEastWestSuffix: Parkway
-      cityNorthSouthSuffix: Expressway
+      cityEastWestSuffix: Boulevard
+      cityNorthSouthSuffix: Boulevard
       intercityConnectorNames: [Meridian Highway, Pioneer Parkway, Continental Route, Heritage Expressway, Founders Highway, Liberty Parkway, Frontier Expressway, Union Highway]
 
   enableLandmarkDistricts: true                       # this is for schematics so large they would never get picked for placement. it creates its own district around the "landmark"

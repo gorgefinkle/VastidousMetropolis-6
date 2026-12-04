@@ -37,7 +37,7 @@ public final class CityStreetRouteIndex {
         "Valley", "Spring", "Veterans", "Liberty", "Memorial", "Civic", "Central", "Railway", "Station"
     };
     private static final String[] STREET_SUFFIXES = {
-        "Street", "Avenue", "Road", "Drive", "Boulevard", "Lane", "Way", "Place", "Court"
+        "Street", "Avenue", "Road", "Boulevard", "Drive", "Lane", "Way", "Court", "Highway"
     };
     private static final Map<String, CityStreetRouteIndex> CACHE = new ConcurrentHashMap<>();
 
