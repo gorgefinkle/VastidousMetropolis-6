@@ -163,6 +163,11 @@ public class SchematicConfig extends AbstractSchematicConfig {
    // name of the building, e.g. "lab3x2". Used as the automatic variant
    // key, see getVariantKey().
    private String buildName = null;
+   // Explicit road/highway appearance tag. Clear is selected in preference
+   // for the same RoadType when at least one Clear schematic exists; otherwise
+   // the untagged/non-clear candidates for that RoadType remain the fallback.
+   @SerializedName(value = "Clear", alternate = {"clear"})
+   private boolean clear = false;
    // R30ea registration gate. Explicitly marked landmark builds belong to
    // LANDMARK exclusively even when they have no directional cutouts.
    private boolean landmark = false;
@@ -189,6 +194,11 @@ public class SchematicConfig extends AbstractSchematicConfig {
 
    public String getBuildName() {
       return this.buildName;
+   }
+
+   /** True when this road/highway schematic is explicitly tagged Clear in CONFIG.json. */
+   public boolean isClear() {
+      return this.clear;
    }
 
    public boolean isLandmark() {
