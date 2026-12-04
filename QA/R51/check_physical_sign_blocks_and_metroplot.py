@@ -21,6 +21,8 @@ pom = read("pom.xml")
 metroplot = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
 plot_index = read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
 plot_command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+clipboard_provider = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProvider.java")
+clipboard_provider_db = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
 placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 pack_contribution = read("src/main/java/ch/k42/metropolis/plugin/ResourcePackContribution.java")
 
@@ -114,6 +116,16 @@ must(plot_command.index("Operations.complete(operation)") < plot_command.index("
 must(".metropolis-plot-index-v3.tsv" in plot_index
      and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index,
      "plot index must preserve source filename and cache-config identity")
+must("getOriginalSchematicName(File cachedSchematic)" in clipboard_provider
+     and "getOriginalSchematicName(File cachedSchematic)" in clipboard_provider_db,
+     "clipboard providers must expose original cached-schematic source identity")
+must("findOriginalSourceNames(neededHashes)" in clipboard_provider_db
+     and "Minions.getMD5Checksum(path.toFile())" in clipboard_provider_db
+     and '"plugins/Metropolis/done"' in clipboard_provider_db,
+     "plotworld must resolve exact original filenames by the importer's cache hash")
+must("getOriginalSchematicName(file)" in plot_command
+     and "configuredNames.size() != 1" in plot_command,
+     "plot index must not guess among multi-file CONFIG.json source names")
 
 # Requested command interface and selected current-plot workflow.
 for phrase in (
