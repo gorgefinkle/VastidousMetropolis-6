@@ -44,6 +44,19 @@ post = parcel[post_start:post_end]
 must("boolean decayComplete" not in post and "decayComplete =" not in post,
      "remove the old best-effort finalization flag that allowed outer completion")
 
+urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+must("plannedRoads.isRoadStreet(chunk.getX(), chunk.getZ())" in urban
+     and "Planned city road has no parcel" in urban,
+     "an immutable planned road cell with no owning parcel must not be silently completed")
+
+slice_start = parcel.index("public void populate(")
+slice_end = parcel.index("private boolean isEligiblePopulationBuild(", slice_start)
+slice_populate = parcel[slice_start:slice_end]
+must("Schematic parcel received chunk outside its declared footprint" in slice_populate
+     and "Schematic post-population received chunk outside its declared footprint" in slice_populate
+     and "Schematic slice reached post-population without a successful paste" in slice_populate,
+     "invalid or never-pasted multi-chunk slices must not silently complete")
+
 # Road-like parcels may become branch-ready only after an actual successful
 # schematic paste (or the bridge's deliberate procedural deck fallback).
 must("if (this.isPopulated()) return;" in highway
