@@ -24,8 +24,7 @@ import org.bukkit.World;
 import org.bukkit.Note;
 import org.bukkit.Instrument;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockState;
-import org.bukkit.block.NoteBlock;
+import org.bukkit.block.data.type.NoteBlock;
 import org.bukkit.block.data.type.Chain;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Display;
@@ -259,25 +258,32 @@ public final class MunicipalSignPlacer implements Listener {
         world.getBlockAt(x, baseY + 1, z).setBlockData(chain, false);
     }
 
+    private NamespacedKey boardBlockKey(Block block) {
+        int y = block.getY();
+        String encodedY = y < 0 ? "n" + -(long) y : "p" + y;
+        return new NamespacedKey(this.plugin, "signblock_x" + (block.getX() & 15)
+                + "_y" + encodedY + "_z" + (block.getZ() & 15));
+    }
+
+    private String boardBlockRecord(Block block) {
+        return block.getChunk().getPersistentDataContainer().get(this.boardBlockKey(block), PersistentDataType.STRING);
+    }
+
     private boolean isOwnedBoardBlock(Block block, String assembly) {
-        BlockState state = block.getState();
-        if (!(state instanceof NoteBlock note)) return false;
-        PersistentDataContainer data = note.getPersistentDataContainer();
-        return OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))
-                && (assembly == null || assembly.equals(data.get(this.assemblyKey, PersistentDataType.STRING)));
+        String record = this.boardBlockRecord(block);
+        if (record == null) return false;
+        int separator = record.indexOf('|');
+        String recordedAssembly = separator < 0 ? record : record.substring(0, separator);
+        return assembly == null || assembly.equals(recordedAssembly);
     }
 
     private boolean boardBlocksMatch(World world, int x, int baseY, int z,
                                      List<RouteLabel> labels, String assembly, String revision) {
         for (int i = 0; i < labels.size(); i++) {
-            BlockState state = world.getBlockAt(x, baseY + 2 + i, z).getState();
-            if (!(state instanceof NoteBlock note)) return false;
-            PersistentDataContainer data = note.getPersistentDataContainer();
+            Block block = world.getBlockAt(x, baseY + 2 + i, z);
             RouteLabel label = labels.get(i);
-            if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))
-                    || !assembly.equals(data.get(this.assemblyKey, PersistentDataType.STRING))
-                    || !label.id.equals(data.get(this.wingKey, PersistentDataType.STRING))
-                    || !revision.equals(data.get(this.revisionKey, PersistentDataType.STRING))) return false;
+            if (!"NOTE_BLOCK".equals(block.getType().name())
+                    || !(assembly + "|" + label.id + "|" + revision).equals(this.boardBlockRecord(block))) return false;
         }
         return true;
     }
@@ -287,17 +293,14 @@ public final class MunicipalSignPlacer implements Listener {
         Block block = world.getBlockAt(x, y, z);
         if (!block.isPassable() && !this.isOwnedBoardBlock(block, assembly))
             throw new IllegalStateException("Sign wing position is occupied at " + x + "," + y + "," + z);
-        if (block.getType() != Material.NOTE_BLOCK) block.setType(Material.NOTE_BLOCK, false);
-        BlockState state = block.getState();
-        if (!(state instanceof NoteBlock note)) throw new IllegalStateException("NOTE_BLOCK did not expose NoteBlock state");
-        note.setInstrument(Instrument.HARP);
+        block.setType(Material.NOTE_BLOCK, false);
+        org.bukkit.block.data.type.NoteBlock note = (org.bukkit.block.data.type.NoteBlock) Material.NOTE_BLOCK.createBlockData();
+        note.setInstrument(Instrument.PIANO);
         note.setNote(new Note(label.axisX ? 20 : 21));
-        PersistentDataContainer data = note.getPersistentDataContainer();
-        data.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
-        data.set(this.assemblyKey, PersistentDataType.STRING, assembly);
-        data.set(this.wingKey, PersistentDataType.STRING, label.id);
-        data.set(this.revisionKey, PersistentDataType.STRING, revision);
-        if (!note.update(true, false)) throw new IllegalStateException("Could not persist custom sign block metadata");
+        note.setPowered(false);
+        block.setBlockData(note, false);
+        block.getChunk().getPersistentDataContainer().set(this.boardBlockKey(block), PersistentDataType.STRING,
+                assembly + "|" + label.id + "|" + revision);
     }
 
     private boolean ensureAssembly(Chunk chunk, String assembly, int blockX, int baseY, int blockZ,
@@ -444,13 +447,13 @@ public final class MunicipalSignPlacer implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMunicipalSignWingBreak(BlockBreakEvent event) {
-        BlockState state = event.getBlock().getState();
-        if (!(state instanceof NoteBlock note)) return;
-        PersistentDataContainer data = note.getPersistentDataContainer();
-        if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) return;
-        String assembly = data.get(this.assemblyKey, PersistentDataType.STRING);
-        String wing = data.get(this.wingKey, PersistentDataType.STRING);
-        if (assembly == null || wing == null) return;
+        Block block = event.getBlock();
+        String record = this.boardBlockRecord(block);
+        if (record == null) return;
+        String[] parts = record.split("\\|", 3);
+        if (parts.length != 3) return;
+        String assembly = parts[0];
+        String wing = parts[1];
         event.setDropItems(false);
         event.setExpToDrop(0);
         World world = event.getBlock().getWorld();
@@ -458,6 +461,7 @@ public final class MunicipalSignPlacer implements Listener {
         int chunkZ = event.getBlock().getZ() >> 4;
         this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
             if (!world.isChunkLoaded(chunkX, chunkZ)) return;
+            event.getBlock().getChunk().getPersistentDataContainer().remove(this.boardBlockKey(event.getBlock()));
             for (Entity entity : world.getChunkAt(chunkX, chunkZ).getEntities()) {
                 PersistentDataContainer entityData = entity.getPersistentDataContainer();
                 if (OWNER_VALUE.equals(entityData.get(this.ownerKey, PersistentDataType.STRING))
