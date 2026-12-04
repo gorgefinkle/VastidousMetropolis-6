@@ -119,7 +119,7 @@ public final class CommandMetro implements CommandExecutor {
         List<File> schematics;
         try {
             schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
-            validateCatalogue(schematics);
+            validatePlotworldSources(schematics);
         } catch (Exception failure) {
             sender.sendMessage("Plotworld source preflight failed; no world was created: " + failure.getMessage());
             plugin.getLogger().severe("Plotworld source preflight failed: " + failure);
@@ -139,7 +139,7 @@ public final class CommandMetro implements CommandExecutor {
      * Clipboard payloads are parsed immediately before their individual paste
      * so all clipboard data is never retained as a second in-memory copy.
      */
-    private static void validateCatalogue(List<File> schematics) throws IOException {
+    private static void validatePlotworldSources(List<File> schematics) throws IOException {
         if (schematics == null || schematics.isEmpty()) {
             throw new IOException("No imported schematics were found. Check plugins/Metropolis/cache and the WorldEdit dependency.");
         }
@@ -336,7 +336,7 @@ public final class CommandMetro implements CommandExecutor {
 
             List<int[]> shapes = reservationShapes();
             // Empty lots are fill pieces, not another distant section of the
-            // catalogue. Supply enough templates for them to occupy the real
+            // plot layout. Supply enough templates for them to occupy the real
             // vacancies left by irregular schematic footprints.
             reservedCount = Math.max(48, Math.min(256, prepared.size() * 2));
             for (int i = 0; i < reservedCount; i++) {
