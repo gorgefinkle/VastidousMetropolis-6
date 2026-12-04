@@ -70,7 +70,9 @@ assert "pending.paintPlan = this.branchGrower.generateGrowth" in normal
 assert "ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey)" in normal
 assert "pending.waitingChunks.addAll(incompleteTargets);" in normal
 assert "private int commitBranchPaintPlan(" in normal
-assert "ChunkPopulationFlags.isComplete(world, cx, cz" in drain
+assert "BranchGrowthQueuePolicy.chunkReady(" in drain
+assert "world.isChunkLoaded(chunkX, chunkZ)" in drain
+assert "ChunkPopulationFlags.isComplete(world, chunkX, chunkZ" in drain
 assert "notifyChunkPopulationComplete" in drain and "populationWaiters" in drain
 
 # Actual writes carry source origin and a persistent per-target-chunk confirmation.
