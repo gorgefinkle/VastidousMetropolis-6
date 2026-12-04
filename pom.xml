@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.61-R45-Municipal-Sign-Pack-Lifecycle</version>
+    <version>0.1.62-R46-Branch-Growth-Cross-District-Reach</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R45 municipal sign pack lifecycle)</name>
-    <description>R45 retries late ResourcePackManager registration and keeps physical sign posts independent of custom board models</description>
+    <name>Metropolis for Paper 26.2 (R46 branch growth cross-district reach)</name>
+    <description>R46 restores configured cross-district branch-chain reach while retaining natural chunk readiness gates and R45 municipal sign fixes</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R45_Municipal_Sign_Pack_Lifecycle_DEV</finalName>
+        <finalName>Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
