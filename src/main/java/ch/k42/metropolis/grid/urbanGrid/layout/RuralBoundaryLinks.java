@@ -53,26 +53,14 @@ final class RuralBoundaryLinks {
     }
 
     static int protect(WorldLayout.Domain d,WorldLayout.Mask water) {
-        Set<Long> direct=new HashSet<>();
-        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++)
-            if(direct(d,water,x,z))direct.add(key(x,z));
-        Set<Long> protectedRoads=new HashSet<>(direct);
-        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++) {
-            if(!street(d,x,z)||direct.contains(key(x,z))||sameContextOpposite(d,x,z))continue;
-            boolean west=direct.contains(key(x-1,z));
-            boolean east=direct.contains(key(x+1,z));
-            boolean north=direct.contains(key(x,z-1));
-            boolean south=direct.contains(key(x,z+1));
-            // One-cell interruption between two legal boundary spans.
-            boolean across=(west&&east)||(north&&south);
-            // Their terminal corners must also connect into perpendicular
-            // existing streets.  Never invent a street in a BLOCK or ZONE.
-            boolean turn=(west||east)&&(street(d,x,z-1)||street(d,x,z+1))
-                       ||(north||south)&&(street(d,x-1,z)||street(d,x+1,z));
-            if(across||turn)protectedRoads.add(key(x,z));
-        }
+        // Only a street cell that independently separates FARM from
+        // wilderness is a mandatory rural boundary road. Do not propagate
+        // ownership to adjacent connectors: those cells may lie on a
+        // FOREST/creek or creek/creek seam and must remain eligible for the
+        // normal Morphomos dissolution rule.
         int added=0;
-        for(Long k:protectedRoads)if(d.ruralBoundaryRoads.add(k))added++;
+        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++) {
+            if(direct(d,water,x,z) && d.ruralBoundaryRoads.add(key(x,z))) added++;
+        }
         return added;
-    }
 }
