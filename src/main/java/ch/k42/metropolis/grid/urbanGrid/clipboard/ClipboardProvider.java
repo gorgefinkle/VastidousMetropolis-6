@@ -17,6 +17,16 @@ public interface ClipboardProvider {
    /** One unrotated source file per imported schematic (STREET for road pieces, NORTH for buildings). */
    List<File> getInitialSchematicFiles();
 
+   /**
+    * Returns the actual imported source filename for a cached original-orientation
+    * schematic returned by getInitialSchematicFiles(). Providers that cannot track
+    * this mapping may return null; plotworld saves must not guess among multi-file
+    * CONFIG.json entries.
+    */
+   default String getOriginalSchematicName(File cachedSchematic) {
+      return null;
+   }
+
    @Deprecated
    List<Clipboard> getRoadFit(RoadType var1);
 
