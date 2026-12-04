@@ -140,7 +140,13 @@ public class ClipboardParcel extends Parcel {
    public void populate(MetropolisGenerator generator, Chunk chunk) {
       if (isChunkSliced()) {
          int i = sliceIndex(chunk.getX(),chunk.getZ());
-         if (i < 0 || pastedSlices.get(i)) return;
+         if (i < 0) {
+            throw new IllegalStateException("Schematic parcel received chunk outside its declared footprint: group="
+                    + this.clipboard.getGroupId() + " base=[" + this.chunkX + "," + this.chunkZ
+                    + "] size=[" + this.chunkSizeX + "," + this.chunkSizeZ + "] actual=["
+                    + chunk.getX() + "," + chunk.getZ() + "]");
+         }
+         if (pastedSlices.get(i)) return;
          ((ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard) this.clipboard).pasteChunk(
                  generator,new Cartesian2D(this.chunkX,this.chunkZ),effectiveBuildHeight(),
                  chunk.getX(),chunk.getZ());
@@ -325,7 +331,17 @@ public class ClipboardParcel extends Parcel {
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
       if (isChunkSliced()) {
          int i = sliceIndex(chunk.getX(),chunk.getZ());
-         if (i < 0 || !pastedSlices.get(i) || finishedSlices.get(i)) return;
+         if (i < 0) {
+            throw new IllegalStateException("Schematic post-population received chunk outside its declared footprint: group="
+                    + this.clipboard.getGroupId() + " base=[" + this.chunkX + "," + this.chunkZ
+                    + "] size=[" + this.chunkSizeX + "," + this.chunkSizeZ + "] actual=["
+                    + chunk.getX() + "," + chunk.getZ() + "]");
+         }
+         if (finishedSlices.get(i)) return;
+         if (!pastedSlices.get(i)) {
+            throw new IllegalStateException("Schematic slice reached post-population without a successful paste: group="
+                    + this.clipboard.getGroupId() + " chunk=[" + chunk.getX() + "," + chunk.getZ() + "]");
+         }
          if (!isLargeSchematic()) {
             try {
                generator.getDecayProvider().destroyChunks(chunk.getX(),chunk.getZ(),1,1,
