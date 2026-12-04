@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,waterlogged=false": {
+      "model": "metropolis:block/highway_sign"
+    },
+    "facing=north,waterlogged=true": {
+      "model": "metropolis:block/highway_sign"
+    },
+    "facing=east,waterlogged=false": {
+      "model": "metropolis:block/highway_sign",
+      "y": 90
+    },
+    "facing=east,waterlogged=true": {
+      "model": "metropolis:block/highway_sign",
+      "y": 90
+    },
+    "facing=south,waterlogged=false": {
+      "model": "metropolis:block/highway_sign",
+      "y": 180
+    },
+    "facing=south,waterlogged=true": {
+      "model": "metropolis:block/highway_sign",
+      "y": 180
+    },
+    "facing=west,waterlogged=false": {
+      "model": "metropolis:block/highway_sign",
+      "y": 270
+    },
+    "facing=west,waterlogged=true": {
+      "model": "metropolis:block/highway_sign",
+      "y": 270
+    }
+  }
+}
