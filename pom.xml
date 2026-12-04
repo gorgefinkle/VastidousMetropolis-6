@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.67-R51-Physical-Sign-Blocks</version>
+    <version>0.1.68-R52-Chunked-Plotworld</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R51 physical municipal sign blocks)</name>
-    <description>R51 replaces exact schematic sign markers with physical ROAD/HIGHWAY wall-sign blocks</description>
+    <name>Metropolis for Paper 26.2 (R52 chunk-sliced context-grouped plotworld)</name>
+    <description>R52 adds chunk-sliced plotworld placement, centered context-family layout and reserved future-build lots</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R51_Physical_Sign_Blocks_DEV</finalName>
+        <finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
