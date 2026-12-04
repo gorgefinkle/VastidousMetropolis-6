@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.60-R44-Rejected-Creek-Morphomos-Dissolve
+version: 0.1.61-R45-Municipal-Sign-Pack-Lifecycle
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R44 targeted rejected-crossing Morphomos dissolve; includes R43
+description: Metropolis (1927) — R45 municipal sign pack late-registration and independent physical posts
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
