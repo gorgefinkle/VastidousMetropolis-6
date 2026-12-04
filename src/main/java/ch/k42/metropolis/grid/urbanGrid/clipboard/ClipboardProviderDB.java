@@ -210,7 +210,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
                              throw new IllegalStateException("Different imported schematics share cache hash "
                                      + hash + ": " + previous + " and " + name);
                           }
-                       } catch (NoSuchAlgorithmException failure) {
+                       } catch (IOException | NoSuchAlgorithmException failure) {
                           throw new IllegalStateException("Could not hash original schematic " + path, failure);
                        }
                     });
