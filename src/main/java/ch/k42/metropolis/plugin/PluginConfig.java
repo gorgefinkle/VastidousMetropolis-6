@@ -1644,12 +1644,22 @@ public class PluginConfig {
    public static int getBranchNodeReseedAttempts() { return branchNodeReseedAttempts; }
 
    /**
-    * How many blocks past a structure's own bounding box branch/slime
-    * growth is allowed to wander -- same reasoning as the old
-    * leavesBoundsMargin: a small allowance for natural overhang, not an
-    * invitation to cross onto a neighbouring, not-yet-pasted lot.
+    * Extra safety padding around the calculated branch-growth envelope.
+    * When branchConstrainToOwnLot is true, this is also the maximum
+    * overhang beyond the source parcel footprint. When false, the full
+    * envelope is derived from branchMaxChainLength, branchMaxHeight,
+    * branchMaxHorizontalSpan, sag, hanging leaves and attached slime;
+    * this margin is only additional padding, never the chain's distance cap.
     */
    public static int getBranchBoundsMargin() { return branchBoundsMargin; }
+
+   /**
+    * When true, branch/slime geometry is deliberately limited to a small
+    * margin around its source parcel. When false (the default), geometry
+    * may cross lot and district boundaries up to the finite reach implied
+    * by the configured chain/hop limits, subject to natural chunk load and
+    * Metropolis population-complete checks.
+    */
    public static boolean isBranchConstrainToOwnLot() { return branchConstrainToOwnLot; }
 
    /**
