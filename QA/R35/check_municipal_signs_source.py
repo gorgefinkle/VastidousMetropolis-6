@@ -46,7 +46,13 @@ must("entity.remove()" in placer and "OWNER_VALUE.equals(data.get(this.ownerKey"
 must(".setType(" not in placer and ".setBlockData(" not in placer,
      "sign placement must not mutate world blocks")
 must("ItemDisplay.class" in placer and "TextDisplay.class" in placer and "setRotation" in placer,
-     "custom assemblies need models and readable two-sided dynamic lettering")
+     "custom assemblies need a plate model and directional dynamic lettering")
+must("Material.CHAIN" in placer and "Material.STONE_SLAB" in placer
+     and "stacked-two-blade-one-face-v2" in placer,
+     "the post must use a stone footing, two chain segments, and vertically stacked blades")
+must("facingYaw(label.direction)" in placer and '"face"' in placer
+     and '"back"' not in placer,
+     "each blade must have one intentional reading face, not duplicate reverse lettering")
 must("maximumPlateLength" in placer and "splitAtBestSpace" in placer,
      "long street names must wrap instead of being clipped")
 must("plateHeight" in placer and "plateThickness" in placer and "multilinePlateHeight" in placer,
