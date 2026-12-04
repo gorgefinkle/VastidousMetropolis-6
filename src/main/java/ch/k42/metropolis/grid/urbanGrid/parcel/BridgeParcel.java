@@ -160,12 +160,14 @@ public class BridgeParcel extends StreetParcel {
 
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
+      if (this.isPopulated()) return;
       if (chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
-         return;
+         throw new IllegalStateException("Bridge parcel invoked for the wrong chunk: expected ["
+                 + this.chunkX + "," + this.chunkZ + "] but got [" + chunk.getX() + "," + chunk.getZ() + "]");
       }
       World world = generator.getWorld();
       if (world == null) {
-         return;
+         throw new IllegalStateException("Cannot populate bridge parcel without an initialized world");
       }
 
       RiverProvider river = this.carrier != null ? this.carrier : this.grid.getRiverProviderAt(this.chunkX, this.chunkZ);
