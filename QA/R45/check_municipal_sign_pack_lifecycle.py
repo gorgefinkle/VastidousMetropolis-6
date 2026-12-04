@@ -42,6 +42,13 @@ must("for (int face = 0; face < 2; face++)" in placer
      "road lettering must render on both faces")
 must("3 + labels.size() * 15" in placer and "board-frame-" in placer and "frames != 8" in placer,
      "the integrity check must account for the mast, panel, frame, hitboxes and both text faces")
+must("frameCenterZ = side * (thickness / 2f + frameDepth / 2f + 0.001f)" in placer,
+     "iron borders must sit proud of both panel faces rather than z-fighting with the panel")
+must("float normalOffset = 0.1875f / 2f + 0.012f" in placer,
+     "both text faces must sit in front of the vanilla board geometry")
+must("baseY + 2.5f + i * 1.5f" in placer
+     and "Math.max(0, boardCount - 1) * 1.5f" in placer,
+     "two route boards at intersections must be separated vertically without overlap")
 
 ensure = placer[placer.index("private boolean ensureAssembly("):placer.index("private String revisionSignature(")]
 must("this.spawnPostStructure" in ensure and "this.spawnBoardAndHitboxes" in ensure
