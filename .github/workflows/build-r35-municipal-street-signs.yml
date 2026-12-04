@@ -36,23 +36,17 @@ jobs:
             src/main/java/ch/k42/metropolis/grid/urbanGrid/enums/RoadType.java \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/enums/PieceOpenness.java \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetRouteTopology.java \
-            QA/R35/StreetRouteTopologyProbe.java
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/CreekApproachTopology.java \
+            QA/R35/StreetRouteTopologyProbe.java \
+            QA/R35/CreekRoadLandingProbe.java
           java -cp target/qa-r35 ch.k42.metropolis.grid.urbanGrid.signs.StreetRouteTopologyProbe
+          java -cp target/qa-r35 CreekRoadLandingProbe
 
       - name: Verify signage lifecycle, ownership, and resource-pack wiring
         run: python3 QA/R35/check_municipal_signs_source.py
 
       - name: Build full Paper 26.2 plugin with Java 25
         run: mvn --batch-mode --no-transfer-progress clean package
-
-      - name: Verify seed-locked creek road landings
-        run: |
-          set -euo pipefail
-          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.outputFile=target/qa-classpath.txt
-          mkdir -p target/qa-creek
-          CP="target/classes:$(cat target/qa-classpath.txt)"
-          javac -cp "$CP" -d target/qa-creek QA/R35/CreekRoadLandingProbe.java
-          java -cp "target/qa-creek:$CP" CreekRoadLandingProbe
 
       - name: Assemble one-JAR release ZIP and separate source ZIP
         shell: bash
@@ -74,7 +68,7 @@ jobs:
 
           python3 - <<'PY'
           import zipfile
-          archive = "target/Metropolis_R35_Municipal_Street_Signs_DEV.zip"
+          archive = "target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.zip"
           with zipfile.ZipFile(archive) as zf:
               entries = zf.namelist()
           assert entries == ["Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.jar"], entries
@@ -86,7 +80,7 @@ jobs:
         with:
           name: Metropolis-R36-Municipal-Signs-Creek-Road-Repair
           path: |
-            target/Metropolis_R35_Municipal_Street_Signs_DEV.zip
-            target/Metropolis_R35_Municipal_Street_Signs_Source.zip
+            target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_DEV.zip
+            target/Metropolis_R36_Municipal_Signs_Creek_Road_Repair_Source.zip
           if-no-files-found: error
           compression-level: 0
