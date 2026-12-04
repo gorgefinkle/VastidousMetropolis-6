@@ -28,9 +28,19 @@ pack_contribution = read("src/main/java/ch/k42/metropolis/plugin/ResourcePackCon
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.68-R52-Chunked-Plotworld" and plugin_version == version,
-     "R52 Maven and plugin.yml versions must match")
-must("<finalName>Metropolis_R52_Chunked_Plotworld_DEV</finalName>" in pom,
+must(plugin_version == version and version in {
+         "0.1.68-R52-Chunked-Plotworld",
+         "0.1.69-R52-Placement-Fix",
+         "0.1.70-R52-ChunkAligned-FilledPlots",
+     }, "R52 Maven and plugin.yml versions must match a recognized version")
+expected_final_name = (
+    "Metropolis_R52_Chunked_Plotworld_DEV"
+    if version == "0.1.68-R52-Chunked-Plotworld"
+    else "Metropolis_R52_1_Plotworld_Placement_Fix_DEV"
+    if version == "0.1.69-R52-Placement-Fix"
+    else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
+)
+must(f"<finalName>{expected_final_name}</finalName>" in pom,
      "R52 development JAR must have the versioned filename")
 must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
