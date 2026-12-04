@@ -270,6 +270,7 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private boolean isOwnedBoardBlock(Block block, String assembly) {
+        if (block.getType() != Material.NOTE_BLOCK) return false;
         String record = this.boardBlockRecord(block);
         if (record == null) return false;
         int separator = record.indexOf('|');
