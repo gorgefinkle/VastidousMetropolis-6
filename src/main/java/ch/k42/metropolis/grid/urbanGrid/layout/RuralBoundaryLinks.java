@@ -1,18 +1,11 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
- * Protect ALREADY PLANNED street pieces along a countryside/wilderness
- * boundary, plus their immediate street junctions.  The rectangle's road
- * geometry is not altered: this only records mandatory owners before
- * Morphomos decides which same-context internal streets may disappear.
- *
- * A NATURAL cell is an explicit, committed wilderness parcel in the world
- * plan.  Treating it as UNKNOWN here silently converted FARM/FOREST frontage
- * into an eligible FARM/FARM seam and stranded creek-side road corners.
+ * Protect only ALREADY PLANNED street pieces that directly separate FARM
+ * from wilderness. Adjacent connectors do not inherit boundary ownership;
+ * they remain subject to the normal Morphomos dissolution rule.
  */
 final class RuralBoundaryLinks {
     private RuralBoundaryLinks() {}
@@ -43,36 +36,16 @@ final class RuralBoundaryLinks {
             || farm(d,x+1,z)&&wilderness(d,water,x-1,z)
             || farm(d,x-1,z)&&wilderness(d,water,x+1,z);
     }
-    private static boolean street(WorldLayout.Domain d,int x,int z) {
-        return d.kindAt(x,z)==WorldLayout.STREET;
-    }
-    private static boolean sameContextOpposite(WorldLayout.Domain d,int x,int z) {
-        ContextType w=blockContext(d,x-1,z),e=blockContext(d,x+1,z);
-        ContextType n=blockContext(d,x,z-1),s=blockContext(d,x,z+1);
-        return w!=null&&w==e && w.isMorphomos() || n!=null&&n==s && n.isMorphomos();
-    }
-
     static int protect(WorldLayout.Domain d,WorldLayout.Mask water) {
-        Set<Long> direct=new HashSet<>();
-        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++)
-            if(direct(d,water,x,z))direct.add(key(x,z));
-        Set<Long> protectedRoads=new HashSet<>(direct);
-        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++) {
-            if(!street(d,x,z)||direct.contains(key(x,z))||sameContextOpposite(d,x,z))continue;
-            boolean west=direct.contains(key(x-1,z));
-            boolean east=direct.contains(key(x+1,z));
-            boolean north=direct.contains(key(x,z-1));
-            boolean south=direct.contains(key(x,z+1));
-            // One-cell interruption between two legal boundary spans.
-            boolean across=(west&&east)||(north&&south);
-            // Their terminal corners must also connect into perpendicular
-            // existing streets.  Never invent a street in a BLOCK or ZONE.
-            boolean turn=(west||east)&&(street(d,x,z-1)||street(d,x,z+1))
-                       ||(north||south)&&(street(d,x-1,z)||street(d,x+1,z));
-            if(across||turn)protectedRoads.add(key(x,z));
-        }
+        // Only a street cell that independently separates FARM from
+        // wilderness is a mandatory rural boundary road. Do not propagate
+        // ownership to adjacent connectors: those cells may lie on a
+        // FOREST/creek or creek/creek seam and must remain eligible for the
+        // normal Morphomos dissolution rule.
         int added=0;
-        for(Long k:protectedRoads)if(d.ruralBoundaryRoads.add(k))added++;
+        for(int x=d.minX;x<=d.maxX;x++)for(int z=d.minZ;z<=d.maxZ;z++) {
+            if(direct(d,water,x,z) && d.ruralBoundaryRoads.add(key(x,z))) added++;
+        }
         return added;
     }
 }
