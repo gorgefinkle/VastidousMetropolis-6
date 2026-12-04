@@ -4446,10 +4446,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   break;
                }
             }
-            if (!clear) continue;
+            if (!clear) {
+               Minions.dRiver("CREEK CROSSING REJECT tile=(%d,%d) along=%d reason=WATER_SPAN_NOT_EXCLUSIVELY_OWNED_OR_OPEN",
+                       this.root.X, this.root.Y, a);
+               continue;
+            }
             // A crossing too close to an established deck or the fixed
             // outlet is rejected before adding any new road or bridge.
-            if (this.hasNearbyParallelCreekCrossing(band, a, firstWet, lastWet)) continue;
+            if (this.hasNearbyParallelCreekCrossing(band, a, firstWet, lastWet)) {
+               Minions.dRiver("CREEK CROSSING REJECT tile=(%d,%d) along=%d reason=PARALLEL_DECK_OR_OUTLET_SPACING",
+                       this.root.X, this.root.Y, a);
+               continue;
+            }
             this.commitCreekRouteEdges(negative);
             this.commitCreekRouteEdges(positive);
             // Two shore-to-deck connections are part of the accepted route.
