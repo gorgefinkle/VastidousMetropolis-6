@@ -968,7 +968,14 @@ final class DecayProviderBranch {
             prev = point;
 
             if (!this.owner.withinBounds(point, ctx)) {
-                continue;
+                // Continuing past this point would silently skip part of the
+                // physical path, then potentially accept a shortened endpoint
+                // even though the segment never collided with anything.
+                // Reject the candidate as a whole; an incomplete-chunk result
+                // is recorded by withinBounds() and will wake the build later.
+                Minions.dNodeVerbose("buildBranch: rejected segment at (%d,%d,%d) outside its permitted/ready growth envelope",
+                        x, y, z);
+                return null;
             }
 
             Block block = this.owner.safeBlockAt(world, x, y, z);
@@ -1026,7 +1033,12 @@ final class DecayProviderBranch {
             GNode point = new GNode(x, y, z);
 
             if (!this.owner.withinBounds(point, ctx)) {
-                continue;
+                // This connector is part of the same physical segment. Never
+                // skip an out-of-envelope/unready point and bridge over the
+                // gap to a later point.
+                Minions.dNodeVerbose("connectBranchPoints: rejected connector at (%d,%d,%d) outside its permitted/ready growth envelope",
+                        x, y, z);
+                return new BranchResult(null, false);
             }
 
             Block block = this.owner.safeBlockAt(world, x, y, z);
