@@ -3,17 +3,18 @@ package ch.k42.metropolis.commands;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Two-dimensional, near-square plot catalogue layout. Active plots are grouped
- * by primary context and then by CONFIG identity so a schematic family and its
- * authored variants stay adjacent. Every plot has a one-block slab border and
- * exactly one chunk of clear space between neighbouring border rings.
+ * Chunk-grid plot layout. Populated schematics are packed first, in context
+ * and CONFIG-family order. Their origins are always chunk aligned. Empty
+ * reserved plots are then fitted into unused spaces without moving populated
+ * plots. Every allocation includes its outline and at least one chunk of clear
+ * separation from the next allocation.
  *
- * The legacy next() shelf API remains for the older isolated layout probe;
- * catalogue generation uses pack() so it is centered around the world origin
- * and occupies both positive and negative X/Z coordinates.
+ * The legacy next() shelf API remains for older isolated layout probes.
  */
 public final class SchematicPlotLayout {
     public static final int GAP_BLOCKS = 16;
@@ -41,93 +42,182 @@ public final class SchematicPlotLayout {
     }
 
     /**
-     * Packs a complete catalogue into a centered, approximately square
-     * footprint. The request order is intentionally not trusted: context,
-     * variant-family and stable source identity determine the placement order.
+     * Packs populated builds first, then places empty-lot templates in the
+     * remaining cells. Coordinates are calculated in chunk units throughout;
+     * centering is also performed in whole chunks, never half-block offsets.
      */
     public List<Slot> pack(List<Request> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new IllegalArgumentException("At least one plot request is required");
         }
-        List<Request> ordered = new ArrayList<>(requests);
-        for (Request request : ordered) {
+
+        List<Request> active = new ArrayList<>();
+        List<Request> emptyTemplates = new ArrayList<>();
+        for (Request request : requests) {
             if (request == null) throw new IllegalArgumentException("Null plot request");
             validateDimensions(request.width, request.height, request.length);
+            if (request.unclaimed) emptyTemplates.add(request);
+            else active.add(request);
         }
-        ordered.sort(Comparator
-                .comparingInt((Request r) -> r.unclaimed || r.context == null
-                        ? Integer.MAX_VALUE : r.context.ordinal())
-                .thenComparing(r -> r.unclaimed ? "~~UNCLAIMED~~" : safe(r.variantKey))
-                .thenComparingLong(r -> (long) r.width * r.length)
+        if (active.isEmpty()) {
+            throw new IllegalArgumentException("At least one populated schematic is required");
+        }
+
+        // Context and CONFIG family are the primary ordering keys. Larger
+        // members go first within a family to reduce holes without splitting
+        // that family into scattered islands.
+        active.sort(Comparator
+                .comparingInt((Request r) -> r.context == null ? Integer.MAX_VALUE : r.context.ordinal())
+                .thenComparing(r -> safe(r.variantKey))
+                .thenComparing(Comparator.comparingLong(
+                        (Request r) -> (long) r.width * r.length).reversed())
                 .thenComparing(r -> safe(r.stableKey)));
 
-        long area = 0L;
-        long widestOuterPlot = 0L;
-        for (Request request : ordered) {
-            long outerWidth = Math.addExact((long) request.width, 2L * BORDER_BLOCKS);
-            long outerLength = Math.addExact((long) request.length, 2L * BORDER_BLOCKS);
-            widestOuterPlot = Math.max(widestOuterPlot, outerWidth);
-            long contribution = Math.multiplyExact(
-                    Math.addExact(outerWidth, GAP_BLOCKS),
-                    Math.addExact(outerLength, GAP_BLOCKS));
-            area = Math.addExact(area, contribution);
+        long paddedArea = 0L;
+        int widestActive = 1;
+        for (Request request : active) {
+            int allocationWidth = allocationChunks(request.width);
+            int allocationLength = allocationChunks(request.length);
+            widestActive = Math.max(widestActive, allocationWidth);
+            paddedArea = Math.addExact(paddedArea,
+                    Math.multiplyExact((long) allocationWidth, allocationLength));
         }
-        long suggested = (long) Math.ceil(Math.sqrt((double) area) * 1.20);
-        // Let the catalogue size decide the row width. A fixed wide minimum
-        // made small catalogues collapse into one east-west strip; fitting
-        // roughly sqrt(total area) naturally creates rows in both axes.
-        int rowWidth = roundUp16((int) Math.min(Integer.MAX_VALUE - 32L,
-                Math.max(widestOuterPlot, suggested)));
 
-        List<Slot> result = new ArrayList<>(ordered.size());
+        int rowWidth = Math.max(widestActive,
+                Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
+
+        List<Placement> placements = new ArrayList<>(requests.size());
         int cursorX = 0;
         int cursorZ = 0;
         int rowDepth = 0;
         int maxX = 0;
         int maxZ = 0;
-        for (Request request : ordered) {
-            int outerWidth = Math.addExact(request.width, 2 * BORDER_BLOCKS);
-            int outerLength = Math.addExact(request.length, 2 * BORDER_BLOCKS);
-            if (cursorX > 0 && (long) cursorX + outerWidth > rowWidth) {
-                cursorZ = Math.addExact(cursorZ, Math.addExact(rowDepth, GAP_BLOCKS));
+
+        // Shelf-pack only the existing schematics. Each allocation is rounded
+        // up to chunk dimensions and includes the outline plus a full chunk of
+        // clearance, so each schematic's X/Z origin is exactly chunk aligned.
+        for (Request request : active) {
+            int allocationWidth = allocationChunks(request.width);
+            int allocationLength = allocationChunks(request.length);
+            if (cursorX > 0 && (long) cursorX + allocationWidth > rowWidth) {
+                cursorZ = Math.addExact(cursorZ, rowDepth);
                 cursorX = 0;
                 rowDepth = 0;
             }
 
-            int outerX = cursorX;
-            int outerZ = cursorZ;
-            result.add(new Slot(
-                    Math.addExact(outerX, BORDER_BLOCKS),
-                    Math.addExact(outerZ, BORDER_BLOCKS),
-                    request.width, request.height, request.length, request, request.unclaimed));
+            placements.add(new Placement(request, cursorX, cursorZ,
+                    allocationWidth, allocationLength));
+            cursorX = Math.addExact(cursorX, allocationWidth);
+            rowDepth = Math.max(rowDepth, allocationLength);
+            maxX = Math.max(maxX, cursorX);
+            maxZ = Math.max(maxZ, Math.addExact(cursorZ, allocationLength));
+        }
+        int activeMaxZ = maxZ;
 
-            cursorX = Math.addExact(cursorX, Math.addExact(outerWidth, GAP_BLOCKS));
-            rowDepth = Math.max(rowDepth, outerLength);
-            maxX = Math.max(maxX, Math.addExact(outerX, outerWidth));
-            maxZ = Math.max(maxZ, Math.addExact(outerZ, outerLength));
+        // Keepout cells represent the schematic footprint, its one-block
+        // outline, and the required inter-plot chunk. Empty plots may occupy
+        // genuine holes, but never any active plot's keepout.
+        Set<Long> occupied = new HashSet<>();
+        for (Placement placement : placements) {
+            occupy(occupied, placement.chunkX, placement.chunkZ,
+                    placement.allocationWidth, placement.allocationLength);
         }
 
-        // Center both axes so the completed catalogue occupies all four
-        // quadrants around spawn instead of growing away in one direction.
-        int shiftX = -(maxX / 2);
-        int shiftZ = -(maxZ / 2);
-        List<Slot> centered = new ArrayList<>(result.size());
-        for (Slot slot : result) {
-            centered.add(new Slot(
-                    Math.addExact(slot.x, shiftX),
-                    Math.addExact(slot.z, shiftZ),
-                    slot.width, slot.height, slot.length,
-                    slot.request, slot.unclaimed));
+        emptyTemplates.sort(Comparator
+                .comparingLong((Request r) ->
+                        (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
+                .thenComparing(r -> safe(r.stableKey)));
+
+        int fillWidth = rowWidth;
+        int maxTemplateLength = 1;
+        for (Request template : emptyTemplates) {
+            fillWidth = Math.max(fillWidth, allocationChunks(template.width));
+            maxTemplateLength = Math.max(maxTemplateLength, allocationChunks(template.length));
         }
-        return List.copyOf(centered);
+        long searchDepthLong = (long) activeMaxZ
+                + (long) (emptyTemplates.size() + 1) * (maxTemplateLength + 1L);
+        int searchDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, searchDepthLong));
+
+        // Search the already packed footprint first. Only when its real gaps
+        // are exhausted do additional empty lots extend the district below it.
+        // This preserves every populated coordinate and fills the obvious
+        // holes before growing the overall plotworld.
+        for (Request template : emptyTemplates) {
+            int allocationWidth = allocationChunks(template.width);
+            int allocationLength = allocationChunks(template.length);
+            int[] position = findPlacement(occupied, fillWidth, searchDepth,
+                    allocationWidth, allocationLength);
+            if (position == null) continue;
+
+            Placement placement = new Placement(template, position[0], position[1],
+                    allocationWidth, allocationLength);
+            placements.add(placement);
+            occupy(occupied, placement.chunkX, placement.chunkZ,
+                    placement.allocationWidth, placement.allocationLength);
+            maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+            maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
+        }
+
+        // Center in integer chunk units. Multiplication by 16 happens only
+        // after centering, so every returned plot origin remains chunk aligned.
+        int shiftChunksX = -(maxX / 2);
+        int shiftChunksZ = -(maxZ / 2);
+        List<Slot> result = new ArrayList<>(placements.size());
+        for (Placement placement : placements) {
+            int blockX = Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16);
+            int blockZ = Math.multiplyExact(Math.addExact(placement.chunkZ, shiftChunksZ), 16);
+            Request request = placement.request;
+            result.add(new Slot(blockX, blockZ,
+                    request.width, request.height, request.length,
+                    request, request.unclaimed));
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * Round a plot's extent plus its two one-block outline edges and a
+     * 16-block clear gap to whole chunks. Rounding outward is intentional:
+     * alignment takes priority over squeezing a plot between chunk boundaries.
+     */
+    private static int allocationChunks(int dimension) {
+        return Math.toIntExact(((long) dimension + 2L * BORDER_BLOCKS + GAP_BLOCKS + 15L) / 16L);
+    }
+
+    private static int[] findPlacement(Set<Long> occupied, int width, int depth,
+                                       int allocationWidth, int allocationLength) {
+        if (allocationWidth > width || allocationLength > depth) return null;
+        for (int chunkZ = 0; chunkZ <= depth - allocationLength; chunkZ++) {
+            for (int chunkX = 0; chunkX <= width - allocationWidth; chunkX++) {
+                if (occupied.contains(cellKey(chunkX, chunkZ))) continue;
+                boolean clear = true;
+                for (int dx = 0; dx < allocationWidth && clear; dx++) {
+                    for (int dz = 0; dz < allocationLength; dz++) {
+                        if (occupied.contains(cellKey(chunkX + dx, chunkZ + dz))) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if (clear) return new int[]{chunkX, chunkZ};
+            }
+        }
+        return null;
+    }
+
+    private static void occupy(Set<Long> occupied, int x, int z, int width, int length) {
+        for (int dx = 0; dx < width; dx++) {
+            for (int dz = 0; dz < length; dz++) {
+                occupied.add(cellKey(x + dx, z + dz));
+            }
+        }
+    }
+
+    private static long cellKey(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
     private static String safe(String value) {
         return value == null ? "" : value;
-    }
-
-    private static int roundUp16(int value) {
-        return Math.multiplyExact(Math.floorDiv(Math.addExact(value, 15), 16), 16);
     }
 
     private static void validateDimensions(int width, int height, int length) {
@@ -136,7 +226,7 @@ public final class SchematicPlotLayout {
         }
     }
 
-    /** Metadata used only for deterministic packing; it does not retain a clipboard. */
+    /** Metadata used only for deterministic packing; no clipboard is retained. */
     public static final class Request {
         public final String stableKey;
         public final String variantKey;
@@ -156,6 +246,23 @@ public final class SchematicPlotLayout {
             this.height = height;
             this.length = length;
             this.unclaimed = unclaimed;
+        }
+    }
+
+    private static final class Placement {
+        final Request request;
+        final int chunkX;
+        final int chunkZ;
+        final int allocationWidth;
+        final int allocationLength;
+
+        Placement(Request request, int chunkX, int chunkZ,
+                  int allocationWidth, int allocationLength) {
+            this.request = request;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.allocationWidth = allocationWidth;
+            this.allocationLength = allocationLength;
         }
     }
 
