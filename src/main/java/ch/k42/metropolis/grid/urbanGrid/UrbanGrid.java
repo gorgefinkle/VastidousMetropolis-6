@@ -3614,6 +3614,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       final Map<Long, Parcel> originalApproachParcels = new HashMap<>();
       final Map<Long, Integer> originalRouteSides = new HashMap<>();
       final Set<Long> newlyMarkedApproachCells = new HashSet<>();
+      final Set<Long> morphomosDissolveCandidates = new HashSet<>();
    }
 
    /**
@@ -4477,6 +4478,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
             CreekCrossingRollback rollback = new CreekCrossingRollback();
             this.rememberCreekRouteEdges(rollback, negative);
             this.rememberCreekRouteEdges(rollback, positive);
+            // Exact dry route footprint for a rejected-crossing dissolve.
+            for (int[] point : negative) rollback.morphomosDissolveCandidates.add(cellKey(point[0], point[1]));
+            for (int[] point : positive) rollback.morphomosDissolveCandidates.add(cellKey(point[0], point[1]));
             // Two shore-to-deck connections are part of the accepted route.
             int lowBankX = band.alongZ ? firstWet - 1 : a;
             int lowBankZ = band.alongZ ? a : firstWet - 1;
@@ -5220,6 +5224,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
    /** Roll back an entire crossing if even one of its deck runs was pruned. */
    private int rollbackRejectedCreekCrossings() {
       int undoneDecks = 0;
+      Set<Long> rejectedMorphomosCells = new HashSet<>();
+      Set<Long> stillAcceptedCrossingCells = new HashSet<>();
+      for (CreekCrossingRollback candidate : this.creekCrossingRollbacks) {
+         boolean rejected = false;
+         for (long key : candidate.deckCells) {
+            int x = (int) (key >> 32), z = (int) key;
+            if (!(this.peekParcel(x, z) instanceof BridgeParcel)) { rejected = true; break; }
+         }
+         if (!rejected) stillAcceptedCrossingCells.addAll(candidate.morphomosDissolveCandidates);
+      }
       for (CreekCrossingRollback rollback : this.creekCrossingRollbacks) {
          boolean rejected = false;
          for (long key : rollback.deckCells) {
@@ -5231,6 +5245,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
          if (!rejected) continue;
+         rejectedMorphomosCells.addAll(rollback.morphomosDissolveCandidates);
 
          // Make the crossing atomic: restore surviving deck cells too, so a
          // partially accepted multi-span route cannot leave a broken bridge.
@@ -5275,7 +5290,45 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  this.root.X, this.root.Y, undoneDecks, rollback.originalApproachParcels.size());
       }
       this.creekCrossingRollbacks.clear();
+      rejectedMorphomosCells.removeAll(stillAcceptedCrossingCells);
+      if (!rejectedMorphomosCells.isEmpty()) {
+         int dissolved = this.dissolveRejectedCrossingMorphomosCells(rejectedMorphomosCells);
+         Minions.dRiver("CREEK REJECTED CROSSING MORPHOMOS HANDOFF tile=(%d,%d) candidates=%d dissolved=%d",
+                 this.root.X, this.root.Y, rejectedMorphomosCells.size(), dissolved);
+      }
       return undoneDecks;
+   }
+
+   /** Second, bespoke Morphomos dissolve for exact dry route cells of rejected crossings. */
+   private int dissolveRejectedCrossingMorphomosCells(Set<Long> candidates) {
+      if (this.layoutRecorder != null || candidates == null || candidates.isEmpty()) return 0;
+      ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
+      WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      if (shapes == null || layout == null) return 0;
+      PlanRegions plan = shapes.regions();
+      boolean enabled = PluginConfig.isMorphomosEnabled();
+      Set<MorphomosRegion> seen = new java.util.LinkedHashSet<>();
+      int dissolved = 0;
+      for (long key : candidates) {
+         int x = (int) (key >> 32), z = (int) key;
+         int kind = layout.kindAt(x, z);
+         boolean street = kind == WorldLayout.STREET && plan.dissolvedAt(x, z);
+         if (kind != WorldLayout.BLOCK && !street) continue;
+         MorphomosRegion region = enabled ? plan.regionFor(x, z) : null;
+         if (region != null) {
+            this.creekPerimeterCells.remove(key);
+            this.creekApproachCells.remove(key);
+            this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x, z), region.getContext(), this, region));
+            seen.add(region);
+            dissolved += street ? 1 : 0;
+         } else if (street) {
+            this.creekPerimeterCells.remove(key);
+            this.creekApproachCells.remove(key);
+            this.placeGroundFallback(x, z, "rejected-creek-crossing-dissolved-street");
+         }
+      }
+      this.morphomosRegions.addAll(seen);
+      return dissolved;
    }
 
    /**
