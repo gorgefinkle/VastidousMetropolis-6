@@ -286,11 +286,17 @@ public final class CommandMetro implements CommandExecutor {
                 Operations.complete(operation);
             }
 
-            String originalFileName = config.getSchematics().stream()
-                    .filter(name -> name != null && !name.isBlank())
-                    .map(name -> new File(name).getName())
-                    .findFirst()
-                    .orElse(file.getName());
+            String originalFileName = plugin.getClipboardProvider() == null
+                    ? null : plugin.getClipboardProvider().getOriginalSchematicName(file);
+            if (originalFileName == null || originalFileName.isBlank()) {
+                List<String> configuredNames = config.getSchematics().stream()
+                        .filter(name -> name != null && !name.isBlank())
+                        .map(name -> new File(name).getName()).toList();
+                if (configuredNames.size() != 1) {
+                    throw new IOException("Cannot map this plot to one original schematic filename; refusing to assign an incorrect default save name.");
+                }
+                originalFileName = configuredNames.get(0);
+            }
             String sourceName = originalFileName.toLowerCase(Locale.ROOT).endsWith(".schem")
                     ? originalFileName.substring(0, originalFileName.length() - ".schem".length())
                     : originalFileName;
