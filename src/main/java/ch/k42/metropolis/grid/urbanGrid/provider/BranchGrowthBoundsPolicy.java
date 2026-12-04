@@ -39,7 +39,8 @@ final class BranchGrowthBoundsPolicy {
 
         int pad = Math.max(0, configuredMargin);
         if (constrainToOwnLot) {
-            return new Margins(pad, pad);
+            int boundedPad = Math.min(pad, MAX_COORDINATE_REACH);
+            return new Margins(boundedPad, boundedPad);
         }
 
         int hops = Math.max(MIN_CHAIN_LENGTH, Math.max(0, branchMaxChainLength));
