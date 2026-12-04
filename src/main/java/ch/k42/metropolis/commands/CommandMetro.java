@@ -23,8 +23,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRule;
@@ -108,9 +110,13 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         ClipboardProvider provider = plugin.getClipboardProvider();
-        List<File> schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
-        if (schematics.isEmpty()) {
-            sender.sendMessage("No imported schematics were found. Check plugins/Metropolis/cache and the WorldEdit dependency.");
+        List<File> schematics;
+        try {
+            schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
+            validateCatalogue(schematics);
+        } catch (Exception failure) {
+            sender.sendMessage("Plotworld catalogue preflight failed; no world was created: " + failure.getMessage());
+            plugin.getLogger().severe("Plotworld catalogue preflight failed: " + failure);
             return;
         }
 
@@ -139,6 +145,37 @@ public final class CommandMetro implements CommandExecutor {
         sender.sendMessage("This is a flat editing workspace: no decay, no wilderness, and no procedural terrain features.");
         teleport(sender, world);
         new CatalogueBuild(sender, world, schematics, active).runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /**
+     * Validate the entire source inventory before creating the world. A bad
+     * config, missing file, duplicate source, or unsupported format must not
+     * leave a half-built catalogue that then requires manual folder removal.
+     * Clipboard payloads are still parsed immediately before each paste so
+     * the full catalogue is never retained as a second in-memory copy.
+     */
+    private static void validateCatalogue(List<File> schematics) throws IOException {
+        if (schematics == null || schematics.isEmpty()) {
+            throw new IOException("No imported schematics were found. Check plugins/Metropolis/cache and the WorldEdit dependency.");
+        }
+
+        Set<String> seen = new HashSet<>();
+        for (File schematic : schematics) {
+            if (schematic == null || !schematic.isFile() || !schematic.canRead() || schematic.length() == 0L) {
+                throw new IOException("Missing, unreadable, or empty schematic source: " + schematic);
+            }
+            String canonical = schematic.getCanonicalPath();
+            if (!seen.add(canonical)) {
+                throw new IOException("The same original schematic was selected more than once: " + canonical);
+            }
+            if (ClipboardFormats.findByFile(schematic) == null) {
+                throw new IOException("Unsupported schematic format: " + schematic.getName());
+            }
+            File configFile = new File(schematic.getParentFile(), "CONFIG.json");
+            if (!configFile.isFile() || SchematicConfig.fromFile(configFile) == null) {
+                throw new IOException("Missing or invalid CONFIG.json beside " + schematic.getName());
+            }
+        }
     }
 
     private static void configureWorld(World world) {
