@@ -270,7 +270,7 @@ public final class MunicipalSignPlacer {
             Location chainLocation = base.clone().add(0.0, 0.5 + segment, 0.0);
             BlockDisplay chain = base.getWorld().spawn(chainLocation, BlockDisplay.class);
             created.add(chain);
-            chain.setBlock(Material.CHAIN.createBlockData());
+            chain.setBlock(Material.IRON_CHAIN.createBlockData());
             chain.setTransformation(new Transformation(
                     new Vector3f(0.375f, 0f, 0.375f), new Quaternionf(),
                     new Vector3f(0.25f, 1f, 0.25f), new Quaternionf()));
