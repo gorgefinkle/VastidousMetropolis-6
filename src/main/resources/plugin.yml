@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.63-R47-Schematic-Plotworld
+version: 0.1.64-R48-Visible-Municipal-Signs
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R47 isolated one-per-source schematic plotworld; includes R46 branch and R45 sign fixes
+description: Metropolis (1927) — R48 always-visible municipal sign assemblies and R47 schematic plotworld
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
