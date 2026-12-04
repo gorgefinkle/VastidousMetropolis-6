@@ -52,10 +52,19 @@ public class HighwayParcel extends StreetParcel {
 
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
-      this.findAndPlaceClip(generator, chunk, this.resolveRoadType());
-      // A highway lane is branch-traversable after its schematic paste attempt.
+      if (this.isPopulated()) return;
+      if (chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
+         throw new IllegalStateException("Highway parcel invoked for the wrong chunk: expected ["
+                 + this.chunkX + "," + this.chunkZ + "] but got [" + chunk.getX() + "," + chunk.getZ() + "]");
+      }
+      RoadType type = this.resolveRoadType();
+      if (!this.findAndPlaceClip(generator, chunk, type)) {
+         throw new IllegalStateException("No highway schematic could be selected for chunk ["
+                 + this.chunkX + "," + this.chunkZ + "] type=" + type);
+      }
+      // Publish branch readiness only after the schematic paste and road
+      // decoration passes have returned successfully.
       this.markPopulated();
-
    }
 
    /**
@@ -95,22 +104,31 @@ public class HighwayParcel extends StreetParcel {
       this.notifyNeighboursToRecut(generator);
    }
 
-   private void findAndPlaceClip(MetropolisGenerator generator, Chunk chunk, RoadType roadType) {
+   private boolean findAndPlaceClip(MetropolisGenerator generator, Chunk chunk, RoadType roadType) {
+      if (roadType == null) {
+         Minions.w("HIGHWAY PARCEL HAS NO RESOLVED ROAD TYPE chunk=(%d,%d)", this.chunkX, this.chunkZ);
+         return false;
+      }
       List<Clipboard> clips = this.getFits(generator.getClipboardProvider(), roadType);
       Clipboard clip = null;
       if (clips != null && clips.size() > 0) {
          clip = clips.get(this.grid.getRandom().getRandomInt(clips.size()));
       }
 
-      if (clip != null) {
-         boolean tin = roadType != null && (roadType.name().startsWith("HIGHWAY_TIN") || roadType.name().startsWith("HIGHWAY_TURNOUT_")) && !this.tinFellBack;
-         clip.paste(generator, new Cartesian2D(this.chunkX, this.chunkZ), HIGHWAY_PASTE_LEVEL - (tin ? TIN_Y_OFFSET : 0));
-         this.road = clip;
-         this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
-         this.decaySidewalk(generator, chunk, 64);
-      } else {
-         Minions.d("Haven't found any HIGHWAY schem for: " + roadType.toString());
+      if (clip == null) {
+         Minions.w("HIGHWAY SCHEMATIC SELECTION FAILED chunk=(%d,%d) type=%s candidates=%d",
+                 this.chunkX, this.chunkZ, roadType, clips == null ? 0 : clips.size());
+         return false;
       }
+
+      boolean tin = (roadType.name().startsWith("HIGHWAY_TIN")
+              || roadType.name().startsWith("HIGHWAY_TURNOUT_")) && !this.tinFellBack;
+      clip.paste(generator, new Cartesian2D(this.chunkX, this.chunkZ),
+              HIGHWAY_PASTE_LEVEL - (tin ? TIN_Y_OFFSET : 0));
+      this.road = clip;
+      this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
+      this.decaySidewalk(generator, chunk, 64);
+      return true;
    }
 
    private List<Clipboard> getFits(ClipboardProvider cprovider, RoadType type) {
