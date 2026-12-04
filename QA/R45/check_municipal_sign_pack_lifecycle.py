@@ -19,7 +19,7 @@ def must(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
-expected_version = "0.1.61-R45-Municipal-Sign-Pack-Lifecycle"
+expected_version = "0.1.62-R46-Branch-Growth-Cross-District-Reach"
 must(f"version: {expected_version}" in plugin_yml and f"<version>{expected_version}</version>" in pom,
      "plugin.yml and Maven versions must identify R45")
 must("softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]" in plugin_yml
