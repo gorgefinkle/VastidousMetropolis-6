@@ -284,6 +284,12 @@ public class MetropolisPlugin extends JavaPlugin {
       });
       cmd = this.getCommand("metro");
       if (cmd != null) cmd.setExecutor(new ch.k42.metropolis.commands.CommandMetro(this));
+      cmd = this.getCommand("metroplot");
+      if (cmd != null) {
+         ch.k42.metropolis.commands.CommandMetroPlot metroPlot = new ch.k42.metropolis.commands.CommandMetroPlot(this);
+         cmd.setExecutor(metroPlot);
+         cmd.setTabCompleter(metroPlot);
+      }
       cmd = this.getCommand("port");
       if (cmd != null) {
          ch.k42.metropolis.commands.CommandMetropolisPort port = new ch.k42.metropolis.commands.CommandMetropolisPort(this);
