@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV</version>
+    <version>0.1.60-R44-Morphomos-Corner-Road-Cleanup-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R43 flag-driven growth and stability fixes)</name>
-    <description>R43 uses population flags for branch readiness, prevents shutdown task races, and hardens municipal sign migration</description>
+    <name>Metropolis for Paper 26.2 (R44 Morphomos corner-road cleanup)</name>
+    <description>R44 corrects Morphomos corner-road ownership so same-family seams dissolve in the original planning pass</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
