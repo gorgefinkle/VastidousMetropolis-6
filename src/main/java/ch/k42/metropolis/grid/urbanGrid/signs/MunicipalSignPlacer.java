@@ -465,7 +465,7 @@ public final class MunicipalSignPlacer implements Listener {
         created.add(clamp);
         clamp.setBlock(Material.IRON_BLOCK.createBlockData());
         clamp.setTransformation(new Transformation(
-                new Vector3f(0.25f, 0.5f + mastHeight - 0.06f, 0.25f), new Quaternionf(),
+                new Vector3f(0.25f, 0.25f + mastHeight - 0.06f, 0.25f), new Quaternionf(),
                 new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
         this.configureDisplay(clamp, assembly, "post-clamp", null);
     }
