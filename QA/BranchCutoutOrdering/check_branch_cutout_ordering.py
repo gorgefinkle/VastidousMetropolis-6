@@ -95,7 +95,7 @@ highway = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayP
 bridge = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
 def method_body(text: str, signature: str) -> str:
     start = text.index(signature)
-    end = text.index("\\n   /**", start)
+    end = text.index("\n   /**", start)
     return text[start:end]
 road_populate = method_body(road, "public void populate(MetropolisGenerator generator, Chunk chunk)")
 highway_populate = method_body(highway, "public void populate(MetropolisGenerator generator, Chunk chunk)")

@@ -1,4 +1,4 @@
-name: R38 opportunistic branch queue, municipal signs and restored road baseline
+name: R39 street branch continuity, municipal signs and restored road baseline
 
 on:
   push:
@@ -49,7 +49,7 @@ jobs:
       - name: Build full Paper 26.2 plugin with Java 25
         run: mvn --batch-mode --no-transfer-progress clean package
 
-      - name: Verify branch paint waits for full target-chunk completion
+      - name: Verify continuous street-crossing branch readiness, cutouts, and full target-chunk completion
         run: |
           set -euo pipefail
           java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchPaintLifecycleProbe
@@ -65,9 +65,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.jar"
-          RELEASE_ZIP="target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip"
-          SOURCE_ZIP="target/Metropolis_R38_Opportunistic_Branch_Queue_Source.zip"
+          JAR="target/Metropolis_R39_Street_Branch_Continuity_DEV.jar"
+          RELEASE_ZIP="target/Metropolis_R39_Street_Branch_Continuity_DEV.zip"
+          SOURCE_ZIP="target/Metropolis_R39_Street_Branch_Continuity_Source.zip"
 
           test -f "$JAR"
           JAR_COUNT="$(find target -maxdepth 1 -type f -name '*.jar' | wc -l)"
@@ -77,7 +77,7 @@ jobs:
           cp "$JAR" target/release-payload/
           (cd target/release-payload && zip -q "../$(basename "$RELEASE_ZIP")" "$(basename "$JAR")")
 
-          git archive --format=zip --prefix=Metropolis_R38_Opportunistic_Branch_Queue_Source/ HEAD > "$SOURCE_ZIP"
+          git archive --format=zip --prefix=Metropolis_R39_Street_Branch_Continuity_Source/ HEAD > "$SOURCE_ZIP"
 
           python3 - <<'PY'
           import zipfile
@@ -91,7 +91,7 @@ jobs:
       - name: Upload versioned release and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis-R38-Opportunistic-Branch-Queue
+          name: Metropolis-R39-Street-Branch-Continuity
           path: |
             target/Metropolis_R38_Opportunistic_Branch_Queue_DEV.zip
             target/Metropolis_R38_Opportunistic_Branch_Queue_Source.zip
