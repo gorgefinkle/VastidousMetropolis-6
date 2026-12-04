@@ -1,0 +1,58 @@
+name: Metropolis R46 Branch Growth Cross-District Reach
+on:
+  push:
+    branches:
+      - fix/branch-growth-cross-district-reach
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Maven clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: R46 branch cross-district reach source audit
+        run: python3 QA/R46/check_branch_growth_cross_district_reach.py
+      - name: R46 calculated reach policy probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthBoundsProbe
+      - name: R45 municipal sign pack lifecycle audit
+        run: python3 QA/R45/check_municipal_sign_pack_lifecycle.py
+      - name: R44 rejected creek crossing Morphomos dissolve audit
+        run: python3 QA/R44/check_rejected_crossing_morphomos_dissolve.py
+      - name: R43 flag-driven readiness and shutdown source audit
+        run: python3 QA/R43/check_flag_driven_growth_and_shutdown.py
+      - name: R42 Blockbench municipal sign model regression
+        run: python3 QA/R42/check_blockbench_sign_model.py
+      - name: R35 municipal sign lifecycle and route-topology audit
+        run: python3 QA/R35/check_municipal_signs_source.py
+      - name: Assemble complete versioned source archive
+        run: |
+          zip -qr Metropolis_R46_Branch_Growth_Cross_District_Reach_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+      - name: Assemble exact two-file development package
+        run: |
+          mkdir -p package
+          cp target/Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV.jar package/Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV.jar
+          cp Metropolis_R46_Branch_Growth_Cross_District_Reach_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV_PACKAGE.zip ./*)
+          unzip -t Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV_PACKAGE.zip
+      - name: Upload R46 candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV
+          path: |
+            package/Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV.jar
+            Metropolis_R46_Branch_Growth_Cross_District_Reach_SOURCE.zip
+            Metropolis_R46_Branch_Growth_Cross_District_Reach_DEV_PACKAGE.zip
+          if-no-files-found: error
+          retention-days: 14
