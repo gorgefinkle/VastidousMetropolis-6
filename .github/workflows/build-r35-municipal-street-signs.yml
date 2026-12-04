@@ -49,6 +49,12 @@ jobs:
       - name: Build full Paper 26.2 plugin with Java 25
         run: mvn --batch-mode --no-transfer-progress clean package
 
+      - name: Verify branch paint waits for full target-chunk completion
+        run: |
+          set -euo pipefail
+          java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.provider.BranchPaintLifecycleProbe
+          python3 QA/BranchCutoutOrdering/check_branch_cutout_ordering.py
+
       - name: Verify rural boundary-road dissolution regression
         run: |
           set -euo pipefail

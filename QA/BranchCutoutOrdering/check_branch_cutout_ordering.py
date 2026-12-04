@@ -16,6 +16,12 @@ placed = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedPar
 clipboard = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 morphomos = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/MorphomosParcel.java")
 provider = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProvider.java")
+drain = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.java")
+flags = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopulationFlags.java")
+lifecycle = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopulationLifecycle.java")
+paint_plan = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchPaintPlan.java")
+generator = source("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+damage_watch = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchDamageWatch.java")
 
 # Growth remains staged on the existing per-build queue. It may be enqueued
 # only after the cutout dependency has been confirmed complete.
@@ -49,15 +55,34 @@ assert "this.hasCutoutsToward(neighbour, (StreetParcel) parcel, generator)" in p
 assert "public void onCutoutsCompleted(Parcel parcel)" in provider
 assert "public void onCutoutsCompleted(Parcel parcel)" in normal
 
-# District/parcel barriers, including streets, remain traversable. The
-# destination parcel only needs to have completed population; no street veto.
+# Parcel.isPopulated() only means its own paste ran. A chunk is available to
+# branch painting only after the full Metropolis populator path has returned.
+assert generator.index("ChunkPopulationFlags.begin(chunk") < generator.index("grid.populate(chunk);")
+assert generator.index("LodCompletionSync.changed(aWorld") < generator.index("ChunkPopulationFlags.finish(chunk")
+assert "populationSucceeded = true;" in generator
+assert "event.isNewChunk() ? (byte) 0 : (byte) 1" in flags
+assert "state.finish(success)" in flags
+
+# Build the exact footprint from every branch and branch-attached slime write.
+assert "BranchPaintPlan generateGrowth(" in branch
+assert "this.activePaintPlan.add(block.getX(), block.getY(), block.getZ())" in branch
+assert "pending.paintPlan = this.branchGrower.generateGrowth" in normal
+assert "ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey)" in normal
+assert "pending.waitingChunks.addAll(incompleteTargets);" in normal
+assert "private int commitBranchPaintPlan(" in normal
+assert "ChunkPopulationFlags.isComplete(world, cx, cz" in drain
+assert "notifyChunkPopulationComplete" in drain and "populationWaiters" in drain
+
+# Actual writes carry source origin and a persistent per-target-chunk confirmation.
+assert "BranchDamageWatch.watch(block, originChunkX, originChunkZ)" in normal
+assert "originBuildChunk=(" in damage_watch
+assert "branchPaintConfirmationKey" in normal
+assert "PersistentDataType.STRING, String.join" in normal
+
+# Existing street/district traversal remains untouched; only writes are deferred.
 assert "return this.isPopulatedNeighbourParcel(ctx.grid, point.x, point.z);" in normal
 assert "return neighbour != null && neighbour.isPopulated();" in normal
-assert "private boolean isPastedNeighbourBuilding" not in normal
-
-# Do not reinstate the rejected whole-candidate transaction. Cutout ordering
-# is the repair; branch centreline placement itself remains non-atomic.
 assert "private void commitBranchGeometry" in branch
 assert "private boolean commitBranchGeometry" not in branch
 
-print("PASS: branch growth waits for exact reciprocal cutout pairs; populated road/district crossings remain legal; no whole-branch rejection.")
+print("PASS: branch plans wait for every actual target chunk; confirmed writes retain origin and destination markers.")

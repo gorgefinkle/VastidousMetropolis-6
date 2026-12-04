@@ -43,6 +43,10 @@ public final class BranchDamageWatch {
    }
 
    public static void watch(Block block) {
+      watch(block, Integer.MIN_VALUE, Integer.MIN_VALUE);
+   }
+
+   public static void watch(Block block, int originChunkX, int originChunkZ) {
       if (!PluginConfig.isBranchDamageDebugEnabled() || block == null) return;
       UUID wid = block.getWorld().getUID();
       Map<Long, Entry> world = positions.get(wid);
@@ -50,7 +54,7 @@ public final class BranchDamageWatch {
       long pos = position(block.getX(), block.getY(), block.getZ());
       Entry prev = world.get(pos);
       if (prev != null) drop(prev);
-      Entry entry = new Entry(block);
+      Entry entry = new Entry(block, originChunkX, originChunkZ);
       world.put(pos, entry);
       Map<Long, List<Entry>> byChunk = chunks.get(wid);
       if (byChunk == null) { byChunk = new HashMap<Long, List<Entry>>(); chunks.put(wid, byChunk); }
@@ -132,7 +136,8 @@ public final class BranchDamageWatch {
       Block block = world.getBlockAt(e.x, e.y, e.z);
       if (block.getType() == e.material && block.getBlockData().getAsString().equals(e.blockData)) return false;
       String writer = e.candidateWriter == null ? "UNKNOWN (unintercepted writer)" : e.candidateWriter + " (candidate write, not proven final writer)";
-      Minions.dBranchDamageDetail("world=" + world.getName() + " x=" + e.x + " y=" + e.y + " z=" + e.z
+      Minions.dBranchDamageDetail("world=" + world.getName() + " originBuildChunk=("
+              + e.originChunkX + "," + e.originChunkZ + ") x=" + e.x + " y=" + e.y + " z=" + e.z
               + " expected=" + e.material + ":" + e.blockData
               + " found=" + block.getType() + ":" + block.getBlockData().getAsString()
               + " firstDetectedAfter=" + stage + " writer=" + writer
@@ -205,14 +210,16 @@ public final class BranchDamageWatch {
 
    private static final class Entry {
       final UUID worldId;
-      final int x, y, z, materialId;
+      final int x, y, z, materialId, originChunkX, originChunkZ;
       final byte data;
       final org.bukkit.Material material;
       final String blockData;
       boolean active = true;
       String candidateWriter, writerStack;
-      Entry(Block b) {
+      Entry(Block b, int originChunkX, int originChunkZ) {
          worldId = b.getWorld().getUID(); x = b.getX(); y = b.getY(); z = b.getZ();
+         this.originChunkX = originChunkX;
+         this.originChunkZ = originChunkZ;
          material = b.getType(); blockData = b.getBlockData().getAsString();
          // Legacy IDs are retained only for recording the old queued-write hooks; live checks use full BlockData.
          materialId = -1; data = 0;

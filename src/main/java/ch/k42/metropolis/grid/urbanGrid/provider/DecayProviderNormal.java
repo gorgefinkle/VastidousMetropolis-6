@@ -30,9 +30,13 @@ import java.util.Random;
 import java.lang.ref.WeakReference;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.scheduler.BukkitTask;
@@ -91,6 +95,8 @@ public class DecayProviderNormal extends DecayProvider {
    }
 
    private final DecayProviderBranch branchGrower;
+   private final NamespacedKey populationCompleteKey;
+   private final NamespacedKey branchPaintConfirmationKey;
    private int readyGrowthBuilds;
    private long retainedSupportHitCount;
    private long retainedSupportBufferBytes;
@@ -107,6 +113,8 @@ public class DecayProviderNormal extends DecayProvider {
    public DecayProviderNormal(MetropolisGenerator generator, Random random) {
       super(generator, random);
       this.branchGrower = new DecayProviderBranch(this, random);
+      this.populationCompleteKey = ChunkPopulationFlags.key(generator.getPlugin());
+      this.branchPaintConfirmationKey = new NamespacedKey(generator.getPlugin(), "branch_paint_confirm_v1");
    }
 
    @Override
@@ -189,9 +197,11 @@ public class DecayProviderNormal extends DecayProvider {
       this.markGrowthWaiting(pending);
       this.retainedSupportHitCount = Math.max(0L,
               this.retainedSupportHitCount - pending.supportHits.size());
+      long paintBytes = pending.paintPlan == null ? 0L : pending.paintPlan.retainedBytes();
       this.retainedSupportBufferBytes = Math.max(0L,
-              this.retainedSupportBufferBytes - pending.supportHits.retainedBytes());
+              this.retainedSupportBufferBytes - pending.supportHits.retainedBytes() - paintBytes);
       pending.supportHits.releaseStorage();
+      if (pending.paintPlan != null) pending.paintPlan.releaseStorage();
       this.reportPendingGrowthWork();
    }
 
@@ -388,7 +398,9 @@ public class DecayProviderNormal extends DecayProvider {
          // pass's own growth right now, nothing cached, nothing to wait
          // on).
          Minions.dNode("[BUILD][FALLBACK] no grid/parcel identity for this decay pass -- running its growth immediately instead of caching it.");
-         this.branchGrower.generateGrowth(world, options, ctx);
+         BranchPaintPlan plan = this.branchGrower.generateGrowth(world, options, ctx);
+         this.commitBranchPaintPlan(world, plan, x1 >> 4, z1 >> 4, false);
+         if (plan != null) plan.releaseStorage();
          for (int i = 0; i < ctx.supportHits.size(); i++) {
              this.addVines(world.getBlockAt(ctx.supportHits.x(i), ctx.supportHits.y(i), ctx.supportHits.z(i)),
                      options, ctx.supportHits.decayed(i));
@@ -424,6 +436,7 @@ public class DecayProviderNormal extends DecayProvider {
       boolean growthReady;
       boolean cutoutsReady;
       boolean readyCounted;
+      BranchPaintPlan paintPlan;
       final Set<Long> waitingChunks = new HashSet<>();
    }
 
@@ -609,51 +622,183 @@ public class DecayProviderNormal extends DecayProvider {
    /** Called by BranchGrowthDrain through reflection; restored R30ea semantics. */
    private void flushBuildNow(Parcel build, PendingBuild pending) {
       if (!pending.growthReady || pending.world == null) return;
-      Set<Long> missing = missingGrowthChunks(pending.world, pending.supportHits);
-      if (!missing.isEmpty()) {
-         this.markGrowthWaiting(pending);
-         this.clearGrowthWait(build, pending);
-         for (long chunkKey : missing) {
-            pending.waitingChunks.add(chunkKey);
-            this.growthWaitingForChunk.computeIfAbsent(chunkKey,
-                    ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(build);
+
+      if (pending.paintPlan == null) {
+         Set<Long> incompleteSupport = missingGrowthChunks(
+                 pending.world, pending.supportHits, this.populationCompleteKey);
+         if (!incompleteSupport.isEmpty()) {
+            this.markGrowthWaiting(pending);
+            this.clearGrowthWait(build, pending);
+            for (long chunkKey : incompleteSupport) {
+               pending.waitingChunks.add(chunkKey);
+               this.growthWaitingForChunk.computeIfAbsent(chunkKey,
+                       ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(build);
+            }
+            Minions.dNodeVerbose("[BUILD][DEFER] %s -- %d source/support chunks are not population-complete; preserving %d candidates.",
+                    this.describeBuild(build), incompleteSupport.size(), pending.supportHits.size());
+            this.reportPendingGrowthWork();
+            return;
          }
-         Minions.dNodeVerbose("[BUILD][DEFER] %s -- %d support chunks unloaded; preserving %d packed candidates.",
-                 this.describeBuild(build), missing.size(), pending.supportHits.size());
+
+         this.clearGrowthWait(build, pending);
+         this.markGrowthReady(pending);
+         if (pending.supportHits.isEmpty()) {
+            this.removePendingBuild(build, pending);
+            return;
+         }
+
+         Ctx ctx = new Ctx();
+         ctx.supportHits = pending.supportHits;
+         ctx.footprintChunks = Math.max(1, pending.chunkArea);
+         ctx.grid = pending.grid;
+         ctx.boundsMinX = pending.boundsMinX;
+         ctx.boundsMaxX = pending.boundsMaxX;
+         ctx.boundsMinY = pending.boundsMinY;
+         ctx.boundsMaxY = pending.boundsMaxY;
+         ctx.boundsMinZ = pending.boundsMinZ;
+         ctx.boundsMaxZ = pending.boundsMaxZ;
+         Minions.dNode("[BUILD][PLAN] %s -- calculating branch geometry from %d completed source support blocks.",
+                 this.describeBuild(build), ctx.supportHits.size());
+         Ctx growthCtx = Parcel.isStreet(build) ? this.thinStreetGrowthCandidates(ctx) : ctx;
+         pending.paintPlan = this.branchGrower.generateGrowth(pending.world, pending.options, growthCtx);
+         if (pending.paintPlan != null) this.retainedSupportBufferBytes += pending.paintPlan.retainedBytes();
+      }
+
+      Set<Long> incompleteTargets = this.incompletePaintChunks(pending.world, pending.paintPlan);
+      pending.waitingChunks.clear();
+      if (!incompleteTargets.isEmpty()) {
+         this.markGrowthWaiting(pending);
+         pending.waitingChunks.addAll(incompleteTargets);
+         Minions.dNode("[BUILD][WAIT-PAINT-CHUNKS] %s -- planned=%d writes across %d chunks; %d target chunks have not completed Metropolis population.",
+                 this.describeBuild(build), pending.paintPlan.size(),
+                 pending.paintPlan.requiredChunkCount(), incompleteTargets.size());
          this.reportPendingGrowthWork();
          return;
       }
-      this.clearGrowthWait(build, pending);
+
       this.markGrowthReady(pending);
-      if (pending.supportHits.isEmpty()) {
-         this.removePendingBuild(build, pending);
+      int painted = this.commitBranchPaintPlan(pending.world, pending.paintPlan,
+              build.getChunkX(), build.getChunkZ(), true);
+      if (painted < 0) {
+         pending.waitingChunks.addAll(this.incompletePaintChunks(pending.world, pending.paintPlan));
+         this.markGrowthWaiting(pending);
          return;
       }
+      Minions.dNode("[BUILD][PAINT-COMPLETE] %s -- intended=%d confirmed=%d targetChunks=%d; all target completion flags were true.",
+              this.describeBuild(build), pending.paintPlan.size(), painted,
+              pending.paintPlan.requiredChunkCount());
 
-      Ctx ctx = new Ctx();
-      ctx.supportHits = pending.supportHits;
-      ctx.footprintChunks = Math.max(1, pending.chunkArea);
-      ctx.grid = pending.grid;
-      ctx.boundsMinX = pending.boundsMinX;
-      ctx.boundsMaxX = pending.boundsMaxX;
-      ctx.boundsMinY = pending.boundsMinY;
-      ctx.boundsMaxY = pending.boundsMaxY;
-      ctx.boundsMinZ = pending.boundsMinZ;
-      ctx.boundsMaxZ = pending.boundsMaxZ;
-      Minions.dNode("[BUILD][FLUSH] %s -- compact supportHits=%d chunkArea=%d",
-              this.describeBuild(build), ctx.supportHits.size(), pending.chunkArea);
-      Ctx growthCtx = Parcel.isStreet(build) ? this.thinStreetGrowthCandidates(ctx) : ctx;
-      this.branchGrower.generateGrowth(pending.world, pending.options, growthCtx);
-      for (int i = 0; i < ctx.supportHits.size(); i++) {
+      for (int i = 0; i < pending.supportHits.size(); i++) {
          this.addVines(pending.world.getBlockAt(
-                 ctx.supportHits.x(i), ctx.supportHits.y(i), ctx.supportHits.z(i)),
-                 pending.options, ctx.supportHits.decayed(i));
+                 pending.supportHits.x(i), pending.supportHits.y(i), pending.supportHits.z(i)),
+                 pending.options, pending.supportHits.decayed(i));
       }
-      this.refreshChunksInBounds(pending.world, ctx);
+      Ctx refresh = new Ctx();
+      refresh.boundsMinX = pending.boundsMinX;
+      refresh.boundsMaxX = pending.boundsMaxX;
+      refresh.boundsMinZ = pending.boundsMinZ;
+      refresh.boundsMaxZ = pending.boundsMaxZ;
+      this.refreshChunksInBounds(pending.world, refresh);
       this.removePendingBuild(build, pending);
    }
 
-   static Set<Long> missingGrowthChunks(World world, BranchSupportBuffer supportHits) {
+   private Set<Long> incompletePaintChunks(World world, BranchPaintPlan plan) {
+      Set<Long> incomplete = new HashSet<>();
+      if (world == null || plan == null || plan.isEmpty()) return incomplete;
+      for (long key : plan.requiredChunks()) {
+         int chunkX = (int) (key >> 32);
+         int chunkZ = (int) key;
+         if (!ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey)) {
+            incomplete.add(key);
+         }
+      }
+      return incomplete;
+   }
+
+   private int commitBranchPaintPlan(World world, BranchPaintPlan plan,
+                                     int originChunkX, int originChunkZ,
+                                     boolean requirePopulationComplete) {
+      if (world == null || plan == null || plan.isEmpty()) return 0;
+      if (requirePopulationComplete && !this.incompletePaintChunks(world, plan).isEmpty()) return -1;
+
+      Map<Long, int[]> outcomes = new HashMap<>();
+      for (Map.Entry<Long, Integer> entry : plan.plannedByChunk().entrySet()) {
+         int[] counts = new int[4]; // intended, confirmed, occupied, unavailable
+         counts[0] = entry.getValue();
+         outcomes.put(entry.getKey(), counts);
+      }
+
+      BranchSupportBuffer blocks = plan.blocks();
+      int painted = 0;
+      for (int i = 0; i < blocks.size(); i++) {
+         int x = blocks.x(i), y = blocks.y(i), z = blocks.z(i);
+         int chunkX = x >> 4, chunkZ = z >> 4;
+         long key = BranchPaintPlan.chunkKey(chunkX, chunkZ);
+         int[] counts = outcomes.get(key);
+         if (counts == null) {
+            counts = new int[4];
+            counts[0] = 1;
+            outcomes.put(key, counts);
+         }
+         if (!world.isChunkLoaded(chunkX, chunkZ)
+                 || requirePopulationComplete
+                 && !ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey)) {
+            counts[3]++;
+            continue;
+         }
+         Block block = world.getBlockAt(x, y, z);
+         if (!block.isEmpty()) {
+            counts[2]++;
+            continue;
+         }
+         this.placeLeaf(block);
+         if (block.isEmpty()) {
+            counts[3]++;
+            continue;
+         }
+         BranchDamageWatch.watch(block, originChunkX, originChunkZ);
+         counts[1]++;
+         painted++;
+      }
+
+      long now = System.currentTimeMillis();
+      for (Map.Entry<Long, int[]> entry : outcomes.entrySet()) {
+         int chunkX = (int) (entry.getKey() >> 32);
+         int chunkZ = (int) (long) entry.getKey();
+         int[] counts = entry.getValue();
+         if (world.isChunkLoaded(chunkX, chunkZ)) {
+            Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+            String prior = chunk.getPersistentDataContainer().get(
+                    this.branchPaintConfirmationKey, PersistentDataType.STRING);
+            String record = "origin=" + originChunkX + "," + originChunkZ
+                    + ";planned=" + counts[0]
+                    + ";painted=" + counts[1]
+                    + ";occupied=" + counts[2]
+                    + ";unavailable=" + counts[3]
+                    + ";complete=" + requirePopulationComplete
+                    + ";epochMs=" + now;
+            List<String> records = new ArrayList<>();
+            if (prior != null && !prior.isBlank()) {
+               for (String line : prior.split("\\n")) if (!line.isBlank()) records.add(line);
+            }
+            records.add(record);
+            while (records.size() > 16) records.remove(0);
+            chunk.getPersistentDataContainer().set(this.branchPaintConfirmationKey,
+                    PersistentDataType.STRING, String.join("\\n", records));
+            world.refreshChunk(chunkX, chunkZ);
+            LodCompletionSync.changed(world, chunkX, chunkZ);
+         }
+         Minions.dBranchDamage("[BRANCH-PAINT-CONFIRM] originChunk=("
+                 + originChunkX + "," + originChunkZ + ") targetChunk=("
+                 + chunkX + "," + chunkZ + ") planned=" + counts[0]
+                 + " painted=" + counts[1] + " occupied=" + counts[2]
+                 + " unavailable=" + counts[3] + " complete=" + requirePopulationComplete);
+      }
+      return painted;
+   }
+
+   static Set<Long> missingGrowthChunks(World world, BranchSupportBuffer supportHits,
+                                        NamespacedKey populationCompleteKey) {
       Set<Long> missing = new HashSet<>();
       if (world == null) return missing;
       Set<Long> examined = new HashSet<>();
@@ -661,11 +806,13 @@ public class DecayProviderNormal extends DecayProvider {
          int chunkX = supportHits.x(i) >> 4;
          int chunkZ = supportHits.z(i) >> 4;
          long key = growthChunkKey(chunkX, chunkZ);
-         if (examined.add(key) && !world.isChunkLoaded(chunkX, chunkZ)) missing.add(key);
+         if (examined.add(key)
+                 && !ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, populationCompleteKey)) {
+            missing.add(key);
+         }
       }
       return missing;
    }
-
 
 
    /**
@@ -818,9 +965,9 @@ public class DecayProviderNormal extends DecayProvider {
     * The collector above indexes exact world cells. Coordinate keys survive
     * replacement of provisional parcel objects before the final paste.
     */
-   void trySeedSlime(Block anchor, DecayOption options, Ctx ctx) {
+   void trySeedSlime(Block anchor, DecayOption options, Ctx ctx, Consumer<Block> paint) {
       if (anchor.isEmpty()) {
-         this.placeLeaf(anchor);
+         paint.accept(anchor);
       }
 
       BlockFace startDir = this.pickSlimeDirection(anchor, this.hasAdjacentSupport(anchor), 0);
@@ -828,10 +975,12 @@ public class DecayProviderNormal extends DecayProvider {
          return;
       }
       int thickness = this.randomInt(PluginConfig.getSlimeMinThickness(), PluginConfig.getSlimeMaxThicknessHorizontal());
-      this.slimeWalk(anchor.getRelative(startDir), options, PluginConfig.getSlimeMaxLength(), startDir, 0, thickness, ctx);
+      this.slimeWalk(anchor.getRelative(startDir), options, PluginConfig.getSlimeMaxLength(),
+              startDir, 0, thickness, ctx, paint);
    }
 
-   private void slimeWalk(Block block, DecayOption options, int depth, BlockFace direction, int climbHeight, int thickness, Ctx ctx) {
+   private void slimeWalk(Block block, DecayOption options, int depth, BlockFace direction,
+                          int climbHeight, int thickness, Ctx ctx, Consumer<Block> paint) {
       if (depth <= 0) {
          return;
       }
@@ -852,8 +1001,8 @@ public class DecayProviderNormal extends DecayProvider {
          return;
       }
 
-      this.placeLeaf(block);
-      this.applySlimeThickness(block, thickness, direction);
+      paint.accept(block);
+      this.applySlimeThickness(block, thickness, direction, paint);
 
       int nextClimb = (direction == BlockFace.UP) ? climbHeight + 1 : 0;
       BlockFace nextDir = direction;
@@ -872,12 +1021,12 @@ public class DecayProviderNormal extends DecayProvider {
       int nextThickness = this.wiggleThickness(thickness, PluginConfig.getSlimeMinThickness(), PluginConfig.getSlimeMaxThicknessHorizontal(),
               PluginConfig.getSlimeThicknessChangeChancePercent());
 
-      this.slimeWalk(block.getRelative(nextDir), options, depth - 1, nextDir, nextClimb, nextThickness, ctx);
+      this.slimeWalk(block.getRelative(nextDir), options, depth - 1, nextDir, nextClimb, nextThickness, ctx, paint);
 
       if (this.random.nextDouble() < PluginConfig.getSlimeBranchChancePercent() / 100.0) {
          BlockFace branchDir = this.pickSlimeDirection(block, wallAdjacent, 0);
          if (branchDir != null) {
-            this.slimeWalk(block.getRelative(branchDir), options, depth / 2, branchDir, 0, thickness, ctx);
+            this.slimeWalk(block.getRelative(branchDir), options, depth / 2, branchDir, 0, thickness, ctx, paint);
          }
       }
    }
@@ -935,7 +1084,7 @@ public class DecayProviderNormal extends DecayProvider {
       return true;
    }
 
-   private void applySlimeThickness(Block block, int thickness, BlockFace travelDirection) {
+   private void applySlimeThickness(Block block, int thickness, BlockFace travelDirection, Consumer<Block> paint) {
       if (thickness > 1) {
          List<BlockFace> perpendicular = new ArrayList<>();
          for (BlockFace face : HORIZONTAL_FACES) {
@@ -948,7 +1097,7 @@ public class DecayProviderNormal extends DecayProvider {
          for (int i = 0; i < extra; i++) {
             Block n = this.safeRelative(block, perpendicular.get(i));
             if (n != null && n.isEmpty() && this.isOutdoors(n)) {
-               this.placeLeaf(n);
+               paint.accept(n);
             }
          }
       }
@@ -956,7 +1105,7 @@ public class DecayProviderNormal extends DecayProvider {
       if (PluginConfig.getSlimeMaxThicknessVertical() > 1 && this.random.nextDouble() < 0.15) {
          Block up = block.getRelative(BlockFace.UP);
          if (up.isEmpty() && this.isOutdoors(up)) {
-            this.placeLeaf(up);
+            paint.accept(up);
          }
       }
    }

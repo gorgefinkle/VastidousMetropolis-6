@@ -92,6 +92,7 @@ final class DecayProviderBranch {
 
     private final DecayProviderNormal owner;
     private final Random random;
+    private BranchPaintPlan activePaintPlan;
 
     DecayProviderBranch(DecayProviderNormal owner, Random random) {
         this.owner = owner;
@@ -126,9 +127,13 @@ final class DecayProviderBranch {
         }
     }
 
-    void generateGrowth(World world, DecayOption options, Ctx ctx) {
+    BranchPaintPlan generateGrowth(World world, DecayOption options, Ctx ctx) {
+        BranchPaintPlan paintPlan = new BranchPaintPlan();
+        BranchPaintPlan previousPlan = this.activePaintPlan;
+        this.activePaintPlan = paintPlan;
+        try {
         if (PluginConfig.getMasterBranchIntensity() <= 0 || options.getLeavesScale() <= 0) {
-            return;
+            return paintPlan;
         }
 
         // Building components are computed ONCE, up front, straight from the
@@ -141,13 +146,13 @@ final class DecayProviderBranch {
         // meaningless for it.
         List<GNode> rawCandidatePoints = this.collectRawGrowthCandidates(world, ctx);
         if (rawCandidatePoints.isEmpty()) {
-            return;
+            return paintPlan;
         }
         Map<Long, Integer> cellComponents = this.buildCellComponents(rawCandidatePoints);
 
         List<GNode> candidatePoints = this.sampleGrowthCandidates(rawCandidatePoints, cellComponents);
         if (candidatePoints.isEmpty()) {
-            return;
+            return paintPlan;
         }
 
         int units = this.computeGrowthUnits(cellComponents);
@@ -181,7 +186,7 @@ final class DecayProviderBranch {
         Minions.dNode("growth branch budget: candidates=%d units=%d candidatesPerUnit=%d effectiveMax=%d target=%d",
                 candidatePoints.size(), units, candidatesPerUnit, effectiveMaxBranchCount, target);
         if (target <= 0) {
-            return;
+            return paintPlan;
         }
 
         // Every seed comes from upperPool -- still picked per-building and
@@ -323,7 +328,12 @@ final class DecayProviderBranch {
         }
 
         for (Block anchor : branchAnchors) {
-            this.owner.trySeedSlime(anchor, options, ctx);
+            paintPlan.requireChunk(anchor.getX() >> 4, anchor.getZ() >> 4);
+            this.owner.trySeedSlime(anchor, options, ctx, this::placeTrackedBranchLeaf);
+        }
+        return paintPlan;
+        } finally {
+            this.activePaintPlan = previousPlan;
         }
     }
 
@@ -648,6 +658,10 @@ final class DecayProviderBranch {
     }
 
     private void placeTrackedBranchLeaf(Block block) {
+        if (this.activePaintPlan != null) {
+            this.activePaintPlan.add(block.getX(), block.getY(), block.getZ());
+            return;
+        }
         this.owner.placeLeaf(block);
         BranchDamageWatch.watch(block);
     }

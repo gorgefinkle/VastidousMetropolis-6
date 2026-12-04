@@ -11,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -57,6 +58,7 @@ public final class BranchGrowthDrain implements Runnable {
     // Bukkit chunk tickets are plugin-scoped, not job-scoped. Reference-count
     // shared chunks so completing one build cannot release another build's pin.
     private final IdentityHashMap<World, Map<Long, Integer>> ticketReferences = new IdentityHashMap<>();
+    private final Map<UUID, BranchGrowthWaitIndex<Job>> populationWaiters = new HashMap<>();
     private Method flushMethod;
     private Field pendingField;
     private Field waitingField;
@@ -138,6 +140,7 @@ public final class BranchGrowthDrain implements Runnable {
     }
 
     private void queueReady(Job job, boolean front) {
+        this.clearPopulationWait(job);
         if (job.queued) {
             if (front) {
                 rotation.remove(job);
@@ -158,13 +161,39 @@ public final class BranchGrowthDrain implements Runnable {
         else rotation.addLast(job);
     }
 
-    private void park(Job job) {
+    private void park(Job job, World world, Set<Long> waiting) {
         job.queued = false;
         job.parked = true;
-        // Jobs can also arrive here after a staged-load retry cooldown. Always
-        // ensure a parked job has one expiry wakeup so it cannot retain tickets
-        // forever if its last dependency never produces a ChunkLoadEvent.
+        this.clearPopulationWait(job);
+        if (world != null && waiting != null && !waiting.isEmpty()) {
+            this.populationWaiters.computeIfAbsent(world.getUID(), ignored -> new BranchGrowthWaitIndex<>())
+                    .register(job, waiting);
+        }
         scheduleStagingExpiry(job);
+    }
+
+    private void clearPopulationWait(Job job) {
+        var iterator = this.populationWaiters.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, BranchGrowthWaitIndex<Job>> entry = iterator.next();
+            entry.getValue().clear(job);
+            if (entry.getValue().waiterCount() == 0) iterator.remove();
+        }
+    }
+
+    /** Wake only jobs waiting for this chunk; perform queue mutations on the server thread. */
+    public static void notifyChunkPopulationComplete(World world, int chunkX, int chunkZ) {
+        BranchGrowthDrain current = instance;
+        if (current == null || world == null || !current.plugin.isEnabled()) return;
+        current.plugin.getServer().getScheduler().runTask(current.plugin, () -> {
+            if (instance != current || !current.plugin.isEnabled()) return;
+            BranchGrowthWaitIndex<Job> index = current.populationWaiters.get(world.getUID());
+            if (index == null) return;
+            long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
+            for (Job job : index.waitingForCell(key)) {
+                if (current.isCurrentJob(job)) current.completedLoadSignals.add(job);
+            }
+        });
     }
 
     private void scheduleStagingExpiry(Job job) {
@@ -177,7 +206,9 @@ public final class BranchGrowthDrain implements Runnable {
     private boolean allWaitingChunksRetained(Job job, World world, Set<Long> waiting) {
         for (long key : waiting) {
             int cx = (int) (key >> 32), cz = (int) key;
-            if (!world.isChunkLoaded(cx, cz) || !job.retained.contains(key)) return false;
+            if (!world.isChunkLoaded(cx, cz) || !job.retained.contains(key)
+                    || !ChunkPopulationFlags.isComplete(world, cx, cz,
+                    ChunkPopulationFlags.key(plugin))) return false;
         }
         return true;
     }
@@ -256,6 +287,7 @@ public final class BranchGrowthDrain implements Runnable {
     }
 
     private void complete(Job job) {
+        this.clearPopulationWait(job);
         release(job);
         IdentityHashMap<Object, Job> ownersJobs = jobs.get(job.owner);
         if (ownersJobs != null) {
@@ -446,9 +478,9 @@ public final class BranchGrowthDrain implements Runnable {
                         job.retryAt = tick + RETRY_TICKS;
                     }
                     if (!allWaitingChunksRetained(job, w, waiting)) {
-                        // Park, do not rescan this job every tick. A matching
-                        // ChunkLoadEvent wakes it directly into the ready deque.
-                        park(job);
+                        // Wait until the exact dependency chunk has completed
+                        // the full Metropolis population sequence.
+                        park(job, w, waiting);
                         continue;
                     }
                 }
@@ -471,7 +503,7 @@ public final class BranchGrowthDrain implements Runnable {
                         job.retryAt = tick + RETRY_TICKS;
                     }
                     if (allWaitingChunksRetained(job, w, afterFlush)) queueReady(job, true);
-                    else park(job);
+                    else park(job, w, afterFlush);
                 } else {
                     job.retryAt = tick + RETRY_TICKS;
                     queueReady(job, false);
@@ -498,6 +530,7 @@ public final class BranchGrowthDrain implements Runnable {
             for (Job job : map.values()) release(job);
         }
         jobs.clear();
+        populationWaiters.clear();
         rotation.clear();
         stagingExpiries.clear();
         pendingJobs = 0;
