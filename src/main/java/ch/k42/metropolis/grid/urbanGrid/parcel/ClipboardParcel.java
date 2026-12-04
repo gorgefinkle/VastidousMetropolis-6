@@ -152,6 +152,7 @@ public class ClipboardParcel extends Parcel {
          return;
       }
       if (chunk.getX() == this.chunkX && chunk.getZ() == this.chunkZ) {
+         if (this.isPopulated()) return;
          if (this.clipboard == null) { this.markPopulated(); return; }
          this.clipboard.paste(generator, new Cartesian2D(this.chunkX, this.chunkZ), this.effectiveBuildHeight());
          this.markPopulated();
