@@ -26,7 +26,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
@@ -59,13 +58,15 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey kindKey;
     private final NamespacedKey frontLineKeys[] = new NamespacedKey[4];
     private final NamespacedKey backLineKeys[] = new NamespacedKey[4];
-    private final Key roadItemModel = Key.key("metropolis", "road_sign");
-    private final Key highwayItemModel = Key.key("metropolis", "highway_sign");
+    private final NamespacedKey roadItemModel;
+    private final NamespacedKey highwayItemModel;
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.ownerKey = new NamespacedKey(plugin, "municipal_sign_block_owner");
         this.kindKey = new NamespacedKey(plugin, "municipal_sign_block_type");
+        this.roadItemModel = new NamespacedKey(plugin, "road_sign");
+        this.highwayItemModel = new NamespacedKey(plugin, "highway_sign");
         for (int i = 0; i < 4; i++) {
             this.frontLineKeys[i] = new NamespacedKey(plugin, "municipal_sign_front_" + i);
             this.backLineKeys[i] = new NamespacedKey(plugin, "municipal_sign_back_" + i);
