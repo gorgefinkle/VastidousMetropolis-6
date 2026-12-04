@@ -22,7 +22,9 @@ helper = decay[decay.index("private boolean isPopulationCompleteNeighbourChunk")
 assert "ChunkPopulationFlags.isComplete" in helper
 assert "grid.peekParcel" not in helper and "grid.getParcel" not in helper
 assert "incompleteChunks.add(key)" in helper
-assert "neighbourChunkReadiness" in helper
+assert "neighbourChunkReadiness" in decay
+assert "readinessCache.get(key)" in helper
+assert "incompleteChunks.contains(key)" in helper
 assert "deferForPopulationFlags" in decay
 assert "pending.waitingChunks.addAll(chunkKeys)" in decay
 assert "notifyChunkPopulationComplete" in flags and "ChunkPopulationFlags.isComplete" in drain

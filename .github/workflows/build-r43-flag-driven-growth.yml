@@ -61,7 +61,7 @@ jobs:
           cp Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip package/
           (cd package && zip -q ../Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip ./*)
           unzip -Z1 Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip | sort > package-files.txt
-          printf '%s\\n' \
+          printf '%s\n' \
             Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV.jar \
             Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip | sort > expected-files.txt
           diff -u expected-files.txt package-files.txt
