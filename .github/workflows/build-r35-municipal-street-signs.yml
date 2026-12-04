@@ -93,7 +93,7 @@ jobs:
         with:
           name: Metropolis-R40-Bilateral-Road-Dissolution
           path: |
-            target/Metropolis_R39_Street_Branch_Continuity_DEV.zip
-            target/Metropolis_R39_Street_Branch_Continuity_Source.zip
+            target/Metropolis_R40_Bilateral_Road_Dissolution_DEV.zip
+            target/Metropolis_R40_Bilateral_Road_Dissolution_Source.zip
           if-no-files-found: error
           compression-level: 0
