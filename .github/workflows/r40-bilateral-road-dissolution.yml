@@ -45,7 +45,7 @@ jobs:
 
       - name: Verify embedded plugin version
         run: |
-          expected='0.1.57-R42-Blockbench-Municipal-Sign-Model-DEV'
+          expected='0.1.58-R42-Blockbench-Municipal-Sign-Model-DEV'
           actual="$(unzip -p target/Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV.jar plugin.yml | sed -n 's/^version: //p')"
           test "$actual" = "$expected"
           echo "Embedded plugin version: $actual"
