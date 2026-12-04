@@ -66,6 +66,10 @@ public class MetropolisPlugin extends JavaPlugin {
       return this.municipalSignPlacer;
    }
 
+   public ClipboardProvider getClipboardProvider() {
+      return this.clipboardProvider;
+   }
+
    public MetropolisBuildFlagExporter getBuildFlagExporter() {
       return this.buildFlagExporter;
    }
@@ -278,6 +282,8 @@ public class MetropolisPlugin extends JavaPlugin {
          cityNameExporter.exportExisting(this, world, sender);
          return true;
       });
+      cmd = this.getCommand("metro");
+      if (cmd != null) cmd.setExecutor(new ch.k42.metropolis.commands.CommandMetro(this));
       cmd = this.getCommand("port");
       if (cmd != null) {
          ch.k42.metropolis.commands.CommandMetropolisPort port = new ch.k42.metropolis.commands.CommandMetropolisPort(this);
