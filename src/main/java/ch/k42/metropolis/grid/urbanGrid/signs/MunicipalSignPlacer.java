@@ -4,6 +4,7 @@ import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
+import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import ch.k42.metropolis.plugin.ResourcePackContribution;
 import java.util.ArrayList;
@@ -145,6 +146,29 @@ public final class MunicipalSignPlacer implements Listener {
         // immediately on upgrade, even when the chunk is not repopulated yet.
         this.removeLegacyNoteBlockCarriers(event.getChunk());
         this.expandMunicipalSignHitboxes(event.getChunk(), event.isNewChunk());
+
+        // R44 could skip complete sign assemblies while ResourcePackManager was still
+        // disabled during startup. Repair already-generated chunks on load as well as
+        // placing signs in the normal post-populate path, so an upgrade fixes old terrain.
+        if (!event.isNewChunk() && event.getWorld().getEnvironment() == World.Environment.NORMAL
+                && this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) {
+            Chunk loaded = event.getChunk();
+            World world = event.getWorld();
+            int chunkX = loaded.getX(), chunkZ = loaded.getZ();
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, () -> {
+                if (!this.plugin.isEnabled() || !world.isChunkLoaded(chunkX, chunkZ)) return;
+                MetropolisGenerator generator = this.plugin.generatorForWorld(world);
+                if (generator == null || generator.getGridProvider() == null) return;
+                var grid = generator.getGridProvider().getGrid(chunkX, chunkZ);
+                if (grid instanceof UrbanGrid urban) {
+                    int repaired = this.populate(loaded, urban);
+                    if (repaired > 0) {
+                        this.plugin.getLogger().info("[MUNICIPAL-SIGNS] repaired " + repaired
+                                + " sign assembly/assemblies in existing chunk " + chunkX + "," + chunkZ);
+                    }
+                }
+            }, 1L);
+        }
     }
 
     /**
