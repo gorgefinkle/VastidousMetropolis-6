@@ -654,7 +654,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private static final class PendingInput {
-        final WizardStep step;
+        WizardStep step;
         final SelectedPlot plot;
         final boolean add;
         final Set<String> contexts = new HashSet<>();
