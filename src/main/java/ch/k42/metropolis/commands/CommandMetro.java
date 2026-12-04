@@ -79,7 +79,7 @@ public final class CommandMetro implements CommandExecutor {
 
     private void startPlotworld(CommandSender sender) {
         if (building) {
-            sender.sendMessage("The schematic plotworld catalogue is already being built.");
+            sender.sendMessage("The schematic plotworld is already being built.");
             return;
         }
 
@@ -109,8 +109,8 @@ public final class CommandMetro implements CommandExecutor {
                     sender.sendMessage("The saved R52 schematic plotworld exists, but Paper could not load it. Check the server log.");
                 }
             } else {
-                sender.sendMessage("A " + PLOTWORLD_NAME + " folder already exists but its catalogue is not marked complete. "
-                        + "It was not overwritten, to protect any schematic edits. Back it up and remove that world folder before creating a fresh catalogue.");
+                sender.sendMessage("A " + PLOTWORLD_NAME + " folder already exists but its plotworld build is not marked complete. "
+                        + "It was not overwritten, to protect any schematic edits. Back it up and remove that world folder before creating a fresh plotworld.");
             }
             return;
         }
@@ -121,23 +121,23 @@ public final class CommandMetro implements CommandExecutor {
             schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
             validateCatalogue(schematics);
         } catch (Exception failure) {
-            sender.sendMessage("Plotworld catalogue preflight failed; no world was created: " + failure.getMessage());
-            plugin.getLogger().severe("Plotworld catalogue preflight failed: " + failure);
+            sender.sendMessage("Plotworld source preflight failed; no world was created: " + failure.getMessage());
+            plugin.getLogger().severe("Plotworld source preflight failed: " + failure);
             return;
         }
 
         this.building = true;
-        sender.sendMessage("Preparing the R52 schematic catalogue: measuring original plots and grouping context/variant families.");
+        sender.sendMessage("Preparing R52 plotworld placement: measuring schematic footprints and grouping context/variant families.");
         sender.sendMessage("The R51 plotworld is left untouched. R52 uses a centered square layout, one-chunk gaps, smooth-stone filler, slab borders and reserved future-build lots.");
-        new CatalogueBuild(sender, schematics).runTaskTimer(plugin, 1L, 1L);
+        new PlotworldBuild(sender, schematics).runTaskTimer(plugin, 1L, 1L);
     }
 
     /**
      * Validate the complete source inventory before creating the world. A
      * missing file, invalid config, duplicate source, or unsupported format
-     * must not leave a half-built catalogue that needs manual folder removal.
+     * must not leave a half-built plotworld that needs manual folder removal.
      * Clipboard payloads are parsed immediately before their individual paste
-     * so the full catalogue is never retained as a second in-memory copy.
+     * so all clipboard data is never retained as a second in-memory copy.
      */
     private static void validateCatalogue(List<File> schematics) throws IOException {
         if (schematics == null || schematics.isEmpty()) {
@@ -183,7 +183,7 @@ public final class CommandMetro implements CommandExecutor {
         }
     }
 
-    private final class CatalogueBuild extends org.bukkit.scheduler.BukkitRunnable {
+    private final class PlotworldBuild extends org.bukkit.scheduler.BukkitRunnable {
         private final CommandSender sender;
         private final List<File> files;
         private final List<PlotEntry> prepared = new ArrayList<>();
@@ -219,7 +219,7 @@ public final class CommandMetro implements CommandExecutor {
         private ReservedEntry currentReserved;
         private final Slab lowerBorderSlab;
 
-        private CatalogueBuild(CommandSender sender, List<File> files) {
+        private PlotworldBuild(CommandSender sender, List<File> files) {
             this.sender = sender;
             this.files = new ArrayList<>(files);
             this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
@@ -261,7 +261,7 @@ public final class CommandMetro implements CommandExecutor {
                 cancel();
                 building = false;
                 sender.sendMessage("R52 plotworld stopped safely: " + failure.getMessage()
-                        + ". The incomplete catalogue was not marked complete; no source schematics were changed.");
+                        + ". The incomplete plotworld was not marked complete; no source schematics were changed.");
                 plugin.getLogger().severe("R52 plotworld build failed: " + failure);
                 failure.printStackTrace();
                 if (world != null) writeFailureMarker(world, failure);
@@ -381,7 +381,7 @@ public final class CommandMetro implements CommandExecutor {
             configureWorld(world);
             activeMarker = new File(world.getWorldFolder(), ACTIVE_MARKER);
             Files.writeString(activeMarker.toPath(),
-                    "R52 chunk-sliced context-grouped schematic catalogue generation started\n",
+                    "R52.2 chunk-aligned grouped plotworld generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
             sender.sendMessage("Building " + PLOTWORLD_NAME + ": " + activePlots.size()
@@ -414,7 +414,7 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Fill every chunk in the catalogue's rectangular footprint. Active
+         * Fill every chunk in the plotworld's rectangular footprint. Active
          * and reserved lot pads remain stone brick; all unused columns in the
          * one-chunk separators and common areas become smooth stone.
          */
@@ -521,7 +521,7 @@ public final class CommandMetro implements CommandExecutor {
             activeIndex++;
             clearCurrentPlot();
             if (activeIndex % 10 == 0 || activeIndex == activePlots.size()) {
-                sender.sendMessage("Schematic catalogue: " + activeIndex + "/" + activePlots.size()
+                sender.sendMessage("Plotworld schematic placement: " + activeIndex + "/" + activePlots.size()
                         + " source plots placed; " + reservedPlots.size() + " future lots remain.");
             }
         }
@@ -535,7 +535,7 @@ public final class CommandMetro implements CommandExecutor {
             Region region = currentClipboard.getRegion();
             if (region.getWidth() != entry.width || region.getHeight() != entry.height
                     || region.getLength() != entry.length) {
-                throw new IOException("Schematic dimensions changed after catalogue preflight: " + entry.file.getName());
+                throw new IOException("Schematic dimensions changed after plotworld source preflight: " + entry.file.getName());
             }
             currentSourceMin = region.getMinimumPoint();
             int groundLevel = entry.config.getGroundLevelY();
@@ -781,14 +781,14 @@ public final class CommandMetro implements CommandExecutor {
                         "schematics=" + activePlots.size() + "\nunclaimed=" + reservedPlots.size() + "\n",
                         StandardCharsets.UTF_8);
             } catch (IOException e) {
-                plugin.getLogger().severe("Could not mark plotworld catalogue complete: " + e.getMessage());
+                plugin.getLogger().severe("Could not mark plotworld complete: " + e.getMessage());
                 sender.sendMessage("All placements finished, but the completion marker could not be saved. See the server log.");
                 return;
             }
             sender.sendMessage("R52 schematic plotworld complete: " + activePlots.size()
                     + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
                     + fillerChunkQueue.size() + " smooth-stone filler chunks.");
-            sender.sendMessage("The centered catalogue is saved as " + PLOTWORLD_NAME
+            sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
             teleport(sender, world);
         }
