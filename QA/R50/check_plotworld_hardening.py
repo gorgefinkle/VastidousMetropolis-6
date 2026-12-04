@@ -22,9 +22,9 @@ assert "SOUTH.schem" not in inventory
 assert "NORTH_M.schem" not in inventory
 
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
-assert "validateCatalogue(schematics)" in command
-assert command.index("validateCatalogue(schematics)") < command.index("WorldCreator creator")
-validation_start = command.index("private static void validateCatalogue")
+assert "validatePlotworldSources(schematics)" in command
+assert command.index("validatePlotworldSources(schematics)") < command.index("WorldCreator creator")
+validation_start = command.index("private static void validatePlotworldSources")
 validation_end = command.index("private static void configureWorld", validation_start)
 validation = command[validation_start:validation_end]
 assert "isFile()" in validation and "canRead()" in validation and "length() == 0L" in validation
