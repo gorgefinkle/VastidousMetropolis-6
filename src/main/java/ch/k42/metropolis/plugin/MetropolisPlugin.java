@@ -14,6 +14,9 @@ import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata;
 import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.parcel.MetropolisBuildFlagExporter;
+import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
+import ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer;
+import org.bukkit.Chunk;
 import ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthDrain;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardProvider;
@@ -47,6 +50,7 @@ public class MetropolisPlugin extends JavaPlugin {
    // R30ea field: registered at enable, flushed periodically and at shutdown.
    private CityNameExporter cityNameExporter;
    private MetropolisBuildFlagExporter buildFlagExporter;
+   private MunicipalSignPlacer municipalSignPlacer;
    private PopulatorConfig populatorConfig = new PopulatorConfig();
    private ContextConfig contextConfig = new ContextConfig();
    private ClipboardProvider clipboardProvider;
@@ -55,6 +59,10 @@ public class MetropolisPlugin extends JavaPlugin {
 
    public void recordCityChunk(World world, int x, int z, ContextType type) {
       if (this.cityNameExporter != null) this.cityNameExporter.record(world, x, z, type);
+   }
+
+   public MunicipalSignPlacer getMunicipalSignPlacer() {
+      return this.municipalSignPlacer;
    }
 
    public MetropolisBuildFlagExporter getBuildFlagExporter() {
@@ -150,6 +158,8 @@ public class MetropolisPlugin extends JavaPlugin {
       LodCompletionSync.install(this);
       this.loadJsonConfigs();
       this.loadPluginConfig();
+      ResourcePackContribution.install(this);
+      this.municipalSignPlacer = new MunicipalSignPlacer(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
       this.buildFlagExporter = new MetropolisBuildFlagExporter(this.getDataFolder().toPath(), this.getLogger());
       this.getServer().getScheduler().runTaskTimer(this, () -> this.cityNameExporter.flush(), 200L, 200L);

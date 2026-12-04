@@ -53,6 +53,9 @@ public class HighwayParcel extends StreetParcel {
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
       this.findAndPlaceClip(generator, chunk, this.resolveRoadType());
+      // A highway lane is branch-traversable after its schematic paste attempt.
+      this.markPopulated();
+
    }
 
    /**

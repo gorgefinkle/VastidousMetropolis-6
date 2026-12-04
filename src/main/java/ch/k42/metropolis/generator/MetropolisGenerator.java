@@ -57,9 +57,12 @@ import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.LimitedRegion;
 import org.bukkit.generator.WorldInfo;
+import org.bukkit.NamespacedKey;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 
 public class MetropolisGenerator extends ChunkGenerator {
    private MetropolisPlugin plugin;
+   private final NamespacedKey chunkPopulationCompleteKey;
    private Long worldSeed;
    private World world;
    private MetropolisBlockPopulator blockPopulator;
@@ -92,6 +95,7 @@ public class MetropolisGenerator extends ChunkGenerator {
    public MetropolisGenerator(MetropolisPlugin plugin, String worldName, ClipboardProvider clipboardProvider) {
       this.clipboardProvider = clipboardProvider;
       this.plugin = plugin;
+      this.chunkPopulationCompleteKey = ChunkPopulationFlags.key(plugin);
       this.worldName = worldName;
       Minions.i("Running MetropolisGenerator for world: %s", worldName);
    }
@@ -135,6 +139,7 @@ public class MetropolisGenerator extends ChunkGenerator {
       Minions.d("getDefaultPopulators: " + world.toString());
       this.world = world;
       this.worldSeed = world.getSeed();
+      ChunkPopulationFlags.register(this.plugin);
       this.announceOcean(world);
       this.announceVanilla(world);
       this.gridProvider = new GridProvider(this);
@@ -562,12 +567,17 @@ public class MetropolisGenerator extends ChunkGenerator {
 
          this.depth.set(level + 1);
          long started = System.nanoTime();
+         boolean populationSucceeded = false;
+         ChunkPopulationFlags.begin(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey);
          try {
             // The same Grid must own both phases; R30ea also notifies the city registry
             // and external LOD pipeline after completing both block-population stages.
             Grid grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
             grid.populate(chunk);
             grid.postPopulate(chunk);
+            if (grid instanceof UrbanGrid urbanGrid && MetropolisGenerator.this.plugin.getMunicipalSignPlacer() != null) {
+               MetropolisGenerator.this.plugin.getMunicipalSignPlacer().populate(chunk, urbanGrid);
+            }
             // Mother Willow is a cross-parcel landmark. Run its bounded chunk
             // slice only after this chunk's own parcel has painted, regardless
             // of whether the target chunk is forest, farm, road or another owner.
@@ -581,7 +591,10 @@ public class MetropolisGenerator extends ChunkGenerator {
             }
             MetropolisGenerator.this.plugin.recordCityChunk(aWorld, chunk.getX(), chunk.getZ(), cityContext);
             LodCompletionSync.changed(aWorld, chunk.getX(), chunk.getZ());
+            populationSucceeded = true;
          } finally {
+            ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey,
+                    populationSucceeded);
             this.depth.set(level);
             long elapsed = System.nanoTime() - started;
             long millis = elapsed / 1_000_000L;
