@@ -202,10 +202,18 @@ public class RoadParcel extends StreetParcel {
          this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
          this.decaySidewalk(generator, chunk, 64);
       } else {
-         if (type != null) Minions.w("ROAD PAINTER MISSING SCHEMATIC chunk=(%d,%d) type=%s; refusing to acknowledge an unpainted road parcel",
-                 this.chunkX, this.chunkZ, type);
          Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
                  this, type);
+         if (type == null) {
+            // A genuinely isolated road cell has no authored road geometry
+            // by definition. Preserve that intentional empty-cell behavior;
+            // only a resolved road type with an empty schematic pool is a
+            // failed painter that must be retried.
+            this.markPopulated();
+            return;
+         }
+         Minions.w("ROAD PAINTER MISSING SCHEMATIC chunk=(%d,%d) type=%s; refusing to acknowledge an unpainted road parcel",
+                 this.chunkX, this.chunkZ, type);
          throw new IllegalStateException("No road schematic could be selected for chunk ["
                  + this.chunkX + "," + this.chunkZ + "] type=" + type);
       }
