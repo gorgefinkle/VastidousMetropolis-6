@@ -30,7 +30,7 @@ must(version == "0.1.67-R51-Physical-Sign-Blocks" and plugin_version == version,
      "R51 Maven and plugin.yml versions must match")
 must("<finalName>Metropolis_R51_Physical_Sign_Blocks_DEV</finalName>" in pom,
      "R51 development JAR must have the versioned filename")
-must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]" in plugin_yml,
+must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
 must('this.getCommand("metroplot")' in plugin and "new ch.k42.metropolis.commands.CommandMetroPlot(this)" in plugin,
      "/metroplot must be registered with the plugin")
@@ -128,4 +128,38 @@ must("unincorporatedFolder()" in save_method and "cache" not in save_method,
 must('resolve("unincorporated-schematics")' in metroplot,
      "the save destination must remain separate from the active import/cache folders")
 
-print("PASS R51: physical ROAD/HIGHWAY sign blocks, exact markers, plot select/save, context tags and new CONFIG.json wizard")
+# Explicit Clear build tag and per-RoadType preference are the only road appearance selector.
+schematic_config = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/config/SchematicConfig.java")
+provider = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
+importer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardImporter.java")
+road_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+plugin_config = read("src/main/java/ch/k42/metropolis/plugin/PluginConfig.java")
+config_yml = read("src/main/resources/config.yml")
+
+must('@SerializedName(value = "Clear", alternate = {"clear"})' in schematic_config
+     and "public boolean isClear()" in schematic_config,
+     "SchematicConfig must expose the documented Clear boolean")
+must('root.addProperty("Clear", add)' in metroplot
+     and 'root.addProperty("Clear", input.clear)' in metroplot
+     and 'applyClearTag(player, plot, add)' in metroplot,
+     "metroplot tag add/remove must write Clear true/false and new configs must persist it")
+must("beginNewConfigWizard(player, plot, null, true)" in metroplot
+     and "input.clear = clear" in metroplot,
+     "tag add Clear on a new plot must run the config wizard and retain the tag")
+must("clip.getConfig().isClear()" in provider
+     and "clear.isEmpty() ? cached : clear" in provider,
+     "road selection must prefer Clear candidates per exact RoadType and fall back when none exist")
+must("cprovider.getRoadFit(straight)" in road_parcel
+     and 'contains("CLEAR")' not in road_parcel
+     and "toUpperCase(Locale.ROOT).contains" not in road_parcel,
+     "end-cap straight selection must use the same Clear-tagged candidate pool")
+must("isDamagedStreetVariant" not in importer
+     and "DAMAGED_STREET_MARKERS" not in importer
+     and "isClearStreetsOnly" not in importer,
+     "importer must not perform filename-derived clear filtering")
+must("clearStreetsOnly" not in plugin_config
+     and "isClearStreetsOnly" not in plugin_config
+     and "clearStreetsOnly" not in config_yml,
+     "obsolete clearStreetsOnly toggle and New City auto-override must be removed")
+
+print("PASS R51: physical ROAD/HIGHWAY sign blocks, plot select/save, context tags, Clear build tag and per-RoadType fallback")
