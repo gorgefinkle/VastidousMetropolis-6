@@ -457,7 +457,7 @@ public final class WorldLayout {
     * left a dry corner as ZONE while both incident street sides were accepted;
     * the later woodland handoff then made that missing corner permanent.
     * Only complete, already-plan-owned right angles qualify. Water and
-    * non-street arms are never overwritten, and a same-context internal
+    * non-street arms are never overwritten, and a same-family internal
     * Morphomos seam alone cannot acquire a new road.
     */
    private void reserveDryFrameCorners(Domain d) {
