@@ -62,17 +62,22 @@ public final class SchematicPlotLayout {
                 .thenComparing(r -> safe(r.stableKey)));
 
         long area = 0L;
+        long widestOuterPlot = 0L;
         for (Request request : ordered) {
             long outerWidth = Math.addExact((long) request.width, 2L * BORDER_BLOCKS);
             long outerLength = Math.addExact((long) request.length, 2L * BORDER_BLOCKS);
+            widestOuterPlot = Math.max(widestOuterPlot, outerWidth);
             long contribution = Math.multiplyExact(
                     Math.addExact(outerWidth, GAP_BLOCKS),
                     Math.addExact(outerLength, GAP_BLOCKS));
             area = Math.addExact(area, contribution);
         }
         long suggested = (long) Math.ceil(Math.sqrt((double) area) * 1.20);
+        // Let the catalogue size decide the row width. A fixed wide minimum
+        // made small catalogues collapse into one east-west strip; fitting
+        // roughly sqrt(total area) naturally creates rows in both axes.
         int rowWidth = roundUp16((int) Math.min(Integer.MAX_VALUE - 32L,
-                Math.max(256L, suggested)));
+                Math.max(widestOuterPlot, suggested)));
 
         List<Slot> result = new ArrayList<>(ordered.size());
         int cursorX = 0;
