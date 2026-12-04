@@ -75,6 +75,7 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey partKey;
     private final NamespacedKey revisionKey;
     private final NamespacedKey wingKey;
+    private final NamespacedKey hitboxMigrationKey;
     private final boolean customModelsAvailable;
     private final Set<UUID> resourcePackReadyPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -85,14 +86,19 @@ public final class MunicipalSignPlacer implements Listener {
         this.partKey = new NamespacedKey(plugin, "municipal_sign_part");
         this.revisionKey = new NamespacedKey(plugin, "municipal_sign_revision");
         this.wingKey = new NamespacedKey(plugin, "municipal_sign_wing");
+        this.hitboxMigrationKey = new NamespacedKey(plugin, "municipal_sign_hitbox_migration_v1");
         this.customModelsAvailable = ResourcePackContribution.isRegistered();
+        plugin.getLogger().info("[MUNICIPAL-SIGNS] enabled="
+                + plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
+                + " customModelsRegistered=" + this.customModelsAvailable
+                + " resourcePackManagerEnabled=" + Bukkit.getPluginManager().isPluginEnabled("ResourcePackManager"));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         // Purge owned pre-R41 note-block carriers from already-loaded chunks before they can
         // be resent to clients. Future chunks are covered by ChunkLoadEvent below.
         for (World loadedWorld : Bukkit.getWorlds()) {
             for (Chunk loadedChunk : loadedWorld.getLoadedChunks()) {
                 this.removeLegacyNoteBlockCarriers(loadedChunk);
-                this.expandMunicipalSignHitboxes(loadedChunk);
+                this.expandMunicipalSignHitboxes(loadedChunk, false);
             }
         }
     }
@@ -140,14 +146,21 @@ public final class MunicipalSignPlacer implements Listener {
         // Run before the chunk is sent. This removes the old visible note-block carriers
         // immediately on upgrade, even when the chunk is not repopulated yet.
         this.removeLegacyNoteBlockCarriers(event.getChunk());
-        this.expandMunicipalSignHitboxes(event.getChunk());
+        this.expandMunicipalSignHitboxes(event.getChunk(), event.isNewChunk());
     }
 
     /**
      * R42 expands the panel to 1.25 blocks tall. Resize existing R41 hitboxes in-place so
      * previously generated cities remain clickable without requiring a repopulate pass.
      */
-    private void expandMunicipalSignHitboxes(Chunk chunk) {
+    private void expandMunicipalSignHitboxes(Chunk chunk, boolean newChunk) {
+        PersistentDataContainer chunkData = chunk.getPersistentDataContainer();
+        Byte migrated = chunkData.get(this.hitboxMigrationKey, PersistentDataType.BYTE);
+        if (migrated != null && migrated.byteValue() == 1) return;
+        if (newChunk) {
+            chunkData.set(this.hitboxMigrationKey, PersistentDataType.BYTE, (byte) 1);
+            return;
+        }
         for (Entity entity : chunk.getEntities()) {
             if (!(entity instanceof Interaction hitbox)) continue;
             PersistentDataContainer data = hitbox.getPersistentDataContainer();
@@ -158,6 +171,7 @@ public final class MunicipalSignPlacer implements Listener {
             hitbox.setInteractionHeight(1.25f);
             hitbox.setResponsive(true);
         }
+        chunkData.set(this.hitboxMigrationKey, PersistentDataType.BYTE, (byte) 1);
     }
 
     private void setNearbySignVisibility(Player player, boolean visible) {
@@ -239,8 +253,14 @@ public final class MunicipalSignPlacer implements Listener {
 
     /** Called once after the road chunk's populate and postPopulate passes have both completed. */
     public int populate(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                || !this.customModelsAvailable) return 0;
+        if (chunk == null || grid == null) return 0;
+        if (!this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
+                || !this.customModelsAvailable) {
+            this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] withheld chunk=" + chunk.getX() + "," + chunk.getZ()
+                    + " configEnabled=" + this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
+                    + " customModelsRegistered=" + this.customModelsAvailable);
+            return 0;
+        }
         World world = chunk.getWorld();
         if (world.getEnvironment() != World.Environment.NORMAL) return 0;
 

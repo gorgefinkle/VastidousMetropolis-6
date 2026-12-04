@@ -40,6 +40,7 @@ public final class BranchGrowthDrain implements Runnable {
 
     private final Plugin plugin;
     private BukkitTask ticker;
+    private volatile boolean closed;
     private long tick;
     /** Just-enqueued or event-woken work; drained before the ordinary retry queue. */
     private final ArrayDeque<Job> priorityQueue = new ArrayDeque<>();
@@ -67,7 +68,7 @@ public final class BranchGrowthDrain implements Runnable {
     public static void enqueue(Object owner, Object build, Object acc) {
         if (owner == null || build == null || acc == null) return;
         BranchGrowthDrain current = instance;
-        if (current != null && !current.plugin.isEnabled()) {
+        if (current != null && (current.closed || !current.plugin.isEnabled())) {
             current.shutdown();
             return;
         }
@@ -92,7 +93,15 @@ public final class BranchGrowthDrain implements Runnable {
         current.pendingJobs++;
         current.queueReady(job, true);
         if (current.ticker == null) {
-            current.ticker = Bukkit.getScheduler().runTaskTimer(current.plugin, current, 1L, 1L);
+            try {
+                current.ticker = Bukkit.getScheduler().runTaskTimer(current.plugin, current, 1L, 1L);
+            } catch (RuntimeException rejectedDuringDisable) {
+                if (current.closed || !current.plugin.isEnabled()) {
+                    current.shutdown();
+                    return;
+                }
+                throw rejectedDuringDisable;
+            }
         }
     }
 
@@ -180,9 +189,9 @@ public final class BranchGrowthDrain implements Runnable {
      */
     public static void notifyChunkPopulationComplete(World world, int chunkX, int chunkZ) {
         BranchGrowthDrain current = instance;
-        if (current == null || world == null || !current.plugin.isEnabled()) return;
+        if (current == null || current.closed || world == null || !current.plugin.isEnabled()) return;
         Runnable publish = () -> {
-            if (instance != current || !current.plugin.isEnabled()) return;
+            if (instance != current || current.closed || !current.plugin.isEnabled()) return;
             BranchGrowthWaitIndex<Job> index = current.populationWaiters.get(world.getUID());
             if (index == null) return;
             long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
@@ -190,8 +199,17 @@ public final class BranchGrowthDrain implements Runnable {
                 if (current.isCurrentJob(job)) current.completedPopulationSignals.add(job);
             }
         };
-        if (Bukkit.isPrimaryThread()) publish.run();
-        else current.plugin.getServer().getScheduler().runTask(current.plugin, publish);
+        if (Bukkit.isPrimaryThread()) {
+            publish.run();
+        } else {
+            try {
+                current.plugin.getServer().getScheduler().runTask(current.plugin, publish);
+            } catch (RuntimeException rejectedDuringDisable) {
+                // A completion callback may race with onDisable(). The
+                // notification is disposable once the drain is closing.
+                if (!current.closed && current.plugin.isEnabled()) throw rejectedDuringDisable;
+            }
+        }
     }
 
     private boolean allWaitingChunksReady(World world, Set<Long> waiting) {
@@ -319,7 +337,7 @@ public final class BranchGrowthDrain implements Runnable {
 
     @Override
     public void run() {
-        if (!plugin.isEnabled()) {
+        if (closed || !plugin.isEnabled()) {
             shutdown();
             return;
         }
@@ -344,8 +362,14 @@ public final class BranchGrowthDrain implements Runnable {
     }
 
     private void shutdown() {
+        if (closed) return;
+        closed = true;
         if (ticker != null) {
-            ticker.cancel();
+            try {
+                ticker.cancel();
+            } catch (RuntimeException ignoredDuringDisable) {
+                // Bukkit may already have cancelled this plugin's tasks.
+            }
             ticker = null;
         }
         completedPopulationSignals.clear();

@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.58-R42-Blockbench-Municipal-Sign-Model-DEV</version>
+    <version>0.1.59-R43-Flag-Driven-Growth-Watchdog-Road-Sign-Fixes-DEV</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R42 Blockbench municipal sign model)</name>
-    <description>R42 imports the Blockbench municipal sign model with route-aligned lettering; retains R41 hidden carriers, R40 road dissolution and R39 branch readiness</description>
+    <name>Metropolis for Paper 26.2 (R43 flag-driven growth and stability fixes)</name>
+    <description>R43 uses population flags for branch readiness, prevents shutdown task races, and hardens municipal sign migration</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R42_Blockbench_Municipal_Sign_Model_DEV</finalName>
+        <finalName>Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

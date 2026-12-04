@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+decay = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderNormal.java")
+drain = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.java")
+flags = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopulationFlags.java")
+overflow = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
+plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+
+for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimeter",
+                  "growthWaitIndex", "ParcelDepth", "GrowthTimeout"):
+    assert forbidden not in decay, f"obsolete parcel scan/wait path remains: {forbidden}"
+
+within = decay[decay.index("boolean withinBounds("):decay.index("void placeLeaf(")]
+assert "isPopulationCompleteNeighbourChunk" in within
+helper = decay[decay.index("private boolean isPopulationCompleteNeighbourChunk"):decay.index("void placeLeaf(")]
+assert "ChunkPopulationFlags.isComplete" in helper
+assert "grid.peekParcel" not in helper and "grid.getParcel" not in helper
+assert "incompleteChunks.add(key)" in helper
+assert "neighbourChunkReadiness" in helper
+assert "deferForPopulationFlags" in decay
+assert "pending.waitingChunks.addAll(chunkKeys)" in decay
+assert "notifyChunkPopulationComplete" in flags and "ChunkPopulationFlags.isComplete" in drain
+assert "if (!world.isChunkLoaded(chunkX, chunkZ)) return false;" not in helper
+assert "boolean loaded = world.isChunkLoaded(chunkX, chunkZ);" in helper
+assert "getChunkAtAsync" not in decay
+
+assert "SchematicOverflowDrain.shutdownNow();" in plugin
+assert "public static void shutdownNow()" in overflow
+assert "volatile boolean closed" in overflow
+assert "rejectedDuringDisable" in overflow and "rejectedDuringDisable" in drain
+assert "closed = true;" in drain
+
+assert "municipal_sign_hitbox_migration_v1" in signs
+assert "expandMunicipalSignHitboxes(Chunk chunk, boolean newChunk)" in signs
+assert "event.isNewChunk()" in signs
+print("R43 source audit PASS: flag-driven growth, shutdown-safe tasks, and one-time sign migration")

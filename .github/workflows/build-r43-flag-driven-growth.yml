@@ -1,0 +1,83 @@
+name: Metropolis R43 Flag-Driven Growth and Stability
+on:
+  push:
+    branches:
+      - feature/r43-flag-driven-growth-watchdog-road-sign-fixes
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feature/r43-flag-driven-growth-watchdog-road-sign-fixes' || github.ref_name == 'feature/r43-flag-driven-growth-watchdog-road-sign-fixes'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Maven clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: R43 flag-driven readiness and shutdown source audit
+        run: python3 QA/R43/check_flag_driven_growth_and_shutdown.py
+
+      - name: Blockbench municipal sign model regression
+        run: python3 QA/R42/check_blockbench_sign_model.py
+
+      - name: Municipal sign lifecycle and route-topology audit
+        run: python3 QA/R35/check_municipal_signs_source.py
+
+      - name: Branch-growth flag wait-index probe
+        run: |
+          mkdir -p target/qa-r43
+          javac -d target/qa-r43 src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthWaitIndex.java QA/R14_6/BranchGrowthWaitIndexProbe.java
+          java -cp target/qa-r43 ch.k42.metropolis.grid.urbanGrid.provider.BranchGrowthWaitIndexProbe
+
+      - name: Branch timeout lifecycle policy regression
+        run: |
+          javac -d target/qa-r43 src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthTimeoutLifecyclePolicy.java QA/R14_17/GrowthTimeoutShutdownPolicyProbe.java
+          java -cp target/qa-r43 ch.k42.metropolis.grid.urbanGrid.provider.GrowthTimeoutShutdownPolicyProbe
+
+      - name: Assemble complete versioned source archive
+        run: |
+          zip -qr Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip \
+            pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+
+      - name: Assemble exact two-file development package
+        run: |
+          mkdir -p package
+          cp target/Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV.jar package/
+          cp Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip ./*)
+          unzip -Z1 Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip | sort > package-files.txt
+          printf '%s\\n' \
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV.jar \
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip | sort > expected-files.txt
+          diff -u expected-files.txt package-files.txt
+          unzip -t Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip
+          sha256sum target/Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV.jar \
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip \
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip > SHA256SUMS.txt
+
+      - name: Upload current JAR, source archive and package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV
+          path: |
+            target/Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV.jar
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_SOURCE.zip
+            Metropolis_R43_Flag_Driven_Growth_Watchdog_Road_Sign_Fixes_DEV_PACKAGE.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

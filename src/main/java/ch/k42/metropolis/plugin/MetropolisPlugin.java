@@ -13,6 +13,7 @@ import ch.k42.metropolis.generator.populators.PopulatorConfig;
 import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata;
 import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
+import ch.k42.metropolis.grid.urbanGrid.parcel.SchematicOverflowDrain;
 import ch.k42.metropolis.grid.urbanGrid.parcel.MetropolisBuildFlagExporter;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer;
@@ -85,6 +86,7 @@ public class MetropolisPlugin extends JavaPlugin {
    public void onDisable() {
       CommandMetropolisLandmark.saveOnShutdown(this);
       BranchGrowthDrain.shutdownNow();
+      SchematicOverflowDrain.shutdownNow();
       DeferredSchematicMetadata.shutdownNow();
       for (MetropolisGenerator generator : this.generators) {
          generator.saveDeferredQueue();
@@ -156,6 +158,7 @@ public class MetropolisPlugin extends JavaPlugin {
 
    public void onEnable() {
       LodCompletionSync.install(this);
+      SchematicOverflowDrain.resume();
       this.loadJsonConfigs();
       this.loadPluginConfig();
       ResourcePackContribution.install(this);
@@ -211,12 +214,18 @@ public class MetropolisPlugin extends JavaPlugin {
    }
 
    private void schedulePendingGrowth(MetropolisGenerator generator, World world, int x, int z) {
-      if (generator.getDecayProvider() == null || !generator.getDecayProvider().hasPendingGrowthAt(x, z)) return;
-      this.getServer().getScheduler().runTaskLater(this, () -> {
-         if (world.isChunkLoaded(x, z) && generator.getDecayProvider() != null) {
-            generator.getDecayProvider().onChunkLoaded(world, x, z);
-         }
-      }, 1L);
+      if (!this.isEnabled() || generator.getDecayProvider() == null
+              || !generator.getDecayProvider().hasPendingGrowthAt(x, z)) return;
+      try {
+         this.getServer().getScheduler().runTaskLater(this, () -> {
+            if (this.isEnabled() && world.isChunkLoaded(x, z)
+                    && generator.getDecayProvider() != null) {
+               generator.getDecayProvider().onChunkLoaded(world, x, z);
+            }
+         }, 1L);
+      } catch (RuntimeException rejectedDuringDisable) {
+         if (this.isEnabled()) throw rejectedDuringDisable;
+      }
    }
 
    private void registerCommands() {

@@ -17,22 +17,16 @@ import ch.k42.metropolis.minions.Mats;
 import ch.k42.metropolis.minions.Minions;
 import ch.k42.metropolis.plugin.PluginConfig;
 import com.google.common.collect.ImmutableSet;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.lang.ref.WeakReference;
-import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Consumer;
-import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -40,7 +34,6 @@ import org.bukkit.World;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.noise.SimplexOctaveGenerator;
 
 public class DecayProviderNormal extends DecayProvider {
@@ -93,6 +86,9 @@ public class DecayProviderNormal extends DecayProvider {
       int boundsMinX, boundsMaxX, boundsMinY, boundsMaxY, boundsMinZ, boundsMaxZ;
       int footprintChunks = 1;
       UrbanGrid grid;
+      World world;
+      final Set<Long> incompleteNeighbourChunks = new HashSet<>();
+      final Map<Long, Boolean> neighbourChunkReadiness = new HashMap<>();
    }
 
    private final DecayProviderBranch branchGrower;
@@ -101,15 +97,6 @@ public class DecayProviderNormal extends DecayProvider {
    private int readyGrowthBuilds;
    private long retainedSupportHitCount;
    private long retainedSupportBufferBytes;
-   private long growthTimeoutTick;
-   private long growthTimeoutSequence;
-   private BukkitTask growthTimeoutTicker;
-   private final PriorityQueue<GrowthTimeout> growthTimeouts =
-           new PriorityQueue<>(Comparator.comparingLong(GrowthTimeout::deadlineTick));
-   private final BranchGrowthWaitIndex<Parcel> growthWaitIndex = new BranchGrowthWaitIndex<>();
-
-   private record GrowthTimeout(long deadlineTick, WeakReference<Parcel> build, long generation) {}
-   private record ParcelDepth(Parcel parcel, int depth) {}
 
    public DecayProviderNormal(MetropolisGenerator generator, Random random) {
       super(generator, random);
@@ -142,59 +129,9 @@ public class DecayProviderNormal extends DecayProvider {
       }
    }
 
-   private void scheduleGrowthTimeout(Parcel build, PendingBuild pending, int delayTicks) {
-      if (delayTicks <= 0 || pending.timeoutGeneration != 0L || !this.mayScheduleTimeout(build)) return;
-      long generation = ++this.growthTimeoutSequence;
-      pending.timeoutGeneration = generation;
-      this.growthTimeouts.add(new GrowthTimeout(
-              this.growthTimeoutTick + delayTicks, new WeakReference<>(build), generation));
-      if (this.growthTimeoutTicker == null) {
-         this.growthTimeoutTicker = Bukkit.getScheduler().runTaskTimer(
-                 this.generator.getPlugin(), this::tickGrowthTimeouts, 1L, 1L);
-      }
-   }
-
-   /** One scheduler services every pending build; queue entries use weak Parcel references. */
-   private void tickGrowthTimeouts() {
-      if (!this.pluginEnabled()) {
-         this.stopGrowthTimeoutTicker();
-         return;
-      }
-      this.growthTimeoutTick++;
-      while (!this.growthTimeouts.isEmpty()
-              && this.growthTimeouts.peek().deadlineTick() <= this.growthTimeoutTick) {
-         GrowthTimeout timeout = this.growthTimeouts.poll();
-         Parcel build = timeout.build().get();
-         if (build == null) continue;
-         PendingBuild pending = this.pendingBuilds.get(build);
-         if (pending == null || pending.timeoutGeneration != timeout.generation()) continue;
-         pending.timeoutGeneration = 0L;
-         this.flushBuildOnTimeout(build);
-      }
-      if (this.growthTimeouts.isEmpty()) this.stopGrowthTimeoutTicker();
-   }
-
-   private void stopGrowthTimeoutTicker() {
-      if (this.growthTimeoutTicker != null) {
-         this.growthTimeoutTicker.cancel();
-         this.growthTimeoutTicker = null;
-      }
-      this.growthTimeouts.clear();
-   }
-
-   private void clearParcelWait(Parcel build, PendingBuild pending) {
-      this.growthWaitIndex.clear(build);
-   }
-
-   private void registerParcelWait(Parcel build, PendingBuild pending, Set<Long> waitingCells) {
-      this.growthWaitIndex.register(build, waitingCells);
-   }
-
    private void removePendingBuild(Parcel build, PendingBuild pending) {
       if (!this.pendingBuilds.remove(build, pending)) return;
-      this.clearParcelWait(build, pending);
       this.clearGrowthWait(build, pending);
-      pending.timeoutGeneration = 0L;
       this.markGrowthWaiting(pending);
       this.retainedSupportHitCount = Math.max(0L,
               this.retainedSupportHitCount - pending.supportHits.size());
@@ -306,6 +243,7 @@ public class DecayProviderNormal extends DecayProvider {
       double fulldecay = options.getFullDecay();
       double partialdecay = options.getPartialDecay();
       World world = this.generator.getWorld();
+      ctx.world = world;
       long seed = this.generator.getWorldSeed();
       SimplexOctaveGenerator simplexOctaveGenerator = this.decayNoise(seed);
 
@@ -433,7 +371,6 @@ public class DecayProviderNormal extends DecayProvider {
       int boundsMinX = Integer.MAX_VALUE, boundsMaxX = Integer.MIN_VALUE;
       int boundsMinY = Integer.MAX_VALUE, boundsMaxY = Integer.MIN_VALUE;
       int boundsMinZ = Integer.MAX_VALUE, boundsMaxZ = Integer.MIN_VALUE;
-      long timeoutGeneration;
       boolean growthReady;
       boolean cutoutsReady;
       boolean readyCounted;
@@ -516,7 +453,6 @@ public class DecayProviderNormal extends DecayProvider {
       Minions.dNodeVerbose("[BUILD][CACHE] %s -- +%d compact supportHits (total=%d, buffer=%d bytes)",
               this.describeBuild(build), ctx.supportHits.size(), acc.supportHits.size(),
               acc.supportHits.retainedBytes());
-      this.scheduleGrowthTimeout(build, acc, PluginConfig.getBranchFlushTimeoutTicks());
       this.reportPendingGrowthWork();
    }
 
@@ -526,87 +462,17 @@ public class DecayProviderNormal extends DecayProvider {
     */
    @Override
    public void onNeighbourPlaced(UrbanGrid grid, Parcel placed) {
-      if (placed == null) return;
-      Set<Parcel> affected = Collections.newSetFromMap(new IdentityHashMap<>());
-      for (int x = placed.getChunkX(); x < placed.getChunkX() + placed.getChunkSizeX(); x++) {
-         for (int z = placed.getChunkZ(); z < placed.getChunkZ() + placed.getChunkSizeZ(); z++) {
-            affected.addAll(this.growthWaitIndex.waitingForCell(growthChunkKey(x, z)));
-         }
-      }
-      for (Parcel build : affected) {
-         PendingBuild pending = this.pendingBuilds.get(build);
-         if (pending != null && !pending.growthReady) {
-            this.clearParcelWait(build, pending);
-            this.tryFlushBuild(build);
-         }
-      }
-   }
-
-   /** R30ea preserves cached candidates when a timeout fires before a parcel has placed. */
-   private void flushBuildOnTimeout(Parcel build) {
-      PendingBuild pending = this.pendingBuilds.get(build);
-      if (pending == null || !this.pluginEnabled()) return;
-      if (!build.isPopulated()) {
-         this.scheduleGrowthTimeout(build, pending, 200);
-         return;
-      }
-      // A timeout may relax dependencies on unknown or unrelated
-      // neighbouring parcels, but it must never force a branch plan while
-      // a known road/highway/bridge is still unpasted. That would make
-      // withinBounds() skip the street span before the road can wake it.
-      if (pending.grid != null) {
-         Set<Long> outstanding = new HashSet<>();
-         this.collectNeighbourhoodWaitCells(build, pending.grid, outstanding);
-         Set<Long> streetWaits = new HashSet<>();
-         for (long key : outstanding) {
-            int chunkX = (int) (key >> 32);
-            int chunkZ = (int) key;
-            Parcel neighbour = pending.grid.peekParcel(chunkX, chunkZ);
-            if (Parcel.isStreet(neighbour) && !neighbour.isPopulated()) {
-               streetWaits.add(key);
-            }
-         }
-         if (!streetWaits.isEmpty()) {
-            this.registerParcelWait(build, pending, streetWaits);
-            this.scheduleGrowthTimeout(build, pending, 200);
-            Minions.dNodeVerbose("[BUILD][WAIT-ROAD-PASTE] %s -- timeout retained %d unfinished street dependencies; branch geometry will not be truncated.",
-                    this.describeBuild(build), streetWaits.size());
-            return;
-         }
-      }
-      this.clearParcelWait(build, pending);
-      pending.growthReady = true;
-      this.markGrowthReady(pending);
-      this.reportPendingGrowthWork();
-      Minions.dNode("[BUILD][TIMEOUT] %s -- readiness timeout; preserving packed candidates while support chunks load.",
-              this.describeBuild(build));
-      this.flushBuild(build, pending);
-   }
-
-   private boolean pluginEnabled() {
-      return this.generator != null && this.generator.getPlugin() != null
-              && this.generator.getPlugin().isEnabled();
-   }
-
-   private boolean mayScheduleTimeout(Parcel build) {
-      return BranchGrowthTimeoutLifecyclePolicy.shouldScheduleTimeout(
-              this.pluginEnabled(), this.pendingBuilds.containsKey(build));
+      // ChunkPopulationFlags publishes readiness. Parcel notifications no
+      // longer traverse neighbouring parcel perimeters or inspect pending builds.
    }
 
    private void tryFlushBuild(Parcel build) {
       PendingBuild pending = this.pendingBuilds.get(build);
       if (pending == null || !build.isPopulated()) return;
       if (!pending.growthReady) {
-         if (pending.grid == null) return;
-         Set<Long> waitingCells = new HashSet<>();
-         this.collectNeighbourhoodWaitCells(build, pending.grid, waitingCells);
-         if (!waitingCells.isEmpty()) {
-            this.registerParcelWait(build, pending, waitingCells);
-            return;
-         }
-         this.clearParcelWait(build, pending);
+         // Exact dependencies are discovered by branch geometry's cached
+         // chunk-flag checks, not by walking parcel neighbours.
          pending.growthReady = true;
-         pending.timeoutGeneration = 0L;
          this.markGrowthReady(pending);
          this.reportPendingGrowthWork();
       }
@@ -673,6 +539,7 @@ public class DecayProviderNormal extends DecayProvider {
          }
 
          Ctx ctx = new Ctx();
+         ctx.world = pending.world;
          ctx.supportHits = pending.supportHits;
          ctx.footprintChunks = Math.max(1, pending.chunkArea);
          ctx.grid = pending.grid;
@@ -687,6 +554,21 @@ public class DecayProviderNormal extends DecayProvider {
          Ctx growthCtx = Parcel.isStreet(build) ? this.thinStreetGrowthCandidates(ctx) : ctx;
          pending.paintPlan = this.branchGrower.generateGrowth(pending.world, pending.options, growthCtx);
          if (pending.paintPlan != null) this.retainedSupportBufferBytes += pending.paintPlan.retainedBytes();
+         if (!growthCtx.incompleteNeighbourChunks.isEmpty()) {
+            // The branch geometry pass reached loaded chunks whose full
+            // Metropolis population flags are still false. Discard this
+            // provisional plan and wait only on those exact flag keys.
+            long discardedBytes = pending.paintPlan == null ? 0L : pending.paintPlan.retainedBytes();
+            if (pending.paintPlan != null) {
+               pending.paintPlan.releaseStorage();
+               pending.paintPlan = null;
+               this.retainedSupportBufferBytes = Math.max(0L,
+                       this.retainedSupportBufferBytes - discardedBytes);
+            }
+            this.deferForPopulationFlags(build, pending, growthCtx.incompleteNeighbourChunks,
+                    "neighbour geometry");
+            return;
+         }
       }
 
       Set<Long> incompleteTargets = this.incompletePaintChunks(pending.world, pending.paintPlan);
@@ -725,6 +607,19 @@ public class DecayProviderNormal extends DecayProvider {
       refresh.boundsMaxZ = pending.boundsMaxZ;
       this.refreshChunksInBounds(pending.world, refresh);
       this.removePendingBuild(build, pending);
+   }
+
+   private void deferForPopulationFlags(Parcel build, PendingBuild pending, Set<Long> chunkKeys,
+                                        String reason) {
+      // BranchGrowthDrain reflects pending.waitingChunks and parks this job
+      // directly on ChunkPopulationFlags notifications. No parcel scan or
+      // separate scheduler is needed.
+      pending.waitingChunks.clear();
+      pending.waitingChunks.addAll(chunkKeys);
+      this.markGrowthWaiting(pending);
+      Minions.dNodeVerbose("[BUILD][WAIT-POPULATION-FLAGS] %s -- %d loaded chunk(s) are incomplete during %s.",
+              this.describeBuild(build), chunkKeys.size(), reason);
+      this.reportPendingGrowthWork();
    }
 
    private Set<Long> incompletePaintChunks(World world, BranchPaintPlan plan) {
@@ -861,6 +756,7 @@ public class DecayProviderNormal extends DecayProvider {
       Ctx thinned = new Ctx();
       thinned.footprintChunks = source.footprintChunks;
       thinned.grid = source.grid;
+      thinned.world = source.world;
       thinned.boundsMinX = source.boundsMinX;
       thinned.boundsMaxX = source.boundsMaxX;
       thinned.boundsMinY = source.boundsMinY;
@@ -882,127 +778,6 @@ public class DecayProviderNormal extends DecayProvider {
       return String.format("build@(%d,%d)", build.getChunkX(), build.getChunkZ());
    }
 
-   /**
-    * True once every real building (not a street, not null) within
-    * PluginConfig.getBranchNeighbourDepth() build-hops of `build`'s own
-    * footprint has been pasted (Parcel.isPopulated()).
-    *
-    * "Build-hop" deliberately doesn't mean "chunk" or "grid cell" --
-    * streets are walked straight through for free (see
-    * collectPerimeterParcels()/the isStreet() check below), so depth
-    * always counts actual buildings, never the road between them. This
-    * is what makes a build's growth reach across a street exactly the
-    * same way it already reaches across a shared lot line -- see
-    * withinBounds()/isPastedNeighbourBuilding() below, which is the
-    * block-level check that actually lets a branch land past this
-    * build's own bounds once its neighbour is populated. All this method
-    * does is decide WHEN it's worth rolling growth at all, by making
-    * that landing spot likely to already exist on the two nearest rings
-    * of real neighbours, on every side, before this build ever rolls. Street
-    * parcels are also explicit dependencies until their populate() pass
-    * has pasted the road/highway/bridge surface: traversing a street without
-    * waiting for that marker lets withinBounds() reject the blocks needed
-    * to cross it.
-    *
-    * A null neighbour (an unloaded/ungenerated cell across a tile
-    * boundary -- see UrbanGrid.peekParcel()) is treated as NOT ready:
-    * this deliberately blocks the flush rather than guessing, and relies
-    * on the per-build watchdog (PluginConfig.getBranchFlushTimeoutTicks())
-    * to eventually flush anyway if that neighbour genuinely never
-    * generates in this play session.
-    */
-   private void collectNeighbourhoodWaitCells(Parcel build, UrbanGrid grid, Set<Long> waitingCells) {
-      Set<Parcel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-      visited.add(build);
-      Deque<ParcelDepth> frontier = new ArrayDeque<>();
-      this.enqueueNeighbourhoodPerimeter(build, 0, grid, frontier, waitingCells, visited);
-      int maxDepth = PluginConfig.getBranchNeighbourDepth();
-      while (!frontier.isEmpty()) {
-         ParcelDepth item = frontier.poll();
-         Parcel parcel = item.parcel();
-         int depth = item.depth();
-         if (parcel == null || !visited.add(parcel)) continue;
-         if (Parcel.isStreet(parcel)) {
-            this.enqueueNeighbourhoodPerimeter(parcel, depth, grid, frontier, waitingCells, visited);
-            continue;
-         }
-         int nextDepth = depth + 1;
-         if (nextDepth < maxDepth) {
-            this.enqueueNeighbourhoodPerimeter(parcel, nextDepth, grid, frontier, waitingCells, visited);
-         }
-      }
-   }
-
-   private void enqueueNeighbourhoodPerimeter(Parcel parcel, int depth, UrbanGrid grid,
-                                               Deque<ParcelDepth> frontier,
-                                               Set<Long> waitingCells, Set<Parcel> visited) {
-      int x0 = parcel.getChunkX() - 1;
-      int x1 = parcel.getChunkX() + parcel.getChunkSizeX();
-      int z0 = parcel.getChunkZ() - 1;
-      int z1 = parcel.getChunkZ() + parcel.getChunkSizeZ();
-      for (int x = x0; x <= x1; x++) {
-         for (int z = z0; z <= z1; z++) {
-            boolean interior = x > x0 && x < x1 && z > z0 && z < z1;
-            if (interior) continue;
-            Parcel neighbour = grid.peekParcel(x, z);
-            if (neighbour == null) {
-               waitingCells.add(growthChunkKey(x, z));
-            } else if (neighbour != parcel && !visited.contains(neighbour)) {
-               if (Parcel.isStreet(neighbour)) {
-                  // Streets are traversable for branch geometry, but they
-                  // must first finish their own paste. Otherwise
-                  // withinBounds() rejects every point whose destination
-                  // street parcel is not yet populated, leaving a gap across
-                  // the road. Mark the exact street cell as a dependency and
-                  // keep traversing through it to discover the far-side lot.
-                  if (!neighbour.isPopulated()) {
-                     waitingCells.add(growthChunkKey(x, z));
-                  }
-                  frontier.add(new ParcelDepth(neighbour, depth));
-               } else if (!neighbour.isPopulated()) {
-                  // Coordinate keys survive planner replacement of a
-                  // provisional Parcel before the final parcel is pasted.
-                  waitingCells.add(growthChunkKey(x, z));
-               } else {
-                  frontier.add(new ParcelDepth(neighbour, depth));
-               }
-            }
-         }
-      }
-   }
-
-   private void enqueueNeighbourhoodPerimeter(Parcel parcel, int depth, UrbanGrid grid,
-                                               Deque<ParcelDepth> frontier,
-                                               Set<Parcel> dependencies, Set<Long> unknownCells,
-                                               Set<Parcel> visited) {
-      int x0 = parcel.getChunkX() - 1;
-      int x1 = parcel.getChunkX() + parcel.getChunkSizeX();
-      int z0 = parcel.getChunkZ() - 1;
-      int z1 = parcel.getChunkZ() + parcel.getChunkSizeZ();
-      for (int x = x0; x <= x1; x++) {
-         for (int z = z0; z <= z1; z++) {
-            boolean interior = x > x0 && x < x1 && z > z0 && z < z1;
-            if (interior) continue;
-            Parcel neighbour = grid.peekParcel(x, z);
-            if (neighbour == null) {
-               unknownCells.add(growthChunkKey(x, z));
-            } else if (neighbour != parcel && !visited.contains(neighbour)) {
-               if (Parcel.isStreet(neighbour)) {
-                  frontier.add(new ParcelDepth(neighbour, depth));
-               } else if (!neighbour.isPopulated()) {
-                  dependencies.add(neighbour);
-               } else {
-                  frontier.add(new ParcelDepth(neighbour, depth));
-               }
-            }
-         }
-      }
-   }
-
-   /**
-    * The collector above indexes exact world cells. Coordinate keys survive
-    * replacement of provisional parcel objects before the final paste.
-    */
    void trySeedSlime(Block anchor, DecayOption options, Ctx ctx, Consumer<Block> paint) {
       if (anchor.isEmpty()) {
          paint.accept(anchor);
@@ -1216,22 +991,35 @@ public class DecayProviderNormal extends DecayProvider {
               && point.z >= ctx.boundsMinZ && point.z <= ctx.boundsMaxZ) {
          return true;
       }
-      return this.isPopulatedNeighbourParcel(ctx.grid, point.x, point.z);
+      return this.isPopulationCompleteNeighbourChunk(
+              ctx.world, point.x, point.z,
+              ctx.incompleteNeighbourChunks, ctx.neighbourChunkReadiness);
    }
 
    /**
-    * District and parcel boundaries are not physical branch barriers.
-    * Once the destination parcel is populated, branches may cross through
-    * it—including a street gap—to reach a supported endpoint on the far side.
-    * The neighbourhood readiness index delays growth while nearby parcels
-    * are still being populated. This check has no district-ID or street veto.
+    * A branch may extend beyond its source footprint only into a chunk whose
+    * full Metropolis population marker is complete. One cached byte-flag
+    * lookup per reached chunk replaces the old parcel-perimeter BFS and
+    * cross-tile cache traversal. Unloaded chunks are not ticketed or awaited.
     */
-   private boolean isPopulatedNeighbourParcel(UrbanGrid grid, int worldX, int worldZ) {
-      if (grid == null) {
-         return false;
+   private boolean isPopulationCompleteNeighbourChunk(World world, int worldX, int worldZ,
+                                                       Set<Long> incompleteChunks,
+                                                       Map<Long, Boolean> readinessCache) {
+      if (world == null) return false;
+      int chunkX = worldX >> 4;
+      int chunkZ = worldZ >> 4;
+      long key = growthChunkKey(chunkX, chunkZ);
+      Boolean cached = readinessCache.get(key);
+      if (cached != null) {
+         if (!cached && world.isChunkLoaded(chunkX, chunkZ)) incompleteChunks.add(key);
+         return cached;
       }
-      Parcel neighbour = grid.peekParcel(worldX >> 4, worldZ >> 4);
-      return neighbour != null && neighbour.isPopulated();
+      boolean loaded = world.isChunkLoaded(chunkX, chunkZ);
+      boolean ready = loaded
+              && ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationCompleteKey);
+      readinessCache.put(key, ready);
+      if (loaded && !ready) incompleteChunks.add(key);
+      return ready;
    }
 
    void placeLeaf(Block block) {

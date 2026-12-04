@@ -27,10 +27,23 @@ import org.bukkit.World;
  */
 public final class SchematicOverflowDrain {
     private static final Map<UUID, Scope> SCOPES = new HashMap<>();
+    private static volatile boolean shuttingDown;
 
-    private SchematicOverflowDrain() {}
+    private SchematicOverflowDrain() { }
+
+    public static void resume() {
+        shuttingDown = false;
+    }
+
+    public static void shutdownNow() {
+        shuttingDown = true;
+        for (Scope scope : SCOPES.values()) scope.shutdown();
+        SCOPES.clear();
+    }
 
     public static int register(ClipboardParcel building, MetropolisGenerator generator) {
+        if (shuttingDown || generator == null || generator.getPlugin() == null
+                || !generator.getPlugin().isEnabled()) return 0;
         Clipboard clipboard = building.getClipboard();
         if (!(clipboard instanceof FileClipboard file)) {
             return 0;
@@ -71,27 +84,38 @@ public final class SchematicOverflowDrain {
     private static final class Scope {
         final MetropolisGenerator generator;
         final ArrayDeque<Job> jobs = new ArrayDeque<>();
-        boolean scheduled;
-        boolean loading;
+        volatile boolean scheduled;
+        volatile boolean loading;
+        volatile boolean closed;
 
         Scope(MetropolisGenerator generator) { this.generator = generator; }
 
         void schedule(long delayTicks) {
-            if (scheduled || loading || jobs.isEmpty()) {
+            if (closed || shuttingDown || scheduled || loading || jobs.isEmpty()) {
                 return;
             }
             if (!generator.getPlugin().isEnabled()) {
+                shutdown();
                 return;
             }
             scheduled = true;
-            Bukkit.getScheduler().runTaskLater(generator.getPlugin(), () -> {
+            try {
+                Bukkit.getScheduler().runTaskLater(generator.getPlugin(), () -> {
+                    scheduled = false;
+                    if (!closed && !shuttingDown && generator.getPlugin().isEnabled()) pump();
+                }, delayTicks);
+            } catch (RuntimeException rejectedDuringDisable) {
                 scheduled = false;
-                pump();
-            }, delayTicks);
+                if (closed || shuttingDown || !generator.getPlugin().isEnabled()) {
+                    shutdown();
+                    return;
+                }
+                throw rejectedDuringDisable;
+            }
         }
 
         void pump() {
-            if (loading || jobs.isEmpty() || !generator.getPlugin().isEnabled()) {
+            if (closed || shuttingDown || loading || jobs.isEmpty() || !generator.getPlugin().isEnabled()) {
                 return;
             }
             World world = generator.getWorld();
@@ -110,10 +134,10 @@ public final class SchematicOverflowDrain {
                     return;
                 }
                 loaded.whenComplete((chunk, problem) -> {
-                    if (!generator.getPlugin().isEnabled()) {
-                        return;
-                    }
-                    Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
+                    if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
+                    try {
+                        Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
+                        if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
                         loading = false;
                         if (problem != null) {
                             fail(job, problem);
@@ -126,7 +150,12 @@ public final class SchematicOverflowDrain {
                                 fail(job, e);
                             }
                         }
-                    });
+                        });
+                    } catch (RuntimeException rejectedDuringDisable) {
+                        if (!closed && !shuttingDown && generator.getPlugin().isEnabled()) {
+                            throw rejectedDuringDisable;
+                        }
+                    }
                 });
                 return;
             }
@@ -151,6 +180,15 @@ public final class SchematicOverflowDrain {
             schedule(1L);
         }
 
+        void shutdown() {
+            if (closed) return;
+            closed = true;
+            scheduled = false;
+            loading = false;
+            for (Job job : jobs) release(job);
+            jobs.clear();
+        }
+
         void release(Job job) {
             if (job.hasTicket) {
                 job.hasTicket = false;
@@ -168,6 +206,10 @@ public final class SchematicOverflowDrain {
         }
 
         void fail(Job job, Throwable problem) {
+            if (closed || shuttingDown) {
+                release(job);
+                return;
+            }
             release(job);
             ++job.failures;
             if (job.failures == 1 || job.failures % 20 == 0) {
