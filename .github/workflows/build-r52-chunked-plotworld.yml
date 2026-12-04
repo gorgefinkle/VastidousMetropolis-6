@@ -1,9 +1,9 @@
-name: Metropolis R52 Chunked Plotworld
+name: Metropolis R52.1 Plotworld Placement Fix
 
 on:
   push:
     branches:
-      - feature/r52-balanced-chunked-plotworld
+      - fix/r52-plotworld-placement-and-spawn
   workflow_dispatch:
 
 permissions:
@@ -29,27 +29,27 @@ jobs:
         run: python3 QA/R50/check_plotworld_hardening.py
       - name: R51 physical sign and plot-editing source audit
         run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
-      - name: R52 balanced chunked plotworld source audit
+      - name: R52.1 plotworld placement and spawn audit
         run: python3 QA/R52/check_balanced_chunked_plotworld.py
-      - name: R52 context-grouped layout probe
+      - name: R52.1 context-grouped layout probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
       - name: Assemble versioned source archive
         run: |
-          zip -qr Metropolis_R52_Chunked_Plotworld_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+          zip -qr Metropolis_R52_1_Plotworld_Placement_Fix_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
       - name: Assemble exact two-file development package
         run: |
           mkdir -p package
-          cp target/Metropolis_R52_Chunked_Plotworld_DEV.jar package/Metropolis_R52_Chunked_Plotworld_DEV.jar
-          cp Metropolis_R52_Chunked_Plotworld_SOURCE.zip package/
-          (cd package && zip -q ../Metropolis_R52_Chunked_Plotworld_PACKAGE.zip ./*)
-          unzip -t Metropolis_R52_Chunked_Plotworld_PACKAGE.zip
-      - name: Upload R52 candidate
+          cp target/Metropolis_R52_1_Plotworld_Placement_Fix_DEV.jar package/Metropolis_R52_1_Plotworld_Placement_Fix_DEV.jar
+          cp Metropolis_R52_1_Plotworld_Placement_Fix_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R52_1_Plotworld_Placement_Fix_PACKAGE.zip ./*)
+          unzip -t Metropolis_R52_1_Plotworld_Placement_Fix_PACKAGE.zip
+      - name: Upload R52.1 placement-fix candidate
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R52_Chunked_Plotworld
+          name: Metropolis_R52_1_Plotworld_Placement_Fix
           path: |
-            package/Metropolis_R52_Chunked_Plotworld_DEV.jar
-            Metropolis_R52_Chunked_Plotworld_SOURCE.zip
-            Metropolis_R52_Chunked_Plotworld_PACKAGE.zip
+            package/Metropolis_R52_1_Plotworld_Placement_Fix_DEV.jar
+            Metropolis_R52_1_Plotworld_Placement_Fix_SOURCE.zip
+            Metropolis_R52_1_Plotworld_Placement_Fix_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
