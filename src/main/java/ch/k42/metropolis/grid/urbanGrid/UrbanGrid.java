@@ -4959,6 +4959,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * as a valid landing and does not generate neighbouring tiles.
     */
    private boolean hasReciprocalPlannedRoadNeighbour(int x, int z) {
+      return this.hasReciprocalPlannedRoadNeighbour(x, z, java.util.Collections.<Long>emptySet());
+   }
+
+   private boolean hasReciprocalPlannedRoadNeighbour(int x, int z, Set<Long> excluded) {
       ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
       Parcel here = this.peekParcel(x, z);
       int mine = this.openSides(here);
@@ -4979,6 +4983,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       for (int i = 0; i < 4; i++) {
          if ((mine & side[i]) == 0) continue;
          int nx = x + dx[i], nz = z + dz[i];
+         if (excluded.contains(cellKey(nx, nz))) continue;
          Parcel neighbour = this.peekParcel(nx, nz);
          int theirs = this.openSides(neighbour);
          if (theirs < 0 && shapes != null && shapes.covers(nx, nz)) {
@@ -5116,7 +5121,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                // otherwise pruneDanglingBridges() would undo the very crossing
                // that the creek planner just accepted.
                if (!this.roadLeadsSomewhere(nx, nz, deck)
-                       && !this.hasReciprocalPlannedRoadNeighbour(nx, nz)) {
+                       && !this.hasReciprocalPlannedRoadNeighbour(nx, nz, deck)) {
                   continue;
                }
                west |= nx < runMinX;
