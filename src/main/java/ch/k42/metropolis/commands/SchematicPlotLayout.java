@@ -128,20 +128,30 @@ public final class SchematicPlotLayout {
                         (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
                 .thenComparing(r -> safe(r.stableKey)));
 
-        int fillWidth = rowWidth;
+        long combinedArea = paddedArea;
+        int widestTemplate = 1;
         int maxTemplateLength = 1;
         for (Request template : emptyTemplates) {
-            fillWidth = Math.max(fillWidth, allocationChunks(template.width));
-            maxTemplateLength = Math.max(maxTemplateLength, allocationChunks(template.length));
+            int allocationWidth = allocationChunks(template.width);
+            int allocationLength = allocationChunks(template.length);
+            combinedArea = Math.addExact(combinedArea,
+                    Math.multiplyExact((long) allocationWidth, allocationLength));
+            widestTemplate = Math.max(widestTemplate, allocationWidth);
+            maxTemplateLength = Math.max(maxTemplateLength, allocationLength);
         }
+        // The empty-lot district gets a near-square envelope sized for its
+        // templates. This spreads those lots in two dimensions rather than
+        // creating one long tail, while populated plot coordinates stay fixed.
+        int fillWidth = Math.max(Math.max(rowWidth, widestTemplate),
+                Math.toIntExact((long) Math.ceil(Math.sqrt((double) combinedArea) * 1.10)));
         long searchDepthLong = (long) activeMaxZ
                 + (long) (emptyTemplates.size() + 1) * (maxTemplateLength + 1L);
         int searchDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, searchDepthLong));
 
-        // Search the already packed footprint first. Only when its real gaps
-        // are exhausted do additional empty lots extend the district below it.
-        // This preserves every populated coordinate and fills the obvious
-        // holes before growing the overall plotworld.
+        // Search the already packed footprint first. Remaining templates
+        // continue into a near-square expansion around the populated cluster.
+        // This preserves every populated coordinate and avoids a distant,
+        // one-directional strip of empty lots.
         for (Request template : emptyTemplates) {
             int allocationWidth = allocationChunks(template.width);
             int allocationLength = allocationChunks(template.length);
