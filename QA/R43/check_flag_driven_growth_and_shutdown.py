@@ -20,7 +20,9 @@ for forbidden in ("collectNeighbourhoodWaitCells", "enqueueNeighbourhoodPerimete
     assert forbidden not in decay, f"obsolete parcel scan/wait path remains: {forbidden}"
 
 within = decay[decay.index("boolean withinBounds("):decay.index("void placeLeaf(")]
-assert "isPopulationCompleteNeighbourChunk" in within
+assert "sourceChunk" in within and "isPopulationCompleteNeighbourChunk" in within
+assert "boundsMinX" not in within and "boundsMaxX" not in within
+assert "sourceChunkMinX" in decay and "sourceChunkMaxZ" in decay
 helper = decay[decay.index("private boolean isPopulationCompleteNeighbourChunk"):decay.index("void placeLeaf(")]
 assert "ChunkPopulationFlags.isComplete" in helper
 assert "grid.peekParcel" not in helper and "grid.getParcel" not in helper
@@ -28,6 +30,8 @@ assert "incompleteChunks.add(key)" in helper
 assert "neighbourChunkReadiness" in decay
 assert "readinessCache.get(key)" in helper
 assert "incompleteChunks.contains(key)" in helper
+assert "sourceChunkMinX = pending.sourceChunkMinX" in decay
+assert "sourceChunkMinX = source.sourceChunkMinX" in decay
 assert "deferForPopulationFlags" in decay
 assert "pending.waitingChunks.addAll(chunkKeys)" in decay
 assert "notifyChunkPopulationComplete" in flags and "ChunkPopulationFlags.isComplete" in drain

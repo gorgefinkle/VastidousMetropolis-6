@@ -87,6 +87,8 @@ public class DecayProviderNormal extends DecayProvider {
       int footprintChunks = 1;
       UrbanGrid grid;
       World world;
+      int sourceChunkMinX = Integer.MAX_VALUE, sourceChunkMaxX = Integer.MIN_VALUE;
+      int sourceChunkMinZ = Integer.MAX_VALUE, sourceChunkMaxZ = Integer.MIN_VALUE;
       final Set<Long> incompleteNeighbourChunks = new HashSet<>();
       final Map<Long, Boolean> neighbourChunkReadiness = new HashMap<>();
    }
@@ -226,6 +228,14 @@ public class DecayProviderNormal extends DecayProvider {
       if (y2 > MAX) {
          y2 = MAX;
       }
+
+      // Chunk cells belonging to this source parcel are already owned by its
+      // own population pass. Every other chunk reached by branch geometry must
+      // pass the full completion flag, even when it lies inside the growth margin.
+      ctx.sourceChunkMinX = x1 >> 4;
+      ctx.sourceChunkMaxX = Math.max(x1, x2 - 1) >> 4;
+      ctx.sourceChunkMinZ = z1 >> 4;
+      ctx.sourceChunkMaxZ = Math.max(z1, z2 - 1) >> 4;
 
       int margin = PluginConfig.getBranchBoundsMargin();
       ctx.boundsMinX = x1 - margin;
@@ -371,6 +381,8 @@ public class DecayProviderNormal extends DecayProvider {
       int boundsMinX = Integer.MAX_VALUE, boundsMaxX = Integer.MIN_VALUE;
       int boundsMinY = Integer.MAX_VALUE, boundsMaxY = Integer.MIN_VALUE;
       int boundsMinZ = Integer.MAX_VALUE, boundsMaxZ = Integer.MIN_VALUE;
+      int sourceChunkMinX = Integer.MAX_VALUE, sourceChunkMaxX = Integer.MIN_VALUE;
+      int sourceChunkMinZ = Integer.MAX_VALUE, sourceChunkMaxZ = Integer.MIN_VALUE;
       boolean growthReady;
       boolean cutoutsReady;
       boolean readyCounted;
@@ -444,6 +456,10 @@ public class DecayProviderNormal extends DecayProvider {
       acc.world = world;
       acc.options = options;
       acc.grid = ctx.grid;
+      acc.sourceChunkMinX = Math.min(acc.sourceChunkMinX, ctx.sourceChunkMinX);
+      acc.sourceChunkMaxX = Math.max(acc.sourceChunkMaxX, ctx.sourceChunkMaxX);
+      acc.sourceChunkMinZ = Math.min(acc.sourceChunkMinZ, ctx.sourceChunkMinZ);
+      acc.sourceChunkMaxZ = Math.max(acc.sourceChunkMaxZ, ctx.sourceChunkMaxZ);
       acc.boundsMinX = Math.min(acc.boundsMinX, ctx.boundsMinX);
       acc.boundsMaxX = Math.max(acc.boundsMaxX, ctx.boundsMaxX);
       acc.boundsMinY = Math.min(acc.boundsMinY, ctx.boundsMinY);
@@ -540,6 +556,10 @@ public class DecayProviderNormal extends DecayProvider {
 
          Ctx ctx = new Ctx();
          ctx.world = pending.world;
+         ctx.sourceChunkMinX = pending.sourceChunkMinX;
+         ctx.sourceChunkMaxX = pending.sourceChunkMaxX;
+         ctx.sourceChunkMinZ = pending.sourceChunkMinZ;
+         ctx.sourceChunkMaxZ = pending.sourceChunkMaxZ;
          ctx.supportHits = pending.supportHits;
          ctx.footprintChunks = Math.max(1, pending.chunkArea);
          ctx.grid = pending.grid;
@@ -757,6 +777,10 @@ public class DecayProviderNormal extends DecayProvider {
       thinned.footprintChunks = source.footprintChunks;
       thinned.grid = source.grid;
       thinned.world = source.world;
+      thinned.sourceChunkMinX = source.sourceChunkMinX;
+      thinned.sourceChunkMaxX = source.sourceChunkMaxX;
+      thinned.sourceChunkMinZ = source.sourceChunkMinZ;
+      thinned.sourceChunkMaxZ = source.sourceChunkMaxZ;
       thinned.boundsMinX = source.boundsMinX;
       thinned.boundsMaxX = source.boundsMaxX;
       thinned.boundsMinY = source.boundsMinY;
@@ -986,11 +1010,13 @@ public class DecayProviderNormal extends DecayProvider {
    }
 
    boolean withinBounds(GNode point, Ctx ctx) {
-      if (point.x >= ctx.boundsMinX && point.x <= ctx.boundsMaxX
-              && point.y >= ctx.boundsMinY && point.y <= ctx.boundsMaxY
-              && point.z >= ctx.boundsMinZ && point.z <= ctx.boundsMaxZ) {
-         return true;
-      }
+      int chunkX = point.x >> 4;
+      int chunkZ = point.z >> 4;
+      boolean sourceChunk = chunkX >= ctx.sourceChunkMinX && chunkX <= ctx.sourceChunkMaxX
+              && chunkZ >= ctx.sourceChunkMinZ && chunkZ <= ctx.sourceChunkMaxZ;
+      if (sourceChunk) return true;
+      // No growth-margin shortcut: every external chunk encountered by the
+      // geometry pass must have its completed Metropolis population flag.
       return this.isPopulationCompleteNeighbourChunk(
               ctx.world, point.x, point.z,
               ctx.incompleteNeighbourChunks, ctx.neighbourChunkReadiness);
