@@ -145,9 +145,10 @@ public class RoadParcel extends StreetParcel {
 
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
+      if (this.isPopulated()) return;
       if (chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
-         Minions.d("Wanted to place road where it should not belong...");
-         return;
+         throw new IllegalStateException("Road parcel invoked for the wrong chunk: expected ["
+                 + this.chunkX + "," + this.chunkZ + "] but got [" + chunk.getX() + "," + chunk.getZ() + "]");
       }
       RoadType type = this.resolveRoadType();
       ClipboardProvider cprovider = generator.getClipboardProvider();
@@ -201,12 +202,14 @@ public class RoadParcel extends StreetParcel {
          this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
          this.decaySidewalk(generator, chunk, 64);
       } else {
-         if (type != null) Minions.w("ROAD PAINTER MISSING SCHEMATIC chunk=(%d,%d) type=%s; this is a painter/library failure, NOT a road-plan disconnection",
+         if (type != null) Minions.w("ROAD PAINTER MISSING SCHEMATIC chunk=(%d,%d) type=%s; refusing to acknowledge an unpainted road parcel",
                  this.chunkX, this.chunkZ, type);
          Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
                  this, type);
+         throw new IllegalStateException("No road schematic could be selected for chunk ["
+                 + this.chunkX + "," + this.chunkZ + "] type=" + type);
       }
-      // A road is branch-traversable after its own paste attempt has completed.
+      // A road is branch-traversable only after its schematic and decoration passes succeeded.
       this.markPopulated();
 
    }
