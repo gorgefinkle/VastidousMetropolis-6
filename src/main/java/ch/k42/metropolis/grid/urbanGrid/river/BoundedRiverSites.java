@@ -20,6 +20,9 @@ import java.util.*;
 public final class BoundedRiverSites {
     private static final int TILE = 64;
     private static final int CACHE_LIMIT = 4000;
+    // A bounded creek owns exactly one dry chunk of natural bank on each side.
+    // Keep this separate from the wider configurable main-river bank blend.
+    private static final double CREEK_BANK_MARGIN_BLOCKS = 16.0;
     private final long seed;
     private final RiverProvider westEast, northSouth;
     private final ClipboardProvider clipboards;
@@ -200,7 +203,7 @@ public final class BoundedRiverSites {
             long riverSeed=mix(seed^((long)bx<<32)^bz);
             BoundedRiverSegment river;
             try{river=new BoundedRiverSegment(riverSeed,zBound,across,along,endpointX,endpointZ,
-                    origin.widthBlocks,RiverConfig.getRiverBankMargin()*16.0);}
+                    origin.widthBlocks,CREEK_BANK_MARGIN_BLOCKS);}
             catch(IllegalArgumentException ex){continue;}
             BoundedRiverReservation.ChunkOwnership chunkOwnership=new BoundedRiverReservation.ChunkOwnership(){
                 public boolean northSouthRoadAt(int x,int z){return rules.northSouthHighwayAt(x,z);}
