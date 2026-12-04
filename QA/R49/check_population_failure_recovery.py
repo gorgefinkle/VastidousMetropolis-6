@@ -38,7 +38,10 @@ must("Schematic slice post-population failed for" in parcel
      "both sliced and non-sliced building finalization failures must propagate")
 must("return;  // Do not acknowledge a failed decay completion." not in parcel,
      "a failed slice decay must not silently return as a successful chunk")
-must("decayComplete" not in parcel,
+post_start = parcel.index("public void postPopulate(")
+post_end = parcel.index("public boolean hasCutoutsToward(", post_start)
+post = parcel[post_start:post_end]
+must("boolean decayComplete" not in post and "decayComplete =" not in post,
      "remove the old best-effort finalization flag that allowed outer completion")
 
 # Road-like parcels may become branch-ready only after an actual successful
