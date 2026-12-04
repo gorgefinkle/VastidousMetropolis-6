@@ -108,7 +108,7 @@ must('"assets/metropolis/items/street_sign_board.json"' in asset_list
 must(not (ROOT / "src/main/resources/street-sign-pack/assets/minecraft/blockstates/note_block.json").exists(),
      "the obsolete global note-block model override must be deleted from source")
 must("LEGACY_NOTE_BLOCK_BLOCKSTATE" in rsp and "removeLegacyNoteBlockOverride" in rsp
-     and "compact(existing).equals(compact(LEGACY_NOTE_BLOCK_BLOCKSTATE))" in rsp,
+     and "existing.equals(compact(LEGACY_NOTE_BLOCK_BLOCKSTATE))" in rsp,
      "installation must remove only the untouched old Metropolis note-block override and preserve customized files")
 
 must("registerLocalResourcePack" in rsp and "Metropolis/street-sign-pack" in rsp
