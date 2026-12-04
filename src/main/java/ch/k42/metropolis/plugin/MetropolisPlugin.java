@@ -165,7 +165,7 @@ public class MetropolisPlugin extends JavaPlugin {
       SchematicOverflowDrain.resume();
       this.loadJsonConfigs();
       this.loadPluginConfig();
-      ResourcePackContribution.install(this);
+      // Municipal signs now use vanilla BlockDisplay and TextDisplay geometry.
       this.municipalSignPlacer = new MunicipalSignPlacer(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
       this.buildFlagExporter = new MetropolisBuildFlagExporter(this.getDataFolder().toPath(), this.getLogger());
