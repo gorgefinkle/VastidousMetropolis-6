@@ -297,7 +297,7 @@ public final class MunicipalSignPlacer {
         // Each route gets one blade. X-running streets use the north/south
         // blade; Z-running streets use the east/west blade. Stack the two
         // blades vertically so they do not intersect into an X at the post.
-        float bladeCenterY = centerY + (label.axisX ? 0.34f : -0.34f);
+        float bladeCenterY = centerY + (label.axisX ? 0.50f : -0.50f);
         float yaw = facingYaw(label.direction);
         float yRotation = (float) Math.toRadians(yaw);
 
@@ -319,7 +319,7 @@ public final class MunicipalSignPlacer {
             this.configureDisplay(board, assembly, "plate-" + label.id);
         } else {
             BlockDisplay board = anchor.getWorld().spawn(
-                    new Location(anchor.getWorld(), anchor.getX() + 0.5, centerY, anchor.getZ() + 0.5),
+                    new Location(anchor.getWorld(), anchor.getX() + 0.5, bladeCenterY, anchor.getZ() + 0.5),
                     BlockDisplay.class);
             created.add(board);
             board.setBlock(Material.GREEN_CONCRETE.createBlockData());
