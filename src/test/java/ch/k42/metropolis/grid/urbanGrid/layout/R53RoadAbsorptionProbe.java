@@ -1,0 +1,250 @@
+package ch.k42.metropolis.grid.urbanGrid.layout;
+
+import ch.k42.metropolis.plugin.PluginConfig;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.io.File;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Seed-targeted diagnostic for the R53 road/pocket acceptance path.
+ *
+ * Run from the repository root after test-compile:
+ *   java ... R53RoadAbsorptionProbe 4199295574049237295 -29 -190
+ *
+ * Loads the shipped R53 config and the real seed-derived WaterField,
+ * HighwayNetwork and WorldLayout. It does not install runtime creek or
+ * schematic-backed landmark planners; the report states that limitation.
+ */
+public final class R53RoadAbsorptionProbe {
+    private static final int[] DX = {0, 1, 0, -1};
+    private static final int[] DZ = {-1, 0, 1, 0};
+
+    private record Cell(int x, int z) {}
+    private record Component(List<Cell> cells, int minX, int minZ, int maxX, int maxZ) {
+        int width() { return maxX - minX + 1; }
+        int depth() { return maxZ - minZ + 1; }
+        int area() { return cells.size(); }
+        int distanceTo(int x, int z) {
+            int dx = Math.max(0, Math.max(minX - x, x - maxX));
+            int dz = Math.max(0, Math.max(minZ - z, z - maxZ));
+            return dx + dz;
+        }
+    }
+
+    public static void main(String[] args) {
+        long seed = args.length > 0 ? Long.parseLong(args[0]) : 4199295574049237295L;
+        int centerX = args.length > 1 ? Integer.parseInt(args[1]) : -29;
+        int centerZ = args.length > 2 ? Integer.parseInt(args[2]) : -190;
+
+        File configFile = new File("src/main/resources/config.yml");
+        if (!configFile.isFile()) {
+            throw new IllegalStateException("Missing shipped R53 config: " + configFile.getAbsolutePath());
+        }
+        PluginConfig.loadFromFile(YamlConfiguration.loadConfiguration(configFile));
+
+        WorldLayout layout = WorldLayouts.forSeed(seed);
+        if (layout == null) throw new IllegalStateException("WorldLayout is disabled by the loaded config");
+        WaterField water = WorldLayouts.waterFor(seed);
+        WorldLayout.Domain domain = layout.domainAt(centerX, centerZ);
+
+        System.out.println("R53_ROAD_ABSORPTION_PROBE");
+        System.out.println("seed=" + seed + " focus=(" + centerX + "," + centerZ + ")");
+        System.out.println("config=src/main/resources/config.yml blockSizeMin="
+                + PluginConfig.getBlockSizeMin() + " blockSize=" + PluginConfig.getBlockSize()
+                + " blockSizeSlack=" + PluginConfig.getBlockSizeSlack()
+                + " citySpacing=" + PluginConfig.getCityRingsSpacing()
+                + " cityRadius=" + PluginConfig.getCityRingsRadius()
+                + " cityVariation=" + PluginConfig.getCityRingsSizeVariation()
+                + " highwayBoxScale=" + PluginConfig.getHighwayNetworkBoxScale());
+        System.out.println("layoutPitch=" + layout.pitch() + " offsets=(" + layout.offX() + "," + layout.offZ() + ")");
+        System.out.println("water=real WaterField river=" + ch.k42.metropolis.grid.urbanGrid.river.RiverConfig.isRiverEnabled()
+                + " ocean=" + ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig.isOceanEnabled()
+                + " lattice=" + water.lattice());
+        System.out.println("runtime-planner-limitations=No schematic-backed LandmarkPlanner or live creek/hydrology source installed");
+        System.out.println("domain=id:" + domain.id + " bounds=[" + domain.minX + ".." + domain.maxX
+                + "," + domain.minZ + ".." + domain.maxZ + "] superCells=" + domain.superCells
+                + " solved=" + domain.solved + " attempts=" + domain.attempts
+                + " blocks=" + domain.blocks().size() + " unresolvedDryCells=" + domain.unresolvedDryCells
+                + " fallbackDryFailures=" + domain.dryRemainderFallbackFailures
+                + " failNote=" + domain.failNote);
+
+        int[][] counts = new int[6][1];
+        List<Component> dryComponents = components(domain, water, counts);
+        dryComponents.sort(Comparator.comparingInt(Component::distanceTo).reversed());
+        int nearMinX = centerX - 48, nearMaxX = centerX + 48;
+        int nearMinZ = centerZ - 48, nearMaxZ = centerZ + 48;
+        List<Component> relevant = new ArrayList<>();
+        for (Component c : dryComponents) {
+            boolean near = c.maxX >= nearMinX && c.minX <= nearMaxX
+                    && c.maxZ >= nearMinZ && c.minZ <= nearMaxZ;
+            boolean skinny = Math.min(c.width(), c.depth()) == 1 && Math.max(c.width(), c.depth()) >= 6;
+            if (near || skinny) relevant.add(c);
+        }
+        relevant.sort(Comparator.comparingInt((Component c) -> c.distanceTo(centerX, centerZ))
+                .thenComparingInt(Component::area));
+        System.out.println("kind-counts lane=" + counts[WorldLayout.LANE][0]
+                + " street=" + counts[WorldLayout.STREET][0]
+                + " block=" + counts[WorldLayout.BLOCK][0]
+                + " zone=" + counts[WorldLayout.ZONE][0]
+                + " natural=" + counts[WorldLayout.NATURAL][0]
+                + " dry-components=" + dryComponents.size());
+        System.out.println("relevant-dry-components=" + relevant.size());
+        int printed = 0;
+        for (Component c : relevant) {
+            if (printed++ >= 80) break;
+            int roadAdjacent = 0, laneAdjacent = 0, parallelGuard = 0, eligibleStreet = 0, blockAdjacent = 0;
+            for (Cell cell : c.cells()) {
+                boolean street = false, lane = false, block = false;
+                for (int d = 0; d < 4; d++) {
+                    int k = domain.kindAt(cell.x() + DX[d], cell.z() + DZ[d]);
+                    street |= k == WorldLayout.STREET;
+                    lane |= k == WorldLayout.LANE;
+                    block |= k == WorldLayout.BLOCK;
+                }
+                if (street || lane) roadAdjacent++;
+                if (lane) laneAdjacent++;
+                if (block) blockAdjacent++;
+                if (street && !lane && makesParallelRoad(domain, cell.x(), cell.z())) parallelGuard++;
+                if (street && !lane && !makesParallelRoad(domain, cell.x(), cell.z())) eligibleStreet++;
+            }
+            System.out.println("DRY_COMPONENT bbox=[" + c.minX() + ".." + c.maxX() + ","
+                    + c.minZ() + ".." + c.maxZ() + "] size=" + c.width() + "x" + c.depth()
+                    + " area=" + c.area() + " distance=" + c.distanceTo(centerX, centerZ)
+                    + " roadAdjacent=" + roadAdjacent + " laneAdjacent=" + laneAdjacent
+                    + " parallelGuardRejected=" + parallelGuard + " streetConvertible=" + eligibleStreet
+                    + " blockAdjacent=" + blockAdjacent + " cells=" + compactCells(c.cells()));
+            if (Math.min(c.width(), c.depth()) == 1 && Math.max(c.width(), c.depth()) >= 6) {
+                printComponentNeighborhood(domain, water, c);
+            }
+        }
+
+        int growOptions = 0;
+        int cap = PluginConfig.getBlockSize() + PluginConfig.getBlockSizeSlack();
+        for (WorldLayout.Rect block : domain.blocks()) {
+            if (domain.landmarks.containsKey(block)) continue;
+            for (int side = 0; side < 4; side++) {
+                WorldLayout.Rect grown = WorldLayout.growAcrossDryPocket(domain, block, side, cap, water);
+                if (grown != null) {
+                    growOptions++;
+                    if (growOptions <= 30) {
+                        System.out.println("POST_ABSORPTION_GROW_OPTION block=" + block + " side=" + side
+                                + " -> " + grown + " cap=" + cap);
+                    }
+                }
+            }
+        }
+        System.out.println("post-absorption-grow-options=" + growOptions);
+        printFocus(domain, water, centerX, centerZ, 24);
+        if (!domain.solved || domain.unresolvedDryCells > 0) {
+            throw new AssertionError("Seeded domain did not reach a clean solved layout: " + domain.failNote);
+        }
+    }
+
+    private static List<Component> components(WorldLayout.Domain d, WaterField water, int[][] counts) {
+        int w = d.maxX - d.minX + 1, h = d.maxZ - d.minZ + 1;
+        boolean[][] seen = new boolean[w][h];
+        List<Component> out = new ArrayList<>();
+        for (int x = 0; x < w; x++) for (int z = 0; z < h; z++) {
+            int kind = d.kindAt(d.minX + x, d.minZ + z);
+            if (kind >= 0 && kind < counts.length) counts[kind][0]++;
+            if (seen[x][z] || !dryPocket(d, water, d.minX + x, d.minZ + z)) continue;
+            ArrayDeque<Cell> q = new ArrayDeque<>();
+            List<Cell> cells = new ArrayList<>();
+            q.add(new Cell(d.minX + x, d.minZ + z));
+            seen[x][z] = true;
+            int minX = d.minX + x, maxX = minX, minZ = d.minZ + z, maxZ = minZ;
+            while (!q.isEmpty()) {
+                Cell c = q.removeFirst();
+                cells.add(c);
+                minX = Math.min(minX, c.x()); maxX = Math.max(maxX, c.x());
+                minZ = Math.min(minZ, c.z()); maxZ = Math.max(maxZ, c.z());
+                for (int side = 0; side < 4; side++) {
+                    int nx = c.x() + DX[side], nz = c.z() + DZ[side];
+                    int ix = nx - d.minX, iz = nz - d.minZ;
+                    if (ix < 0 || iz < 0 || ix >= w || iz >= h || seen[ix][iz]) continue;
+                    if (dryPocket(d, water, nx, nz)) {
+                        seen[ix][iz] = true;
+                        q.addLast(new Cell(nx, nz));
+                    }
+                }
+            }
+            out.add(new Component(cells, minX, minZ, maxX, maxZ));
+        }
+        return out;
+    }
+
+    private static boolean dryPocket(WorldLayout.Domain d, WaterField water, int x, int z) {
+        if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
+        if (!d.owned[x - d.minX][z - d.minZ]) return false;
+        int kind = d.kindAt(x, z);
+        return (kind == WorldLayout.ZONE || kind == WorldLayout.UNCLAIMED) && !water.at(x, z);
+    }
+
+    private static boolean makesParallelRoad(WorldLayout.Domain d, int x, int z) {
+        for (int side = 0; side < 4; side++) {
+            int nx = x + DX[side], nz = z + DZ[side];
+            if (!road(d, nx, nz)) continue;
+            int tx = DZ[side], tz = DX[side];
+            if (road(d, nx + tx, nz + tz) || road(d, nx - tx, nz - tz)) return true;
+        }
+        return false;
+    }
+
+    private static boolean road(WorldLayout.Domain d, int x, int z) {
+        int k = d.kindAt(x, z);
+        return k == WorldLayout.STREET || k == WorldLayout.LANE;
+    }
+
+    private static String compactCells(List<Cell> cells) {
+        if (cells.size() > 28) return cells.size() + " cells";
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < cells.size(); i++) {
+            if (i > 0) b.append(";");
+            b.append(cells.get(i).x()).append(",").append(cells.get(i).z());
+        }
+        return b.append("]").toString();
+    }
+
+    private static void printComponentNeighborhood(WorldLayout.Domain d, WaterField water, Component c) {
+        System.out.println("SKINNY_COMPONENT_LOCAL_MAP:");
+        int x0 = c.minX() - 2, x1 = c.maxX() + 2;
+        int z0 = c.minZ() - 2, z1 = c.maxZ() + 2;
+        for (int z = z0; z <= z1; z++) {
+            StringBuilder row = new StringBuilder(String.format("%6d ", z));
+            for (int x = x0; x <= x1; x++) {
+                boolean target = false;
+                for (Cell e : c.cells()) if (e.x() == x && e.z() == z) { target = true; break; }
+                if (target) row.append('X');
+                else row.append(glyph(d.kindAt(x, z), water.at(x, z)));
+            }
+            System.out.println(row);
+        }
+    }
+
+    private static void printFocus(WorldLayout.Domain d, WaterField water, int cx, int cz, int radius) {
+        System.out.println("FOCUS_MAP x=[" + (cx-radius) + ".." + (cx+radius) + "] z=["
+                + (cz-radius) + ".." + (cz+radius) + "] X=east, Z increases south");
+        for (int z = cz-radius; z <= cz+radius; z++) {
+            StringBuilder row = new StringBuilder(String.format("%6d ", z));
+            for (int x = cx-radius; x <= cx+radius; x++) {
+                row.append(glyph(d.kindAt(x, z), water.at(x, z)));
+            }
+            System.out.println(row);
+        }
+    }
+
+    private static char glyph(int kind, boolean waterZone) {
+        return switch (kind) {
+            case WorldLayout.LANE -> '=';
+            case WorldLayout.STREET -> '+';
+            case WorldLayout.BLOCK -> '#';
+            case WorldLayout.ZONE -> waterZone ? '~' : '.';
+            case WorldLayout.NATURAL -> 'n';
+            default -> '?';
+        };
+    }
+}
