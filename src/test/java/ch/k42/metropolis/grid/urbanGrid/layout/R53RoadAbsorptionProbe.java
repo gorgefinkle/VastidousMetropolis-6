@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.logging.Logger;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.Field;
 
 /**
  * Seed-targeted diagnostic for the R53 road/pocket acceptance path.
@@ -173,7 +174,13 @@ public final class R53RoadAbsorptionProbe {
                     if (type == double.class) return 0.0d;
                     return null;
                 });
-        Bukkit.setServer(server);
+        try {
+            Field serverField = Bukkit.class.getDeclaredField("server");
+            serverField.setAccessible(true);
+            serverField.set(null, server);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to install standalone Bukkit logger", e);
+        }
     }
 
     private static List<Component> components(WorldLayout.Domain d, WaterField water, int[][] counts) {
