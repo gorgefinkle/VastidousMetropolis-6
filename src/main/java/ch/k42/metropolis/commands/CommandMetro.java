@@ -147,9 +147,10 @@ public final class CommandMetro implements CommandExecutor {
                     sender.sendMessage("The saved plotworld exists, but Paper could not load it. Check the server log.");
                 }
             } else {
-                // Preserve populated or actively interrupted worlds. A world
-                // with neither marker nor saved chunks stopped before terrain
-                // generation, so its PlotSquared area can be resumed safely.
+                // Preserve active builds, indexed asset output and player-owned
+                // plots. Spawn chunks may already exist even when setup failed
+                // before the first grid pass, so region files alone are not a
+                // reason to strand a clean bootstrap.
                 if (existing == null) {
                     WorldCreator partial = new WorldCreator(PLOTWORLD_NAME);
                     partial.environment(World.Environment.NORMAL);
@@ -169,14 +170,29 @@ public final class CommandMetro implements CommandExecutor {
                     return;
                 }
                 boolean interrupted = new File(worldFolder, ACTIVE_MARKER).isFile();
-                if (!interrupted && !hasStoredRegionChunks(worldFolder)) {
+                boolean indexedAssets;
+                try {
+                    indexedAssets = PlotworldPlotIndex.hasRecords(existing);
+                } catch (IOException indexFailure) {
+                    sender.sendMessage("The saved plot index could not be read; the partial world was left untouched: " + indexFailure.getMessage());
+                    plugin.getLogger().warning("Could not inspect partial plotworld index: " + indexFailure);
+                    return;
+                }
+                boolean playerOwnedPlots = PlotSquaredPlotworld.hasPlayerOwnedPlots(existing);
+                boolean savedChunks = hasStoredRegionChunks(worldFolder);
+                if (!interrupted && !indexedAssets && !playerOwnedPlots) {
                     resumeWorld = existing;
-                    String message = "Plotworld: found an empty PlotSquared bootstrap from an interrupted setup; retaining its area and resuming asset registration.";
+                    String message = "Plotworld: found an unstarted PlotSquared bootstrap"
+                            + (savedChunks ? " with pre-generated spawn chunks" : "")
+                            + "; no schematic index or player-owned plots exist. Retaining the world and resuming asset registration.";
                     sender.sendMessage(message);
                     plugin.getLogger().info(message);
                 } else {
-                    sender.sendMessage("The PlotSquared plotworld is incomplete" + (interrupted ? " (an in-progress marker remains)" : " (saved chunks already exist)")
-                            + ". Existing edits and PlotSquared claims were preserved. Nothing was deleted and schematic placement was not restarted.");
+                    String reason = interrupted ? "an in-progress marker remains"
+                            : indexedAssets ? "the schematic plot index already contains placed assets"
+                            : "player-owned PlotSquared claims exist";
+                    sender.sendMessage("The PlotSquared plotworld is incomplete (" + reason
+                            + "). Existing edits and PlotSquared claims were preserved. Nothing was deleted and schematic placement was not restarted.");
                     teleport(sender, existing);
                     return;
                 }
