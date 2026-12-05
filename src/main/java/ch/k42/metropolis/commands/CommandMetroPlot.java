@@ -375,7 +375,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         chunks.sort(Comparator.comparingInt((Long key) -> (int) (key >> 32))
                 .thenComparingInt(key -> (int) (long) key));
 
-        Slab outline = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
+        Slab outline = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
         outline.setType(Slab.Type.BOTTOM);
         int floorY = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
                 world.getMaxHeight() - 2);
