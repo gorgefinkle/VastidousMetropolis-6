@@ -1,6 +1,7 @@
 package ch.k42.metropolis.plugin;
 
 import ch.k42.metropolis.commands.CommandMetropolisLandmark;
+import ch.k42.metropolis.commands.CommandMetropolisSign;
 import ch.k42.metropolis.commands.CommandMetropolisBiome;
 import ch.k42.metropolis.commands.CommandMetropolisFreder;
 import ch.k42.metropolis.commands.CommandMetropolisGrot;
@@ -304,6 +305,12 @@ public class MetropolisPlugin extends JavaPlugin {
          cityNameExporter.exportExisting(this, world, sender);
          return true;
       });
+      cmd = this.getCommand("metrosign");
+      if (cmd != null) {
+         CommandMetropolisSign sign = new CommandMetropolisSign(this);
+         cmd.setExecutor(sign);
+         cmd.setTabCompleter(sign);
+      }
       cmd = this.getCommand("metro");
       if (cmd != null) cmd.setExecutor(new ch.k42.metropolis.commands.CommandMetro(this));
       cmd = this.getCommand("metroplot");
