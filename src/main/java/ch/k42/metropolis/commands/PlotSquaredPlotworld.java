@@ -57,7 +57,7 @@ final class PlotSquaredPlotworld {
     /**
      * PlotSquared wraps the Bukkit generator supplied by Metropolis in a
      * BukkitPlotGenerator during world initialization. Treat that wrapper as
-     * our generator only when its underlying platform generator is the R55
+     * our generator only when its underlying platform generator is the Metropolis
      * substrate provider; a generic P2 generator must never be mistaken for it.
      */
     static boolean isMetropolisPlotworldGenerator(ChunkGenerator generator) {
@@ -185,8 +185,7 @@ final class PlotSquaredPlotworld {
         PlotArea area = null;
         World world = null;
 
-        {
-            PlotSquared.platform().setupUtils().updateGenerators(true);
+        PlotSquared.platform().setupUtils().updateGenerators(true);
             IndependentPlotGenerator defaultGenerator = PlotSquared.platform().defaultGenerator();
             PlotArea model = defaultGenerator.getNewPlotArea(
                     CommandMetro.PLOTWORLD_NAME,
@@ -235,7 +234,6 @@ final class PlotSquaredPlotworld {
                 ps.loadWorld(CommandMetro.PLOTWORLD_NAME, null);
                 area = ps.getPlotAreaManager().getPlotArea(CommandMetro.PLOTWORLD_NAME, AREA_ID);
             }
-        }
 
         if (world == null) world = Bukkit.getWorld(CommandMetro.PLOTWORLD_NAME);
         if (world == null || area == null) {
