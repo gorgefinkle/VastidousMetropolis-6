@@ -58,7 +58,7 @@ final class HighwayFrontageRoads {
 
 
    static int preventDryGaps(WorldLayout.Domain d, WorldLayout.Mask water,
-                                     HighwayNetwork.Mask highway, int maximum) {
+                                     HighwayNetwork.Mask highway, int minimum, int maximum) {
       int changed = 0;
       List<WorldLayout.Rect> original = new ArrayList<>(d.blocks);
       original.sort(Comparator.comparingInt((WorldLayout.Rect r) -> r.minZ)
@@ -68,18 +68,45 @@ final class HighwayFrontageRoads {
          ContextType context = d.contexts.get(rect);
          if (context == null) continue;
          for (int side = 0; side < 4; side++) {
-            if (!eligibleAcrossDryGap(d, water, highway, rect, side, maximum)) continue;
+            WorldLayout.Rect working = rect;
+            boolean donateBoundaryCap = false;
+            if (!eligibleAcrossDryGap(d, water, highway, rect, side, maximum)) {
+               working = eligibleFarmBoundaryCapCore(d, water, highway, rect,
+                       side, minimum, maximum);
+               if (working == null) continue;
+               donateBoundaryCap = true;
+            }
+
             boolean alongX = side < 2;
-            int first = alongX ? rect.minX : rect.minZ;
-            int last = alongX ? rect.maxX : rect.maxZ;
+            int first = alongX ? working.minX : working.minZ;
+            int last = alongX ? working.maxX : working.maxZ;
             int dx = side == 2 ? -1 : side == 3 ? 1 : 0;
             int dz = side == 0 ? -1 : side == 1 ? 1 : 0;
-            WorldLayout.Rect next = expand(rect, side, 2);
-            // Absorb the existing frontage street and the dry zone strip.
+            WorldLayout.Rect next = expand(working, side, 2);
+
+            if (donateBoundaryCap) {
+               // The full south row of this FARM block was validated as
+               // owned, dry BLOCK. Donate it as the missing cross-street.
+               int capZ = rect.maxZ;
+               for (int x = rect.minX; x <= rect.maxX; x++) {
+                  d.kind[x - d.minX][capZ - d.minZ] = (byte) WorldLayout.STREET;
+               }
+               // Preserve both existing street approaches and the shore-road
+               // junction across the completed row. Highway lanes are outside
+               // this range and remain independently owned.
+               for (int x = rect.minX - 1; x <= next.maxX; x++) {
+                  if (d.kindAt(x, capZ) == WorldLayout.STREET) {
+                     d.ruralBoundaryRoads.add(key(x, capZ));
+                  }
+               }
+               changed += rect.width();
+            }
+
+            // Absorb the existing frontage street and the dry ZONE strip.
             // Never paint over or move either highway lane.
             for (int at = first; at <= last; at++) {
-               int x = alongX ? at : side == 2 ? rect.minX : rect.maxX;
-               int z = alongX ? side == 0 ? rect.minZ : rect.maxZ : at;
+               int x = alongX ? at : side == 2 ? working.minX : working.maxX;
+               int z = alongX ? side == 0 ? working.minZ : working.maxZ : at;
                for (int distance = 1; distance <= 2; distance++) {
                   d.kind[x + dx * distance - d.minX][z + dz * distance - d.minZ]
                           = (byte) WorldLayout.BLOCK;
@@ -94,6 +121,102 @@ final class HighwayFrontageRoads {
          }
       }
       return changed;
+   }
+
+   /**
+    * R53 domain-edge FARM cap exception. The district reaches the south edge
+    * of its domain, so its final row is still BLOCK while the existing
+    * frontage already has a street/shore/highway junction outside it.
+    *
+    * Only that complete, owned FARM row can be donated as the missing
+    * perpendicular street end-cap. The remaining block is checked against
+    * the ordinary two-row dry-gap topology, and its other end still requires
+    * a complete street/highway connection.
+    */
+   static WorldLayout.Rect eligibleFarmBoundaryCapCore(WorldLayout.Domain d, WorldLayout.Mask water,
+                                                         HighwayNetwork.Mask highway, WorldLayout.Rect rect,
+                                                         int side, int minimum, int maximum) {
+      if (side != 3 || rect.maxZ != d.maxZ
+              || d.contexts.get(rect) != ContextType.FARM
+              || d.landmarks.containsKey(rect)) return null;
+
+      WorldLayout.Rect core = new WorldLayout.Rect(rect.minX, rect.minZ, rect.maxX, rect.maxZ - 1);
+      int grownWidth = core.width() + 2;
+      if (core.depth() < minimum || core.depth() > maximum
+              || grownWidth < minimum || grownWidth > maximum) return null;
+      if (!eligibleAcrossDryGapCore(d, water, highway, core, side, maximum)) return null;
+
+      int capZ = rect.maxZ;
+      for (int x = rect.minX; x <= rect.maxX; x++) {
+         int ix = x - d.minX, iz = capZ - d.minZ;
+         if (ix < 0 || iz < 0 || ix >= d.kind.length || iz >= d.kind[0].length
+                 || !d.owned[ix][iz]
+                 || d.kindAt(x, capZ) != WorldLayout.BLOCK
+                 || water != null && water.at(x, capZ)
+                 || immutableForDryGap(d, x, capZ)) return null;
+      }
+
+      // The row must connect outwards on both ends: an existing west street,
+      // then the existing east street and shore street, then both open lanes.
+      if (d.kindAt(rect.minX - 1, capZ) != WorldLayout.STREET
+              || d.kindAt(rect.maxX + 1, capZ) != WorldLayout.STREET
+              || d.kindAt(rect.maxX + 2, capZ) != WorldLayout.STREET) return null;
+      int laneMask = PieceOpenness.N | PieceOpenness.S;
+      if (!openHighwayAt(highway, rect.maxX + 3, capZ, laneMask)
+              || !openHighwayAt(highway, rect.maxX + 4, capZ, laneMask)) return null;
+      return core;
+   }
+
+   /** The dry frontage on the core must be valid; one end-cap may be donated separately. */
+   private static boolean eligibleAcrossDryGapCore(WorldLayout.Domain d, WorldLayout.Mask water,
+                                                   HighwayNetwork.Mask highway, WorldLayout.Rect rect,
+                                                   int side, int maximum) {
+      boolean alongX = side < 2;
+      int first = alongX ? rect.minX : rect.minZ;
+      int last = alongX ? rect.maxX : rect.maxZ;
+      if (last - first + 1 < 3) return false;
+      if ((alongX ? rect.depth() : rect.width()) + 2 > maximum) return false;
+      int dx = side == 2 ? -1 : side == 3 ? 1 : 0;
+      int dz = side == 0 ? -1 : side == 1 ? 1 : 0;
+      int laneMask = alongX ? PieceOpenness.E | PieceOpenness.W
+              : PieceOpenness.N | PieceOpenness.S;
+      for (int at = first; at <= last; at++) {
+         int x = alongX ? at : side == 2 ? rect.minX : rect.maxX;
+         int z = alongX ? side == 0 ? rect.minZ : rect.maxZ : at;
+         int streetX = x + dx, streetZ = z + dz;
+         int gapX = x + dx * 2, gapZ = z + dz * 2;
+         if (d.kindAt(streetX, streetZ) != WorldLayout.STREET
+                 || immutableForDryGap(d, streetX, streetZ)) return false;
+         if (!ownedDryZone(d, water, gapX, gapZ)) return false;
+         if (!openHighwayAt(highway, x + dx * 3, z + dz * 3, laneMask)
+                 || !openHighwayAt(highway, x + dx * 4, z + dz * 4, laneMask)) return false;
+      }
+      // The start cap remains an existing, fully connected street. The
+      // opposite cap is the owned FARM row separately validated above.
+      return validDryGapEndCap(d, highway, rect, side,
+              (alongX ? rect.minX : rect.minZ) - 1);
+   }
+
+   private static boolean validDryGapEndCap(WorldLayout.Domain d, HighwayNetwork.Mask highway,
+                                             WorldLayout.Rect rect, int side, int end) {
+      boolean alongX = side < 2;
+      int firstCross = alongX ? rect.minZ : rect.minX;
+      int lastCross = alongX ? rect.maxZ : rect.maxX;
+      int dx = side == 2 ? -1 : side == 3 ? 1 : 0;
+      int dz = side == 0 ? -1 : side == 1 ? 1 : 0;
+      int laneMask = alongX ? PieceOpenness.E | PieceOpenness.W
+              : PieceOpenness.N | PieceOpenness.S;
+      for (int cross = firstCross; cross <= lastCross; cross++) {
+         int x = alongX ? end : cross;
+         int z = alongX ? cross : end;
+         if (d.kindAt(x, z) != WorldLayout.STREET) return false;
+      }
+      int x = alongX ? end : side == 2 ? rect.minX : rect.maxX;
+      int z = alongX ? side == 0 ? rect.minZ : rect.maxZ : end;
+      return d.kindAt(x + dx, z + dz) == WorldLayout.STREET
+              && d.kindAt(x + dx * 2, z + dz * 2) == WorldLayout.STREET
+              && openHighwayAt(highway, x + dx * 3, z + dz * 3, laneMask)
+              && openHighwayAt(highway, x + dx * 4, z + dz * 4, laneMask);
    }
 
    private static WorldLayout.Rect expand(WorldLayout.Rect r, int side, int amount) {
