@@ -28,12 +28,15 @@ must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
      "layout ordering must group BUILD by district, cluster CONFIG variants, and preserve catalogue order")
 must("List<List<Request>> groups" in layout
      and "GROUP_GAP_CHUNKS = 3" in layout
-     and "VARIANT_GROUP_GAP_CHUNKS = 1" in layout,
-     "district/category groups and their variant families must occupy separate chunk-aligned bands")
-must("assertMajorGroupBands(packed, activeCount" in layout_probe
-     and "assertMajorGroupBands(slots, expected.size()" in layout_probe
-     and "assertVariantFamiliesContiguous" in layout_probe,
-     "layout probes must verify major group buffers and contiguous CONFIG variant families")
+     and "VARIANT_GROUP_GAP_CHUNKS = 1" in layout
+     and "new ColumnPlan" in layout
+     and "worldWidthChunks" in layout,
+     "district/category groups must be separate side-by-side columns in one precomputed rectangular grid")
+must("assertMajorGroupColumns(packed, activeCount" in layout_probe
+     and "assertMajorGroupColumns(slots, expected.size()" in layout_probe
+     and "assertVariantFamiliesContiguous" in layout_probe
+     and "assertVariantFamilyClusters" in layout_probe,
+     "layout probes must verify side-by-side columns, CONFIG family continuity and separated family clusters")
 must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
      and "OCEAN builds remain in their own district group" in layout_probe,
      "layout probe must keep ocean builds in their own district group")
@@ -47,14 +50,18 @@ must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generato
      and "Material.GREEN_CONCRETE" not in generator
      and "Material.WHITE_CONCRETE" not in generator,
      "plot footprints must get grass and non-plot street cells stone bricks during chunk generation")
-must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
-     "complete plot layout must be supplied to the generator before world creation")
-filler_start = command.index("private void processFillerChunk()")
-filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
-filler = command[filler_start:filler_end]
-must("world.getChunkAt(chunkX, chunkZ)" in filler
-     and ".setType(" not in filler and ".setBlock(" not in filler,
-     "later street queue may generate chunks but may not repaint floor blocks")
+must("creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command
+     and "new SchematicPlotLayout().plan(requests)" in command,
+     "the complete rectangular plan must be supplied to the generator before asset placement")
+grid_start = command.index("private void processGridChunk()")
+grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
+grid = command[grid_start:grid_end]
+must("world.getChunkAt(chunkX, chunkZ)" in grid
+     and ".setType(" not in grid and ".setBlock(" not in grid,
+     "full-grid queue may generate chunks but may not repaint floor blocks")
+must(command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+     < command.index("if (activeIndex < activePlots.size())"),
+     "the complete municipal ground must be generated before any schematic paste")
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
      "there must be no later centre-stripe painting stage")
 must("Material.GRASS_BLOCK" in plot and "Material.RESIN_BRICK_SLAB" in plot
@@ -117,4 +124,4 @@ must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_
 must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
      "JAR name must retain the R53 release number")
 
-print("PASS GridRectangles Iteration 2: district/category group buffers, CONFIG variant clustering, deterministic ordering, one-time grass/stone floors and edge-slab cutout extraction")
+print("PASS GridRectangles Iteration 2: complete grid first, side-by-side district/category columns, bespoke plots, CONFIG variant clusters, one-time floors and edge-slab cutouts")
