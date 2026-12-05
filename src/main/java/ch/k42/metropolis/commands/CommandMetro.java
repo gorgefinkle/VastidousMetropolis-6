@@ -57,6 +57,10 @@ public final class CommandMetro implements CommandExecutor {
     public static final String PLOTWORLD_NAME = "plotworld";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
+    // Deterministic asset order, fixed-size paste atoms, time-bounded tick batches.
+    private static final long PLOTWORLD_TICK_BUDGET_NANOS = 4_000_000L;
+    private static final int MAX_PLOTWORLD_ATOMS_PER_TICK = 48;
+    private static final int PASTE_ATOM_HEIGHT = 16;
 
     private final MetropolisPlugin plugin;
     private boolean building;
@@ -294,7 +298,9 @@ public final class CommandMetro implements CommandExecutor {
         private int minFootprintChunkZ = Integer.MAX_VALUE;
         private int maxFootprintChunkZ = Integer.MIN_VALUE;
 
-        private int prepareIndex;
+        private volatile int prepareIndex;
+        private boolean preflightPending;
+        private boolean currentClipboardLoadPending;
         private int activeIndex;
         private int reservedIndex;
         private int fillerIndex;
@@ -363,27 +369,35 @@ public final class CommandMetro implements CommandExecutor {
                 if (worldReady) teleportForceRequestedPlayers();
                 reportProgressIfDue();
                 if (!worldReady) {
-                    if (prepareIndex < files.size()) {
-                        prepareOneFile();
-                    } else if (!layoutPending) {
-                        beginLayoutAsync();
-                    }
+                    if (!preflightPending && !layoutPending) startPreflightAsync();
                     return;
                 }
 
-                if (activeIndex < activePlots.size()) {
-                    processActivePlot();
+                // The ordered asset/atom stream is fixed. Runtime budget only
+                // partitions that stream across ticks; it never changes output.
+                long deadline = System.nanoTime() + PLOTWORLD_TICK_BUDGET_NANOS;
+                int atomsThisTick = 0;
+                while (atomsThisTick < MAX_PLOTWORLD_ATOMS_PER_TICK
+                        && (atomsThisTick == 0 || System.nanoTime() < deadline)) {
+                    if (activeIndex < activePlots.size()) {
+                        processActivePlot();
+                        atomsThisTick++;
+                        if (currentClipboardLoadPending) break;
+                        continue;
+                    }
+                    if (reservedIndex < reservedPlots.size()) {
+                        processReservedPlot();
+                        atomsThisTick++;
+                        continue;
+                    }
+                    if (fillerIndex < fillerChunkQueue.size()) {
+                        processFillerChunk();
+                        atomsThisTick++;
+                        continue;
+                    }
+                    finish();
                     return;
                 }
-                if (reservedIndex < reservedPlots.size()) {
-                    processReservedPlot();
-                    return;
-                }
-                if (fillerIndex < fillerChunkQueue.size()) {
-                    processFillerChunk();
-                    return;
-                }
-                finish();
             } catch (Exception failure) {
                 failBuild(failure);
             }
@@ -424,8 +438,8 @@ public final class CommandMetro implements CommandExecutor {
                 int sliceDone = currentSlices == null ? 0 : currentSliceIndex;
                 int sliceTotal = currentSlices == null ? 0 : currentSlices.size();
                 stage = "placing populated plots " + activeIndex + "/" + activePlots.size()
-                        + "; current=" + current + "; current chunk slices=" + sliceDone + "/" + sliceTotal
-                        + "; total slices completed=" + processedSlices;
+                        + "; current=" + current + "; current 16-high paste atoms=" + sliceDone + "/" + sliceTotal
+                        + "; total paste atoms completed=" + processedSlices;
             } else if (reservedIndex < reservedPlots.size()) {
                 stage = "outlining empty plots " + reservedIndex + "/" + reservedPlots.size();
             } else if (fillerIndex < fillerChunkQueue.size()) {
@@ -440,9 +454,40 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage(message);
         }
 
-        /** Read one source per tick; only dimensions/config metadata are retained. */
-        private void prepareOneFile() throws Exception {
-            File file = files.get(prepareIndex);
+        /**
+         * Inspect the ordered asset catalogue off-thread. Only dimensions and
+         * metadata are retained here; a full clipboard is loaded off-thread
+         * again only when its deterministic paste position is ready.
+         */
+        private void startPreflightAsync() {
+            if (preflightPending || layoutPending || worldReady) return;
+            preflightPending = true;
+            try {
+                Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                    try {
+                        for (int i = 0; i < files.size(); i++) {
+                            prepared.add(readPlotMetadata(files.get(i), i));
+                            prepareIndex = i + 1;
+                        }
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled()) return;
+                            preflightPending = false;
+                            beginLayoutAsync();
+                        });
+                    } catch (Exception failure) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            preflightPending = false;
+                            failBuild(failure);
+                        });
+                    }
+                });
+            } catch (RuntimeException schedulingFailure) {
+                preflightPending = false;
+                throw schedulingFailure;
+            }
+        }
+
+        private PlotEntry readPlotMetadata(File file, int catalogueOrder) throws Exception {
             File configFile = new File(file.getParentFile(), "CONFIG.json");
             SchematicConfig config = SchematicConfig.fromFile(configFile);
             if (config == null) throw new IOException("Missing or invalid CONFIG.json beside " + file.getName());
@@ -461,19 +506,10 @@ public final class CommandMetro implements CommandExecutor {
             }
             ContextType primary = primaryContext(config);
             String variantKey = config.getVariantKey();
-            if (variantKey == null || variantKey.isBlank()) {
-                variantKey = config.getBuildName();
-            }
-            if (variantKey == null || variantKey.isBlank()) {
-                variantKey = file.getName();
-            }
-            PlotEntry entry = new PlotEntry(file, config, configFile, width, height, length,
-                    primary, variantKey, config.getSchematicType(), prepareIndex);
-            prepared.add(entry);
-            prepareIndex++;
-            if (prepareIndex % 25 == 0 || prepareIndex == files.size()) {
-                sender.sendMessage("Plotworld source metadata: " + prepareIndex + "/" + files.size() + " measured.");
-            }
+            if (variantKey == null || variantKey.isBlank()) variantKey = config.getBuildName();
+            if (variantKey == null || variantKey.isBlank()) variantKey = file.getName();
+            return new PlotEntry(file, config, configFile, width, height, length,
+                    primary, variantKey, config.getSchematicType(), catalogueOrder);
         }
 
         private ContextType primaryContext(SchematicConfig config) {
@@ -631,44 +667,57 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Fill every chunk in the plotworld's rectangular footprint. Active schematic footprints retain their own contents. Reserved future-build
-         * plots remain grass; all columns outside plot footprints become
-         * stone-brick streets and separators.
+         * Queue only chunks that contain at least one street/separator column.
+         * Fully claimed chunks need no filler pass and are never loaded just
+         * to discover that all 256 floor columns should be retained.
          */
         private void buildFillerChunkQueue() {
             if (minFootprintChunkX == Integer.MAX_VALUE) return;
             for (int cz = minFootprintChunkZ; cz <= maxFootprintChunkZ; cz++) {
                 for (int cx = minFootprintChunkX; cx <= maxFootprintChunkX; cx++) {
-                    fillerChunkQueue.add(chunkKey(cx, cz));
+                    if (hasUnretainedFloorColumn(cx, cz)) {
+                        fillerChunkQueue.add(chunkKey(cx, cz));
+                    }
                 }
             }
         }
 
-        /** One filler chunk per tick, matching the schematic/outline queue budget. */
+        private boolean hasUnretainedFloorColumn(int chunkX, int chunkZ) {
+            for (boolean covered : retainedFloorMask(chunkX, chunkZ)) {
+                if (!covered) return true;
+            }
+            return false;
+        }
+
+        private boolean[] retainedFloorMask(int chunkX, int chunkZ) {
+            boolean[] retained = new boolean[256];
+            List<FloorRect> rectangles = claimedFootprintsByChunk.get(chunkKey(chunkX, chunkZ));
+            if (rectangles == null) return retained;
+
+            int baseX = chunkX << 4;
+            int baseZ = chunkZ << 4;
+            for (FloorRect rect : rectangles) {
+                int left = Math.max(baseX, rect.minX);
+                int right = Math.min(baseX + 15, rect.maxX);
+                int north = Math.max(baseZ, rect.minZ);
+                int south = Math.min(baseZ + 15, rect.maxZ);
+                for (int x = left; x <= right; x++) {
+                    for (int z = north; z <= south; z++) {
+                        retained[(x - baseX) * 16 + (z - baseZ)] = true;
+                    }
+                }
+            }
+            return retained;
+        }
+
+        /** One bounded street chunk is an atom; multiple atoms may fit per tick. */
         private void processFillerChunk() {
             long key = fillerChunkQueue.get(fillerIndex++);
             int chunkX = (int) (key >> 32);
             int chunkZ = (int) key;
             world.getChunkAt(chunkX, chunkZ);
 
-            boolean[] retained = new boolean[256];
-            List<FloorRect> rectangles = claimedFootprintsByChunk.get(key);
-            if (rectangles != null) {
-                int baseX = chunkX << 4;
-                int baseZ = chunkZ << 4;
-                for (FloorRect rect : rectangles) {
-                    int left = Math.max(baseX, rect.minX);
-                    int right = Math.min(baseX + 15, rect.maxX);
-                    int north = Math.max(baseZ, rect.minZ);
-                    int south = Math.min(baseZ + 15, rect.maxZ);
-                    for (int x = left; x <= right; x++) {
-                        for (int z = north; z <= south; z++) {
-                            retained[(x - baseX) * 16 + (z - baseZ)] = true;
-                        }
-                    }
-                }
-            }
-
+            boolean[] retained = retainedFloorMask(chunkX, chunkZ);
             int y = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
             int baseX = chunkX << 4;
             int baseZ = chunkZ << 4;
@@ -680,8 +729,8 @@ public final class CommandMetro implements CommandExecutor {
                 }
             }
             if (fillerIndex % 128 == 0 || fillerIndex == fillerChunkQueue.size()) {
-                sender.sendMessage("Plotworld filler floor: " + fillerIndex + "/" + fillerChunkQueue.size()
-                        + " chunks finished in stone bricks.");
+                sender.sendMessage("Plotworld street floor: " + fillerIndex + "/" + fillerChunkQueue.size()
+                        + " non-plot chunks painted stone bricks.");
             }
         }
 
@@ -704,14 +753,14 @@ public final class CommandMetro implements CommandExecutor {
         private void processActivePlot() throws Exception {
             currentPlot = activePlots.get(activeIndex);
             if (currentClipboard == null) {
-                loadCurrentPlot(currentPlot);
+                loadCurrentPlotAsync(currentPlot);
                 return;
             }
             if (currentSliceIndex < currentSlices.size()) {
                 pasteSlice(currentSlices.get(currentSliceIndex++));
                 processedSlices++;
                 if (processedSlices % 128 == 0) {
-                    sender.sendMessage("Plotworld placement queue: " + processedSlices + " chunk slices completed.");
+                    sender.sendMessage("Plotworld placement queue: " + processedSlices + " fixed-size paste atoms completed.");
                 }
                 return;
             }
@@ -743,31 +792,60 @@ public final class CommandMetro implements CommandExecutor {
             }
         }
 
-        private void loadCurrentPlot(PlotEntry entry) throws Exception {
-            ClipboardFormat format = ClipboardFormats.findByFile(entry.file);
-            if (format == null) throw new IOException("Unrecognised schematic format: " + entry.file.getName());
-            try (ClipboardReader reader = format.getReader(new FileInputStream(entry.file))) {
-                currentClipboard = reader.read();
+        private void loadCurrentPlotAsync(PlotEntry entry) {
+            if (currentClipboardLoadPending) return;
+            currentClipboardLoadPending = true;
+            try {
+                Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                    try {
+                        ClipboardFormat format = ClipboardFormats.findByFile(entry.file);
+                        if (format == null) throw new IOException("Unrecognised schematic format: " + entry.file.getName());
+                        com.sk89q.worldedit.extent.clipboard.Clipboard clipboard;
+                        try (ClipboardReader reader = format.getReader(new FileInputStream(entry.file))) {
+                            clipboard = reader.read();
+                        }
+                        Region region = clipboard.getRegion();
+                        if (region.getWidth() != entry.width || region.getHeight() != entry.height
+                                || region.getLength() != entry.length) {
+                            throw new IOException("Schematic dimensions changed after plotworld source preflight: "
+                                    + entry.file.getName());
+                        }
+                        BlockVector3 sourceMin = region.getMinimumPoint();
+                        int groundLevel = entry.config.getGroundLevelY();
+                        if (groundLevel == 0) {
+                            groundLevel = estimateGroundLevel(clipboard);
+                            entry.config.setGroundLevelY(groundLevel);
+                        }
+                        int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
+                        List<ChunkSlice> slices = buildChunkSlices(entry.slot, sourceMin,
+                                entry.width, entry.height, entry.length, bottomY);
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled()) return;
+                            if (currentPlot != entry) {
+                                currentClipboardLoadPending = false;
+                                failBuild(new IllegalStateException(
+                                        "Schematic load completed for a plot that is no longer current: "
+                                                + entry.file.getName()));
+                                return;
+                            }
+                            currentClipboard = clipboard;
+                            currentSourceMin = sourceMin;
+                            currentBottomY = bottomY;
+                            currentSlices = slices;
+                            currentSliceIndex = 0;
+                            currentClipboardLoadPending = false;
+                        });
+                    } catch (Exception failure) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            currentClipboardLoadPending = false;
+                            failBuild(failure);
+                        });
+                    }
+                });
+            } catch (RuntimeException schedulingFailure) {
+                currentClipboardLoadPending = false;
+                throw schedulingFailure;
             }
-            Region region = currentClipboard.getRegion();
-            if (region.getWidth() != entry.width || region.getHeight() != entry.height
-                    || region.getLength() != entry.length) {
-                throw new IOException("Schematic dimensions changed after plotworld source preflight: " + entry.file.getName());
-            }
-            currentSourceMin = region.getMinimumPoint();
-            int groundLevel = entry.config.getGroundLevelY();
-            if (groundLevel == 0) {
-                groundLevel = estimateGroundLevel(currentClipboard);
-                entry.config.setGroundLevelY(groundLevel);
-            }
-            // The plot floor occupies buildHeight. Keep the authored ground
-            // reference one full block ABOVE that floor, as in the earlier
-            // catalogue layout; do not lower the schematics to compensate for
-            // the new configurable floor height.
-            currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
-            currentSlices = buildChunkSlices(entry.slot, currentSourceMin,
-                    entry.width, entry.height, entry.length, currentBottomY);
-            currentSliceIndex = 0;
         }
 
         private int estimateGroundLevel(com.sk89q.worldedit.extent.clipboard.Clipboard clipboard) {
@@ -799,16 +877,24 @@ public final class CommandMetro implements CommandExecutor {
                     int destMaxX = Math.min(slot.x + width - 1, chunkBlockX + 15);
                     int destMinZ = Math.max(slot.z, chunkBlockZ);
                     int destMaxZ = Math.min(slot.z + length - 1, chunkBlockZ + 15);
-                    BlockVector3 srcMin = BlockVector3.at(
-                            sourceMin.x() + destMinX - slot.x,
-                            sourceMin.y(),
-                            sourceMin.z() + destMinZ - slot.z);
-                    BlockVector3 srcMax = BlockVector3.at(
-                            sourceMin.x() + destMaxX - slot.x,
-                            sourceMin.y() + height - 1,
-                            sourceMin.z() + destMaxZ - slot.z);
-                    BlockVector3 destinationMin = BlockVector3.at(destMinX, bottomY, destMinZ);
-                    slices.add(new ChunkSlice(chunkX, chunkZ, srcMin, srcMax, destinationMin));
+                    // Each paste atom spans one destination chunk column and
+                    // no more than 16 vertical blocks, in stable bottom-up order.
+                    for (int yOffset = 0; yOffset < height; yOffset += PASTE_ATOM_HEIGHT) {
+                        int sourceMinY = sourceMin.y() + yOffset;
+                        int sourceMaxY = Math.min(sourceMin.y() + height - 1,
+                                sourceMinY + PASTE_ATOM_HEIGHT - 1);
+                        BlockVector3 srcMin = BlockVector3.at(
+                                sourceMin.x() + destMinX - slot.x,
+                                sourceMinY,
+                                sourceMin.z() + destMinZ - slot.z);
+                        BlockVector3 srcMax = BlockVector3.at(
+                                sourceMin.x() + destMaxX - slot.x,
+                                sourceMaxY,
+                                sourceMin.z() + destMaxZ - slot.z);
+                        BlockVector3 destinationMin = BlockVector3.at(
+                                destMinX, bottomY + yOffset, destMinZ);
+                        slices.add(new ChunkSlice(chunkX, chunkZ, srcMin, srcMax, destinationMin));
+                    }
                 }
             }
             return slices;
@@ -980,6 +1066,7 @@ public final class CommandMetro implements CommandExecutor {
             currentSourceMin = null;
             currentSlices = null;
             currentSliceIndex = 0;
+            currentClipboardLoadPending = false;
             currentBorderChunks = null;
             currentBorderIndex = 0;
         }
