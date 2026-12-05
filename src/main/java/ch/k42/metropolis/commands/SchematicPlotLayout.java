@@ -59,8 +59,11 @@ public final class SchematicPlotLayout {
         // A compact, near-square shelf plan. It deliberately does not make
         // district/category columns or a dedicated empty-plot reserve column.
         // Unassigned cells are naturally distributed through the same grid.
+        // Leave a useful share of cells vacant within the same rectangular
+        // grid. They are not a separate reserve band: PlotSquared creates them
+        // as ordinary claimable plots in the same area and same 32-block grid.
         int targetWidth = Math.max(largestWidth,
-                Math.max(1, (int) Math.ceil(Math.sqrt(totalCells))));
+                Math.max(1, (int) Math.ceil(Math.sqrt(totalCells / 0.70d))));
         List<Slot> slots = new ArrayList<>(requests.size());
         int x = 0;
         int z = 0;
@@ -93,6 +96,12 @@ public final class SchematicPlotLayout {
         int width = targetWidth;
         if (width < 1 || depth < 1) throw new IllegalStateException("Invalid PlotSquared grid dimensions");
         long totalGridCells = Math.multiplyExact((long) width, depth);
+        if (totalGridCells <= usedCells) {
+            // This is only a safety fallback for pathological shelf shapes;
+            // add one more row to retain claimable cells within the same grid.
+            depth = Math.addExact(depth, 1);
+            totalGridCells = Math.multiplyExact((long) width, depth);
+        }
         if (totalGridCells > 250_000L) {
             throw new IllegalArgumentException("The planned PlotSquared area is too large (" + totalGridCells + " base plot cells)");
         }
