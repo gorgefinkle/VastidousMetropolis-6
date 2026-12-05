@@ -109,6 +109,17 @@ must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender
      "teleport must occur only after the completed-world marker is written")
 must('PLOTWORLD_NAME = "plotworld"' in command,
      "plotworld name must remain stable across fresh test trees")
+must('!"-f".equalsIgnoreCase(args[1])' in command and "args.length == 2" in command,
+     "plotworld command must accept only the optional -f force-teleport flag")
+must("private final boolean forceTeleport;" in command
+     and "new PlotworldBuild(sender, discovered, forceTeleport)" in command,
+     "force-teleport mode must be carried into the scheduled plotworld build")
+must("if (forceTeleport)" in command and "teleport(sender, world);" in command,
+     "force-teleport mode must teleport when the plotworld is created, before placement queues finish")
+must('world.setSpawnLocation(spawnX, spawnY, spawnZ)' in command,
+     "early teleport must use the same safe spawn inside the first reserved empty plot")
+must('usage: /metro plotworld [-f]' in plugin_yml,
+     "plugin.yml must document the optional force-teleport flag")
 
 # Every R52.2 origin is calculated in whole chunk units, and empty templates
 # are fitted after the active build coordinates have been fixed.
