@@ -21,6 +21,7 @@ import com.plotsquared.core.plot.PlotId;
 import com.plotsquared.core.plot.flag.implementations.ServerPlotFlag;
 import com.plotsquared.core.setup.PlotAreaBuilder;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
@@ -32,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.Random;
 
 /**
  * The PlotSquared adapter for Metropolis's schematic workspace.
@@ -340,6 +342,22 @@ final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared could not apply the internal road-removal queue for "
                     + slot.request.stableKey + ".");
         }
+    }
+
+    /**
+     * A world creator may have generated spawn chunks before PlotSquared's
+     * area-load event installs its populator. Re-run P2's own augmenter for
+     * those already-generated chunks; new chunks are populated by Bukkit
+     * normally after ensureAugmentedGenerator().
+     */
+    static void augmentPreviouslyGeneratedChunk(AreaHandle handle, Chunk chunk) {
+        if (handle == null || chunk == null) {
+            throw new IllegalArgumentException("A loaded PlotSquared area and chunk are required.");
+        }
+        long seed = handle.world.getSeed()
+                ^ ((long) chunk.getX() << 32)
+                ^ (chunk.getZ() & 0xffffffffL);
+        BukkitAugmentedGenerator.get(handle.world).populate(handle.world, new Random(seed), chunk);
     }
 
     /**
