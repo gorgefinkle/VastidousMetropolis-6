@@ -46,6 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.block.data.type.Slab;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -73,6 +74,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private final MetropolisPlugin plugin;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
+    private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
     public CommandMetroPlot(MetropolisPlugin plugin) {
         this.plugin = plugin;
@@ -86,11 +88,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]");
+            sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
             return true;
         }
         if ("select".equalsIgnoreCase(args[0]) && args.length == 1) {
             select(sender);
+            return true;
+        }
+        if ("resize".equalsIgnoreCase(args[0]) && args.length == 3) {
+            resize(sender, args[1], args[2]);
             return true;
         }
         if ("save".equalsIgnoreCase(args[0])) {
@@ -109,7 +115,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return matching(List.of("select", "save", "tag"), args[0]);
+        if (args.length == 1) return matching(List.of("select", "resize", "save", "tag"), args[0]);
+        if (args.length == 2 && "resize".equalsIgnoreCase(args[0])) {
+            return matching(List.of("north", "south", "east", "west"), args[1]);
+        }
+        if (args.length == 3 && "resize".equalsIgnoreCase(args[0])) {
+            return matching(List.of("1", "2", "3", "4", "8", "16"), args[2]);
+        }
         if (args.length == 2 && "tag".equalsIgnoreCase(args[0])) {
             return matching(List.of("add", "remove"), args[1]);
         }
@@ -192,6 +204,262 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("No plot was selected. Stand inside an original catalogue plot, or make a WorldEdit cuboid selection first. "
                     + failure.getMessage());
         }
+    }
+
+    /**
+     * Grow an unused future-build claim by whole chunks only. The claim may
+     * expand only when every other active/reserved plot still has a full
+     * 16-block street between its one-block outline and the resized claim.
+     */
+    private void resize(CommandSender sender, String rawDirection, String rawChunks) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can resize a future-build claim.");
+            return;
+        }
+        SelectedPlot selection = requireSelected(player);
+        if (selection == null) return;
+        if (selection.original || selection.savedName != null) {
+            player.sendMessage("Only an unused, unbuilt future-build claim can be resized.");
+            return;
+        }
+
+        final int chunks;
+        try {
+            chunks = Integer.parseInt(rawChunks);
+        } catch (NumberFormatException invalid) {
+            player.sendMessage("Chunk count must be a whole number from 1 to 16.");
+            return;
+        }
+        if (chunks < 1 || chunks > 16) {
+            player.sendMessage("Chunk count must be a whole number from 1 to 16.");
+            return;
+        }
+        String direction = rawDirection.toLowerCase(Locale.ROOT);
+        if (!List.of("north", "south", "east", "west").contains(direction)) {
+            player.sendMessage("Choose north, south, east, or west.");
+            return;
+        }
+        if (!resizing.add(player.getUniqueId())) {
+            player.sendMessage("A claim resize is already running for you.");
+            return;
+        }
+
+        try {
+            World world = player.getWorld();
+            List<PlotworldPlotIndex.Plot> plots = PlotworldPlotIndex.read(world);
+            PlotworldPlotIndex.Plot target = plots.stream()
+                    .filter(plot -> plot.unclaimed
+                            && plot.minX == selection.min.x()
+                            && plot.minY == selection.min.y()
+                            && plot.minZ == selection.min.z()
+                            && plot.width == selection.max.x() - selection.min.x() + 1
+                            && plot.height == selection.max.y() - selection.min.y() + 1
+                            && plot.length == selection.max.z() - selection.min.z() + 1)
+                    .findFirst().orElse(null);
+            if (target == null) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("The selected region is not an indexed unused future-build claim. Stand in the lot and run /metroplot select first.");
+                return;
+            }
+
+            int delta = Math.multiplyExact(chunks, 16);
+            int minX = target.minX;
+            int minZ = target.minZ;
+            int width = target.width;
+            int length = target.length;
+            switch (direction) {
+                case "west" -> { minX = Math.subtractExact(minX, delta); width = Math.addExact(width, delta); }
+                case "east" -> width = Math.addExact(width, delta);
+                case "north" -> { minZ = Math.subtractExact(minZ, delta); length = Math.addExact(length, delta); }
+                case "south" -> length = Math.addExact(length, delta);
+                default -> throw new IllegalArgumentException("Unknown resize direction");
+            }
+            long selectionVolume = (long) width * target.height * length;
+            if (selectionVolume < 1L || selectionVolume > MAX_SELECTION_VOLUME) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("That claim size would exceed WorldEdit's 16-million-block selection safety limit.");
+                return;
+            }
+
+            PlotworldPlotIndex.Plot expanded = new PlotworldPlotIndex.Plot(
+                    target.sourceName, target.schematicFileName, target.cacheConfigPath,
+                    minX, target.minY, minZ, width, target.height, length, true);
+            for (PlotworldPlotIndex.Plot other : plots) {
+                if (other == target) continue;
+                if (!hasOneChunkStreetClearance(expanded, other)) {
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Resize rejected: it would leave less than one full 16-block stone-brick street between this claim and '"
+                            + other.sourceName + "'. Choose another direction or a smaller chunk increase.");
+                    return;
+                }
+            }
+
+            List<PlotworldPlotIndex.Plot> updated = new ArrayList<>(plots.size());
+            for (PlotworldPlotIndex.Plot plot : plots) updated.add(plot == target ? expanded : plot);
+            player.sendMessage("Resizing " + target.sourceName + " by " + chunks
+                    + " chunk(s) toward " + direction + ". The claim index will update after the grass pad and outline are placed.");
+            paintResizedClaim(player, world, target, expanded, updated);
+        } catch (Exception failure) {
+            resizing.remove(player.getUniqueId());
+            player.sendMessage("Could not resize this claim: " + failure.getMessage());
+            plugin.getLogger().warning("Plot claim resize failed for " + player.getName() + ": " + failure);
+        }
+    }
+
+    private static boolean hasOneChunkStreetClearance(PlotworldPlotIndex.Plot a,
+                                                        PlotworldPlotIndex.Plot b) {
+        long gapX = -1L;
+        long gapZ = -1L;
+        long aEndX = (long) a.minX + a.width;
+        long bEndX = (long) b.minX + b.width;
+        if (aEndX <= b.minX) {
+            gapX = (long) b.minX - aEndX - 2L;
+        } else if (bEndX <= a.minX) {
+            gapX = (long) a.minX - bEndX - 2L;
+        }
+        long aEndZ = (long) a.minZ + a.length;
+        long bEndZ = (long) b.minZ + b.length;
+        if (aEndZ <= b.minZ) {
+            gapZ = (long) b.minZ - aEndZ - 2L;
+        } else if (bEndZ <= a.minZ) {
+            gapZ = (long) a.minZ - bEndZ - 2L;
+        }
+        return gapX >= SchematicPlotLayout.GAP_BLOCKS
+                || gapZ >= SchematicPlotLayout.GAP_BLOCKS;
+    }
+
+    private void paintResizedClaim(Player player, World world,
+                                   PlotworldPlotIndex.Plot oldPlot,
+                                   PlotworldPlotIndex.Plot expanded,
+                                   List<PlotworldPlotIndex.Plot> updatedIndex) {
+        int borderMinX = expanded.minX - 1;
+        int borderMaxX = expanded.minX + expanded.width;
+        int borderMinZ = expanded.minZ - 1;
+        int borderMaxZ = expanded.minZ + expanded.length;
+        int minChunkX = Math.floorDiv(borderMinX, 16);
+        int maxChunkX = Math.floorDiv(borderMaxX, 16);
+        int minChunkZ = Math.floorDiv(borderMinZ, 16);
+        int maxChunkZ = Math.floorDiv(borderMaxZ, 16);
+        List<Long> chunks = new ArrayList<>();
+        for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+            for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                chunks.add(((long) cx << 32) ^ (cz & 0xffffffffL));
+            }
+        }
+        chunks.sort(Comparator.comparingInt((Long key) -> (int) (key >> 32))
+                .thenComparingInt(key -> (int) (long) key));
+
+        Slab outline = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
+        outline.setType(Slab.Type.BOTTOM);
+        int floorY = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
+                world.getMaxHeight() - 2);
+        int outlineY = Math.min(floorY + 1, world.getMaxHeight() - 1);
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            private int cursor;
+
+            @Override
+            public void run() {
+                try {
+                    if (cursor < chunks.size()) {
+                        long key = chunks.get(cursor++);
+                        int chunkX = (int) (key >> 32);
+                        int chunkZ = (int) key;
+                        world.getChunkAt(chunkX, chunkZ);
+                        int baseX = chunkX << 4;
+                        int baseZ = chunkZ << 4;
+                        for (int dx = 0; dx < 16; dx++) {
+                            for (int dz = 0; dz < 16; dz++) {
+                                int x = baseX + dx;
+                                int z = baseZ + dz;
+                                boolean inside = x >= expanded.minX && x < expanded.minX + expanded.width
+                                        && z >= expanded.minZ && z < expanded.minZ + expanded.length;
+                                if (inside) {
+                                    world.getBlockAt(x, floorY, z).setType(Material.GRASS_BLOCK, false);
+                                    world.getBlockAt(x, outlineY, z).setType(Material.AIR, false);
+                                } else if (isOutlineCell(expanded, x, z)) {
+                                    world.getBlockAt(x, outlineY, z).setBlockData(outline, false);
+                                }
+                            }
+                        }
+                        if (cursor % 32 == 0 || cursor == chunks.size()) {
+                            player.sendMessage("Claim resize terrain: " + cursor + "/" + chunks.size()
+                                    + " chunks painted.");
+                        }
+                        return;
+                    }
+
+                    PlotworldPlotIndex.replaceAll(world, updatedIndex);
+                    SelectedPlot resizedSelection = SelectedPlot.created(world,
+                            BlockVector3.at(expanded.minX, expanded.minY, expanded.minZ),
+                            BlockVector3.at(expanded.minX + expanded.width - 1,
+                                    expanded.minY + expanded.height - 1,
+                                    expanded.minZ + expanded.length - 1));
+                    selected.put(player.getUniqueId(), resizedSelection);
+                    if (player.isOnline() && player.getWorld().getUID().equals(world.getUID())) {
+                        setWorldEditSelection(player, resizedSelection.min, resizedSelection.max);
+                    }
+                    updateOpenLotLabel(world, expanded);
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Claim resized to " + (expanded.width / 16.0) + "×"
+                            + (expanded.length / 16.0) + " chunks. The claim remains unused and grass-covered.");
+                    player.sendMessage("You can now build inside the updated WorldEdit selection.");
+                    cancel();
+                } catch (Exception failure) {
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Claim resize stopped before the index was changed: " + failure.getMessage());
+                    plugin.getLogger().warning("Claim resize painting failed: " + failure);
+                    cancel();
+                }
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private static boolean isOutlineCell(PlotworldPlotIndex.Plot plot, int x, int z) {
+        int left = plot.minX - 1;
+        int right = plot.minX + plot.width;
+        int north = plot.minZ - 1;
+        int south = plot.minZ + plot.length;
+        return (z == north || z == south) && x >= left && x <= right
+                || (x == left || x == right) && z >= north && z <= south;
+    }
+
+    private static void updateOpenLotLabel(World world, PlotworldPlotIndex.Plot plot) {
+        int number;
+        try {
+            number = Integer.parseInt(plot.sourceName.substring(plot.sourceName.lastIndexOf('#') + 1).trim());
+        } catch (RuntimeException missingNumber) {
+            return;
+        }
+        String prefix = String.format(Locale.ROOT, "OPEN LOT #%03d", number);
+        TextDisplay match = null;
+        for (TextDisplay display : world.getEntitiesByClass(TextDisplay.class)) {
+            if (PLAIN.serialize(display.text()).startsWith(prefix)) {
+                match = display;
+                break;
+            }
+        }
+        if (match == null) {
+            match = world.spawn(new org.bukkit.Location(world,
+                    plot.minX + plot.width / 2.0, ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 2.5,
+                    plot.minZ - 3.0), TextDisplay.class);
+            match.setAlignment(TextDisplay.TextAlignment.CENTER);
+            match.setLineWidth(160);
+            match.setDefaultBackground(true);
+            match.setShadowed(true);
+            match.setSeeThrough(true);
+            match.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+            match.setInvulnerable(true);
+            match.setGravity(false);
+            match.setPersistent(true);
+        } else {
+            match.teleport(new org.bukkit.Location(world,
+                    plot.minX + plot.width / 2.0, ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 2.5,
+                    plot.minZ - 3.0));
+        }
+        match.text(Component.text(String.format(Locale.ROOT,
+                "OPEN LOT #%03d  UNCLAIMED FUTURE LOT\nRESERVED | %d×%d CHUNKS\n%d×1×%d",
+                number, plot.width / 16, plot.length / 16, plot.width, plot.length)));
     }
 
     private void setWorldEditSelection(Player player, BlockVector3 min, BlockVector3 max) {
@@ -618,6 +886,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private SelectedPlot requireSelected(Player player) {
+        if (this.resizing.contains(player.getUniqueId())) {
+            player.sendMessage("Your claim is still being resized; wait for the terrain pass to finish.");
+            return null;
+        }
         SelectedPlot plot = this.selected.get(player.getUniqueId());
         if (plot == null) {
             player.sendMessage("Select a plot first with /metroplot select.");
