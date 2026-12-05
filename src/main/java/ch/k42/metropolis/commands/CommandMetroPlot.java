@@ -434,8 +434,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private static boolean hasPlacedBlocksAboveFloor(World world, BlockVector3 min, BlockVector3 max) {
         int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
-        for (int x = min.x(); x <= max.x(); x++) {
-            for (int z = min.z(); z <= max.z(); z++) {
+        // PlotSquared owns the one-block perimeter outline. Ignore that outer
+        // ring and inspect only the usable floor interior; otherwise the P2
+        // border itself would make every apparently empty plot look occupied.
+        for (int x = min.x() + 1; x < max.x(); x++) {
+            for (int z = min.z() + 1; z < max.z(); z++) {
                 if (world.getHighestBlockYAt(x, z) > floorY) return true;
             }
         }
