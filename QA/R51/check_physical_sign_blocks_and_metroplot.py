@@ -32,6 +32,7 @@ must(plugin_version == version and version in {
          "0.1.68-R52-Chunked-Plotworld",
          "0.1.69-R52-Placement-Fix",
          "0.1.70-R52-ChunkAligned-FilledPlots",
+          "0.1.71-R52-Plotworld-Progress",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
     "Metropolis_R52_Chunked_Plotworld_DEV"
