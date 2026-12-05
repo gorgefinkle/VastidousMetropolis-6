@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.Random;
 
 /**
@@ -219,6 +220,14 @@ final class PlotSquaredPlotworld {
                     .maximumId(PlotId.of(plan.widthPlots, plan.depthPlots));
             defaultGenerator.processAreaSetup(builder);
 
+            // The generator is constructed during setupWorld(), and Paper may
+            // create spawn chunks immediately. Persist the exact asset-cell
+            // reservations first so even those first chunks use the selective
+            // substrate rule. The mask is retained for later on-demand chunks
+            // and future server restarts.
+            PlotworldTerrainMask.fromPlan(plan).save(
+                    new File(plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME));
+
             String created = PlotSquared.platform().setupUtils().setupWorld(builder);
             if (!CommandMetro.PLOTWORLD_NAME.equals(created)) {
                 throw new IOException("PlotSquared did not create the expected world: " + created);
@@ -241,7 +250,9 @@ final class PlotSquaredPlotworld {
         }
         ensureAugmentedGenerator(world);
         validateArea(area, plan);
-        return new AreaHandle(world, area, plan);
+        AreaHandle handle = new AreaHandle(world, area, plan);
+        validateTerrainMaskAlignment(handle, plan);
+        return handle;
     }
 
     /**
@@ -270,6 +281,142 @@ final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared's augmented chunk populator was not installed on "
                     + world.getName() + "; refusing to generate or paste assets without it.");
         }
+    }
+
+    /**
+     * Validate the chunk-aligned mask against PlotSquared's actual plot
+     * manager before any bulk preparation or schematic paste is allowed.
+     * The configured -8 road offset places plot interiors in even-numbered
+     * 16-block chunks and roads in odd-numbered chunks on both axes.
+     */
+    private static void validateTerrainMaskAlignment(AreaHandle handle,
+                                                     SchematicPlotLayout.Plan plan) throws IOException {
+        Plot first = handle.area.getPlotAbs(PlotId.of(1, 1));
+        if (first == null || first.getRegions().size() != 1) {
+            throw new IOException("PlotSquared cannot resolve the first plot for terrain-mask alignment checks.");
+        }
+        CuboidRegion firstRegion = first.getRegions().iterator().next();
+        int sampleX = firstRegion.getMinimumPoint().x() + firstRegion.getWidth() / 2;
+        int sampleZ = firstRegion.getMinimumPoint().z() + firstRegion.getLength() / 2;
+        int sampleY = handle.area instanceof ClassicPlotWorld classic
+                ? classic.PLOT_HEIGHT : PluginConfig.getBuildHeight();
+
+        for (int plotX = 1; plotX <= plan.widthPlots; plotX++) {
+            int expectedChunkX = (plotX - 1) * 2;
+            int plotBlockX = expectedChunkX * 16 + 8;
+            PlotId actualPlot = handle.area.getPlotManager().getPlotId(plotBlockX, sampleY, sampleZ);
+            if (!PlotId.of(plotX, 1).equals(actualPlot)) {
+                throw new IOException("PlotSquared's actual X plot geometry disagrees with the R58 chunk mask "
+                        + "at plot column " + plotX + " (expected " + PlotId.of(plotX, 1)
+                        + ", got " + actualPlot + ").");
+            }
+            PlotId roadId = handle.area.getPlotManager().getPlotId(plotBlockX + 16, sampleY, sampleZ);
+            if (roadId != null) {
+                throw new IOException("PlotSquared's X road interval is not aligned with the R58 substrate mask "
+                        + "between plot columns " + plotX + " and " + (plotX + 1) + ".");
+            }
+        }
+
+        for (int plotZ = 1; plotZ <= plan.depthPlots; plotZ++) {
+            int expectedChunkZ = (plotZ - 1) * 2;
+            int plotBlockZ = expectedChunkZ * 16 + 8;
+            PlotId actualPlot = handle.area.getPlotManager().getPlotId(sampleX, sampleY, plotBlockZ);
+            if (!PlotId.of(1, plotZ).equals(actualPlot)) {
+                throw new IOException("PlotSquared's actual Z plot geometry disagrees with the R58 chunk mask "
+                        + "at plot row " + plotZ + " (expected " + PlotId.of(1, plotZ)
+                        + ", got " + actualPlot + ").");
+            }
+            PlotId roadId = handle.area.getPlotManager().getPlotId(sampleX, sampleY, plotBlockZ + 16);
+            if (roadId != null) {
+                throw new IOException("PlotSquared's Z road interval is not aligned with the R58 substrate mask "
+                        + "between plot rows " + plotZ + " and " + (plotZ + 1) + ".");
+            }
+        }
+    }
+
+    /**
+     * Only chunks needed to construct the schematic workspace are forced
+     * during the initial build: every merged asset footprint (including its
+     * full floor margins and internal road strips), the safe-spawn plot, the
+     * central PlotSquared generator verification, and four outer-wrapper
+     * verification points. Other finite-area chunks remain normal,
+     * claimable PlotSquared chunks and generate on demand.
+     */
+    static List<Long> requiredPreparationChunks(AreaHandle handle,
+                                                List<SchematicPlotLayout.Slot> slots) throws IOException {
+        if (handle == null || handle.area == null || slots == null || slots.isEmpty()) {
+            throw new IOException("Cannot prepare PlotSquared chunks without a registered area and asset slots.");
+        }
+        TreeSet<Long> chunks = new TreeSet<>(
+                Comparator.comparingInt((Long key) -> (int) (key >> 32))
+                        .thenComparingInt(key -> (int) (long) key));
+
+        for (SchematicPlotLayout.Slot slot : slots) {
+            if (slot.plotWidthBlocks < 1 || slot.plotLengthBlocks < 1) {
+                throw new IOException("PlotSquared returned an empty merged footprint for "
+                        + slot.request.stableKey + ".");
+            }
+            addBlockRectangle(chunks, slot.plotMinX, slot.plotMinZ,
+                    slot.plotWidthBlocks, slot.plotLengthBlocks);
+            // Cutout indicators and paste bounds sit inside the reserved 16-
+            // block margins. Add their exact one-block perimeter defensively
+            // so every later overlay targets a chunk already prepared.
+            addBlockRectangle(chunks, slot.x - 1, slot.z - 1,
+                    slot.width + 2, slot.length + 2);
+        }
+
+        if (handle.spawnPlot.getRegions().size() != 1) {
+            throw new IOException("PlotSquared's safe-spawn plot does not resolve to one rectangular region.");
+        }
+        addRegionChunks(chunks, handle.spawnPlot.getRegions().iterator().next());
+
+        // verifyAugmentedChunk inspects the first plot and its east boundary.
+        addChunk(chunks, 0, 0);
+        addChunk(chunks, 1, 0);
+
+        // verifyOuterBoundaryWrappers checks one point on each face. Generate
+        // those four support chunks now; every other perimeter chunk remains
+        // lazily generated by PlotSquared when it is first visited.
+        com.plotsquared.core.location.Location bottom =
+                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMin());
+        com.plotsquared.core.location.Location top =
+                handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
+        int middleX = (bottom.getX() + top.getX()) / 2;
+        int middleZ = (bottom.getZ() + top.getZ()) / 2;
+        addBlockChunk(chunks, bottom.getX() - 1, middleZ);
+        addBlockChunk(chunks, top.getX() + 1, middleZ);
+        addBlockChunk(chunks, middleX, bottom.getZ() - 1);
+        addBlockChunk(chunks, middleX, top.getZ() + 1);
+
+        return List.copyOf(chunks);
+    }
+
+    private static void addRegionChunks(Set<Long> chunks, CuboidRegion region) {
+        int minX = region.getMinimumPoint().x();
+        int maxX = region.getMaximumPoint().x();
+        int minZ = region.getMinimumPoint().z();
+        int maxZ = region.getMaximumPoint().z();
+        addBlockRectangle(chunks, minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
+    }
+
+    private static void addBlockRectangle(Set<Long> chunks, int minX, int minZ,
+                                          int width, int length) {
+        if (width < 1 || length < 1) return;
+        int maxX = Math.addExact(minX, width - 1);
+        int maxZ = Math.addExact(minZ, length - 1);
+        for (int chunkX = Math.floorDiv(minX, 16); chunkX <= Math.floorDiv(maxX, 16); chunkX++) {
+            for (int chunkZ = Math.floorDiv(minZ, 16); chunkZ <= Math.floorDiv(maxZ, 16); chunkZ++) {
+                addChunk(chunks, chunkX, chunkZ);
+            }
+        }
+    }
+
+    private static void addBlockChunk(Set<Long> chunks, int blockX, int blockZ) {
+        addChunk(chunks, Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
+    }
+
+    private static void addChunk(Set<Long> chunks, int chunkX, int chunkZ) {
+        chunks.add(((long) chunkX << 32) | (chunkZ & 0xffffffffL));
     }
 
     /**
