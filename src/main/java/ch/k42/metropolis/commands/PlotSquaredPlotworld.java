@@ -393,7 +393,7 @@ final class PlotSquaredPlotworld {
         }
         int floorY = classic.PLOT_HEIGHT;
         Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
-        Material internalWall = handle.world.getBlockAt(15, classic.WALL_HEIGHT + 1, 8).getType();
+        Material internalWall = handle.world.getBlockAt(16, classic.WALL_HEIGHT + 1, 8).getType();
         boolean validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE;
         if (!validFloor || internalWall != Material.SMOOTH_STONE_SLAB) {
             throw new IOException("PlotSquared's augmented generator did not paint the configured grid in chunk 0,0 "
@@ -440,10 +440,12 @@ final class PlotSquaredPlotworld {
         int wallY = classic.WALL_HEIGHT + 1;
         int middleX = (bottom.getX() + top.getX()) / 2;
         int middleZ = (bottom.getZ() + top.getZ()) / 2;
+        // HybridGen puts each boundary wall one block beyond the plot's
+        // top/bottom coordinates (PATH_WIDTH_LOWER / PATH_WIDTH_UPPER).
         Material west = handle.world.getBlockAt(bottom.getX() - 1, wallY, middleZ).getType();
-        Material east = handle.world.getBlockAt(top.getX(), wallY, middleZ).getType();
+        Material east = handle.world.getBlockAt(top.getX() + 1, wallY, middleZ).getType();
         Material north = handle.world.getBlockAt(middleX, wallY, bottom.getZ() - 1).getType();
-        Material south = handle.world.getBlockAt(middleX, wallY, top.getZ()).getType();
+        Material south = handle.world.getBlockAt(middleX, wallY, top.getZ() + 1).getType();
         if (west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB
                 || north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
             throw new IOException("PlotSquared did not retain smooth-stone slab wrappers on all four outer grid faces "
