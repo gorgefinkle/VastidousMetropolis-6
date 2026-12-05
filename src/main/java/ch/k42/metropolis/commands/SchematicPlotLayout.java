@@ -25,9 +25,9 @@ public final class SchematicPlotLayout {
     public static final int BORDER_BLOCKS = 1;
     public static final int BORDER_CHUNKS = 1;
     public static final int BORDER_CHUNK_BLOCKS = 16;
-    /** Additional clear buffer between district/category groups. */
+    /** Sidewalk/street clearance between the side-by-side major group columns. */
     public static final int GROUP_GAP_CHUNKS = 3;
-    /** Smaller buffer between variant families inside one district/category group. */
+    /** Smaller local separator between variant-family clusters within a column. */
     public static final int VARIANT_GROUP_GAP_CHUNKS = 1;
     public static final int MAX_ROW_WIDTH_BLOCKS = 512;
 
@@ -50,9 +50,10 @@ public final class SchematicPlotLayout {
     }
 
     /**
-     * Packs populated schematics into district/category groups, then places
-     * unclaimed templates in their own final group. Coordinates are calculated
-     * in chunk units throughout; centering is also performed in whole chunks.
+     * First plans the complete rectangular plotworld as side-by-side
+     * district/category columns. Each column contains compact CONFIG-variant
+     * clusters, and each cluster receives bespoke chunk-aligned plots sized
+     * to the exact source schematics. Unclaimed templates form a final column.
      */
     public List<Slot> pack(List<Request> requests) {
         if (requests == null || requests.isEmpty()) {
@@ -71,24 +72,17 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("At least one populated schematic is required");
         }
 
-        // Catalogue order determines the order of groups and the order of
-        // variant families within each group. Variant hashes are used only to
-        // keep members of one imported CONFIG family together, never as a
-        // display-order key.
+        // Establish the complete set of district/category columns before
+        // assigning any world coordinates. Each major group gets its own X
+        // column; its CONFIG variant families form compact clusters down Z.
+        // This makes the plotworld a deliberate rectangular field, not one
+        // long shelf of groups appended beneath each other.
         active.sort(Comparator
                 .comparingInt((Request r) -> typeOrder(r.schematicType))
                 .thenComparingInt(SchematicPlotLayout::groupContextOrder)
                 .thenComparingInt(r -> r.catalogueOrder)
                 .thenComparing(r -> safe(r.stableKey)));
 
-        List<Placement> placements = new ArrayList<>(requests.size());
-        int maxX = 0;
-        int maxZ = 0;
-        int groupOffsetZ = 0;
-
-        // BUILD groups are district-context bands. Non-BUILD schematic types
-        // deliberately ignore context so every FILLER, ROAD and HIGHWAY asset
-        // stays in one category group even if its CONFIG carries a context tag.
         List<List<Request>> groups = new ArrayList<>();
         List<Request> currentGroup = null;
         int currentType = Integer.MIN_VALUE;
@@ -105,118 +99,51 @@ public final class SchematicPlotLayout {
             currentGroup.add(request);
         }
 
-        for (int groupIndex = 0; groupIndex < groups.size(); groupIndex++) {
-            List<Request> group = groups.get(groupIndex);
-            long groupArea = 0L;
-            int groupWidest = 1;
-            for (Request request : group) {
-                int width = allocationChunks(request.width);
-                int length = allocationChunks(request.length);
-                groupWidest = Math.max(groupWidest, width);
-                groupArea = Math.addExact(groupArea, Math.multiplyExact((long) width, length));
-            }
-            int groupWidth = Math.max(groupWidest,
-                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) groupArea) * 1.15)));
-
-            // LinkedHashMap preserves the first appearance of each family in
-            // catalogue order while pulling all rotations/variants of that
-            // CONFIG together into one compact sub-band.
-            LinkedHashMap<String, List<Request>> variantGroups = new LinkedHashMap<>();
-            for (Request request : group) {
-                variantGroups.computeIfAbsent(variantFamilyKey(request), ignored -> new ArrayList<>())
-                        .add(request);
-            }
-
-            int groupUsedDepth = 0;
-            int variantIndex = 0;
-            for (List<Request> variantGroup : variantGroups.values()) {
-                long variantDepth = 0L;
-                for (Request request : variantGroup) {
-                    variantDepth = Math.addExact(variantDepth, allocationChunks(request.length));
-                }
-                int variantHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, variantDepth));
-                Set<Long> variantOccupied = new HashSet<>();
-                int variantUsedDepth = 0;
-
-                for (Request request : variantGroup) {
-                    int allocationWidth = allocationChunks(request.width);
-                    int allocationLength = allocationChunks(request.length);
-                    int[] position = findPlacement(variantOccupied, groupWidth,
-                            Math.max(1, variantHeight), allocationWidth, allocationLength);
-                    if (position == null) {
-                        throw new IllegalStateException("Could not allocate variant family for "
-                                + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
-                    }
-
-                    int globalZ = Math.addExact(groupOffsetZ,
-                            Math.addExact(groupUsedDepth, position[1]));
-                    placements.add(new Placement(request, position[0], globalZ,
-                            allocationWidth, allocationLength));
-                    occupy(variantOccupied, position[0], position[1], allocationWidth, allocationLength);
-                    maxX = Math.max(maxX, Math.addExact(position[0], allocationWidth));
-                    variantUsedDepth = Math.max(variantUsedDepth,
-                            Math.addExact(position[1], allocationLength));
-                }
-
-                groupUsedDepth = Math.addExact(groupUsedDepth, variantUsedDepth);
-                variantIndex++;
-                if (variantIndex < variantGroups.size()) {
-                    groupUsedDepth = Math.addExact(groupUsedDepth, VARIANT_GROUP_GAP_CHUNKS);
-                }
-            }
-
-            groupOffsetZ = Math.addExact(groupOffsetZ, groupUsedDepth);
-            maxZ = groupOffsetZ;
-            if (groupIndex + 1 < groups.size()) {
-                groupOffsetZ = Math.addExact(groupOffsetZ, GROUP_GAP_CHUNKS);
-            }
+        // Prepare all columns and all family clusters first. No world position
+        // is assigned until the full plotworld width and height are known.
+        List<ColumnPlan> columns = new ArrayList<>();
+        for (List<Request> group : groups) {
+            columns.add(planColumn(group, false));
         }
-
-        // Empty future-build plots are a distinct final group. They do not
-        // occupy vacancies inside a district, road, highway or filler group.
-        emptyTemplates.sort(Comparator
-                .comparingLong((Request r) ->
-                        (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
-                .thenComparing(r -> safe(r.stableKey)));
-
         if (!emptyTemplates.isEmpty()) {
-            int emptyGroupOffsetZ = Math.addExact(groupOffsetZ, GROUP_GAP_CHUNKS);
-            long emptyArea = 0L;
-            long emptyDepth = 0L;
-            int emptyWidest = 1;
-            for (Request template : emptyTemplates) {
-                int width = allocationChunks(template.width);
-                int length = allocationChunks(template.length);
-                emptyWidest = Math.max(emptyWidest, width);
-                emptyArea = Math.addExact(emptyArea, Math.multiplyExact((long) width, length));
-                emptyDepth = Math.addExact(emptyDepth, length);
-            }
-            int emptyGroupWidth = Math.max(emptyWidest,
-                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) emptyArea) * 1.10)));
-            int emptyGroupHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, emptyDepth));
-            Set<Long> emptyOccupied = new HashSet<>();
-            int emptyUsedDepth = 0;
-
-            for (Request template : emptyTemplates) {
-                int allocationWidth = allocationChunks(template.width);
-                int allocationLength = allocationChunks(template.length);
-                int[] position = findPlacement(emptyOccupied, emptyGroupWidth,
-                        Math.max(1, emptyGroupHeight), allocationWidth, allocationLength);
-                if (position == null) {
-                    throw new IllegalStateException("Could not allocate unclaimed plot "
-                            + template.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
-                }
-                int globalZ = Math.addExact(emptyGroupOffsetZ, position[1]);
-                placements.add(new Placement(template, position[0], globalZ,
-                        allocationWidth, allocationLength));
-                occupy(emptyOccupied, position[0], position[1], allocationWidth, allocationLength);
-                maxX = Math.max(maxX, Math.addExact(position[0], allocationWidth));
-                emptyUsedDepth = Math.max(emptyUsedDepth,
-                        Math.addExact(position[1], allocationLength));
-            }
-            maxZ = Math.max(maxZ, Math.addExact(emptyGroupOffsetZ, emptyUsedDepth));
+            emptyTemplates.sort(Comparator
+                    .comparingLong((Request r) ->
+                            (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
+                    .thenComparing(r -> safe(r.stableKey)));
+            columns.add(planColumn(emptyTemplates, true));
         }
 
+        int worldWidthChunks = 0;
+        int worldDepthChunks = 0;
+        for (int i = 0; i < columns.size(); i++) {
+            ColumnPlan column = columns.get(i);
+            worldWidthChunks = Math.addExact(worldWidthChunks, column.widthChunks);
+            worldDepthChunks = Math.max(worldDepthChunks, column.depthChunks);
+            if (i + 1 < columns.size()) {
+                worldWidthChunks = Math.addExact(worldWidthChunks, GROUP_GAP_CHUNKS);
+            }
+        }
+
+        // Only now stamp the column plans into the completed rectangular
+        // world grid. Every major group has its own X range; every variant
+        // family remains a contiguous sub-region inside that range.
+        List<Placement> placements = new ArrayList<>(requests.size());
+        int columnOffsetX = 0;
+        for (ColumnPlan column : columns) {
+            for (FamilyPlan family : column.families) {
+                for (LocalPlacement local : family.placements) {
+                    placements.add(new Placement(local.request,
+                            Math.addExact(columnOffsetX, local.chunkX),
+                            Math.addExact(family.offsetZ, local.chunkZ),
+                            local.allocationWidth, local.allocationLength));
+                }
+            }
+            columnOffsetX = Math.addExact(columnOffsetX,
+                    Math.addExact(column.widthChunks, GROUP_GAP_CHUNKS));
+        }
+
+        int maxX = worldWidthChunks;
+        int maxZ = worldDepthChunks;
         // Center in integer chunk units. Multiplication by 16 happens only
         // after centering, so every returned plot origin remains chunk aligned.
         int shiftChunksX = -(maxX / 2);
@@ -240,6 +167,69 @@ public final class SchematicPlotLayout {
      */
     private static int allocationChunks(int dimension) {
         return Math.toIntExact(((long) dimension + 2L * BORDER_BLOCKS + GAP_BLOCKS + 15L) / 16L);
+    }
+
+    /**
+     * Builds one major group column. Each CONFIG variant family is packed as
+     * its own local 2D cluster, then clusters are stacked down the column with
+     * a one-chunk separator. Different district/category columns sit side by
+     * side with the wider group separator.
+     */
+    private static ColumnPlan planColumn(List<Request> requests, boolean unclaimed) {
+        LinkedHashMap<String, List<Request>> variantGroups = new LinkedHashMap<>();
+        for (Request request : requests) {
+            variantGroups.computeIfAbsent(variantFamilyKey(request), ignored -> new ArrayList<>())
+                    .add(request);
+        }
+
+        List<FamilyPlan> families = new ArrayList<>();
+        int columnWidth = 1;
+        int columnDepth = 0;
+        int familyIndex = 0;
+        for (List<Request> variantGroup : variantGroups.values()) {
+            long area = 0L;
+            long depthBudget = 0L;
+            int widest = 1;
+            for (Request request : variantGroup) {
+                int width = allocationChunks(request.width);
+                int length = allocationChunks(request.length);
+                widest = Math.max(widest, width);
+                area = Math.addExact(area, Math.multiplyExact((long) width, length));
+                depthBudget = Math.addExact(depthBudget, length);
+            }
+
+            int familyWidth = Math.max(widest,
+                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) area) * (unclaimed ? 1.10 : 1.15))));
+            int familyDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, depthBudget));
+            Set<Long> occupied = new HashSet<>();
+            List<LocalPlacement> localPlacements = new ArrayList<>(variantGroup.size());
+            int familyUsedDepth = 0;
+
+            for (Request request : variantGroup) {
+                int allocationWidth = allocationChunks(request.width);
+                int allocationLength = allocationChunks(request.length);
+                int[] position = findPlacement(occupied, familyWidth, Math.max(1, familyDepth),
+                        allocationWidth, allocationLength);
+                if (position == null) {
+                    throw new IllegalStateException("Could not allocate CONFIG variant family for "
+                            + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
+                }
+                localPlacements.add(new LocalPlacement(request, position[0], position[1],
+                        allocationWidth, allocationLength));
+                occupy(occupied, position[0], position[1], allocationWidth, allocationLength);
+                familyUsedDepth = Math.max(familyUsedDepth,
+                        Math.addExact(position[1], allocationLength));
+            }
+
+            families.add(new FamilyPlan(columnDepth, familyWidth, familyUsedDepth, localPlacements));
+            columnWidth = Math.max(columnWidth, familyWidth);
+            columnDepth = Math.addExact(columnDepth, familyUsedDepth);
+            familyIndex++;
+            if (familyIndex < variantGroups.size()) {
+                columnDepth = Math.addExact(columnDepth, VARIANT_GROUP_GAP_CHUNKS);
+            }
+        }
+        return new ColumnPlan(columnWidth, columnDepth, families);
     }
 
     private static int[] findPlacement(Set<Long> occupied, int width, int depth,
@@ -349,6 +339,49 @@ public final class SchematicPlotLayout {
             this.height = height;
             this.length = length;
             this.unclaimed = unclaimed;
+        }
+    }
+
+    private static final class ColumnPlan {
+        final int widthChunks;
+        final int depthChunks;
+        final List<FamilyPlan> families;
+
+        ColumnPlan(int widthChunks, int depthChunks, List<FamilyPlan> families) {
+            this.widthChunks = widthChunks;
+            this.depthChunks = depthChunks;
+            this.families = List.copyOf(families);
+        }
+    }
+
+    private static final class FamilyPlan {
+        final int offsetZ;
+        final int widthChunks;
+        final int depthChunks;
+        final List<LocalPlacement> placements;
+
+        FamilyPlan(int offsetZ, int widthChunks, int depthChunks, List<LocalPlacement> placements) {
+            this.offsetZ = offsetZ;
+            this.widthChunks = widthChunks;
+            this.depthChunks = depthChunks;
+            this.placements = List.copyOf(placements);
+        }
+    }
+
+    private static final class LocalPlacement {
+        final Request request;
+        final int chunkX;
+        final int chunkZ;
+        final int allocationWidth;
+        final int allocationLength;
+
+        LocalPlacement(Request request, int chunkX, int chunkZ,
+                       int allocationWidth, int allocationLength) {
+            this.request = request;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.allocationWidth = allocationWidth;
+            this.allocationLength = allocationLength;
         }
     }
 
