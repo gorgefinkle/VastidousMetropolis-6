@@ -106,7 +106,7 @@ public final class CommandMetro implements CommandExecutor {
                     sender.sendMessage("The plotworld already exists. Existing edits were preserved.");
                     teleport(sender, existing);
                 } else {
-                    sender.sendMessage("The saved R52 schematic plotworld exists, but Paper could not load it. Check the server log.");
+                    sender.sendMessage("The saved plotworld exists, but Paper could not load it. Check the server log.");
                 }
             } else {
                 sender.sendMessage("A " + PLOTWORLD_NAME + " folder already exists but its plotworld build is not marked complete. "
