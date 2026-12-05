@@ -364,12 +364,6 @@ final class PlotSquaredPlotworld {
         }
     }
 
-    /**
-     * A partial first bootstrap may have reserved server-owned cells before
-     * it failed. Those records are safe to resume. A player-owned plot is a
-     * strong signal that this incomplete world has become user data and must
-     * be left untouched by automatic recovery.
-     */
 
     /**
      * Verify both outer faces of PlotSquared's final base plot after all
