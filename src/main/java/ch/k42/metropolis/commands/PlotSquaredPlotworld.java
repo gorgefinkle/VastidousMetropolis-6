@@ -356,11 +356,15 @@ final class PlotSquaredPlotworld {
                 throw new IOException("PlotSquared returned an empty merged footprint for "
                         + slot.request.stableKey + ".");
             }
-            addBlockRectangle(chunks, slot.plotMinX, slot.plotMinZ,
-                    slot.plotWidthBlocks, slot.plotLengthBlocks);
+            // Include the complete merged rectangle and its one-block
+            // external edge. PlotSquared may place smooth-stone wall/wrapper
+            // blocks just outside the merged region, in the neighboring road
+            // chunks; those must exist before the asset road cleanup/paste.
+            addBlockRectangle(chunks, slot.plotMinX - 1, slot.plotMinZ - 1,
+                    Math.addExact(slot.plotWidthBlocks, 2),
+                    Math.addExact(slot.plotLengthBlocks, 2));
             // Cutout indicators and paste bounds sit inside the reserved 16-
-            // block margins. Add their exact one-block perimeter defensively
-            // so every later overlay targets a chunk already prepared.
+            // block floor margins. Ensure their perimeter is also covered.
             addBlockRectangle(chunks, slot.x - 1, slot.z - 1,
                     slot.width + 2, slot.length + 2);
         }
