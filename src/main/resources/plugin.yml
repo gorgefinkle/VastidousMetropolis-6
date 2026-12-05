@@ -16,7 +16,7 @@ commands:
     permission: metropolis.command
   metro:
     description: Metropolis schematic workspace commands
-    usage: /metro plotworld
+    usage: /metro plotworld [-f]
     permission: metropolis.command
   metroplot:
     description: Select, save and tag Metropolis schematic plots
