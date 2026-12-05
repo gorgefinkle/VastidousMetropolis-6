@@ -390,6 +390,29 @@ final class PlotSquaredPlotworld {
         }
     }
 
+    /**
+     * A partial first bootstrap may have reserved server-owned cells before
+     * it failed. Those records are safe to resume. A player-owned plot is a
+     * strong signal that this incomplete world has become user data and must
+     * be left untouched by automatic recovery.
+     */
+    static boolean hasPlayerOwnedPlots(World world) {
+        if (world == null) return true;
+        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        if (area == null) return true;
+        PlotId min = area.getMin();
+        PlotId max = area.getMax();
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int z = min.getY(); z <= max.getY(); z++) {
+                Plot plot = area.getPlotAbs(PlotId.of(x, z));
+                if (plot != null && plot.hasOwner() && !DBFunc.SERVER.equals(plot.getOwnerAbs())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
         if (area.getType() != PlotAreaType.PARTIAL || area.getTerrain() != PlotAreaTerrainType.NONE) {
             throw new IOException("The Metropolis world is not registered as a PlotSquared PARTIAL/NONE area.");
