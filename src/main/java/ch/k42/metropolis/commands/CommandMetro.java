@@ -183,6 +183,7 @@ public final class CommandMetro implements CommandExecutor {
             }
         }
 
+        final World resumeTarget = resumeWorld;
         this.building = true;
         pendingForceTeleportPlayers.clear();
         activePlotworldBuild = null;
@@ -220,7 +221,7 @@ public final class CommandMetro implements CommandExecutor {
                         sender.sendMessage(message);
                         plugin.getLogger().info(message);
                         PlotworldBuild build = new PlotworldBuild(sender, discovered,
-                                new LinkedHashSet<>(pendingForceTeleportPlayers), resumeWorld);
+                                new LinkedHashSet<>(pendingForceTeleportPlayers), resumeTarget);
                         activePlotworldBuild = build;
                         pendingForceTeleportPlayers.clear();
                         build.runTaskTimer(plugin, 1L, 1L);
