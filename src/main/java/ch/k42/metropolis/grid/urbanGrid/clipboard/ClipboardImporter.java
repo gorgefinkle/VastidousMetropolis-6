@@ -210,7 +210,7 @@ public class ClipboardImporter {
     * Measures the street-level anchor on the original, pre-rotation schematic.
     * This value belongs to the asset, not to any directional cache variant.
     */
-   private int estimateGroundLevelY(Clipboard clipboard) {
+   public static int estimateGroundLevelY(Clipboard clipboard) {
       Region region = clipboard.getRegion();
       BlockVector3 min = region.getMinimumPoint();
       int height = region.getHeight();
@@ -330,7 +330,7 @@ public class ClipboardImporter {
          if (original == null) {
             original = this.loadClipboard(format, schematicFile);
          }
-         int groundLevelY = this.estimateGroundLevelY(original);
+         int groundLevelY = estimateGroundLevelY(original);
          config.setGroundLevelY(groundLevelY);
          this.persistGroundLevelY(configPath, cacheFolder, groundLevelY);
       }

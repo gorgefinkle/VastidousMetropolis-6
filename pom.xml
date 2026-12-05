@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R58</version>
+    <version>R59</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R58 lazy PlotSquared plotworld generation)</name>
-    <description>R58 registers the complete PlotSquared 7.6.1 schematic grid up front and lazily generates ordinary plot/road chunks.</description>
+    <name>Metropolis for Paper 26.2 (R59 original-source PlotWorld)</name>
+    <description>R59 builds PlotWorld from pristine originals in the completed import while retaining the existing lazy PlotSquared grid and cache-backed city generator.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -69,7 +69,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R58_DEV</finalName>
+        <finalName>Metropolis_R59_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

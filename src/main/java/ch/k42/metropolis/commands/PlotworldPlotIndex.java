@@ -20,7 +20,7 @@ final class PlotworldPlotIndex {
     private PlotworldPlotIndex() { }
 
     static void append(World world, Plot plot) throws IOException {
-        appendRecord(world, "ACTIVE", plot.sourceName, plot.schematicFileName, plot.cacheConfigPath,
+        appendRecord(world, "ACTIVE", plot.sourceName, plot.schematicFileName, plot.sourceConfigPath,
                 plot.minX, plot.minY, plot.minZ, plot.width, plot.height, plot.length);
     }
 
@@ -31,7 +31,7 @@ final class PlotworldPlotIndex {
     }
 
     private static void appendRecord(World world, String kind, String sourceName, String schematicFileName,
-                                     String cacheConfigPath, int minX, int minY, int minZ,
+                                     String sourceConfigPath, int minX, int minY, int minZ,
                                      int width, int height, int length) throws IOException {
         if (width < 1 || height < 1 || length < 1) {
             throw new IOException("Plot index dimensions must be positive");
@@ -39,7 +39,7 @@ final class PlotworldPlotIndex {
         Path index = indexPath(world);
         Files.createDirectories(index.getParent());
         String line = String.join("\t",
-                "v4", kind, encode(sourceName), encode(schematicFileName), encode(cacheConfigPath),
+                "v5", kind, encode(sourceName), encode(schematicFileName), encode(sourceConfigPath),
                 Integer.toString(minX), Integer.toString(minY), Integer.toString(minZ),
                 Integer.toString(width), Integer.toString(height), Integer.toString(length))
                 + System.lineSeparator();
@@ -59,8 +59,8 @@ final class PlotworldPlotIndex {
             }
             String kind = plot.unclaimed ? "UNCLAIMED" : "ACTIVE";
             content.append(String.join("\t",
-                    "v4", kind, encode(plot.sourceName), encode(plot.schematicFileName),
-                    encode(plot.cacheConfigPath), Integer.toString(plot.minX),
+                    "v5", kind, encode(plot.sourceName), encode(plot.schematicFileName),
+                    encode(plot.sourceConfigPath), Integer.toString(plot.minX),
                     Integer.toString(plot.minY), Integer.toString(plot.minZ),
                     Integer.toString(plot.width), Integer.toString(plot.height),
                     Integer.toString(plot.length))).append(System.lineSeparator());
@@ -91,8 +91,9 @@ final class PlotworldPlotIndex {
             String[] fields = line.split("\t", -1);
             try {
                 boolean legacy = fields.length == 10 && "v3".equals(fields[0]);
-                boolean current = fields.length == 11 && "v4".equals(fields[0]);
-                if (!legacy && !current) throw new IllegalArgumentException("unknown plot index version");
+                boolean previous = fields.length == 11 && "v4".equals(fields[0]);
+                boolean current = fields.length == 11 && "v5".equals(fields[0]);
+                if (!legacy && !previous && !current) throw new IllegalArgumentException("unknown plot index version");
                 String kind = legacy ? "ACTIVE" : fields[1];
                 int offset = legacy ? 1 : 2;
                 if (!"ACTIVE".equals(kind) && !"UNCLAIMED".equals(kind)) {
@@ -100,7 +101,7 @@ final class PlotworldPlotIndex {
                 }
                 String sourceName = decode(fields[offset]);
                 String schematicFileName = decode(fields[offset + 1]);
-                String cacheConfigPath = decode(fields[offset + 2]);
+                String sourceConfigPath = decode(fields[offset + 2]);
                 int x = Integer.parseInt(fields[offset + 3]);
                 int y = Integer.parseInt(fields[offset + 4]);
                 int z = Integer.parseInt(fields[offset + 5]);
@@ -108,11 +109,11 @@ final class PlotworldPlotIndex {
                 int height = Integer.parseInt(fields[offset + 7]);
                 int length = Integer.parseInt(fields[offset + 8]);
                 boolean unclaimed = "UNCLAIMED".equals(kind);
-                if ((!unclaimed && (sourceName.isBlank() || schematicFileName.isBlank() || cacheConfigPath.isBlank()))
+                if ((!unclaimed && (sourceName.isBlank() || schematicFileName.isBlank() || sourceConfigPath.isBlank()))
                         || width < 1 || height < 1 || length < 1) {
                     throw new IllegalArgumentException("blank active source path or non-positive dimensions");
                 }
-                plots.add(new Plot(sourceName, schematicFileName, cacheConfigPath,
+                plots.add(new Plot(sourceName, schematicFileName, sourceConfigPath,
                         x, y, z, width, height, length, unclaimed));
             } catch (RuntimeException malformed) {
                 throw new IOException("Invalid plot index record at line " + lineNumber, malformed);
@@ -151,7 +152,7 @@ final class PlotworldPlotIndex {
     static final class Plot {
         final String sourceName;
         final String schematicFileName;
-        final String cacheConfigPath;
+        final String sourceConfigPath;
         final int minX;
         final int minY;
         final int minZ;
@@ -160,17 +161,17 @@ final class PlotworldPlotIndex {
         final int length;
         final boolean unclaimed;
 
-        Plot(String sourceName, String schematicFileName, String cacheConfigPath,
+        Plot(String sourceName, String schematicFileName, String sourceConfigPath,
              int minX, int minY, int minZ, int width, int height, int length) {
-            this(sourceName, schematicFileName, cacheConfigPath, minX, minY, minZ,
+            this(sourceName, schematicFileName, sourceConfigPath, minX, minY, minZ,
                     width, height, length, false);
         }
 
-        Plot(String sourceName, String schematicFileName, String cacheConfigPath,
+        Plot(String sourceName, String schematicFileName, String sourceConfigPath,
              int minX, int minY, int minZ, int width, int height, int length, boolean unclaimed) {
             this.sourceName = sourceName;
             this.schematicFileName = schematicFileName;
-            this.cacheConfigPath = cacheConfigPath;
+            this.sourceConfigPath = sourceConfigPath;
             this.minX = minX;
             this.minY = minY;
             this.minZ = minZ;

@@ -16,7 +16,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.NoSuchAlgorithmException;
 import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,7 +39,6 @@ public class ClipboardProviderDB implements ClipboardProvider {
    private ClipboardDAO dao;
    private Map<String, Clipboard> clipstore = new HashMap<>();
    private boolean isLoaded = false;
-   private final Map<String, String> originalSourceNamesByCacheHash = new ConcurrentHashMap<>();
 
    // ------------------------------------------------------------------
    // Query result caches. getFit()/getRoadFit()/getLandmarkSizes() were
@@ -113,123 +111,143 @@ public class ClipboardProviderDB implements ClipboardProvider {
    }
 
    /**
-    * Returns one original orientation for each source schematic loaded by
-    * this provider. Build schematics use NORTH.schem; road/highway pieces use
-    * STREET.schem. EAST/WEST/SOUTH and mirrored cache variants are deliberately
-    * excluded so the schematic-editing catalogue does not multiply each source.
+    * PlotWorld is built from the original import snapshot, not from the persistent
+    * directional cache. The normal city generator continues to load its rotated
+    * cache variants through ClipboardLoader.
     */
    @Override
-   public List<File> getInitialSchematicFiles() {
-      // Read the cache inventory itself, not only clipstore. The normal loader
-      // can skip a directory after an IOException or invalid metadata; deriving
-      // this catalogue from clipstore would then silently omit exactly the
-      // source files this editing world is meant to expose.
-      File cacheRoot = new File("plugins/Metropolis/cache");
-      if (!cacheRoot.isDirectory()) {
-         throw new IllegalStateException("Metropolis schematic cache folder is missing: " + cacheRoot.getAbsolutePath());
+   public List<SchematicSource> getInitialSchematicSources() {
+      File sourceRoot = findActiveOriginalSourceRoot();
+      List<File> schematics = listOriginalSchematics(sourceRoot);
+      if (schematics.isEmpty()) {
+         throw new IllegalStateException("No original .schem files were found in " + sourceRoot.getAbsolutePath());
       }
-      File[] folders = cacheRoot.listFiles(File::isDirectory);
-      if (folders == null) {
-         throw new IllegalStateException("Could not enumerate Metropolis schematic cache folder: " + cacheRoot.getAbsolutePath());
+
+      Map<String, ConfigBinding> configByName = new HashMap<>();
+      for (File jsonFile : listJsonFiles(sourceRoot)) {
+         SchematicConfig config = SchematicConfig.fromFile(jsonFile);
+         if (config == null) continue;
+         ConfigBinding binding = new ConfigBinding(jsonFile, config);
+         registerConfigAlias(configByName, jsonFile.getName(), binding);
+         for (String declared : config.getSchematics()) {
+            if (declared == null || declared.isBlank()) continue;
+            registerConfigAlias(configByName, declared, binding);
+            registerConfigAlias(configByName, new File(declared).getName(), binding);
+         }
       }
-      java.util.Arrays.sort(folders, Comparator.comparing(File::getName));
 
-      Set<String> neededHashes = new java.util.HashSet<>();
-      for (File folder : folders) neededHashes.add(folder.getName());
-      Map<String, String> sourceNames = findOriginalSourceNames(neededHashes);
-      this.originalSourceNamesByCacheHash.clear();
-
-      List<File> result = new ArrayList<>();
-      Map<File, String> sortNames = new HashMap<>();
-      for (File folder : folders) {
-         File street = new File(folder, "STREET.schem");
-         File north = new File(folder, "NORTH.schem");
-         File source = street.isFile() ? street : north;
-         if (!source.isFile()) {
-            throw new IllegalStateException("Schematic cache group '" + folder.getName()
-                    + "' has neither STREET.schem nor NORTH.schem; refusing to silently omit it from the plotworld catalogue.");
+      List<SchematicSource> result = new ArrayList<>(schematics.size());
+      Map<SchematicSource, String> sortNames = new HashMap<>();
+      for (File schematic : schematics) {
+         ConfigBinding binding = resolveSourceConfig(schematic, configByName);
+         if (binding == null) {
+            throw new IllegalStateException("No original CONFIG JSON maps to schematic '" + schematic.getName()
+                    + "' in " + sourceRoot.getAbsolutePath()
+                    + ". PlotWorld requires the original schematic and its source config; cache copies are not used.");
          }
-
-         SchematicConfig config = SchematicConfig.fromFile(new File(folder, "CONFIG.json"));
-         if (config == null) {
-            throw new IllegalStateException("Schematic cache group '" + folder.getName()
-                    + "' has a missing or invalid CONFIG.json; refusing to silently omit it from the plotworld catalogue.");
-         }
-
-         String originalName = sourceNames.get(folder.getName());
-         if (originalName == null) {
-            List<String> configuredNames = config.getSchematics().stream()
-                    .filter(name -> name != null && !name.isBlank())
-                    .map(name -> new File(name).getName()).toList();
-            if (configuredNames.size() == 1) {
-               originalName = configuredNames.get(0);
-            } else {
-               throw new IllegalStateException("Cannot identify the exact original .schem filename for cache group '"
-                       + folder.getName() + "'. Its CONFIG.json lists " + configuredNames.size()
-                       + " sources and the original files were not found under plugins/Metropolis/import or done.");
-            }
-         }
-         this.originalSourceNamesByCacheHash.put(folder.getName(), originalName);
-
-         String name = config.getBuildName();
-         if (name == null || name.isBlank()) name = originalName;
+         SchematicSource source = new SchematicSource(schematic, binding.file);
+         String displayName = binding.config.getBuildName();
+         if (displayName == null || displayName.isBlank()) displayName = schematic.getName();
          result.add(source);
-         sortNames.put(source, name.toLowerCase(java.util.Locale.ROOT));
+         sortNames.put(source, displayName.toLowerCase(java.util.Locale.ROOT));
       }
 
-      if (result.isEmpty()) {
-         throw new IllegalStateException("No imported schematic sources were found in " + cacheRoot.getAbsolutePath());
-      }
-
-      result.sort(Comparator.comparing((File file) -> sortNames.get(file))
-              .thenComparing(file -> file.getParentFile().getName()));
-      return result;
+      result.sort(Comparator.comparing((SchematicSource source) -> sortNames.get(source))
+              .thenComparing(source -> source.originalFileName().toLowerCase(java.util.Locale.ROOT))
+              .thenComparing(source -> source.schematicFile().getAbsolutePath()));
+      Minions.i("PlotWorld discovered " + result.size() + " original pre-rotation schematics and source configs in "
+              + sourceRoot.getAbsolutePath() + "; the persistent cache is not used for PlotWorld.");
+      return List.copyOf(result);
    }
 
    /**
-    * Cache directory names are the MD5 of the original imported .schem file.
-    * Resolve that identity once while building the plot catalogue so each
-    * saved plot keeps its own source filename even when one CONFIG.json lists
-    * several unrelated schematic files.
+    * ClipboardImporter moves import/ into done/import or done/import-<timestamp>.
+    * Prefer an import folder that could not be moved; otherwise select the newest
+    * non-empty completed snapshot. Never combine historical snapshots, since that
+    * would re-introduce assets that were not part of this iteration.
     */
-   private static Map<String, String> findOriginalSourceNames(Set<String> neededHashes) {
-      Map<String, String> result = new HashMap<>();
-      for (String rootName : List.of("plugins/Metropolis/import", "plugins/Metropolis/done")) {
-         Path root = Path.of(rootName);
-         if (!Files.isDirectory(root)) continue;
-         try (Stream<Path> files = Files.walk(root)) {
-            files.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".schem"))
-                    .forEach(path -> {
-                       String hash = md5ForPlotIndex(path.toFile());
-                       if (!neededHashes.contains(hash)) return;
-                       String name = path.getFileName().toString();
-                       String previous = result.putIfAbsent(hash, name);
-                       if (previous != null && !previous.equals(name)) {
-                          throw new IllegalStateException("Different imported schematics share cache hash "
-                                  + hash + ": " + previous + " and " + name);
-                       }
-                    });
-         } catch (IOException failure) {
-            throw new IllegalStateException("Could not scan original schematic folder " + root, failure);
+   private static File findActiveOriginalSourceRoot() {
+      File importRoot = new File("plugins/Metropolis/import");
+      if (!listOriginalSchematics(importRoot).isEmpty()) return importRoot;
+
+      File doneRoot = new File("plugins/Metropolis/done");
+      File[] folders = doneRoot.listFiles(File::isDirectory);
+      if (folders != null) {
+         List<File> snapshots = java.util.Arrays.stream(folders)
+                 .filter(folder -> folder.getName().equalsIgnoreCase("import")
+                         || folder.getName().toLowerCase(java.util.Locale.ROOT).startsWith("import-"))
+                 .sorted(Comparator.comparingLong(File::lastModified).thenComparing(File::getName))
+                 .toList();
+         for (int i = snapshots.size() - 1; i >= 0; i--) {
+            if (!listOriginalSchematics(snapshots.get(i)).isEmpty()) return snapshots.get(i);
          }
       }
-      return result;
+
+      // Also support a manually arranged done/ root if it has no import snapshot folders.
+      if ((folders == null || folders.length == 0) && !listOriginalSchematics(doneRoot).isEmpty()) {
+         return doneRoot;
+      }
+      throw new IllegalStateException("No original schematic snapshot was found under plugins/Metropolis/import "
+              + "or plugins/Metropolis/done. Restore the original .schem files and their JSON configs.");
    }
 
-   private static String md5ForPlotIndex(File originalSchematic) {
-      try {
-         return Minions.getMD5Checksum(originalSchematic);
-      } catch (IOException | NoSuchAlgorithmException failure) {
-         throw new IllegalStateException("Could not hash original schematic " + originalSchematic, failure);
+   private static List<File> listOriginalSchematics(File root) {
+      if (root == null || !root.isDirectory()) return List.of();
+      try (Stream<Path> paths = Files.walk(root.toPath())) {
+         return paths.filter(Files::isRegularFile)
+                 .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".schem"))
+                 .map(Path::toFile)
+                 .sorted(Comparator.comparing(File::getAbsolutePath))
+                 .toList();
+      } catch (IOException failure) {
+         throw new IllegalStateException("Could not scan original schematic folder " + root, failure);
       }
    }
 
-   @Override
-   public String getOriginalSchematicName(File cachedSchematic) {
-      if (cachedSchematic == null || cachedSchematic.getParentFile() == null) return null;
-      return this.originalSourceNamesByCacheHash.get(cachedSchematic.getParentFile().getName());
+   private static List<File> listJsonFiles(File root) {
+      if (root == null || !root.isDirectory()) return List.of();
+      try (Stream<Path> paths = Files.walk(root.toPath())) {
+         return paths.filter(Files::isRegularFile)
+                 .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".json"))
+                 .map(Path::toFile)
+                 .sorted(Comparator.comparing(File::getAbsolutePath))
+                 .toList();
+      } catch (IOException failure) {
+         throw new IllegalStateException("Could not scan original JSON configs under " + root, failure);
+      }
    }
+
+   private static void registerConfigAlias(Map<String, ConfigBinding> aliases,
+                                            String key, ConfigBinding binding) {
+      if (key == null || key.isBlank()) return;
+      String normalized = normalizeConfigKey(key);
+      ConfigBinding previous = aliases.putIfAbsent(normalized, binding);
+      if (previous != null && !previous.file.equals(binding.file)) {
+         throw new IllegalStateException("Two original JSON configs claim the same schematic key '" + key
+                 + "': " + previous.file + " and " + binding.file
+                 + ". Refusing to choose an arbitrary source config.");
+      }
+   }
+
+   private static String normalizeConfigKey(String key) {
+      return key.trim().replace('\\\\', '/').toLowerCase(java.util.Locale.ROOT);
+   }
+
+   private static ConfigBinding resolveSourceConfig(File schematic,
+                                                     Map<String, ConfigBinding> aliases) {
+      String name = schematic.getName();
+      String base = name.toLowerCase(java.util.Locale.ROOT).endsWith(".schem")
+              ? name.substring(0, name.length() - ".schem".length()) : name;
+      for (String candidate : List.of(name, name + ".json", base + ".schematic", base + ".json")) {
+         ConfigBinding binding = aliases.get(normalizeConfigKey(candidate));
+         if (binding != null) return binding;
+      }
+      // Match importer's historical basename/extension fallback. A generic
+      // CONFIG.json is accepted only when its own "schematics" list maps this file.
+      return null;
+   }
+
+   private record ConfigBinding(File file, SchematicConfig config) { }
 
    @Override
    public List<Clipboard> getRoadFit(RoadType roadType) {

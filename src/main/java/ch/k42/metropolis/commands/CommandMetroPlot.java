@@ -783,9 +783,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             // but normalize every write to the documented spelling.
             root.remove("clear");
             root.addProperty("Clear", add);
+            byte[] previousConfigBytes = Files.readAllBytes(configPath);
             writeJsonAtomically(configPath, root);
             if (plot.original && plot.savedName == null) {
-                syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+                syncMatchingCacheConfigs(previousConfigBytes, root);
             }
 
             player.sendMessage((add ? "Added" : "Removed") + " custom build tag Clear: " + add
@@ -841,9 +842,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             JsonArray updated = new JsonArray();
             values.stream().sorted().forEach(updated::add);
             root.add("context", updated);
+            byte[] previousConfigBytes = Files.readAllBytes(configPath);
             writeJsonAtomically(configPath, root);
             if (plot.original && plot.savedName == null) {
-                syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+                syncMatchingCacheConfigs(previousConfigBytes, root);
             }
 
             player.sendMessage((add ? "Added " : "Removed ") + context.name()
@@ -986,9 +988,20 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private Path findOriginalConfig(SelectedPlot plot) throws IOException {
-        Path cachedConfig = Path.of(plot.cacheConfigPath);
+        Path recordedConfig = Path.of(plot.sourceConfigPath);
+        Path cacheRoot = plugin.getDataFolder().toPath().resolve("cache").toAbsolutePath().normalize();
+        Path recordedAbsolute = recordedConfig.toAbsolutePath().normalize();
+
+        // R59+ PlotWorld indexes persist the original source JSON path. Earlier
+        // R47-R58 indexes stored a cache/CONFIG.json copy and use the legacy
+        // byte-match recovery below.
+        if (Files.isRegularFile(recordedConfig) && !recordedAbsolute.startsWith(cacheRoot)) {
+            return recordedConfig;
+        }
+
+        Path cachedConfig = recordedConfig;
         if (!Files.isRegularFile(cachedConfig)) {
-            throw new IOException("The cached CONFIG.json recorded for this plot no longer exists: " + cachedConfig);
+            throw new IOException("The recorded source/cache CONFIG.json for this plot no longer exists: " + cachedConfig);
         }
 
         List<Path> matches = new ArrayList<>();
@@ -1028,21 +1041,18 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         throw new IOException("Multiple identical original CONFIG.json files match this schematic; refusing to guess which source config to edit.");
     }
 
-    private void syncMatchingCacheConfigs(String cacheConfigPath, Path originalConfig, JsonObject updated) throws IOException {
+    private void syncMatchingCacheConfigs(byte[] previousConfigBytes, JsonObject updated) throws IOException {
         Path cacheRoot = plugin.getDataFolder().toPath().resolve("cache");
         if (!Files.isDirectory(cacheRoot)) return;
-        byte[] oldBytes = Files.readAllBytes(Path.of(cacheConfigPath));
         String serialized = JSON.toJson(updated) + System.lineSeparator();
         try (Stream<Path> files = Files.walk(cacheRoot)) {
             for (Path path : files.filter(Files::isRegularFile)
                     .filter(file -> "CONFIG.json".equalsIgnoreCase(file.getFileName().toString())).toList()) {
-                if (path.equals(Path.of(cacheConfigPath))) continue;
-                if (Arrays.equals(Files.readAllBytes(path), oldBytes)) {
+                if (Arrays.equals(Files.readAllBytes(path), previousConfigBytes)) {
                     writeTextAtomically(path, serialized);
                 }
             }
         }
-        writeTextAtomically(Path.of(cacheConfigPath), serialized);
     }
 
     private static boolean sameBytes(Path left, Path right) {
@@ -1185,13 +1195,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         final boolean original;
         final String sourceName;
         final String schematicFileName;
-        final String cacheConfigPath;
+        final String sourceConfigPath;
         final PlotId plotId;
         String savedName;
         CutoutScan cutoutScan;
 
         private SelectedPlot(UUID worldId, BlockVector3 min, BlockVector3 max, boolean original,
-                             String sourceName, String schematicFileName, String cacheConfigPath,
+                             String sourceName, String schematicFileName, String sourceConfigPath,
                              PlotId plotId) {
             this.worldId = worldId;
             this.min = min;
@@ -1199,7 +1209,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             this.original = original;
             this.sourceName = sourceName;
             this.schematicFileName = schematicFileName;
-            this.cacheConfigPath = cacheConfigPath;
+            this.sourceConfigPath = sourceConfigPath;
             this.plotId = plotId;
             this.savedName = null;
         }
@@ -1209,7 +1219,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             BlockVector3 max = BlockVector3.at(plot.minX + plot.width - 1,
                     plot.minY + plot.height - 1, plot.minZ + plot.length - 1);
             return new SelectedPlot(world.getUID(), min, max, true, plot.sourceName,
-                    plot.schematicFileName, plot.cacheConfigPath, null);
+                    plot.schematicFileName, plot.sourceConfigPath, null);
         }
 
         static SelectedPlot created(World world, BlockVector3 min, BlockVector3 max) {

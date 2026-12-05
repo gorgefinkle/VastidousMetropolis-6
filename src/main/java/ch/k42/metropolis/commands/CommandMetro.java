@@ -1,7 +1,9 @@
 package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardProvider;
+import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardImporter;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
+import ch.k42.metropolis.grid.urbanGrid.clipboard.SchematicSource;
 import ch.k42.metropolis.grid.urbanGrid.config.AbstractSchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
@@ -130,15 +132,15 @@ public final class CommandMetro implements CommandExecutor {
         if (forceTeleport && sender instanceof Player player) {
             pendingForceTeleportPlayers.add(player.getUniqueId());
         }
-        sender.sendMessage("Plotworld: scanning schematic cache and matching original source files. Progress will be reported to chat and the server console.");
-        plugin.getLogger().info("Plotworld: beginning schematic cache inventory scan.");
+        sender.sendMessage("Plotworld: scanning the completed import for original schematics and their source configs. Progress will be reported to chat and the server console.");
+        plugin.getLogger().info("Plotworld: beginning original schematic source scan.");
 
         // Cache enumeration and original-file hashing are filesystem work. Do
         // not hold the Paper main thread while scanning thousands of schematics.
         org.bukkit.scheduler.BukkitTask discoveryProgress = null;
         try {
             discoveryProgress = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-                String message = "Plotworld: still scanning cache folders and hashing original schematic files.";
+                String message = "Plotworld: still scanning original schematics and matching their source configs.";
                 sender.sendMessage(message);
                 plugin.getLogger().info(message);
             }, 100L, 200L);
@@ -146,9 +148,9 @@ public final class CommandMetro implements CommandExecutor {
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
                     ClipboardProvider provider = plugin.getClipboardProvider();
-                    List<File> schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
+                    List<SchematicSource> schematics = provider == null ? List.of() : provider.getInitialSchematicSources();
                     validatePlotworldSources(schematics);
-                    List<File> discovered = List.copyOf(schematics);
+                    List<SchematicSource> discovered = List.copyOf(schematics);
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         progressTask.cancel();
                         if (!plugin.isEnabled()) {
@@ -196,26 +198,32 @@ public final class CommandMetro implements CommandExecutor {
      * Clipboard payloads are parsed immediately before their individual paste
      * so all clipboard data is never retained as a second in-memory copy.
      */
-    private static void validatePlotworldSources(List<File> schematics) throws IOException {
-        if (schematics == null || schematics.isEmpty()) {
-            throw new IOException("No imported schematics were found. Check plugins/Metropolis/cache and the WorldEdit dependency.");
+    private static void validatePlotworldSources(List<SchematicSource> sources) throws IOException {
+        if (sources == null || sources.isEmpty()) {
+            throw new IOException("No original .schem sources were found under plugins/Metropolis/done or import.");
         }
 
         Set<String> seen = new HashSet<>();
-        for (File schematic : schematics) {
+        for (SchematicSource source : sources) {
+            if (source == null) throw new IOException("The original schematic source list contains a null entry.");
+            File schematic = source.schematicFile();
+            File configFile = source.configFile();
             if (schematic == null || !schematic.isFile() || !schematic.canRead() || schematic.length() == 0L) {
-                throw new IOException("Missing, unreadable, or empty schematic source: " + schematic);
+                throw new IOException("Missing, unreadable, or empty original schematic: " + schematic);
+            }
+            if (configFile == null || !configFile.isFile() || !configFile.canRead()) {
+                throw new IOException("Missing or unreadable original source CONFIG JSON for "
+                        + schematic.getName() + ": " + configFile);
             }
             String canonical = schematic.getCanonicalPath();
             if (!seen.add(canonical)) {
                 throw new IOException("The same original schematic was selected more than once: " + canonical);
             }
             if (ClipboardFormats.findByFile(schematic) == null) {
-                throw new IOException("Unsupported schematic format: " + schematic.getName());
+                throw new IOException("Unsupported original schematic format: " + schematic.getName());
             }
-            File configFile = new File(schematic.getParentFile(), "CONFIG.json");
-            if (!configFile.isFile() || SchematicConfig.fromFile(configFile) == null) {
-                throw new IOException("Missing or invalid CONFIG.json beside " + schematic.getName());
+            if (SchematicConfig.fromFile(configFile) == null) {
+                throw new IOException("Invalid original source config " + configFile + " for " + schematic.getName());
             }
         }
     }
@@ -244,7 +252,7 @@ public final class CommandMetro implements CommandExecutor {
 
     private final class PlotworldBuild extends org.bukkit.scheduler.BukkitRunnable {
         private final CommandSender sender;
-        private final List<File> files;
+        private final List<SchematicSource> sources;
         private final Set<UUID> forceTeleportPlayers;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
@@ -279,9 +287,9 @@ public final class CommandMetro implements CommandExecutor {
 
         private final Slab cutoutMarkerSlab;
 
-        private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers) {
+        private PlotworldBuild(CommandSender sender, List<SchematicSource> sources, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
-            this.files = new ArrayList<>(files);
+            this.sources = new ArrayList<>(sources);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
             this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
             this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
@@ -429,7 +437,7 @@ public final class CommandMetro implements CommandExecutor {
                 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                     try {
                         for (int i = 0; i < files.size(); i++) {
-                            prepared.add(readPlotMetadata(files.get(i), i));
+                            prepared.add(readPlotMetadata(sources.get(i), i));
                             prepareIndex = i + 1;
                         }
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -450,12 +458,14 @@ public final class CommandMetro implements CommandExecutor {
             }
         }
 
-        private PlotEntry readPlotMetadata(File file, int catalogueOrder) throws Exception {
-            File configFile = new File(file.getParentFile(), "CONFIG.json");
+        private PlotEntry readPlotMetadata(SchematicSource source, int catalogueOrder) throws Exception {
+            File file = source.schematicFile();
+            File configFile = source.configFile();
             SchematicConfig config = SchematicConfig.fromFile(configFile);
-            if (config == null) throw new IOException("Missing or invalid CONFIG.json beside " + file.getName());
+            if (config == null) throw new IOException("Invalid original source config " + configFile
+                    + " for " + file.getName());
             ClipboardFormat format = ClipboardFormats.findByFile(file);
-            if (format == null) throw new IOException("Unrecognised schematic format: " + file.getName());
+            if (format == null) throw new IOException("Unrecognised original schematic format: " + file.getName());
 
             com.sk89q.worldedit.extent.clipboard.Clipboard clipboard =
                     FileClipboard.getCachedSchematic(file);
@@ -473,7 +483,7 @@ public final class CommandMetro implements CommandExecutor {
             String variantKey = config.getVariantKey();
             if (variantKey == null || variantKey.isBlank()) variantKey = config.getBuildName();
             if (variantKey == null || variantKey.isBlank()) variantKey = file.getName();
-            return new PlotEntry(file, config, configFile, width, height, length,
+            return new PlotEntry(file, config, configFile, file.getName(), width, height, length,
                     primary, variantKey, config.getSchematicType(), catalogueOrder);
         }
 
@@ -746,12 +756,15 @@ public final class CommandMetro implements CommandExecutor {
                         BlockVector3 sourceMin = region.getMinimumPoint();
                         int groundLevel = entry.config.getGroundLevelY();
                         if (groundLevel <= 0) {
-                            throw new IOException("CONFIG.json has no persisted groundLevelY for "
-                                    + entry.file.getName() + ". Re-import the asset so Metropolis can measure it once from the original pre-rotation schematic.");
+                            // This is the pristine source clipboard, before any rotation.
+                            // Measure its authored street-level anchor directly rather than
+                            // requiring a cache CONFIG.json copy.
+                            groundLevel = ClipboardImporter.estimateGroundLevelY(clipboard);
                         }
-                        // groundLevelY is a per-asset source anchor persisted by
-                        // ClipboardImporter before directional variants are loaded.
-                        // Never estimate it from this cache variant.
+                        if (groundLevel <= 0) {
+                            throw new IOException("Could not determine pre-rotation groundLevelY for "
+                                    + entry.file.getName());
+                        }
                         int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
                         List<ChunkSlice> slices = buildChunkSlices(entry.slot, sourceMin,
                                 entry.width, entry.height, entry.length, bottomY);
@@ -907,17 +920,7 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         private void appendActivePlotIndex(PlotEntry entry) throws IOException {
-            String originalFileName = plugin.getClipboardProvider() == null
-                    ? null : plugin.getClipboardProvider().getOriginalSchematicName(entry.file);
-            if (originalFileName == null || originalFileName.isBlank()) {
-                List<String> configuredNames = entry.config.getSchematics().stream()
-                        .filter(name -> name != null && !name.isBlank())
-                        .map(name -> new File(name).getName()).toList();
-                if (configuredNames.size() != 1) {
-                    throw new IOException("Cannot map this plot to one original schematic filename; refusing to assign an incorrect default save name.");
-                }
-                originalFileName = configuredNames.get(0);
-            }
+            String originalFileName = entry.originalFileName;
             String sourceName = originalFileName.toLowerCase(Locale.ROOT).endsWith(".schem")
                     ? originalFileName.substring(0, originalFileName.length() - ".schem".length())
                     : originalFileName;
@@ -1004,6 +1007,7 @@ public final class CommandMetro implements CommandExecutor {
         final File file;
         final SchematicConfig config;
         final File configFile;
+        final String originalFileName;
         final int width;
         final int height;
         final int length;
@@ -1013,11 +1017,13 @@ public final class CommandMetro implements CommandExecutor {
         final int catalogueOrder;
         SchematicPlotLayout.Slot slot;
 
-        PlotEntry(File file, SchematicConfig config, File configFile, int width, int height, int length,
-                  ContextType context, String variantKey, SchematicType schematicType, int catalogueOrder) {
+        PlotEntry(File file, SchematicConfig config, File configFile, String originalFileName,
+                  int width, int height, int length, ContextType context,
+                  String variantKey, SchematicType schematicType, int catalogueOrder) {
             this.file = file;
             this.config = config;
             this.configFile = configFile;
+            this.originalFileName = originalFileName;
             this.width = width;
             this.height = height;
             this.length = length;
