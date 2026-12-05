@@ -1,6 +1,8 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.plugin.PluginConfig;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -203,6 +205,16 @@ public final class R53RoadAbsorptionProbe {
             System.out.println("BLOCK rect=" + block + " size=" + block.width() + "x" + block.depth()
                     + " context=" + domain.contexts.get(block)
                     + " landmark=" + domain.landmarks.containsKey(block));
+            if (zOverlap && eastGap == 1) {
+                HighwayNetwork.Snapshot lanes = HighwayNetworks.forSeed(4199295574049237295L)
+                        .snapshot(domain.minX - 5, domain.minZ - 5, domain.maxX + 5, domain.maxZ + 5);
+                boolean eligible = HighwayFrontageRoads.eligibleAcrossDryGap(
+                        domain, WorldLayouts.waterFor(4199295574049237295L), lanes, block, 3,
+                        PluginConfig.getBlockSize() + PluginConfig.getBlockSizeSlack());
+                System.out.println("EXACT_SEED_DRY_GAP_ELIGIBLE=" + eligible
+                        + " side=EAST block=" + block + " dryRowX=" + (block.maxX + 2)
+                        + " highwayX=" + (block.maxX + 3) + ".." + (block.maxX + 4));
+            }
             if (zOverlap && eastGap >= 0 && eastGap <= 3) {
                 System.out.println("  east-face offsets from block edge:");
                 for (int dist = 1; dist <= 4; dist++) {
