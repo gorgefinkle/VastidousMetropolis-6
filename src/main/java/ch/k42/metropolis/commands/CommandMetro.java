@@ -121,7 +121,14 @@ public final class CommandMetro implements CommandExecutor {
 
         // Cache enumeration and original-file hashing are filesystem work. Do
         // not hold the Paper main thread while scanning thousands of schematics.
+        org.bukkit.scheduler.BukkitTask discoveryProgress = null;
         try {
+            discoveryProgress = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                String message = "Plotworld: still scanning cache folders and hashing original schematic files.";
+                sender.sendMessage(message);
+                plugin.getLogger().info(message);
+            }, 100L, 200L);
+            final org.bukkit.scheduler.BukkitTask progressTask = discoveryProgress;
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
                     ClipboardProvider provider = plugin.getClipboardProvider();
@@ -129,6 +136,7 @@ public final class CommandMetro implements CommandExecutor {
                     validatePlotworldSources(schematics);
                     List<File> discovered = List.copyOf(schematics);
                     Bukkit.getScheduler().runTask(plugin, () -> {
+                        progressTask.cancel();
                         if (!plugin.isEnabled()) {
                             building = false;
                             return;
@@ -141,6 +149,7 @@ public final class CommandMetro implements CommandExecutor {
                     });
                 } catch (Exception failure) {
                     Bukkit.getScheduler().runTask(plugin, () -> {
+                        progressTask.cancel();
                         building = false;
                         String message = "Plotworld source scan failed; no world was created: " + failure.getMessage();
                         sender.sendMessage(message);
@@ -150,6 +159,7 @@ public final class CommandMetro implements CommandExecutor {
                 }
             });
         } catch (RuntimeException schedulingFailure) {
+            if (discoveryProgress != null) discoveryProgress.cancel();
             building = false;
             sender.sendMessage("Plotworld source scan could not be scheduled: " + schedulingFailure.getMessage());
             plugin.getLogger().severe("Plotworld source scan could not be scheduled: " + schedulingFailure);
