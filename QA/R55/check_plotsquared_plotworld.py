@@ -57,8 +57,12 @@ must("firstFreePlot(" in bridge and "plot.hasOwner()" in bridge,
 must("BukkitAugmentedGenerator.get(world)" in bridge
      and "ensureAugmentedGenerator(world)" in bridge
      and "augmentPreviouslyGeneratedChunk(" in bridge
-     and "verifyAugmentedChunk(" in bridge,
-     "the real PlotSquared augmented generator must be installed, repair pre-generated spawn chunks and be verified before schematic placement")
+     and "verifyAugmentedChunk(" in bridge
+     and "validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE" in bridge
+     and "verifyOuterBoundaryWrappers(" in bridge
+     and "east != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB" in bridge
+     and "PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea)" in command,
+     "the real PlotSquared augmented generator must be installed, repair pre-generated spawn chunks, paint the configured floor, and retain outer smooth-stone wrappers before schematic placement")
 must("removeInternalRoads(" in bridge
      and "removeRoadEast(queue)" in bridge
      and "removeRoadSouth(queue)" in bridge
