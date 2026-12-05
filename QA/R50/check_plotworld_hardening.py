@@ -81,8 +81,12 @@ assert plugin_version in {
     "0.1.72-R52-LiveForceTeleport",
     "0.1.73-R53-GridRectangles",
     "0.1.74-GridRectangles-Iteration-2",
+    "R53",
 }
 expected_final_name = (
+    "Metropolis_R53_DEV"
+    if plugin_version == "R53"
+    else
     "Metropolis_R50_Plotworld_Hardening_DEV"
     if plugin_version.startswith("0.1.66-R50")
     else "Metropolis_R51_Physical_Sign_Blocks_DEV"
