@@ -114,7 +114,7 @@ public final class LayoutAbsorptionProbe {
 
         DryRemainderOwnership.Result result = DryRemainderOwnership.commit(domain, water, noAdditionalBank);
         require(result.woodland == 10, "all ten unowned dry cells, including city-adjacent remainder, must transfer to forest");
-        require(result.unresolved == 10, "forest fallback must preserve the fact that these cells still needed block/road ownership");
+        require(result.unresolved == 5, "only the five dry cells directly touching the city block still require block/road ownership");
         for (int x = 1; x <= 2; x++) for (int z = 1; z <= 5; z++) {
             require(domain.kindAt(x, z) == WorldLayout.NATURAL,
                     "dry fallback cell (" + x + "," + z + ") must be NATURAL/FOREST, never ZONE");
