@@ -190,8 +190,9 @@ must("hasUnretainedFloorColumn(cx, cz)" in command
      and "private boolean[] retainedFloorMask(int chunkX, int chunkZ)" in command,
      "the street queue must omit chunks whose entire floor is already claimed")
 must("byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator
-     and "default -> Material.STONE_BRICKS" in generator,
-     "generator must stamp final surface types once from a per-chunk mask")
+     and "material == 1" in generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator,
+     "generator must stamp final grass plot floors and stone-brick streets once from a per-chunk mask")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryRemainderOwnership.java")
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
@@ -255,9 +256,9 @@ must("Material.GRASS_BLOCK" in plot_command and "Material.RESIN_BRICK_SLAB" in p
 must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
      and "Material.STONE_BRICKS" in plot_command,
      "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")
-must("default -> Material.STONE_BRICKS" in generator
+must("? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
      and ".setType(Material.STONE_BRICKS, false)" not in command,
-     "street surfaces must be generated as stone brick, not painted after builds")
+     "grass plots and stone-brick streets must be assigned during chunk generation, not painted after builds")
 must("Opening the saved partial world" in command
      and "schematic placement was not restarted" in command
      and "nothing was deleted" in command,
