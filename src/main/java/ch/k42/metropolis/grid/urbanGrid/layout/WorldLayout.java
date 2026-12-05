@@ -134,6 +134,7 @@ public final class WorldLayout {
       public final int id;
       public final int minX, minZ, maxX, maxZ;      // bounding box in chunks
       final byte[][] kind;                           // [x - minX][z - minZ]
+      final boolean[][] owned;                        // false for bounding-box cells belonging to another domain
       final byte[][] diagnosticZoneOrigin;
       boolean[][] shoreRoad;                         // the chunks the shore road took (see shoreStreets)
       boolean[][] noRing;                            // chunks beside the water where no shore road is laid (see handToShore)
@@ -192,6 +193,10 @@ public final class WorldLayout {
          this.maxZ = maxZ;
          this.superCells = superCells;
          this.kind = new byte[maxX - minX + 1][maxZ - minZ + 1];
+         this.owned = new boolean[maxX - minX + 1][maxZ - minZ + 1];
+         // Directly constructed probe domains own their full rectangle. The
+         // real domain factory replaces this with the exact super-cell mask.
+         for (boolean[] row : this.owned) java.util.Arrays.fill(row, true);
          this.diagnosticZoneOrigin = new byte[maxX - minX + 1][maxZ - minZ + 1];
       }
 
@@ -616,8 +621,16 @@ public final class WorldLayout {
          bmax = Math.max(bmax, m[1]);
       }
       d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
+      for (boolean[] row : d.owned) java.util.Arrays.fill(row, false);
       for (int[] m : members.values()) {
          byCell.put(key(m[0], m[1]), d);
+         int cellMinX = m[0] * pitch + offX;
+         int cellMinZ = m[1] * pitch + offZ;
+         for (int x = cellMinX; x < cellMinX + pitch; x++) {
+            for (int z = cellMinZ; z < cellMinZ + pitch; z++) {
+               d.owned[x - d.minX][z - d.minZ] = true;
+            }
+         }
       }
       byId.put(id, d);
       totalDomains++;
@@ -753,7 +766,9 @@ public final class WorldLayout {
       int n = 0;
       for (int x = d.minX; x <= d.maxX; x++) {
          for (int z = d.minZ; z <= d.maxZ; z++) {
-            int kind = d.kind[x - d.minX][z - d.minZ];
+            int ix = x - d.minX, iz = z - d.minZ;
+            if (!d.owned[ix][iz]) continue;
+            int kind = d.kind[ix][iz];
             if ((kind == ZONE || kind == UNCLAIMED)
                     && !(this.zone != null && this.zone.at(x, z))) {
                n++;
@@ -796,6 +811,7 @@ public final class WorldLayout {
       // occupies them. Crucially, this does NOT relabel their ZONE status,
       // so the river/ocean/creek painter retains the entire bank profile.
       for (int ix=0;ix<d.kind.length;ix++)for(int iz=0;iz<d.kind[ix].length;iz++) {
+         if(!d.owned[ix][iz])continue;
          if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
          if(this.zone!=null && this.zone.at(wx,wz))continue;
@@ -1047,7 +1063,7 @@ public final class WorldLayout {
 
    /** Is the domain-local chunk ground left over by the carve that only the blocks can take: not water, not in the shore's reach? */
    private boolean isPocket(Domain d, int x, int z) {
-      if (x < 0 || z < 0 || x >= d.kind.length || z >= d.kind[0].length) return false;
+      if (x < 0 || z < 0 || x >= d.kind.length || z >= d.kind[0].length || !d.owned[x][z]) return false;
       int kind = d.kind[x][z];
       return (kind == ZONE || kind == UNCLAIMED)
               && !(this.zone != null && this.zone.at(d.minX + x, d.minZ + z));
@@ -1224,6 +1240,7 @@ public final class WorldLayout {
       // d.kindAt() returns UNCLAIMED outside a domain too, so check the
       // actual rectangle before allowing a default/unassigned cell to merge.
       if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
+      if (!d.owned[x - d.minX][z - d.minZ]) return false;
       int kind = d.kindAt(x, z);
       return (kind == ZONE || kind == UNCLAIMED) && (water == null || !water.at(x, z));
    }
