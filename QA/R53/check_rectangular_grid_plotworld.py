@@ -21,8 +21,10 @@ plugin_yml = read("src/main/resources/plugin.yml")
 
 # Chunk-aligned packing with individual plot clearances and wider major-group buffers.
 must("public Plan plan(List<Request> requests)" in layout
-     and "public List<Slot> pack(List<Request> requests)" in layout,
-     "plot catalogue must create a complete rectangular Plan before exposing individual asset slots")
+     and "public List<Slot> pack(List<Request> requests)" in layout
+     and "WORLD_MARGIN_CHUNKS = 1" in layout
+     and "containsChunk(int chunkX, int chunkZ)" in layout,
+     "plot catalogue must create explicit full-grid chunk bounds with an outer margin before exposing bespoke asset slots")
 must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
 must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
@@ -126,10 +128,11 @@ must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
 
 # Probe covers chunk-grid alignment, district/category band separation,
 # CONFIG variant continuity, exact plot clearance and a distinct future-lot group.
-for token in ("pack(requests)", "expectedOrder", "block-space",
+for token in ("plan(requests)", "expectedOrder", "block-space",
               "full 16-block street", "all populated plots are placed before empty plots",
-              "assertMajorGroupBands", "assertVariantFamiliesContiguous",
-              "three-chunk group buffers", "unclaimed plots must remain in a separate group"):
+              "assertMajorGroupColumns", "assertVariantFamiliesContiguous",
+              "assertVariantFamilyClusters", "full rectangular plotworld",
+              "unclaimed plots must remain in a separate final column"):
     must(token in probe, f"R53 grouped-layout probe missing {token}")
 
 
@@ -143,18 +146,23 @@ must("private void requestForceTeleport(CommandSender requester)" in command
      and "pendingForceTeleportPlayers.add(player.getUniqueId())" in command,
      "late -f requests during cache discovery must be queued before PlotworldBuild exists")
 must("private void requestForceTeleport(Player player)" in command
-     and "if (worldReady && world != null)" in command,
-     "late -f requests after world readiness must teleport immediately")
+     and "if (gridReady && world != null)" in command
+     and "if (!gridReady || world == null || forceTeleportPlayers.isEmpty()) return;" in command,
+     "force-teleport requests must wait until the complete rectangular ground exists")
 must("private void teleportForceRequestedPlayers()" in command
      and "Bukkit.getPlayer(playerId)" in command
-     and "teleport(player, world)" in command,
-     "queued -f requests must be drained once the safe spawn is available")
-init_start = command.index("private void initializeWorldAndLayout(List")
-init_end = command.index("private void registerFloorFootprint", init_start)
+     and "teleport(player, world)" in command
+     and "if (!gridReady || world == null || forceTeleportPlayers.isEmpty()) return;" in command
+     and "gridReady = true" in command,
+     "queued -f requests must be drained only after the full grid has finished generating")
+init_start = command.index("private void initializeWorldAndLayout(SchematicPlotLayout.Plan")
+init_end = command.index("private void buildCompleteGridChunkQueue()", init_start)
 init_body = command[init_start:init_end]
 must("world.setSpawnLocation(spawnX, spawnY, spawnZ)" in init_body
+     and "minGridChunkX = plan.minChunkX" in init_body
+     and "maxGridChunkX = plan.maxChunkX" in init_body
      and init_body.index("this.worldReady = true") < init_body.index("teleportForceRequestedPlayers()"),
-     "late -f teleport must happen only after world creation, safe reserved-lot spawn setup and active marker")
+     "world creation must consume explicit full-grid bounds before the complete ground-generation phase begins")
 finish_start = command.index("private void finish()")
 finish_body = command[finish_start:]
 must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
@@ -231,9 +239,10 @@ must("!domain.owned[i][j]" in dry_remainder
 must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_grid
      and "TerrainFallbackParcel" not in urban_grid[urban_grid.index("private void placeGroundFallback"):urban_grid.index("private boolean touchesLane", urban_grid.index("private void placeGroundFallback"))],
      "last-resort unowned dry ground must receive a FOREST parcel, not a filler fallback or null")
-must("emptyGroupWidth = Math.max" in layout and "Math.sqrt((double) emptyArea)" in layout
-     and "findPlacement(emptyOccupied, emptyGroupWidth" in layout,
-     "empty lots must use a compact two-dimensional final group kept clear of active district/category groups")
+must("columns.add(planColumn(emptyTemplates, true))" in layout
+     and "emptyTemplates.sort" in layout
+     and "return new Plan(result, minChunkX, maxChunkX, minChunkZ, maxChunkZ)" in layout,
+     "unclaimed plots must form a distinct final column inside the explicit full rectangular grid")
 must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
