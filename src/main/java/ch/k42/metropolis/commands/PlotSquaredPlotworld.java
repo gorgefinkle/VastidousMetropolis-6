@@ -59,6 +59,91 @@ final class PlotSquaredPlotworld {
                 && wrapper.getPlatformGenerator() instanceof PlotworldChunkGenerator;
     }
 
+    /**
+     * Apply PlotSquared's persistent merge state without calling Plot.mergePlot().
+     *
+     * PlotSquared 7.6.1's mergePlot() performs an unconditional lookup of a
+     * north-adjacent plot during east/west merges. That lookup is not null-safe
+     * for a finite PARTIAL area whose first row begins at plot ID 1. The
+     * operations below are the same public PlotSquared state transitions used
+     * by mergePlot(): clear ratings, persist both reciprocal merge edges, and
+     * merge plot metadata. Optional road cleanup is also delegated to
+     * PlotSquared's PlotModificationManager, with boundary-safe diagonal checks.
+     */
+    static void mergeAdjacentPlots(Plot first, Plot second, boolean removeRoads) throws IOException {
+        if (first == null || second == null || first.equals(second)) {
+            throw new IOException("PlotSquared could not resolve two distinct adjacent plot cells.");
+        }
+
+        boolean sameX = first.getId().getX() == second.getId().getX();
+        Plot lesser;
+        Plot greater;
+        Direction forward;
+        Direction reverse;
+        if (sameX) {
+            int delta = Math.abs(first.getId().getY() - second.getId().getY());
+            if (delta != 1) throw new IOException("PlotSquared cells are not vertically adjacent.");
+            if (first.getId().getY() < second.getId().getY()) {
+                lesser = first;
+                greater = second;
+            } else {
+                lesser = second;
+                greater = first;
+            }
+            forward = Direction.SOUTH;
+            reverse = Direction.NORTH;
+        } else {
+            int delta = Math.abs(first.getId().getX() - second.getId().getX());
+            if (delta != 1 || first.getId().getY() != second.getId().getY()) {
+                throw new IOException("PlotSquared cells are not horizontally adjacent.");
+            }
+            if (first.getId().getX() < second.getId().getX()) {
+                lesser = first;
+                greater = second;
+            } else {
+                lesser = second;
+                greater = first;
+            }
+            forward = Direction.EAST;
+            reverse = Direction.WEST;
+        }
+
+        lesser.clearRatings();
+        greater.clearRatings();
+        if (!lesser.isMerged(forward)) lesser.setMerged(forward, true);
+        if (!greater.isMerged(reverse)) greater.setMerged(reverse, true);
+        lesser.mergeData(greater);
+
+        if (removeRoads) removeMergedRoadsSafely(lesser, greater, sameX);
+    }
+
+    private static void removeMergedRoadsSafely(Plot lesser, Plot greater, boolean vertical) {
+        if (vertical) {
+            lesser.getPlotModificationManager().removeRoadSouth(null);
+            Plot eastDiagonal = greater.getRelative(Direction.EAST);
+            if (eastDiagonal != null && eastDiagonal.isMerged(Direction.NORTHWEST)) {
+                lesser.getPlotModificationManager().removeRoadSouthEast(null);
+            }
+            Plot westBelow = greater.getRelative(Direction.WEST);
+            if (westBelow != null && westBelow.isMerged(Direction.NORTHEAST)) {
+                Plot northwest = westBelow.getRelative(Direction.NORTH);
+                if (northwest != null) northwest.getPlotModificationManager().removeRoadSouthEast(null);
+            }
+            return;
+        }
+
+        Plot southDiagonal = greater.getRelative(Direction.SOUTH);
+        if (southDiagonal != null && southDiagonal.isMerged(Direction.NORTHWEST)) {
+            lesser.getPlotModificationManager().removeRoadSouthEast(null);
+        }
+        lesser.getPlotModificationManager().removeRoadEast(null);
+        Plot northAbove = greater.getRelative(Direction.NORTH);
+        if (northAbove != null && northAbove.isMerged(Direction.SOUTHWEST)) {
+            Plot northwest = northAbove.getRelative(Direction.WEST);
+            if (northwest != null) northwest.getPlotModificationManager().removeRoadSouthEast(null);
+        }
+    }
+
     static AreaHandle create(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) throws IOException {
         Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
         if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
@@ -279,10 +364,10 @@ final class PlotSquaredPlotworld {
                 for (int z = minZ; z <= maxZ; z++) {
                     Plot cell = area.getPlotAbs(PlotId.of(x, z));
                     if (x < maxX) {
-                        cell.mergePlot(area.getPlotAbs(PlotId.of(x + 1, z)), false, null);
+                        mergeAdjacentPlots(cell, area.getPlotAbs(PlotId.of(x + 1, z)), false);
                     }
                     if (z < maxZ) {
-                        cell.mergePlot(area.getPlotAbs(PlotId.of(x, z + 1)), false, null);
+                        mergeAdjacentPlots(cell, area.getPlotAbs(PlotId.of(x, z + 1)), false);
                     }
                 }
             }
