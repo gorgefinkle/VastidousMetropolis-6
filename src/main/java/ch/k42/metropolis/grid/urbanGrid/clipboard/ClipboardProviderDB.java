@@ -125,11 +125,11 @@ public class ClipboardProviderDB implements ClipboardProvider {
                  + sourceRoot.getAbsolutePath());
       }
 
-      // One physical schematic file is one PlotWorld entry. Several original
-      // JSON configs may legitimately reference it (for example Residential
-      // and Highrise pools); those are context memberships, not extra builds.
-      // Keep every owner in the index, then choose the highest-priority owner
-      // once per physical source below.
+      // Context aliases inside the normal BUILD catalogue are not separate
+      // physical entries: a building referenced by Residential and Highrise
+      // appears once, using its highest tier. Truly different catalogues remain
+      // independent: ROAD, HIGHWAY, FILLER, and OCEAN boats are not collapsed
+      // into the zoning catalogue, even when they reuse the same source file.
       Map<String, List<ConfigBinding>> configByName = new HashMap<>();
       for (File jsonFile : listJsonFiles(sourceRoot)) {
          SchematicConfig config = SchematicConfig.fromFile(jsonFile);
@@ -147,6 +147,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
 
       List<SchematicSource> result = new ArrayList<>(schematics.size());
       Map<SchematicSource, String> sortNames = new HashMap<>();
+      Map<String, Integer> catalogueCounts = new java.util.TreeMap<>();
       int multiConfigSources = 0;
       for (File schematic : schematics) {
          List<ConfigBinding> candidates = resolveSourceConfigs(schematic, configByName);
@@ -155,25 +156,39 @@ public class ClipboardProviderDB implements ClipboardProvider {
                     + "' in " + sourceRoot.getAbsolutePath()
                     + ". PlotWorld requires each original pre-rotation schematic and its owning config.");
          }
-         ConfigBinding binding = choosePreferredConfig(candidates);
-         if (candidates.size() > 1) {
-            multiConfigSources++;
-            Minions.i("PlotWorld: schematic '" + schematic.getName() + "' is referenced by "
-                    + candidates.size() + " configs; represented once using highest context "
-                    + PlotworldContextPriority.preferred(binding.config.getContext()) + " from "
-                    + binding.file.getName() + ".");
+
+         Map<String, List<ConfigBinding>> byCatalogue = new java.util.TreeMap<>();
+         for (ConfigBinding candidate : candidates) {
+            String catalogueKey = PlotworldCatalogPolicy.catalogueKey(
+                    candidate.config.getSchematicType(), safeContexts(candidate.config));
+            byCatalogue.computeIfAbsent(catalogueKey, ignored -> new ArrayList<>()).add(candidate);
          }
-         SchematicSource source = new SchematicSource(schematic, binding.file);
-         String displayName = binding.config.getBuildName();
-         if (displayName == null || displayName.isBlank()) displayName = schematic.getName();
-         result.add(source);
-         sortNames.put(source, displayName.toLowerCase(java.util.Locale.ROOT));
+
+         if (candidates.size() > 1) multiConfigSources++;
+         for (Map.Entry<String, List<ConfigBinding>> catalogue : byCatalogue.entrySet()) {
+            ConfigBinding binding = choosePreferredConfig(catalogue.getValue(), catalogue.getKey());
+            SchematicSource source = new SchematicSource(schematic, binding.file, catalogue.getKey());
+            String displayName = binding.config.getBuildName();
+            if (displayName == null || displayName.isBlank()) displayName = schematic.getName();
+            result.add(source);
+            sortNames.put(source, catalogue.getKey().toLowerCase(java.util.Locale.ROOT)
+                    + "|" + displayName.toLowerCase(java.util.Locale.ROOT));
+            catalogueCounts.merge(catalogue.getKey(), 1, Integer::sum);
+            if (catalogue.getValue().size() > 1) {
+               Minions.i("PlotWorld: '" + schematic.getName() + "' has "
+                       + catalogue.getValue().size() + " configs in catalogue " + catalogue.getKey()
+                       + "; retained one entry using "
+                       + PlotworldCatalogPolicy.preferredContext(catalogue.getKey(),
+                               safeContexts(binding.config)) + " from " + binding.file.getName() + ".");
+            }
+         }
       }
 
-      if (multiConfigSources > 0) {
-         Minions.i("PlotWorld collapsed " + multiConfigSources
-                 + " multi-config schematic reference(s) to one physical-schematic entry each.");
-      }
+      Minions.i("PlotWorld deduplicated " + multiConfigSources
+              + " multi-config schematic reference(s) within their own catalogues.");
+      Minions.i("PlotWorld catalogue inventory: " + catalogueCounts + " ("
+              + result.size() + " logical entries from " + schematics.size()
+              + " physical source schematics).");
 
       result.sort(Comparator.comparing((SchematicSource source) -> sortNames.get(source))
               .thenComparing(source -> source.originalFileName().toLowerCase(java.util.Locale.ROOT))
@@ -267,13 +282,33 @@ public class ClipboardProviderDB implements ClipboardProvider {
               .toList();
    }
 
-   private static ConfigBinding choosePreferredConfig(List<ConfigBinding> candidates) {
-      return candidates.stream()
-              .min(Comparator
-                      .comparingInt((ConfigBinding binding) ->
-                              PlotworldContextPriority.rank(PlotworldContextPriority.preferred(
-                                      binding.config.getContext())))
-                      .thenComparing(binding -> normalizeConfigKey(binding.file.getAbsolutePath())))
+   private static List<ContextType> safeContexts(SchematicConfig config) {
+      try {
+         List<ContextType> contexts = config.getContext();
+         return contexts == null ? List.of() : contexts.stream().filter(Objects::nonNull).toList();
+      } catch (RuntimeException missingContext) {
+         return List.of();
+      }
+   }
+
+   private static ConfigBinding choosePreferredConfig(List<ConfigBinding> candidates,
+                                                       String catalogueKey) {
+      Comparator<ConfigBinding> comparator;
+      if ("BUILD".equals(catalogueKey)) {
+         comparator = Comparator
+                 .comparingInt((ConfigBinding binding) ->
+                         PlotworldContextPriority.rank(PlotworldContextPriority.preferred(
+                                 safeContexts(binding.config))))
+                 .thenComparing(binding -> normalizeConfigKey(binding.file.getAbsolutePath()));
+      } else {
+         // Non-context catalogues (ROAD/HIGHWAY/FILLER/OCEAN boats) are
+         // distinct by their explicit type/category. Repeated references to
+         // the same file inside one such catalogue collapse deterministically,
+         // without borrowing a higher-priority building context from elsewhere.
+         comparator = Comparator.comparing(
+                 binding -> normalizeConfigKey(binding.file.getAbsolutePath()));
+      }
+      return candidates.stream().min(comparator)
               .orElseThrow(() -> new IllegalArgumentException("At least one source config is required"));
    }
 

@@ -215,9 +215,10 @@ public final class CommandMetro implements CommandExecutor {
                 throw new IOException("Missing or unreadable original source CONFIG JSON for "
                         + schematic.getName() + ": " + configFile);
             }
-            String canonical = schematic.getCanonicalPath();
-            if (!seen.add(canonical)) {
-                throw new IOException("The same original schematic was selected more than once: " + canonical);
+            String stableKey = source.stableKey();
+            if (!seen.add(stableKey)) {
+                throw new IOException("The same original schematic was selected more than once in catalogue "
+                        + source.catalogueKey() + ": " + stableKey);
             }
             if (ClipboardFormats.findByFile(schematic) == null) {
                 throw new IOException("Unsupported original schematic format: " + schematic.getName());
@@ -479,20 +480,22 @@ public final class CommandMetro implements CommandExecutor {
             int width = region.getWidth();
             int height = region.getHeight();
             int length = region.getLength();
-            ContextType primary = primaryContext(config);
+            ContextType primary = PlotworldCatalogPolicy.preferredContext(
+                    source.catalogueKey(), safeContexts(config));
             String variantKey = config.getVariantKey();
             if (variantKey == null || variantKey.isBlank()) variantKey = config.getBuildName();
             if (variantKey == null || variantKey.isBlank()) variantKey = file.getName();
-            return new PlotEntry(file, config, configFile, file.getName(), width, height, length,
-                    primary, variantKey, config.getSchematicType(), catalogueOrder);
+            return new PlotEntry(file, config, configFile, source.catalogueKey(), source.stableKey(),
+                    file.getName(), width, height, length, primary, variantKey,
+                    config.getSchematicType(), catalogueOrder);
         }
 
-        private ContextType primaryContext(SchematicConfig config) {
+        private List<ContextType> safeContexts(SchematicConfig config) {
             try {
-                return PlotworldContextPriority.preferred(config.getContext());
-            } catch (RuntimeException ignored) {
-                // Missing context metadata is kept in a final UNDEFINED family.
-                return ContextType.UNDEFINED;
+                List<ContextType> contexts = config.getContext();
+                return contexts == null ? List.of() : contexts.stream().filter(java.util.Objects::nonNull).toList();
+            } catch (RuntimeException missingContext) {
+                return List.of();
             }
         }
 
@@ -511,7 +514,7 @@ public final class CommandMetro implements CommandExecutor {
                         List<SchematicPlotLayout.Request> requests = new ArrayList<>();
                         Map<String, PlotEntry> activeByKey = new HashMap<>();
                         for (PlotEntry entry : sourceSnapshot) {
-                            String key = entry.file.getCanonicalPath();
+                            String key = entry.stableKey;
                             requests.add(new SchematicPlotLayout.Request(
                                     key, entry.variantKey, entry.context, entry.schematicType,
                                     entry.width, entry.height, entry.length, false, entry.catalogueOrder));
@@ -997,6 +1000,8 @@ public final class CommandMetro implements CommandExecutor {
         final File file;
         final SchematicConfig config;
         final File configFile;
+        final String catalogueKey;
+        final String stableKey;
         final String originalFileName;
         final int width;
         final int height;
@@ -1007,12 +1012,15 @@ public final class CommandMetro implements CommandExecutor {
         final int catalogueOrder;
         SchematicPlotLayout.Slot slot;
 
-        PlotEntry(File file, SchematicConfig config, File configFile, String originalFileName,
+        PlotEntry(File file, SchematicConfig config, File configFile,
+                  String catalogueKey, String stableKey, String originalFileName,
                   int width, int height, int length, ContextType context,
                   String variantKey, SchematicType schematicType, int catalogueOrder) {
             this.file = file;
             this.config = config;
             this.configFile = configFile;
+            this.catalogueKey = catalogueKey;
+            this.stableKey = stableKey;
             this.originalFileName = originalFileName;
             this.width = width;
             this.height = height;

@@ -1,5 +1,5 @@
 import ch.k42.metropolis.commands.PlotworldContextPriority;
-import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;\nimport ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.List;
 
 /** Executable priority regression probe; run after the production classes compile. */
@@ -21,7 +21,22 @@ public final class PlotworldContextPriorityProbe {
         expect(ContextType.INDUSTRIAL,
                 List.of(ContextType.INDUSTRIAL));
         expect(ContextType.UNDEFINED, List.of(ContextType.UNDEFINED));
-        System.out.println("PASS: PlotWorld context-priority runtime probe (8 cases)");
+        expectCatalogue("BUILD", SchematicType.BUILD,
+                List.of(ContextType.RESIDENTIAL, ContextType.HIGHRISE));
+        expectCatalogue("BOAT", SchematicType.BUILD, List.of(ContextType.OCEAN));
+        expectCatalogue("TYPE:ROAD", SchematicType.ROAD, List.of(ContextType.STREET));
+        expectCatalogue("TYPE:HIGHWAY", SchematicType.HIGHWAY, List.of(ContextType.HIGHWAY));
+        expectCatalogue("TYPE:FILLER", SchematicType.FILLER, List.of(ContextType.RESIDENTIAL));
+        expectCatalogue("BOAT", SchematicType.BUILD, List.of(ContextType.OCEAN, ContextType.HIGHRISE));
+        System.out.println("PASS: PlotWorld catalogue/context runtime probe (14 cases)");
+    }
+
+    private static void expectCatalogue(String expected, SchematicType type, List<ContextType> contexts) {
+        String actual = PlotworldCatalogPolicy.catalogueKey(type, contexts);
+        if (!expected.equals(actual)) {
+            throw new AssertionError("Expected catalogue " + expected + " for " + type + " " + contexts
+                    + ", got " + actual);
+        }
     }
 
     private static void expect(ContextType expected, List<ContextType> contexts) {

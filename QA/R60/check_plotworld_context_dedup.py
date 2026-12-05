@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 provider = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java").read_text()
 command = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text()
 priority = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldContextPriority.java").read_text()
+policy = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldCatalogPolicy.java").read_text()
 layout = (ROOT / "src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java").read_text()
 
 checks = {
@@ -22,7 +23,11 @@ checks = {
     "dense residential collapses into one residential label": "return ContextType.RESIDENTIAL;" in priority,
     "layout uses the same context order": "PlotworldContextPriority.rank(request.context)" in layout,
     "labels display only the winning context": "return PlotworldContextPriority.preferred(config.getContext()).name();" in command,
-    "layout rejects duplicate physical stable keys": "if (!keys.add(request.stableKey))" in layout,
+    "layout rejects duplicate per-catalogue stable keys": "if (!keys.add(request.stableKey))" in layout,
+    "non-BUILD schematic types retain independent catalogues": "if (type != SchematicType.BUILD) return \"TYPE:\" + type.name();" in policy,
+    "OCEAN BUILD schematics remain in the boat catalogue": "contexts.contains(ContextType.OCEAN)) return BOAT;" in policy,
+    "same physical source can be distinct across catalogues": "source.stableKey()" in command and "catalogue=" in (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/SchematicSource.java").read_text(),
+    "layout uses logical catalogue identity": "String key = entry.stableKey;" in command,
     "duplicate source files are rejected before world creation": "The same original schematic was selected more than once" in command,
 }
 failed = [name for name, passed in checks.items() if not passed]
