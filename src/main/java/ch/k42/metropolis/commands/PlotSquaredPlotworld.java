@@ -169,7 +169,7 @@ final class PlotSquaredPlotworld {
             if (world != null || worldFolder.exists()) {
                 // Never retrofit PlotSquared over an unrelated or partial older
                 // Metro world. That could change existing block/claim geometry.
-                throw new IOException("A plotworld folder already exists but its PlotSquared area is missing. It was left untouched; migrate or rename it before creating the R55 PlotSquared world.");
+                throw new IOException("A plotworld folder already exists but its PlotSquared area is missing. It was left untouched; migrate or rename it before creating the Metropolis PlotSquared world.");
             }
 
             PlotSquared.platform().setupUtils().updateGenerators(true);
@@ -233,7 +233,7 @@ final class PlotSquaredPlotworld {
     }
 
     /**
-     * Reattach an existing R55 world after a restart. PlotSquared reads the
+     * Reattach an existing Metropolis plotworld after a restart. PlotSquared reads the
      * persisted PARTIAL area from its worlds configuration; this verifies that
      * it really reloaded the area instead of letting Metro open a P2-free copy.
      */
@@ -243,7 +243,7 @@ final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared 7.6.1 is required to open the saved Metropolis plotworld.");
         }
         if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
-            throw new IOException("The supplied world is not the R55 Metropolis plotworld.");
+            throw new IOException("The supplied world is not a Metropolis PlotSquared plotworld.");
         }
         PlotSquared ps = PlotSquared.get();
         PlotArea area = ps.getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
@@ -260,7 +260,7 @@ final class PlotSquaredPlotworld {
     }
 
     /**
-     * Resume an R55 bootstrap that stopped before it began generating chunks.
+     * Resume a Metropolis bootstrap that stopped before it began generating chunks.
      * The existing PlotSquared area and any already-persisted server plot
      * records are retained; reservation and merge setup is idempotent.
      */
@@ -271,7 +271,7 @@ final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared 7.6.1 is required to resume the saved Metropolis plotworld.");
         }
         if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
-            throw new IOException("The supplied world is not the R55 Metropolis plotworld.");
+            throw new IOException("The supplied world is not a Metropolis PlotSquared plotworld.");
         }
         PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
         if (area == null) {
