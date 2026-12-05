@@ -10,7 +10,7 @@ Populated assets are placed in this order:
 2. Primary context (OCEAN assets form their own group)
 3. Original deterministic catalogue iteration within each type/context group
 
-This keeps boats and yachts together without randomizing or renumbering the source assets.
+Each type/context family is packed independently into its own contiguous rectangular band before the bands are combined. A later small boat therefore cannot be placed into an earlier building family's leftover rectangle. Catalogue order is preserved inside the band; no randomizing or renumbering is used.
 
 ## Surface assignment
 

@@ -111,6 +111,7 @@ public final class SchematicPlotLayoutProbe {
         require(packed.get(3).request.context == ContextType.OCEAN
                         && packed.get(3).request.stableKey.equals("build-ocean-boat"),
                 "OCEAN boats stay together after the urban BUILD context groups");
+        assertContextBands(packed, activeCount, "fixture");
 
         int emptyCount = 0;
         int minX = Integer.MAX_VALUE;
@@ -217,6 +218,7 @@ public final class SchematicPlotLayoutProbe {
             for (int i = expected.size(); i < slots.size(); i++) {
                 require(slots.get(i).unclaimed, "all stress future-build plots follow every populated schematic");
             }
+            assertContextBands(slots, expected.size(), "stress seed=" + seed);
 
             for (int i = 0; i < slots.size(); i++) {
                 SchematicPlotLayout.Slot a = slots.get(i);
@@ -232,6 +234,41 @@ public final class SchematicPlotLayoutProbe {
                             "randomized plot rectangles overlap or violate the one-chunk-plus-outline clearance");
                 }
             }
+        }
+    }
+
+    /**
+     * Different schematic type/context families occupy separate Z bands.
+     * This catches a small OCEAN boat being fitted into an earlier family's
+     * leftover rectangle, which a sort-only test would miss.
+     */
+    private static void assertContextBands(List<SchematicPlotLayout.Slot> slots,
+                                           int activeCount, String label) {
+        List<String> keys = new ArrayList<>();
+        List<int[]> bounds = new ArrayList<>();
+        for (int i = 0; i < activeCount; i++) {
+            SchematicPlotLayout.Slot slot = slots.get(i);
+            String key = slot.request.schematicType.name() + "/" + contextOrder(slot.request.context);
+            int index = keys.indexOf(key);
+            int minZ = slot.z - SchematicPlotLayout.BORDER_BLOCKS;
+            int maxZ = slot.z + slot.length + SchematicPlotLayout.BORDER_BLOCKS
+                    + SchematicPlotLayout.GAP_BLOCKS;
+            if (index < 0) {
+                keys.add(key);
+                bounds.add(new int[]{minZ, maxZ});
+            } else {
+                int[] range = bounds.get(index);
+                range[0] = Math.min(range[0], minZ);
+                range[1] = Math.max(range[1], maxZ);
+            }
+        }
+
+        int previousEnd = Integer.MIN_VALUE;
+        for (int i = 0; i < bounds.size(); i++) {
+            int[] range = bounds.get(i);
+            require(previousEnd <= range[0],
+                    label + " type/context bands overlap: " + keys.get(i));
+            previousEnd = range[1];
         }
     }
 

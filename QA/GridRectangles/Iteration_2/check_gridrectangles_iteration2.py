@@ -25,6 +25,12 @@ plugin_yml = read("src/main/resources/plugin.yml")
 must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
      and "thenComparingInt(r -> r.catalogueOrder)" in layout,
      "layout ordering must be type, primary context, then original catalogue iteration")
+must("List<List<Request>> groups" in layout
+     and "groupOffsetZ = Math.addExact(groupOffsetZ, usedGroupDepth)" in layout,
+     "each type/context family must be packed in its own separate contiguous physical band")
+must("assertContextBands(packed, activeCount" in layout_probe
+     and "assertContextBands(slots, expected.size()" in layout_probe,
+     "layout probes must verify physical context-band separation, not only sorted request order")
 must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
      and "OCEAN boats stay together" in layout_probe,
      "layout probe must catch ocean assets interspersed through ordinary BUILD assets")

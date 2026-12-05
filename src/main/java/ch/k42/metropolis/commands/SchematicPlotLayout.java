@@ -81,40 +81,85 @@ public final class SchematicPlotLayout {
 
         long paddedArea = 0L;
         int widestActive = 1;
-        long activeHeight = 0L;
         for (Request request : active) {
             int allocationWidth = allocationExtent(request.width);
             int allocationLength = allocationExtent(request.length);
             widestActive = Math.max(widestActive, allocationWidth);
             paddedArea = Math.addExact(paddedArea,
                     Math.multiplyExact((long) allocationWidth, allocationLength));
-            activeHeight = Math.addExact(activeHeight, allocationLength);
+        }
+
+        /*
+         * Keep every type/context family in its own rectangular band. A
+         * single global MaxRects instance can fill a small vacancy left by
+         * an earlier family with a later boat/build, which puts that asset
+         * physically between unrelated groups even when the input list is
+         * sorted. Each family is now packed independently, then its whole
+         * used rectangle is moved as one contiguous band along Z.
+         *
+         * The allocation already contains the outline and the 16-block
+         * road-clearance allowance, so adjacent group bands still retain the
+         * same exact 16-block clear street between their outer outlines.
+         */
+        List<List<Request>> groups = new ArrayList<>();
+        List<Request> currentGroup = null;
+        int currentTypeOrder = Integer.MIN_VALUE;
+        int currentContextOrder = Integer.MIN_VALUE;
+        for (Request request : active) {
+            int typeKey = typeOrder(request.schematicType);
+            int contextKey = contextOrder(request.context);
+            if (currentGroup == null || typeKey != currentTypeOrder || contextKey != currentContextOrder) {
+                currentGroup = new ArrayList<>();
+                groups.add(currentGroup);
+                currentTypeOrder = typeKey;
+                currentContextOrder = contextKey;
+            }
+            currentGroup.add(request);
+        }
+
+        List<Placement> placements = new ArrayList<>(requests.size());
+        int maxX = 0;
+        int groupOffsetZ = 0;
+        for (List<Request> group : groups) {
+            long groupArea = 0L;
+            long groupHeight = 0L;
+            int groupWidest = 1;
+            for (Request request : group) {
+                int allocationWidth = allocationExtent(request.width);
+                int allocationLength = allocationExtent(request.length);
+                groupWidest = Math.max(groupWidest, allocationWidth);
+                groupArea = Math.addExact(groupArea,
+                        Math.multiplyExact((long) allocationWidth, allocationLength));
+                groupHeight = Math.addExact(groupHeight, allocationLength);
+            }
+
+            int groupWidth = Math.max(groupWidest,
+                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) groupArea) * 1.15)));
+            int safeGroupHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, groupHeight));
+            MaxRectsPacker groupPacker = new MaxRectsPacker(groupWidth, Math.max(1, safeGroupHeight));
+            int usedGroupDepth = 0;
+
+            for (Request request : group) {
+                int allocationWidth = allocationExtent(request.width);
+                int allocationLength = allocationExtent(request.length);
+                int[] position = groupPacker.place(allocationWidth, allocationLength);
+                if (position == null) {
+                    throw new IllegalStateException("Could not allocate rectangular plot for "
+                            + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
+                }
+                placements.add(new Placement(request, position[0],
+                        Math.addExact(groupOffsetZ, position[1]),
+                        allocationWidth, allocationLength));
+                maxX = Math.max(maxX, position[0] + allocationWidth);
+                usedGroupDepth = Math.max(usedGroupDepth, position[1] + allocationLength);
+            }
+            groupOffsetZ = Math.addExact(groupOffsetZ, usedGroupDepth);
         }
 
         int rowWidth = Math.max(widestActive,
                 Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
-        int safeActiveHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, activeHeight));
-        MaxRectsPacker activePacker = new MaxRectsPacker(rowWidth, Math.max(1, safeActiveHeight));
-
-        List<Placement> placements = new ArrayList<>(requests.size());
-        int maxX = 0;
-        int maxZ = 0;
-        for (Request request : active) {
-            int allocationWidth = allocationExtent(request.width);
-            int allocationLength = allocationExtent(request.length);
-            int[] position = activePacker.place(allocationWidth, allocationLength);
-            if (position == null) {
-                throw new IllegalStateException("Could not allocate rectangular plot for "
-                        + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
-            }
-            Placement placement = new Placement(request, position[0], position[1],
-                    allocationWidth, allocationLength);
-            placements.add(placement);
-            maxX = Math.max(maxX, position[0] + allocationWidth);
-            maxZ = Math.max(maxZ, position[1] + allocationLength);
-        }
         int activeMaxX = maxX;
-        int activeMaxZ = maxZ;
+        int activeMaxZ = groupOffsetZ;
 
         emptyTemplates.sort(Comparator
                 .comparingLong((Request r) ->
