@@ -210,6 +210,9 @@ must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceA
      "resized claim dimensions must be atomically persisted")
 must("Material.GRASS_BLOCK" in plot_command and "Material.SMOOTH_STONE_SLAB" in plot_command,
      "resized unused claim must be repainted grass with its border restored")
+must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
+     and "Material.STONE_BRICKS" in plot_command,
+     "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")
 must("setType(Material.STONE_BRICKS, false)" in command,
      "all non-plot separator/street surfaces must be stone bricks")
 must("Opening the saved partial world" in command
