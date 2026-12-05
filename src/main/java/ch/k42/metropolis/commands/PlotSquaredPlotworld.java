@@ -426,15 +426,16 @@ final class PlotSquaredPlotworld {
         com.plotsquared.core.location.Location top =
                 handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
         int wallY = classic.WALL_HEIGHT + 1;
-        int eastWallX = top.getX();
-        int eastWallZ = (bottom.getZ() + top.getZ()) / 2;
-        int southWallX = (bottom.getX() + top.getX()) / 2;
-        int southWallZ = top.getZ();
-        Material east = handle.world.getBlockAt(eastWallX, wallY, eastWallZ).getType();
-        Material south = handle.world.getBlockAt(southWallX, wallY, southWallZ).getType();
-        if (east != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
-            throw new IOException("PlotSquared did not retain smooth-stone slab wrappers on the outer grid plots "
-                    + "(east=" + east + ", south=" + south + ").");
+        int middleX = (bottom.getX() + top.getX()) / 2;
+        int middleZ = (bottom.getZ() + top.getZ()) / 2;
+        Material west = handle.world.getBlockAt(bottom.getX() - 1, wallY, middleZ).getType();
+        Material east = handle.world.getBlockAt(top.getX(), wallY, middleZ).getType();
+        Material north = handle.world.getBlockAt(middleX, wallY, bottom.getZ() - 1).getType();
+        Material south = handle.world.getBlockAt(middleX, wallY, top.getZ()).getType();
+        if (west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB
+                || north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
+            throw new IOException("PlotSquared did not retain smooth-stone slab wrappers on all four outer grid faces "
+                    + "(west=" + west + ", east=" + east + ", north=" + north + ", south=" + south + ").");
         }
     }
 
