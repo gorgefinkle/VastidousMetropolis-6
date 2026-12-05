@@ -8,6 +8,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import com.plotsquared.bukkit.generator.BukkitAugmentedGenerator;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
@@ -37,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.Random;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -329,7 +331,9 @@ public final class CommandMetro implements CommandExecutor {
         private volatile int prepareIndex;
         private boolean preflightPending;
         private boolean currentClipboardLoadPending;
+        private int mergeCleanupIndex;
         private int activeIndex;
+        private boolean plotSquaredGenerationVerified;
         private int reservedCount;
         private int processedSlices;
         private boolean layoutPending;
@@ -414,6 +418,14 @@ public final class CommandMetro implements CommandExecutor {
                         atomsThisTick++;
                         continue;
                     }
+                    // PlotSquared's grid generator paints every base cell first.
+                    // Once the grid exists, remove the real P2 road blocks inside
+                    // each merged asset rectangle before allowing schematic pastes.
+                    if (mergeCleanupIndex < activePlots.size()) {
+                        processMergedRoadCleanup();
+                        atomsThisTick++;
+                        continue;
+                    }
                     if (activeIndex < activePlots.size()) {
                         processActivePlot();
                         atomsThisTick++;
@@ -460,6 +472,9 @@ public final class CommandMetro implements CommandExecutor {
             } else if (gridProcessedChunks < gridTotalChunks) {
                 stage = "generating complete rectangular plotworld ground "
                         + gridProcessedChunks + "/" + gridTotalChunks;
+            } else if (mergeCleanupIndex < activePlots.size()) {
+                stage = "removing PlotSquared road strips inside merged asset plots "
+                        + mergeCleanupIndex + "/" + activePlots.size();
             } else if (activeIndex < activePlots.size()) {
                 String current = currentPlot == null ? "loading next schematic"
                         : currentPlot.file.getName();
@@ -675,6 +690,16 @@ public final class CommandMetro implements CommandExecutor {
             int chunkX = nextGridChunkX;
             int chunkZ = nextGridChunkZ;
             world.getChunkAt(chunkX, chunkZ);
+            // Chunk 0,0 contains the centre of PlotSquared's first base plot.
+            // Inspect its floor and boundary after normal Bukkit population;
+            // if the P2 hook did not run, stop before a single asset is pasted.
+            if (!plotSquaredGenerationVerified && chunkX == 0 && chunkZ == 0) {
+                PlotSquaredPlotworld.verifyAugmentedChunk(plotArea);
+                plotSquaredGenerationVerified = true;
+                String verified = "PlotSquared augmented generation verified in chunk 0,0.";
+                sender.sendMessage(verified);
+                plugin.getLogger().info(verified);
+            }
             gridProcessedChunks++;
 
             if (nextGridChunkX < maxGridChunkX) {
@@ -696,6 +721,18 @@ public final class CommandMetro implements CommandExecutor {
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
                 teleportForceRequestedPlayers();
+            }
+        }
+
+        private void processMergedRoadCleanup() throws IOException {
+            PlotEntry entry = activePlots.get(mergeCleanupIndex);
+            PlotSquaredPlotworld.removeInternalRoads(plotArea, entry.slot);
+            mergeCleanupIndex++;
+            if (mergeCleanupIndex % 25 == 0 || mergeCleanupIndex == activePlots.size()) {
+                String progress = "PlotSquared merged-road cleanup: "
+                        + mergeCleanupIndex + "/" + activePlots.size() + " asset footprints.";
+                sender.sendMessage(progress);
+                plugin.getLogger().info(progress);
             }
         }
 
