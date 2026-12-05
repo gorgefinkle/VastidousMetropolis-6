@@ -496,10 +496,11 @@ final class PlotSquaredPlotworld {
                 }
             }
 
-            // P2's own merge operation removes the internal road logically and
-            // persists the connected plot as one protected claim. Terrain is
-            // not painted here; the PlotSquared chunk generator reads the
-            // persisted merged edges when the grid chunks are first created.
+            // Persist the connected claim and reciprocal merge edges through
+            // PlotSquared. HybridGen still paints its regular coordinate grid,
+            // independent of these merge flags, so the internal road blocks are
+            // physically removed later by removeInternalRoads() after the full
+            // base grid has been generated and before schematic pastes begin.
             for (int x = minX; x <= maxX; x++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     Plot cell = area.getPlotAbs(PlotId.of(x, z));
