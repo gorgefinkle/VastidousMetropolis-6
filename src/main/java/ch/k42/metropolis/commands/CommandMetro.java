@@ -358,7 +358,7 @@ public final class CommandMetro implements CommandExecutor {
             this.files = new ArrayList<>(files);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
             this.resumeWorld = resumeWorld;
-            this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.POLISHED_BLACKSTONE_BRICK_SLAB);
+            this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
             this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
         }
 
