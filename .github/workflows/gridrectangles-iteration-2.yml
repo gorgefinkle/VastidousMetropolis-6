@@ -1,4 +1,4 @@
-name: Metropolis — GridRectangles Iteration 2
+name: Metropolis — R54 Full Rectangular Plotworld
 
 on:
   push:
@@ -30,25 +30,25 @@ jobs:
         run: python3 QA/R50/check_plotworld_hardening.py
       - name: R51 physical sign and plot-editing source audit
         run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
-      - name: Legacy plotworld geometry and recovery audit
-        run: python3 QA/R53/check_rectangular_grid_plotworld.py
-      - name: GridRectangles Iteration 2 source audit
+      - name: R54 full-grid and bespoke-plot source audit
+        run: python3 QA/R54/check_rectangular_grid_plotworld.py
+      - name: R54 district/category column source audit
         run: python3 QA/GridRectangles/Iteration_2/check_gridrectangles_iteration2.py
-      - name: GridRectangles layout ordering and geometry probe
+      - name: R54 rectangular-grid layout and geometry probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-      - name: GridRectangles cutout marker coordinate probe
+      - name: R54 cutout marker coordinate probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.GridRectanglesIteration2Probe
       - name: Multi-chunk absorption and forest fallback probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.LayoutAbsorptionProbe
       - name: Assemble versioned source archive
         run: |
-          zip -qr Metropolis_R53_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+          zip -qr Metropolis_R54_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
       - name: Assemble exact two-file development package
         run: |
           mkdir -p package
-          cp target/Metropolis_R53_DEV.jar package/
-          cp Metropolis_R53_SOURCE.zip package/
-          (cd package && zip -q ../Metropolis_R53_PACKAGE.zip ./*)
+          cp target/Metropolis_R54_DEV.jar package/
+          cp Metropolis_R54_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_R54_PACKAGE.zip ./*)
           unzip -t Metropolis_R53_PACKAGE.zip
       - name: Upload GridRectangles Iteration 2
         uses: actions/upload-artifact@v4
