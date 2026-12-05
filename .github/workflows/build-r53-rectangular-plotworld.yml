@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/r53-absorption-and-plotworld-packing
+      - fix/r53-exact-streets-grass-claims
   workflow_dispatch:
 
 permissions:
