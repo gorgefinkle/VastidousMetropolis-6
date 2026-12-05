@@ -136,9 +136,9 @@ public final class HighwayFrontageGapAbsorptionProbe {
                         && grown.depth() == (side < 2 ? 8 : FACE_LENGTH),
                 "side " + side + " must grow by exactly two chunks and remain rectangular: " + grown);
         require(grown.minX == (side == 2 ? -2 : 0)
-                        && grown.maxX == (side == 3 ? 7 : FACE_LENGTH - 1)
+                        && grown.maxX == (side == 3 ? 7 : side == 2 ? 5 : FACE_LENGTH - 1)
                         && grown.minZ == (side == 0 ? -2 : 0)
-                        && grown.maxZ == (side == 1 ? 7 : FACE_LENGTH - 1),
+                        && grown.maxZ == (side == 1 ? 7 : side < 2 ? 5 : FACE_LENGTH - 1),
                 "side " + side + " produced the wrong expanded rectangle: " + grown);
         require(f.domain.contexts.get(grown) == ContextType.RESIDENTIAL,
                 "side " + side + " must preserve the district context");
@@ -167,9 +167,8 @@ public final class HighwayFrontageGapAbsorptionProbe {
         WorldLayout.Mask water = (x, z) -> x == f.block.maxX + 2 && z == 3;
         require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, water) == 0,
                 "a water-owned cell in the gap must not become district");
-        require(f.domain.blocks.get(0).equals(f.block) == false
-                        ? f.domain.blocks.get(0).minX == f.block.minX : true,
-                "test guard");
+        require(f.domain.blocks.get(0) == f.block,
+                "water ownership rejection must leave the original block object untouched");
         checks++;
     }
 
