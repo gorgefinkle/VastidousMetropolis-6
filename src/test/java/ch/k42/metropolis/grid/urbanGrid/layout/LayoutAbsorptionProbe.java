@@ -12,10 +12,11 @@ public final class LayoutAbsorptionProbe {
         testEastAbsorbsTwoByFiveRemainder();
         testEastAbsorbsToTenByFive();
         testProductionAbsorbPocketsCommitsTenByFive();
+        testAbsorptionHonorsCurrentRelaxationLimit();
         testAllFourGrowthDirections();
         testWaterAndMissingRoadRejectAbsorption();
         testDryRemaindersBecomeForestButWaterRemainsShore();
-        System.out.println("PASS R53: production absorbPockets commits 10x5, mixed 2x5/3x5 geometry, four directions, water/domain protection and Forest fallback");
+        System.out.println("PASS R53: production 10x5 absorption, active relaxation cap, mixed 2x5/3x5 geometry, four directions, water/domain protection and Forest fallback");
     }
 
     private static void testEastAbsorbsTwoByFiveRemainder() {
@@ -79,6 +80,39 @@ public final class LayoutAbsorptionProbe {
         }
         require(domain.kindAt(12, 5) == WorldLayout.STREET,
                 "production absorption must preserve the existing outer street");
+    }
+
+    private static void testAbsorptionHonorsCurrentRelaxationLimit() {
+        WorldLayout layout = new WorldLayout(
+                new ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork(
+                        2L, 120.0, 20.0, 0.1, 1.0, 0.0),
+                2L, 4, 8, 64);
+        layout.setBlockSlack(5);
+        WorldLayout.Domain domain = domain(0, 0, 20, 12);
+        WorldLayout.Rect block = new WorldLayout.Rect(2, 3, 8, 7); // 7x5
+        domain.blocks.add(block);
+        fill(domain, block, WorldLayout.BLOCK);
+        fill(domain, new WorldLayout.Rect(9, 3, 11, 7), WorldLayout.ZONE); // 3x5
+        fill(domain, new WorldLayout.Rect(12, 3, 12, 7), WorldLayout.STREET);
+
+        // Before a relaxation trial widens maxBlock, the current trial is
+        // still capped at 8. The global slack=5 must not leak into this pass.
+        layout.absorbPockets(domain);
+        require(domain.blocks.get(0).width() == 7,
+                "a strict maxBlock=8 trial must not absorb a 3-chunk strip into a 10-wide rectangle");
+
+        WorldLayout relaxed = new WorldLayout(
+                new ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork(
+                        3L, 120.0, 20.0, 0.1, 1.0, 0.0),
+                3L, 4, 10, 64);
+        WorldLayout.Domain relaxedDomain = domain(0, 0, 20, 12);
+        relaxedDomain.blocks.add(block);
+        fill(relaxedDomain, block, WorldLayout.BLOCK);
+        fill(relaxedDomain, new WorldLayout.Rect(9, 3, 11, 7), WorldLayout.ZONE);
+        fill(relaxedDomain, new WorldLayout.Rect(12, 3, 12, 7), WorldLayout.STREET);
+        relaxed.absorbPockets(relaxedDomain);
+        require(relaxedDomain.blocks.get(0).width() == 10,
+                "a trial whose active maxBlock is 10 may absorb the same 3x5 strip into a 10x5 rectangle");
     }
 
     private static void testAllFourGrowthDirections() {
