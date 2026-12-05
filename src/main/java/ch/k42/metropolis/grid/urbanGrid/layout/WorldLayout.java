@@ -429,11 +429,13 @@ public final class WorldLayout {
       DoubleFrontageRoads.preventWithPlan(d, this.baseMax + this.blockSlack,
               (wx,wz) -> plannedFixedBoundaryRoadAt(wx,wz), this);
       // A full countryside/urban rectangle face must not retain an ordinary
-      // frontage street parallel to a completed two-lane highway. Absorb the
-      // single redundant street column ONLY when both end-cap streets and
-      // highway junctions remain connected; the highway is immutable.
-      HighwayFrontageRoads.prevent(d, this.network.snapshot(d.minX - 2, d.minZ - 2,
-              d.maxX + 2, d.maxZ + 2), this.baseMax + this.blockSlack);
+      // frontage street parallel to a completed two-lane highway. The optimizer
+      // may absorb either one redundant street row or (when a complete dry
+      // ZONE strip separates it from the highway) that street plus the strip.
+      // In both cases the highway is immutable and the whole end-connected face
+      // is validated before ownership changes.
+      HighwayFrontageRoads.prevent(d, this.network.snapshot(d.minX - 5, d.minZ - 5,
+              d.maxX + 5, d.maxZ + 5), this.baseMax + this.blockSlack, this.zone);
       // A valid urban frontage street must survive countryside dissolution
       // everywhere, not only where the zoning-time boundary repair ran.
       UrbanRuralBoundaryRoads.protectExistingUrbanFrontage(d);
