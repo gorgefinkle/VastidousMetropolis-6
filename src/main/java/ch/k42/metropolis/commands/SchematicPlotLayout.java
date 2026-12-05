@@ -236,10 +236,14 @@ public final class SchematicPlotLayout {
                 int leftoverZ = candidate.height - rectHeight;
                 int shortSide = Math.min(leftoverX, leftoverZ);
                 int longSide = Math.max(leftoverX, leftoverZ);
-                if (best == null || shortSide < bestShort
-                        || shortSide == bestShort && longSide < bestLong
-                        || shortSide == bestShort && longSide == bestLong
-                                && (candidate.z < best.z || candidate.z == best.z && candidate.x < best.x)) {
+                // Bottom-left placement preserves row-local vacancies
+                // under shorter plots for later empty-lot templates. Fit
+                // scores only break ties at the same lower-left position.
+                if (best == null || candidate.z < best.z
+                        || candidate.z == best.z && candidate.x < best.x
+                        || candidate.z == best.z && candidate.x == best.x && shortSide < bestShort
+                        || candidate.z == best.z && candidate.x == best.x
+                                && shortSide == bestShort && longSide < bestLong) {
                     best = candidate;
                     bestShort = shortSide;
                     bestLong = longSide;
