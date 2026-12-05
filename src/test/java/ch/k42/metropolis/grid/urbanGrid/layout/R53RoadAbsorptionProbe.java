@@ -79,6 +79,27 @@ public final class R53RoadAbsorptionProbe {
         }
         WorldLayout.Domain domain = layout.domainAt(centerX, centerZ);
 
+        if (seed == 4199295574049237295L) {
+            WorldLayout.Rect expectedFarm = new WorldLayout.Rect(-35,-197,-28,-191);
+            boolean farmReframed = domain.blocks().stream().anyMatch(b ->
+                    b.minX == expectedFarm.minX && b.maxX == expectedFarm.maxX
+                    && b.minZ == expectedFarm.minZ && b.maxZ == expectedFarm.maxZ
+                    && domain.contexts.get(b) == ContextType.FARM);
+            long southRoadKey = (((long)-32) << 32) ^ (-190 & 0xffffffffL);
+            boolean southRoad = domain.kindAt(-32,-190) == WorldLayout.STREET
+                    && domain.ruralBoundaryRoads.contains(southRoadKey);
+            boolean shorePreserved = domain.kindAt(-28,-190) == WorldLayout.STREET;
+            boolean highwayPreserved = domain.kindAt(-27,-190) == WorldLayout.LANE
+                    && domain.kindAt(-26,-190) == WorldLayout.LANE;
+            boolean dryGapAbsorbed = domain.kindAt(-28,-195) == WorldLayout.BLOCK;
+            System.out.println("EXACT_SEED_FARM_BOUNDARY_CAP_RESULT farm8x7=" + farmReframed
+                    + " southStreetProtected=" + southRoad + " shorePreserved=" + shorePreserved
+                    + " highwayPreserved=" + highwayPreserved + " dryGapAbsorbed=" + dryGapAbsorbed);
+            if (!farmReframed || !southRoad || !shorePreserved || !highwayPreserved || !dryGapAbsorbed) {
+                throw new AssertionError("Exact-seed 6x8 FARM frontage was not safely reframed into an 8x7 block");
+            }
+        }
+
         System.out.println("R53_ROAD_ABSORPTION_PROBE");
         System.out.println("seed=" + seed + " focus=(" + centerX + "," + centerZ + ")");
         System.out.println("config=src/main/resources/config.yml blockSizeMin="
