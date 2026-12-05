@@ -35,6 +35,7 @@ must(plugin_version == version and version in {
           "0.1.71-R52-Plotworld-Progress",
          "0.1.72-R52-LiveForceTeleport",
          "0.1.73-R53-GridRectangles",
+         "0.1.74-GridRectangles-Iteration-2",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
     "Metropolis_R52_Chunked_Plotworld_DEV"
@@ -43,6 +44,8 @@ expected_final_name = (
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if version == "0.1.70-R52-ChunkAligned-FilledPlots"
+    else "Metropolis_Plotworld_GridRectangles_DEV"
+    if version == "0.1.74-GridRectangles-Iteration-2"
     else "Metropolis_Plotworld_GridRectangles_DEV"
     if version == "0.1.73-R53-GridRectangles"
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"
@@ -136,25 +139,31 @@ must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
      and "pasteSlice(" in plot_command
      and "currentSliceIndex++" in plot_command,
      "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
-must("processFillerChunk()" in plot_command and "Material.STONE_BRICKS" in plot_command
-     and "registerFloorFootprint(slot)" in plot_command,
-     "unoccupied separator/common floor columns must be filled with stone bricks through a chunk queue")
-must("new PlotworldChunkGenerator(plugin)" in plot_command
+must("processFillerChunk()" in plot_command and "registerFloorFootprint(slot)" in plot_command,
+     "unoccupied separator/common floor chunks must be generated through the bounded chunk queue")
+must("new PlotworldChunkGenerator(plugin, slots)" in plot_command
      and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
-     "plotworld must use the configured Metropolis ground height and its normal underground generator")
+     "plotworld must use the configured Metropolis ground height and pass its complete layout to the chunk generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-must("Material.GRASS_BLOCK" in plotworld_generator
+must("Material.GREEN_CONCRETE" in plotworld_generator
+     and "Material.WHITE_CONCRETE" in plotworld_generator
+     and "default -> Material.STONE_BRICKS" in plotworld_generator
      and "Material.DIRT" in plotworld_generator
      and "Material.STONE" in plotworld_generator
      and "new CavePopulator(world.getSeed())" in plotworld_generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
      and "new BedrockFloorPopulator(" in plotworld_generator,
-     "plotworld must have grass plot pads, dirt/stone strata and Metropolis cave/ore/bedrock populators")
-must("Material.STONE_BRICKS" not in plotworld_generator
-     and "Material.GRASS_BLOCK" in plotworld_generator
+     "plotworld must generate green plot pads, white centre stripes, stone-brick streets, dirt/stone strata and normal cave/ore/bedrock populators")
+must("buildSurfaceLookup(layout)" in plotworld_generator
+     and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator
      and "WildDecor" not in plotworld_generator,
-     "plotworld generator provides grass pads only; street cells are painted separately without wilderness vegetation")
+     "plotworld floor must be assigned once from the complete layout during chunk generation, without wilderness vegetation")
+filler_start = plot_command.index("private void processFillerChunk()")
+filler_end = plot_command.index("private List<int[]> reservationShapes()", filler_start)
+must(".setType(" not in plot_command[filler_start:filler_end]
+     and ".setBlock(" not in plot_command[filler_start:filler_end],
+     "street queue must not repaint the floor after chunks generate")
 must(".metropolis-plot-index-v3.tsv" in plot_index
      and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index
      and '"v4"' in plot_index and '"UNCLAIMED"' in plot_index

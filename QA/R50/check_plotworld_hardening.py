@@ -41,7 +41,10 @@ assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
 assert "MetropolisGenerator" not in command
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.GRASS_BLOCK" in generator
+assert "Material.BEDROCK" in generator
+assert "Material.GREEN_CONCRETE" in generator and "Material.WHITE_CONCRETE" in generator
+assert "default -> Material.STONE_BRICKS" in generator
+assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
 assert "new CavePopulator(world.getSeed())" in generator
 assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
@@ -49,7 +52,11 @@ assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
-assert "Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in command
+assert "creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command
+filler_start = command.index("private void processFillerChunk()")
+filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
+assert ".setType(" not in command[filler_start:filler_end]
+assert ".setBlock(" not in command[filler_start:filler_end]
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
@@ -71,6 +78,7 @@ assert plugin_version in {
     "0.1.71-R52-Plotworld-Progress",
     "0.1.72-R52-LiveForceTeleport",
     "0.1.73-R53-GridRectangles",
+    "0.1.74-GridRectangles-Iteration-2",
 }
 expected_final_name = (
     "Metropolis_R50_Plotworld_Hardening_DEV"
@@ -83,6 +91,8 @@ expected_final_name = (
     if plugin_version.startswith("0.1.69-R52")
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if plugin_version.startswith("0.1.70-R52")
+    else "Metropolis_Plotworld_GridRectangles_DEV"
+    if plugin_version.startswith("0.1.74-GridRectangles-Iteration-2")
     else "Metropolis_Plotworld_GridRectangles_DEV"
     if plugin_version.startswith("0.1.73-R53")
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"

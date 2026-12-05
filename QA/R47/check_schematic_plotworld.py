@@ -15,7 +15,10 @@ assert "SOUTH.schem" not in base_sources
 assert "NORTH_M.schem" not in base_sources
 
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.GRASS_BLOCK" in generator
+assert "Material.BEDROCK" in generator
+assert "Material.GREEN_CONCRETE" in generator and "Material.WHITE_CONCRETE" in generator
+assert "default -> Material.STONE_BRICKS" in generator
+assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
 assert "new CavePopulator(world.getSeed())" in generator
 assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
@@ -30,7 +33,12 @@ assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
 assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
-assert "Material.STONE_BRICKS" in command and "processFillerChunk()" in command
+assert "processFillerChunk()" in command
+filler_start = command.index("private void processFillerChunk()")
+filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
+assert ".setType(" not in command[filler_start:filler_end]
+assert ".setBlock(" not in command[filler_start:filler_end]
+assert "creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command
 assert "getInitialSchematicFiles()" in command
 assert "new SchematicPlotLayout()" in command
 assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
