@@ -119,6 +119,8 @@ public final class HighwayFrontageGapAbsorptionProbe {
         for (int side = 0; side < 4; side++) testEverySide(side);
         testOriginalSingleRowFrontageStillWorks();
         testValidHighwayBendAlongFrontageIsAccepted();
+        testFarmBoundaryCapReframesDryGap();
+        testBoundaryCapRejectsUnsafeOwnership();
         testWetGapIsRejected();
         testProtectedFrontageIsRejected();
         testBrokenHighwayIsRejected();
@@ -130,7 +132,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
 
     private static void testEverySide(int side) {
         Fixture f = new Fixture(side);
-        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17);
+        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17);
         require(changed == FACE_LENGTH * 2, "side " + side + " must absorb street + dry row");
         require(f.domain.blocks.size() == 1, "side " + side + " must keep one district");
         WorldLayout.Rect grown = f.domain.blocks.get(0);
@@ -160,7 +162,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
             require(f.domain.kindAt(x, z) == WorldLayout.LANE,
                     "side " + side + " must not alter highway lane ownership");
         }
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17) == 0,
                 "side " + side + " must be idempotent");
     }
 
@@ -211,7 +213,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
         require(inner != null && inner[0] == HighwayNetwork.BEND_INNER,
                 "test fixture must contain the recognized inner highway bend");
 
-        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17);
+        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17);
         require(changed == FACE_LENGTH * 2,
                 "a complete two-lane bend at the end of the frontage must not strand the dry gap");
         require(f.domain.blocks.get(0).width() == 8 && f.domain.blocks.get(0).depth() == FACE_LENGTH,
@@ -224,10 +226,147 @@ public final class HighwayFrontageGapAbsorptionProbe {
         }
     }
 
+
+    private static final class FarmBoundaryFixture {
+        final WorldLayout.Domain domain = new WorldLayout.Domain(1, -40, -205, -20, -190, 1);
+        final WorldLayout.Rect block = new WorldLayout.Rect(-35, -197, -30, -190);
+        final Set<Long> lanes = new HashSet<>();
+
+        FarmBoundaryFixture() {
+            domain.blocks.add(block);
+            domain.contexts.put(block, ContextType.FARM);
+            for (int x=block.minX;x<=block.maxX;x++)
+                for (int z=block.minZ;z<=block.maxZ;z++) set(x,z,WorldLayout.BLOCK);
+
+            // Seven-cell east frontage: ordinary street, dry owned zone,
+            // then two continuous N/S highway lanes.
+            for (int z=-197;z<=-191;z++) {
+                set(-29,z,WorldLayout.STREET);
+                set(-28,z,WorldLayout.ZONE);
+            }
+
+            // Northern existing road end-cap closes the same seven-cell face.
+            for (int x=-36;x<=-28;x++) set(x,-198,WorldLayout.STREET);
+            for (int z=-199;z<=-189;z++) {
+                addLane(-27,z);
+                addLane(-26,z);
+            }
+
+            // Southern FARM row is the only proposed donation. Existing
+            // streets at both ends and the shore approach already connect it.
+            set(-36,-190,WorldLayout.STREET);
+            set(-29,-190,WorldLayout.STREET);
+            set(-28,-190,WorldLayout.STREET);
+            domain.fixedRoadBeforeCarve = new boolean[domain.kind.length][domain.kind[0].length];
+            domain.shoreRoad = new boolean[domain.kind.length][domain.kind[0].length];
+            domain.fixedRoadBeforeCarve[-36-domain.minX][-190-domain.minZ] = true;
+            domain.shoreRoad[-28-domain.minX][-190-domain.minZ] = true;
+        }
+
+        void set(int x,int z,int kind) {
+            domain.kind[x-domain.minX][z-domain.minZ]=(byte)kind;
+        }
+
+        void addLane(int x,int z) {
+            lanes.add(key(x,z));
+            set(x,z,WorldLayout.LANE);
+        }
+
+        HighwayNetwork.Mask highway() { return (x,z)->lanes.contains(key(x,z)); }
+        WorldLayout.Mask dry() { return (x,z)->false; }
+    }
+
+    private static void testFarmBoundaryCapReframesDryGap() {
+        FarmBoundaryFixture f = new FarmBoundaryFixture();
+        int changed = HighwayFrontageRoads.preventDryGaps(
+                f.domain, f.dry(), f.highway(), 7, 17);
+        require(changed == 20, "FARM boundary-cap reframe must donate six cells and absorb fourteen");
+        require(f.domain.blocks.size()==1, "boundary-cap reframe must preserve one FARM rectangle");
+        WorldLayout.Rect grown=f.domain.blocks.get(0);
+        require(grown.minX==-35 && grown.maxX==-28 && grown.minZ==-197 && grown.maxZ==-191,
+                "boundary-cap reframe must create the expected 8x7 FARM rectangle: "+grown);
+        require(grown.width()==8 && grown.depth()==7, "reframed FARM rectangle must be 8x7");
+        require(f.domain.contexts.get(grown)==ContextType.FARM, "reframe must retain FARM context");
+        for(int x=-35;x<=-30;x++) {
+            require(f.domain.kindAt(x,-190)==WorldLayout.STREET,
+                    "donated southern FARM row must become public street");
+            require(f.domain.ruralBoundaryRoads.contains(key(x,-190)),
+                    "donated south-street cells must be protected from Morphomos dissolution");
+        }
+        for(int x=-36;x<=-28;x++) {
+            require(f.domain.kindAt(x,-190)==WorldLayout.STREET,
+                    "existing southern junction street must remain intact");
+            require(f.domain.ruralBoundaryRoads.contains(key(x,-190)),
+                    "the complete south junction must be protected");
+        }
+        for(int z=-197;z<=-191;z++) {
+            require(f.domain.kindAt(-29,z)==WorldLayout.BLOCK,
+                    "ordinary east frontage street must be absorbed");
+            require(f.domain.kindAt(-28,z)==WorldLayout.BLOCK,
+                    "owned dry frontage strip must be absorbed");
+        }
+        require(f.domain.kindAt(-28,-190)==WorldLayout.STREET,
+                "fixed shore-road cell must not be absorbed");
+        require(f.domain.kindAt(-36,-190)==WorldLayout.STREET,
+                "fixed west junction must not be overwritten");
+        for(long lane:f.lanes) {
+            int x=(int)(lane>>32),z=(int)lane;
+            require(f.domain.kindAt(x,z)==WorldLayout.LANE,
+                    "highway lane must remain highway-owned");
+        }
+        require(HighwayFrontageRoads.preventDryGaps(f.domain,f.dry(),f.highway(),7,17)==0,
+                "FARM boundary-cap reframe must be idempotent");
+    }
+
+    private static void testBoundaryCapRejectsUnsafeOwnership() {
+        FarmBoundaryFixture wet=new FarmBoundaryFixture();
+        WorldLayout.Mask capWater=(x,z)->x==-32&&z==-190;
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                wet.domain,capWater,wet.highway(),wet.block,3,7,17)==null,
+                "water-owned FARM cap cell must reject reframe");
+
+        FarmBoundaryFixture unowned=new FarmBoundaryFixture();
+        unowned.domain.owned[-32-unowned.domain.minX][-190-unowned.domain.minZ]=false;
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                unowned.domain,unowned.dry(),unowned.highway(),unowned.block,3,7,17)==null,
+                "unowned FARM cap cell must reject reframe");
+
+        FarmBoundaryFixture wrongKind=new FarmBoundaryFixture();
+        wrongKind.set(-32,-190,WorldLayout.ZONE);
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                wrongKind.domain,wrongKind.dry(),wrongKind.highway(),wrongKind.block,3,7,17)==null,
+                "non-BLOCK cap cell must reject reframe");
+
+        FarmBoundaryFixture wrongContext=new FarmBoundaryFixture();
+        wrongContext.domain.contexts.put(wrongContext.block,ContextType.RESIDENTIAL);
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                wrongContext.domain,wrongContext.dry(),wrongContext.highway(),wrongContext.block,3,7,17)==null,
+                "non-FARM district must not donate a rural boundary cap");
+
+        FarmBoundaryFixture missingStreet=new FarmBoundaryFixture();
+        missingStreet.set(-36,-190,WorldLayout.ZONE);
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                missingStreet.domain,missingStreet.dry(),missingStreet.highway(),missingStreet.block,3,7,17)==null,
+                "missing west street connection must reject reframe");
+
+        FarmBoundaryFixture missingShore=new FarmBoundaryFixture();
+        missingShore.set(-28,-190,WorldLayout.ZONE);
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                missingShore.domain,missingShore.dry(),missingShore.highway(),missingShore.block,3,7,17)==null,
+                "missing east shore-street connection must reject reframe");
+
+        FarmBoundaryFixture missingLane=new FarmBoundaryFixture();
+        missingLane.lanes.remove(key(-27,-190));
+        missingLane.set(-27,-190,WorldLayout.ZONE);
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                missingLane.domain,missingLane.dry(),missingLane.highway(),missingLane.block,3,7,17)==null,
+                "missing highway lane must reject reframe");
+    }
+
     private static void testWetGapIsRejected() {
         Fixture f = new Fixture(3);
         WorldLayout.Mask water = (x, z) -> x == f.block.maxX + 2 && z == 3;
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, water, f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, water, f.highway(), 7, 17) == 0,
                 "a water-owned cell in the gap must not become district");
         require(f.domain.blocks.get(0) == f.block,
                 "water ownership rejection must leave the original block object untouched");
@@ -237,7 +376,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
     private static void testProtectedFrontageIsRejected() {
         Fixture f = new Fixture(3);
         f.domain.ruralBoundaryRoads.add(key(f.block.maxX + 1, 3));
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17) == 0,
                 "a protected frontage street must not be absorbed");
         require(f.domain.blocks.get(0).maxX == f.block.maxX,
                 "protected frontage rejection must not resize the district");
@@ -247,27 +386,27 @@ public final class HighwayFrontageGapAbsorptionProbe {
         Fixture f = new Fixture(3);
         f.laneCells.remove(key(f.block.maxX + 4, 3));
         f.set(f.block.maxX + 4, 3, WorldLayout.ZONE);
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17) == 0,
                 "a missing lane in the complete face must reject absorption");
     }
 
     private static void testMissingEndCapIsRejected() {
         Fixture f = new Fixture(3);
         f.set(f.block.maxX + 2, f.block.minZ - 1, WorldLayout.ZONE);
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17) == 0,
                 "a missing second end-cap street must reject absorption");
     }
 
     private static void testBlockSizeLimitIsHonored() {
         Fixture f = new Fixture(3);
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 7) == 0,
                 "an 8-wide expansion must be refused when the maximum is 7");
     }
 
     private static void testLandmarkIsNotExpanded() {
         Fixture f = new Fixture(3);
         f.domain.landmarks.put(f.block, null);
-        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7, 17) == 0,
                 "a landmark footprint must remain immutable");
     }
 
