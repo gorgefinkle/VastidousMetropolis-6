@@ -20,6 +20,7 @@ checks = {
     "LOWRISE outranks RESIDENTIAL": "case LOWRISE -> 2;" in priority and "case RESIDENTIAL, DENSERESIDENTIAL -> 3;" in priority,
     "dense residential collapses into one residential label": "return ContextType.RESIDENTIAL;" in priority,
     "layout uses the same context order": "PlotworldContextPriority.rank(request.context)" in layout,
+    "labels display only the winning context": "return PlotworldContextPriority.preferred(config.getContext()).name();" in command,
     "layout rejects duplicate physical stable keys": "if (!keys.add(request.stableKey))" in layout,
     "duplicate source files are rejected before world creation": "The same original schematic was selected more than once" in command,
 }
