@@ -79,7 +79,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private static final String PLOTWORLD_NAME = CommandMetro.PLOTWORLD_NAME;
     private static final long MAX_SELECTION_VOLUME = 16_000_000L;
     // Distinct from the resin-brick claim outline and unmistakable against concrete pads.
-    private static final Material CUTOUT_MARKER_MATERIAL = Material.POLISHED_BLACKSTONE_BRICK_SLAB;
+    private static final Material CUTOUT_MARKER_MATERIAL = Material.RESIN_BRICK_SLAB;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
