@@ -120,11 +120,44 @@ final class PlotSquaredPlotworld {
         if (world == null || area == null) {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
         }
-        if (area.getType() != PlotAreaType.PARTIAL || area.getTerrain() != PlotAreaTerrainType.NONE) {
-            throw new IOException("The existing Metro PlotSquared area is not configured as PARTIAL/NONE; refusing to generate into a different plot layout.");
+        validateArea(area, plan);
+        return new AreaHandle(world, area, plan);
+    }
+
+    /**
+     * Reattach an existing R55 world after a restart. PlotSquared reads the
+     * persisted PARTIAL area from its worlds configuration; this verifies that
+     * it really reloaded the area instead of letting Metro open a P2-free copy.
+     */
+    static AreaHandle attachExisting(MetropolisPlugin plugin, World world) throws IOException {
+        Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
+        if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
+            throw new IOException("PlotSquared 7.6.1 is required to open the saved Metropolis plotworld.");
         }
-        if (!PlotId.of(1, 1).equals(area.getMin())
-                || !PlotId.of(plan.widthPlots, plan.depthPlots).equals(area.getMax())) {
+        if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
+            throw new IOException("The supplied world is not the R55 Metropolis plotworld.");
+        }
+        PlotSquared ps = PlotSquared.get();
+        PlotArea area = ps.getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        if (area == null) {
+            ps.loadWorld(world.getName(), null);
+            area = ps.getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        }
+        if (area == null) {
+            throw new IOException("PlotSquared did not reload the saved finite PARTIAL area. The world was not opened as a generic Metro world.");
+        }
+        validateArea(area, null);
+        return new AreaHandle(world, area);
+    }
+
+    private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
+        if (area.getType() != PlotAreaType.PARTIAL || area.getTerrain() != PlotAreaTerrainType.NONE) {
+            throw new IOException("The Metropolis world is not registered as a PlotSquared PARTIAL/NONE area.");
+        }
+        if (!PlotId.of(1, 1).equals(area.getMin())) {
+            throw new IOException("The saved PlotSquared area has an unexpected minimum plot ID.");
+        }
+        if (plan != null && !PlotId.of(plan.widthPlots, plan.depthPlots).equals(area.getMax())) {
             throw new IOException("The existing PlotSquared area has different finite plot bounds from this asset plan. It was left unchanged.");
         }
         if (!(area instanceof ClassicPlotWorld classic)
@@ -134,7 +167,6 @@ final class PlotSquaredPlotworld {
                 || classic.ROAD_OFFSET_Z != ROAD_OFFSET) {
             throw new IOException("The loaded PlotSquared area does not match the required 16-block plot / 16-block road grid.");
         }
-        return new AreaHandle(world, area, plan);
     }
 
     private static void configureClassicWorld(ClassicPlotWorld area) {
@@ -182,12 +214,24 @@ final class PlotSquaredPlotworld {
             for (SchematicPlotLayout.Slot slot : plan.slots) {
                 resolveAndReserve(slot);
             }
-
-            Plot free = firstFreePlot(plan);
-            if (free == null) {
+            this.spawnPlot = firstFreePlot(plan.widthPlots, plan.depthPlots);
+            if (this.spawnPlot == null) {
                 throw new IOException("The finite PlotSquared area has no vacant cell for a safe spawn.");
             }
-            this.spawnPlot = free;
+        }
+
+        AreaHandle(World world, PlotArea area) throws IOException {
+            this.world = world;
+            this.area = area;
+            CuboidRegion bounds = area.getRegion();
+            this.minChunkX = Math.floorDiv(bounds.getMinimumPoint().x(), 16);
+            this.maxChunkX = Math.floorDiv(bounds.getMaximumPoint().x(), 16);
+            this.minChunkZ = Math.floorDiv(bounds.getMinimumPoint().z(), 16);
+            this.maxChunkZ = Math.floorDiv(bounds.getMaximumPoint().z(), 16);
+            this.spawnPlot = firstFreePlot(area.getMax().getX(), area.getMax().getY());
+            if (this.spawnPlot == null) {
+                throw new IOException("The saved PlotSquared area has no unclaimed plot cell for a safe spawn.");
+            }
         }
 
         private void resolveAndReserve(SchematicPlotLayout.Slot slot) throws IOException {
@@ -256,9 +300,9 @@ final class PlotSquaredPlotworld {
             slot.plotLengthBlocks = regionLength;
         }
 
-        private Plot firstFreePlot(SchematicPlotLayout.Plan plan) {
-            for (int x = 1; x <= plan.widthPlots; x++) {
-                for (int z = 1; z <= plan.depthPlots; z++) {
+        private Plot firstFreePlot(int widthPlots, int depthPlots) {
+            for (int x = 1; x <= widthPlots; x++) {
+                for (int z = 1; z <= depthPlots; z++) {
                     Plot plot = area.getPlotAbs(PlotId.of(x, z));
                     if (plot != null && !plot.hasOwner()) return plot;
                 }
