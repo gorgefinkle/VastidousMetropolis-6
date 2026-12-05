@@ -753,8 +753,9 @@ public final class CommandMetro implements CommandExecutor {
                 plugin.getLogger().info(progress);
             }
             if (!gridReady && mergeCleanupIndex == activePlots.size()) {
+                PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea);
                 gridReady = true;
-                String ready = "PlotSquared plotworld grid and merged asset footprints are ready. Beginning schematic placement.";
+                String ready = "PlotSquared grid, merged asset floors and outer smooth-stone wrappers are verified. Beginning schematic placement.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
                 teleportForceRequestedPlayers();
