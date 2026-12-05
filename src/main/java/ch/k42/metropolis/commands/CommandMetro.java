@@ -1,6 +1,7 @@
 package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardProvider;
+import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
 import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
@@ -494,16 +495,18 @@ public final class CommandMetro implements CommandExecutor {
             ClipboardFormat format = ClipboardFormats.findByFile(file);
             if (format == null) throw new IOException("Unrecognised schematic format: " + file.getName());
 
-            int width;
-            int height;
-            int length;
-            try (ClipboardReader reader = format.getReader(new FileInputStream(file))) {
-                com.sk89q.worldedit.extent.clipboard.Clipboard clipboard = reader.read();
-                Region region = clipboard.getRegion();
-                width = region.getWidth();
-                height = region.getHeight();
-                length = region.getLength();
+            com.sk89q.worldedit.extent.clipboard.Clipboard clipboard =
+                    FileClipboard.getCachedSchematic(file);
+            if (clipboard == null) {
+                try (ClipboardReader reader = format.getReader(new FileInputStream(file))) {
+                    clipboard = reader.read();
+                }
+                FileClipboard.cacheSchematic(file, clipboard);
             }
+            Region region = clipboard.getRegion();
+            int width = region.getWidth();
+            int height = region.getHeight();
+            int length = region.getLength();
             ContextType primary = primaryContext(config);
             String variantKey = config.getVariantKey();
             if (variantKey == null || variantKey.isBlank()) variantKey = config.getBuildName();
@@ -798,11 +801,17 @@ public final class CommandMetro implements CommandExecutor {
             try {
                 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                     try {
-                        ClipboardFormat format = ClipboardFormats.findByFile(entry.file);
-                        if (format == null) throw new IOException("Unrecognised schematic format: " + entry.file.getName());
-                        com.sk89q.worldedit.extent.clipboard.Clipboard clipboard;
-                        try (ClipboardReader reader = format.getReader(new FileInputStream(entry.file))) {
-                            clipboard = reader.read();
+                        com.sk89q.worldedit.extent.clipboard.Clipboard clipboard =
+                                FileClipboard.getCachedSchematic(entry.file);
+                        if (clipboard == null) {
+                            ClipboardFormat format = ClipboardFormats.findByFile(entry.file);
+                            if (format == null) {
+                                throw new IOException("Unrecognised schematic format: " + entry.file.getName());
+                            }
+                            try (ClipboardReader reader = format.getReader(new FileInputStream(entry.file))) {
+                                clipboard = reader.read();
+                            }
+                            FileClipboard.cacheSchematic(entry.file, clipboard);
                         }
                         Region region = clipboard.getRegion();
                         if (region.getWidth() != entry.width || region.getHeight() != entry.height
