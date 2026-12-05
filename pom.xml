@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.71-R52-Plotworld-Progress</version>
+    <version>0.1.72-R52-LiveForceTeleport</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (plotworld: chunk-aligned populated-first, vacancy-filled plots with live progress)</name>
-    <description>Plotworld uses chunk-aligned grouped populated schematics, vacancy-filling empty plots, off-thread inventory and layout work, and 10-second progress reports.</description>
+    <name>Metropolis for Paper 26.2 (plotworld: chunk-aligned plots with live progress and late force teleport)</name>
+    <description>Plotworld uses chunk-aligned grouped populated schematics, vacancy-filling empty plots, off-thread inventory and layout work, and 10-second progress reports and force teleport requests accepted during an active build.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_Plotworld_Progress_DEV</finalName>
+        <finalName>Metropolis_Plotworld_LiveForceTeleport_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
