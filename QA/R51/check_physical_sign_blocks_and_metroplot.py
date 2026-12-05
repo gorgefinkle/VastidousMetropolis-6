@@ -44,7 +44,7 @@ expected_final_name = (
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if version == "0.1.70-R52-ChunkAligned-FilledPlots"
-    else "Metropolis_Plotworld_GridRectangles_DEV"
+    else "Metropolis_Plotworld_GridRectangles_Iteration_2_DEV"
     if version == "0.1.74-GridRectangles-Iteration-2"
     else "Metropolis_Plotworld_GridRectangles_DEV"
     if version == "0.1.73-R53-GridRectangles"
