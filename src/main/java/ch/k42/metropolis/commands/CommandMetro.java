@@ -487,7 +487,7 @@ public final class CommandMetro implements CommandExecutor {
             if (variantKey == null || variantKey.isBlank()) variantKey = file.getName();
             return new PlotEntry(file, config, configFile, source.catalogueKey(), source.stableKey(),
                     file.getName(), width, height, length, primary, variantKey,
-                    config.getSchematicType(), catalogueOrder);
+                    config.getSchematicType(), catalogueOrder, config.getDepthTier());
         }
 
         private List<ContextType> safeContexts(SchematicConfig config) {
@@ -517,7 +517,8 @@ public final class CommandMetro implements CommandExecutor {
                             String key = entry.stableKey;
                             requests.add(new SchematicPlotLayout.Request(
                                     key, entry.variantKey, entry.context, entry.schematicType,
-                                    entry.width, entry.height, entry.length, false, entry.catalogueOrder));
+                                    entry.width, entry.height, entry.length, false,
+                                    entry.catalogueOrder, entry.depthTier));
                             activeByKey.put(key, entry);
                         }
 
@@ -1006,12 +1007,13 @@ public final class CommandMetro implements CommandExecutor {
         final String variantKey;
         final SchematicType schematicType;
         final int catalogueOrder;
+        final String depthTier;
         SchematicPlotLayout.Slot slot;
 
         PlotEntry(File file, SchematicConfig config, File configFile,
                   String catalogueKey, String stableKey, String originalFileName,
                   int width, int height, int length, ContextType context,
-                  String variantKey, SchematicType schematicType, int catalogueOrder) {
+                  String variantKey, SchematicType schematicType, int catalogueOrder, String depthTier) {
             this.file = file;
             this.config = config;
             this.configFile = configFile;
@@ -1025,6 +1027,7 @@ public final class CommandMetro implements CommandExecutor {
             this.variantKey = variantKey;
             this.schematicType = schematicType;
             this.catalogueOrder = catalogueOrder;
+            this.depthTier = depthTier;
         }
     }
 

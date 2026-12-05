@@ -24,7 +24,9 @@ public final class PlotworldCatalogPolicy {
 
     public static ContextType preferredContext(String catalogueKey, List<ContextType> contexts) {
         if (BOAT.equals(catalogueKey)) return ContextType.OCEAN;
-        if (BUILD.equals(catalogueKey)) return PlotworldContextPriority.preferred(contexts);
+        if (BUILD.equals(catalogueKey) || "TYPE:FILLER".equals(catalogueKey)) {
+            return PlotworldContextPriority.preferred(contexts);
+        }
         return ContextType.UNDEFINED;
     }
 }

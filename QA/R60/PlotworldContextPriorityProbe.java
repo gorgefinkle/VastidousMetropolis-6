@@ -29,8 +29,30 @@ public final class PlotworldContextPriorityProbe {
         expectCatalogue("TYPE:ROAD", SchematicType.ROAD, List.of(ContextType.STREET));
         expectCatalogue("TYPE:HIGHWAY", SchematicType.HIGHWAY, List.of(ContextType.HIGHWAY));
         expectCatalogue("TYPE:FILLER", SchematicType.FILLER, List.of(ContextType.RESIDENTIAL));
+        if (PlotworldCatalogPolicy.preferredContext("TYPE:FILLER",
+                List.of(ContextType.RESIDENTIAL, ContextType.HIGHRISE)) != ContextType.HIGHRISE) {
+            throw new AssertionError("FILLER must use the same district hierarchy as BUILD");
+        }
         expectCatalogue("BOAT", SchematicType.BUILD, List.of(ContextType.OCEAN, ContextType.HIGHRISE));
-        System.out.println("PASS: PlotWorld catalogue/context runtime probe (14 cases)");
+        verifyBoatDepthOrdering();
+        System.out.println("PASS: PlotWorld catalogue/context runtime probe (16 cases)");
+    }
+
+    private static void verifyBoatDepthOrdering() {
+        List<SchematicPlotLayout.Request> boats = List.of(
+                boat("deep", "deep"), boat("shore", "shore"),
+                boat("unrestricted", null), boat("mid", "mid"));
+        List<String> actual = new SchematicPlotLayout().plan(boats).slots.stream()
+                .map(slot -> slot.request.stableKey).toList();
+        List<String> expected = List.of("shore", "mid", "deep", "unrestricted");
+        if (!actual.equals(expected)) {
+            throw new AssertionError("Expected boats sorted by depth tier " + expected + ", got " + actual);
+        }
+    }
+
+    private static SchematicPlotLayout.Request boat(String key, String tier) {
+        return new SchematicPlotLayout.Request(key, key, ContextType.OCEAN, SchematicType.BUILD,
+                16, 8, 16, false, 0, tier);
     }
 
     private static void expectCatalogue(String expected, SchematicType type, List<ContextType> contexts) {

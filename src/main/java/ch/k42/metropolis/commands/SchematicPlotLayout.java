@@ -33,6 +33,7 @@ public final class SchematicPlotLayout {
         List<Request> requests = input.stream().filter(request -> !request.unclaimed)
                 .sorted(Comparator
                         .comparingInt(SchematicPlotLayout::typeOrder)
+                        .thenComparingInt(SchematicPlotLayout::boatDepthOrder)
                         .thenComparingInt(r -> groupContextOrder(r))
                         .thenComparing(r -> variantFamilyKey(r))
                         .thenComparing(Comparator.comparingLong(Request::area).reversed())
@@ -138,8 +139,24 @@ public final class SchematicPlotLayout {
     }
 
     private static int contextOrder(Request request) {
-        if (request.schematicType != SchematicType.BUILD) return Integer.MIN_VALUE;
+        if (request.schematicType != SchematicType.BUILD
+                && request.schematicType != SchematicType.FILLER) return Integer.MIN_VALUE;
         return PlotworldContextPriority.rank(request.context);
+    }
+
+    /** Boats are grouped shallow-to-deep, matching the ocean's depth profile. */
+    private static int boatDepthOrder(Request request) {
+        if (request.schematicType != SchematicType.BUILD || request.context != ContextType.OCEAN) {
+            return Integer.MIN_VALUE;
+        }
+        ch.k42.metropolis.grid.urbanGrid.ocean.OceanDepthTier tier =
+                ch.k42.metropolis.grid.urbanGrid.ocean.OceanDepthTier.getByString(request.depthTier);
+        if (tier == null) return 3;
+        return switch (tier) {
+            case SHORE -> 0;
+            case MID -> 1;
+            case DEEP -> 2;
+        };
     }
 
     private static int groupContextOrder(Request request) {
@@ -162,6 +179,7 @@ public final class SchematicPlotLayout {
         public final ContextType context;
         public final SchematicType schematicType;
         public final int catalogueOrder;
+        public final String depthTier;
         public final int width;
         public final int height;
         public final int length;
@@ -170,12 +188,19 @@ public final class SchematicPlotLayout {
         public Request(String stableKey, String variantKey, ContextType context,
                        int width, int height, int length, boolean unclaimed) {
             this(stableKey, variantKey, context, SchematicType.BUILD,
-                    width, height, length, unclaimed, 0);
+                    width, height, length, unclaimed, 0, null);
         }
 
         public Request(String stableKey, String variantKey, ContextType context,
                        SchematicType schematicType, int width, int height, int length,
                        boolean unclaimed, int catalogueOrder) {
+            this(stableKey, variantKey, context, schematicType, width, height, length,
+                    unclaimed, catalogueOrder, null);
+        }
+
+        public Request(String stableKey, String variantKey, ContextType context,
+                       SchematicType schematicType, int width, int height, int length,
+                       boolean unclaimed, int catalogueOrder, String depthTier) {
             if (stableKey == null || stableKey.isBlank()) {
                 throw new IllegalArgumentException("A stable asset key is required");
             }
@@ -187,6 +212,7 @@ public final class SchematicPlotLayout {
             this.context = context;
             this.schematicType = schematicType;
             this.catalogueOrder = catalogueOrder;
+            this.depthTier = depthTier;
             this.width = width;
             this.height = height;
             this.length = length;
