@@ -56,7 +56,7 @@ jobs:
           name: Metropolis_R54
           path: |
             target/Metropolis_R54_DEV.jar
-            Metropolis_R53_SOURCE.zip
+            Metropolis_R54_SOURCE.zip
             Metropolis_R54_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
