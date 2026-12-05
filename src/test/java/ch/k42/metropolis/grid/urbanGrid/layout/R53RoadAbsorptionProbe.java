@@ -326,12 +326,12 @@ public final class R53RoadAbsorptionProbe {
                     && b.maxX == expected.maxX && b.minZ == expected.minZ && b.maxZ == expected.maxZ);
             System.out.println("EXACT_SEED_FARM_BOUNDARY_CAP_APPLIED changed=" + changed
                     + " expectedBlock=" + expected + " found=" + found
-                    + " southStreetProtected=" + domain.ruralBoundaryRoadAt(-32,-190)
+                    + " southStreetProtected=" + domain.ruralBoundaryRoads.contains((((long)-32) << 32) ^ (-190 & 0xffffffffL))
                     + " retainedShoreRoad=" + (domain.kindAt(-28,-190) == WorldLayout.STREET)
                     + " retainedHighway=" + (domain.kindAt(-27,-190) == WorldLayout.LANE
                                              && domain.kindAt(-26,-190) == WorldLayout.LANE));
             if (seed == 4199295574049237295L && (!found || changed != 20
-                    || !domain.ruralBoundaryRoadAt(-32,-190)
+                    || !domain.ruralBoundaryRoads.contains((((long)-32) << 32) ^ (-190 & 0xffffffffL))
                     || domain.kindAt(-28,-190) != WorldLayout.STREET
                     || domain.kindAt(-27,-190) != WorldLayout.LANE
                     || domain.kindAt(-26,-190) != WorldLayout.LANE)) {
