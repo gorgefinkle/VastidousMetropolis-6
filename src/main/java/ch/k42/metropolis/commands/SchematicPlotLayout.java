@@ -32,7 +32,7 @@ public final class SchematicPlotLayout {
         }
         List<Request> requests = input.stream().filter(request -> !request.unclaimed)
                 .sorted(Comparator
-                        .comparingInt((Request r) -> typeOrder(r.schematicType))
+                        .comparingInt(SchematicPlotLayout::typeOrder)
                         .thenComparingInt(r -> groupContextOrder(r))
                         .thenComparing(r -> variantFamilyKey(r))
                         .thenComparing(Comparator.comparingLong(Request::area).reversed())
@@ -126,12 +126,15 @@ public final class SchematicPlotLayout {
         return Math.max(2, Math.floorDiv(Math.addExact(dimension, 48) + 31, PLOT_PERIOD_BLOCKS));
     }
 
-    private static int typeOrder(SchematicType type) {
-        if (type == SchematicType.BUILD) return 0;
-        if (type == SchematicType.FILLER) return 1;
-        if (type == SchematicType.ROAD) return 2;
-        if (type == SchematicType.HIGHWAY) return 3;
-        return type == null ? Integer.MAX_VALUE : 4 + type.ordinal();
+    private static int typeOrder(Request request) {
+        // Ocean BUILD schematics are boats, not part of the zoning/building
+        // catalogue. Keep that dedicated catalogue after roads and highways.
+        if (request.schematicType == SchematicType.BUILD && request.context == ContextType.OCEAN) return 4;
+        if (request.schematicType == SchematicType.BUILD) return 0;
+        if (request.schematicType == SchematicType.FILLER) return 1;
+        if (request.schematicType == SchematicType.ROAD) return 2;
+        if (request.schematicType == SchematicType.HIGHWAY) return 3;
+        return request.schematicType == null ? Integer.MAX_VALUE : 5 + request.schematicType.ordinal();
     }
 
     private static int contextOrder(Request request) {

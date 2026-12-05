@@ -22,6 +22,7 @@ checks = {
     "LOWRISE outranks RESIDENTIAL": "case LOWRISE -> 3;" in priority and "case RESIDENTIAL, DENSERESIDENTIAL -> 4;" in priority,
     "dense residential collapses into one residential label": "return ContextType.RESIDENTIAL;" in priority,
     "layout uses the same context order": "PlotworldContextPriority.rank(request.context)" in layout,
+    "OCEAN boats sort outside the zoning BUILD family": "request.schematicType == SchematicType.BUILD && request.context == ContextType.OCEAN) return 4;" in layout,
     "labels display the selected catalogue context": "return entry.context == null ? \"UNDEFINED\" : entry.context.name();" in command,
     "layout rejects duplicate per-catalogue stable keys": "if (!keys.add(request.stableKey))" in layout,
     "non-BUILD schematic types retain independent catalogues": "if (type != SchematicType.BUILD) return \"TYPE:\" + type.name();" in policy,
