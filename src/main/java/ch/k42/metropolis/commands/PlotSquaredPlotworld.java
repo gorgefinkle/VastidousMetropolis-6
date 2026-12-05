@@ -4,6 +4,9 @@ import ch.k42.metropolis.plugin.MetropolisPlugin;
 import ch.k42.metropolis.plugin.PluginConfig;
 import com.plotsquared.core.PlotSquared;
 import com.plotsquared.bukkit.generator.BukkitPlotGenerator;
+import com.plotsquared.bukkit.generator.BukkitAugmentedGenerator;
+import com.plotsquared.core.queue.QueueCoordinator;
+import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import org.bukkit.generator.ChunkGenerator;
 import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.generator.ClassicPlotWorld;
@@ -220,6 +223,8 @@ final class PlotSquaredPlotworld {
         if (world == null || area == null) {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
         }
+        ensureAugmentedGenerator(world);
+        ensureAugmentedGenerator(world);
         validateArea(area, plan);
         return new AreaHandle(world, area, plan);
     }
@@ -246,6 +251,7 @@ final class PlotSquaredPlotworld {
         if (area == null) {
             throw new IOException("PlotSquared did not reload the saved finite PARTIAL area. The world was not opened as a generic Metro world.");
         }
+        ensureAugmentedGenerator(world);
         validateArea(area, null);
         return new AreaHandle(world, area);
     }
@@ -270,6 +276,99 @@ final class PlotSquaredPlotworld {
         }
         validateArea(area, plan);
         return new AreaHandle(world, area, plan);
+    }
+
+    /**
+     * PlotSquared's PARTIAL-area generator is installed as a world block
+     * populator. Explicitly attach it here as well: world creation and area
+     * registration are separate operations, and the asset queue must never
+     * proceed with only the Metropolis substrate generator active.
+     */
+    private static void ensureAugmentedGenerator(World world) throws IOException {
+        if (world == null) throw new IOException("PlotSquared cannot augment a missing plotworld.");
+        BukkitAugmentedGenerator.get(world);
+        boolean installed = world.getPopulators().stream()
+                .anyMatch(populator -> populator instanceof BukkitAugmentedGenerator);
+        if (!installed) {
+            throw new IOException("PlotSquared's augmented chunk populator was not installed on "
+                    + world.getName() + "; refusing to generate or paste assets without it.");
+        }
+    }
+
+    /**
+     * Remove the physical road strips inside one rectangular asset claim.
+     * PlotSquared's 7.6.1 HybridGen draws its grid from coordinates; persistent
+     * merge flags protect the connected claim but do not themselves erase the
+     * already-generated roads. Queue the same native P2 road-removal operations
+     * used by /plot merge, including each internal southeast junction.
+     */
+    static void removeInternalRoads(AreaHandle handle, SchematicPlotLayout.Slot slot) throws IOException {
+        if (handle == null || slot == null) {
+            throw new IOException("Missing PlotSquared area or schematic slot for merged-road removal.");
+        }
+        int minX = slot.plotX;
+        int minZ = slot.plotZ;
+        int maxX = minX + slot.plotWidth - 1;
+        int maxZ = minZ + slot.plotLength - 1;
+        QueueCoordinator queue = PlotSquared.platform().globalBlockQueue()
+                .getNewQueue(BukkitAdapter.adapt(handle.world));
+        queue.setForceSync(true);
+        int operations = 0;
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                Plot cell = handle.area.getPlotAbs(PlotId.of(x, z));
+                if (cell == null) {
+                    throw new IOException("PlotSquared lost reserved asset cell " + x + ";" + z
+                            + " before its internal roads could be removed.");
+                }
+                if (x < maxX) {
+                    cell.getPlotModificationManager().removeRoadEast(queue);
+                    operations++;
+                }
+                if (z < maxZ) {
+                    cell.getPlotModificationManager().removeRoadSouth(queue);
+                    operations++;
+                }
+                if (x < maxX && z < maxZ) {
+                    cell.getPlotModificationManager().removeRoadSouthEast(queue);
+                    operations++;
+                }
+            }
+        }
+        if (operations > 0 && !queue.enqueue()) {
+            throw new IOException("PlotSquared could not apply the internal road-removal queue for "
+                    + slot.request.stableKey + ".");
+        }
+    }
+
+    /**
+     * Called immediately after the central grid chunk is generated. The floor
+     * and outer wall are distinct from the substrate supplied by Metropolis;
+     * their presence proves that PlotSquared's PARTIAL-area populator actually
+     * ran before any schematic slice is allowed to paste.
+     */
+    static void verifyAugmentedChunk(AreaHandle handle) throws IOException {
+        if (handle == null || handle.world == null || handle.area == null) {
+            throw new IOException("PlotSquared area is unavailable during generator verification.");
+        }
+        if (!(handle.area instanceof ClassicPlotWorld classic)) {
+            throw new IOException("The active PlotSquared area is not a ClassicPlotWorld.");
+        }
+        boolean installed = handle.world.getPopulators().stream()
+                .anyMatch(populator -> populator instanceof BukkitAugmentedGenerator);
+        if (!installed) {
+            throw new IOException("PlotSquared's augmented generator disappeared before grid generation.");
+        }
+        int floorY = classic.PLOT_HEIGHT;
+        Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
+        Material outerWall = handle.world.getBlockAt(15, classic.WALL_HEIGHT + 1, 8).getType();
+        if (plotFloor == Material.AIR || plotFloor == Material.STONE_BRICKS
+                || outerWall == Material.AIR) {
+            throw new IOException("PlotSquared's augmented generator did not paint its grid in chunk 0,0 "
+                    + "(plot floor=" + plotFloor + ", outer wall=" + outerWall + "). "
+                    + "The substrate-only world was not accepted and schematic placement will not begin.");
+        }
     }
 
     private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
