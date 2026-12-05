@@ -2,6 +2,7 @@ package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardProvider;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
+import ch.k42.metropolis.grid.urbanGrid.config.AbstractSchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
@@ -324,6 +325,7 @@ public final class CommandMetro implements CommandExecutor {
 
         private ReservedEntry currentReserved;
         private final Slab lowerBorderSlab;
+        private final Slab cutoutMarkerSlab;
 
         private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
@@ -331,6 +333,8 @@ public final class CommandMetro implements CommandExecutor {
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
             this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
             this.lowerBorderSlab.setType(Slab.Type.BOTTOM);
+            this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.POLISHED_BLACKSTONE_BRICK_SLAB);
+            this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
         }
 
         private void requestForceTeleport(Player player) {
@@ -765,7 +769,10 @@ public final class CommandMetro implements CommandExecutor {
             }
             if (currentBorderIndex < currentBorderChunks.size()) {
                 long key = currentBorderChunks.get(currentBorderIndex++);
-                paintBorderChunk(currentPlot.slot, (int) (key >> 32), (int) key);
+                int chunkX = (int) (key >> 32);
+                int chunkZ = (int) key;
+                paintBorderChunk(currentPlot.slot, chunkX, chunkZ);
+                paintCutoutIndicators(currentPlot, chunkX, chunkZ);
                 return;
             }
 
@@ -977,6 +984,47 @@ public final class CommandMetro implements CommandExecutor {
 
         private void placeLowerSlab(int x, int y, int z) {
             world.getBlockAt(x, y, z).setBlockData(lowerBorderSlab, false);
+        }
+
+        /**
+         * Overlay a distinct dark slab on every authored CONFIG cutout span.
+         * The normal resin-brick outline remains everywhere else. Ordinary
+         * cutouts map to the source NORTH/front edge; LANDMARK configs may
+         * additionally define fixed NORTH/EAST/SOUTH/WEST spans.
+         */
+        private void paintCutoutIndicators(PlotEntry entry, int chunkX, int chunkZ) {
+            int y = PluginConfig.getBuildHeight() + 1;
+            SchematicPlotLayout.Slot slot = entry.slot;
+            Set<CutoutMarkerLayout.BlockPosition> positions = new HashSet<>();
+            addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
+                    entry.config.getCutouts(), slot);
+            addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
+                    entry.config.getCutoutN(), slot);
+            addCutoutIndicators(positions, CutoutMarkerLayout.Side.EAST,
+                    entry.config.getCutoutE(), slot);
+            addCutoutIndicators(positions, CutoutMarkerLayout.Side.SOUTH,
+                    entry.config.getCutoutS(), slot);
+            addCutoutIndicators(positions, CutoutMarkerLayout.Side.WEST,
+                    entry.config.getCutoutW(), slot);
+
+            for (CutoutMarkerLayout.BlockPosition position : positions) {
+                if (Math.floorDiv(position.x(), 16) != chunkX
+                        || Math.floorDiv(position.z(), 16) != chunkZ) continue;
+                world.getBlockAt(position.x(), y, position.z())
+                        .setBlockData(cutoutMarkerSlab, false);
+            }
+        }
+
+        private void addCutoutIndicators(Set<CutoutMarkerLayout.BlockPosition> target,
+                                         CutoutMarkerLayout.Side side,
+                                         AbstractSchematicConfig.RoadCutout[] cutouts,
+                                         SchematicPlotLayout.Slot slot) {
+            if (cutouts == null) return;
+            for (AbstractSchematicConfig.RoadCutout cutout : cutouts) {
+                if (cutout == null) continue;
+                target.addAll(CutoutMarkerLayout.blocks(side, slot.x, slot.z,
+                        slot.width, slot.length, cutout.startPoint, cutout.length));
+            }
         }
 
         private void appendActivePlotIndex(PlotEntry entry) throws IOException {
