@@ -310,7 +310,14 @@ public class OceanParcel extends Parcel {
      * distance-from-spine.
      */
     public static void carveColumn(World world, OceanProvider ocean, GridRandom rand, int blockX, int blockZ) {
-        carveColumn(world, ocean, null, rand, blockX, blockZ);
+        Chunk chunk = world.getChunkAt(Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
+        carveColumn(world, chunk, ocean, null, rand, blockX, blockZ);
+    }
+
+    /** Compatibility overload; internal generation paths pass their loaded chunk directly. */
+    public static void carveColumn(World world, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
+        Chunk chunk = world.getChunkAt(Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
+        carveColumn(world, chunk, ocean, grid, rand, blockX, blockZ);
     }
 
     /**
