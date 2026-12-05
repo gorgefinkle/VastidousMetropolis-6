@@ -56,7 +56,9 @@ must("firstFreePlot(" in bridge and "plot.hasOwner()" in bridge,
 
 # Every plotworld request must create or reattach through PlotSquared.
 must("PlotSquaredPlotworld.create(plugin, plan)" in command
-     and "PlotSquaredPlotworld.attachExisting(plugin, existing)" in command,
+     and "PlotSquaredPlotworld.attachExisting(plugin, existing)" in command
+     and "PlotSquaredPlotworld.resumeExisting(plugin, resumeWorld, plan)" in command
+     and "hasStoredRegionChunks(worldFolder)" in command,
      "the world creation and saved-world reload paths must both attach to PlotSquared")
 must("existing.getGenerator() instanceof PlotworldChunkGenerator" not in command,
      "saved-world validation must use PlotSquared area registration, not reject P2's BukkitPlotGenerator wrapper")
