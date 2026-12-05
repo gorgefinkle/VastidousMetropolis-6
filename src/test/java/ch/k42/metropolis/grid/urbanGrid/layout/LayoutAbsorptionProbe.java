@@ -105,6 +105,14 @@ public final class LayoutAbsorptionProbe {
         fill(noRoad, new WorldLayout.Rect(11, 3, 11, 7), WorldLayout.NATURAL);
         WorldLayout.Rect intoUnownedEdge = WorldLayout.growAcrossDryPocket(noRoad, block, 1, 17, null);
         require(intoUnownedEdge == null, "absorption must stop unless the complete new outer edge is an existing road");
+
+        WorldLayout.Domain foreign = domain(0, 0, 20, 12);
+        fill(foreign, block, WorldLayout.BLOCK);
+        fill(foreign, new WorldLayout.Rect(9, 3, 10, 7), WorldLayout.ZONE);
+        fill(foreign, new WorldLayout.Rect(11, 3, 11, 7), WorldLayout.STREET);
+        foreign.owned[9 - foreign.minX][5 - foreign.minZ] = false;
+        require(WorldLayout.growAcrossDryPocket(foreign, block, 1, 17, null) == null,
+                "absorption must not consume a coordinate belonging to a neighboring domain");
     }
 
     private static void testDryRemaindersBecomeForestButWaterRemainsShore() {
@@ -116,6 +124,8 @@ public final class LayoutAbsorptionProbe {
         domain.kind[1][5] = (byte) WorldLayout.ZONE;
         fill(domain, new WorldLayout.Rect(2, 1, 2, 5), WorldLayout.ZONE);
         domain.kind[10][0] = (byte) WorldLayout.ZONE; // actual shore/water cell
+        domain.kind[11][7] = (byte) WorldLayout.UNCLAIMED; // bounding-box cell owned by another domain
+        domain.owned[11][7] = false;
         WorldLayout.Mask water = (x, z) -> x == 10 && z == 0;
         PlannedShoreOwnership.Prepared noAdditionalBank = new PlannedShoreOwnership.Prepared(
                 null, domain.minX, domain.minZ, domain.maxX, domain.maxZ);
@@ -129,6 +139,8 @@ public final class LayoutAbsorptionProbe {
         }
         require(domain.kindAt(10, 0) == WorldLayout.ZONE,
                 "a true water/shore cell remains ZONE and is not repainted forest");
+        require(domain.kindAt(11, 7) == WorldLayout.UNCLAIMED,
+                "a neighboring domain's cell inside this domain's bounding box remains untouched");
     }
 
     private static WorldLayout.Domain domain(int minX, int minZ, int maxX, int maxZ) {
