@@ -2,6 +2,7 @@ package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import ch.k42.metropolis.plugin.PluginConfig;
+import java.io.File;
 import java.util.List;
 import java.util.Random;
 import org.bukkit.Location;
@@ -13,12 +14,13 @@ import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 
 /**
- * Base terrain provider for the Metropolis schematic world.
+ * Base terrain provider for the Metropolis PlotSquared schematic workspace.
  *
- * This generator deliberately does NOT draw plots, roads, plot floors or
- * borders. PlotSquared's PARTIAL area generator owns those surfaces and
- * augments every chunk in its finite region after this base terrain is made.
- * This provider only supplies the underlying substrate and safe spawn.
+ * PlotSquared owns plot floors, roads and perimeter wrappers. Metropolis
+ * supplies the full 3D substrate only below ordinary, unreserved plot cells.
+ * Roads and cells reserved/merged for schematic assets intentionally receive
+ * no substrate; their visible surfaces and structures are supplied by
+ * PlotSquared and the schematic pastes respectively.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -33,12 +35,38 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
+    private final PlotworldTerrainMask terrainMask;
+    private final boolean invalidTerrainMask;
+
     public PlotworldChunkGenerator() {
+        this.terrainMask = null;
+        this.invalidTerrainMask = false;
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
-        // Constructor signature is used by PlotSquared's Bukkit generator
-        // discovery; all plot surfaces are supplied by PlotSquared itself.
+        PlotworldTerrainMask loaded = null;
+        boolean invalid = false;
+        File maskFile = new File(plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME);
+        try {
+            loaded = PlotworldTerrainMask.load(maskFile);
+            if (loaded == null) {
+                // Compatibility for an older PlotWorld created before R58.
+                // Every new R58 build writes the mask before PlotSquared can
+                // ask Paper to create its first chunk.
+                plugin.getLogger().warning("PlotWorld terrain mask is absent; using legacy full-substrate generation. "
+                        + "A new R58 plotworld build will write the selective mask before world creation.");
+            } else {
+                plugin.getLogger().info("Loaded PlotWorld terrain mask for "
+                        + loaded.widthPlots() + "x" + loaded.depthPlots()
+                        + " base plots; only ordinary unreserved plots receive substrate.");
+            }
+        } catch (Exception failure) {
+            invalid = true;
+            plugin.getLogger().severe("PlotWorld terrain mask is unreadable; refusing to generate substrate "
+                    + "until the mask is repaired: " + failure.getMessage());
+        }
+        this.terrainMask = loaded;
+        this.invalidTerrainMask = invalid;
     }
 
     @Override
@@ -53,6 +81,11 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public void generateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData data) {
+        if (invalidTerrainMask) return;
+        if (terrainMask != null && !terrainMask.isOrdinaryPlotChunk(chunkX, chunkZ)) {
+            return;
+        }
+
         int buildHeight = Math.min(PluginConfig.getBuildHeight(), data.getMaxHeight() - 2);
         int minHeight = data.getMinHeight();
         boolean vanillaUnderworld = PluginConfig.isVanillaUnderworld()
@@ -60,6 +93,9 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 && minHeight < 0;
         int bedrockFloor = vanillaUnderworld ? minHeight : Math.max(minHeight, 0);
 
+        // The persisted R58 mask is chunk-aligned with PlotSquared's 16-block
+        // plot / 16-block road pattern. Therefore a selected chunk is entirely
+        // ordinary plot interior: all 256 columns need the same real substrate.
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 data.setBlock(x, bedrockFloor, z, Material.BEDROCK);
@@ -81,8 +117,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // PlotSquared replaces this neutral substrate surface within
-                // its finite PARTIAL area with grass plots and stone-brick roads.
+                // PlotSquared paints the ordinary plot's configured green
+                // floor after this base terrain stage.
                 data.setBlock(x, buildHeight, z, Material.STONE_BRICKS);
             }
         }
