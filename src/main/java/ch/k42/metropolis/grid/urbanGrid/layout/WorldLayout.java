@@ -1093,7 +1093,7 @@ public final class WorldLayout {
     */
    void absorbPockets(Domain d) {
       final int W = d.kind.length, H = d.kind[0].length;
-      final int cap = this.baseMax + this.blockSlack;
+      final int cap = this.maxBlock;
       boolean changed = true;
       while (changed) {
          changed = false;
