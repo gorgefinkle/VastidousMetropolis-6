@@ -135,7 +135,7 @@ public final class CommandMetro implements CommandExecutor {
         sender.sendMessage("Plotworld: scanning the completed import for original schematics and their source configs. Progress will be reported to chat and the server console.");
         plugin.getLogger().info("Plotworld: beginning original schematic source scan.");
 
-        // Cache enumeration and original-file hashing are filesystem work. Do
+        // Original-source enumeration and schematic metadata reads are filesystem work. Do
         // not hold the Paper main thread while scanning thousands of schematics.
         org.bukkit.scheduler.BukkitTask discoveryProgress = null;
         try {
@@ -713,8 +713,9 @@ public final class CommandMetro implements CommandExecutor {
             appendActivePlotIndex(currentPlot);
             String title = currentPlot.config.getBuildName();
             if (title == null || title.isBlank()) {
-                String parent = currentPlot.file.getParentFile().getName();
-                title = parent.substring(0, Math.min(8, parent.length()));
+                String fileName = currentPlot.file.getName();
+                int extension = fileName.lastIndexOf('.');
+                title = extension > 0 ? fileName.substring(0, extension) : fileName;
             }
             String type = currentPlot.config.getSchematicType() == null
                     ? "UNCATEGORIZED" : currentPlot.config.getSchematicType().name();

@@ -178,7 +178,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
          List<File> snapshots = java.util.Arrays.stream(folders)
                  .filter(folder -> folder.getName().equalsIgnoreCase("import")
                          || folder.getName().toLowerCase(java.util.Locale.ROOT).startsWith("import-"))
-                 .sorted(Comparator.comparingLong(File::lastModified).thenComparing(File::getName))
+                 .sorted(Comparator.comparingLong(ClipboardProviderDB::snapshotOrder).thenComparing(File::getName))
                  .toList();
          for (int i = snapshots.size() - 1; i >= 0; i--) {
             if (!listOriginalSchematics(snapshots.get(i)).isEmpty()) return snapshots.get(i);
@@ -191,6 +191,18 @@ public class ClipboardProviderDB implements ClipboardProvider {
       }
       throw new IllegalStateException("No original schematic snapshot was found under plugins/Metropolis/import "
               + "or plugins/Metropolis/done. Restore the original .schem files and their JSON configs.");
+   }
+
+   private static long snapshotOrder(File folder) {
+      String name = folder.getName();
+      if (name.regionMatches(true, 0, "import-", 0, 7)) {
+         try {
+            return Long.parseLong(name.substring(7));
+         } catch (NumberFormatException ignored) {
+            // A manually named import-* folder falls back to its filesystem timestamp.
+         }
+      }
+      return folder.lastModified();
    }
 
    private static List<File> listOriginalSchematics(File root) {
