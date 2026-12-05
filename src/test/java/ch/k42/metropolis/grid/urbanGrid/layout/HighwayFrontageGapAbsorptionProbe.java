@@ -130,7 +130,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
 
     private static void testEverySide(int side) {
         Fixture f = new Fixture(side);
-        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17);
         require(changed == FACE_LENGTH * 2, "side " + side + " must absorb street + dry row");
         require(f.domain.blocks.size() == 1, "side " + side + " must keep one district");
         WorldLayout.Rect grown = f.domain.blocks.get(0);
@@ -160,7 +160,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
             require(f.domain.kindAt(x, z) == WorldLayout.LANE,
                     "side " + side + " must not alter highway lane ownership");
         }
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
                 "side " + side + " must be idempotent");
     }
 
@@ -175,7 +175,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
             f.laneCells.remove(key(farLaneX,z));
             f.set(farLaneX, z, WorldLayout.ZONE);
         }
-        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17);
         require(changed == FACE_LENGTH, "legacy direct frontage must still absorb exactly one street row");
         WorldLayout.Rect grown = f.domain.blocks.get(0);
         require(grown.width() == 7 && grown.depth() == FACE_LENGTH,
@@ -211,7 +211,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
         require(inner != null && inner[0] == HighwayNetwork.BEND_INNER,
                 "test fixture must contain the recognized inner highway bend");
 
-        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        int changed = HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17);
         require(changed == FACE_LENGTH * 2,
                 "a complete two-lane bend at the end of the frontage must not strand the dry gap");
         require(f.domain.blocks.get(0).width() == 8 && f.domain.blocks.get(0).depth() == FACE_LENGTH,
@@ -227,7 +227,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
     private static void testWetGapIsRejected() {
         Fixture f = new Fixture(3);
         WorldLayout.Mask water = (x, z) -> x == f.block.maxX + 2 && z == 3;
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, water) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, water, f.highway(), 17) == 0,
                 "a water-owned cell in the gap must not become district");
         require(f.domain.blocks.get(0) == f.block,
                 "water ownership rejection must leave the original block object untouched");
@@ -237,7 +237,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
     private static void testProtectedFrontageIsRejected() {
         Fixture f = new Fixture(3);
         f.domain.ruralBoundaryRoads.add(key(f.block.maxX + 1, 3));
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
                 "a protected frontage street must not be absorbed");
         require(f.domain.blocks.get(0).maxX == f.block.maxX,
                 "protected frontage rejection must not resize the district");
@@ -247,27 +247,27 @@ public final class HighwayFrontageGapAbsorptionProbe {
         Fixture f = new Fixture(3);
         f.laneCells.remove(key(f.block.maxX + 4, 3));
         f.set(f.block.maxX + 4, 3, WorldLayout.ZONE);
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
                 "a missing lane in the complete face must reject absorption");
     }
 
     private static void testMissingEndCapIsRejected() {
         Fixture f = new Fixture(3);
         f.set(f.block.maxX + 2, f.block.minZ - 1, WorldLayout.ZONE);
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
                 "a missing second end-cap street must reject absorption");
     }
 
     private static void testBlockSizeLimitIsHonored() {
         Fixture f = new Fixture(3);
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 7, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 7) == 0,
                 "an 8-wide expansion must be refused when the maximum is 7");
     }
 
     private static void testLandmarkIsNotExpanded() {
         Fixture f = new Fixture(3);
         f.domain.landmarks.put(f.block, null);
-        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+        require(HighwayFrontageRoads.preventDryGaps(f.domain, f.dry(), f.highway(), 17) == 0,
                 "a landmark footprint must remain immutable");
     }
 
