@@ -16,6 +16,7 @@ import com.plotsquared.core.plot.PlotId;
 import com.plotsquared.core.plot.flag.implementations.ServerPlotFlag;
 import com.plotsquared.core.setup.PlotAreaBuilder;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 import com.sk89q.worldedit.regions.CuboidRegion;
