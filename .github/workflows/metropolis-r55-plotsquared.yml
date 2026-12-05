@@ -1,9 +1,9 @@
-name: Metropolis R55 — PlotSquared-backed plotworld
+name: Metropolis R56 — PlotSquared-backed plotworld
 
 on:
   push:
     branches:
-      - feature/r55-plotsquared-plotworld
+      - feature/r56-plotsquared-plotworld
   pull_request:
     branches:
       - main
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: metropolis-r55-plotsquared-provided-dependency
+  group: metropolis-r56-plotsquared-provided-dependency
   cancel-in-progress: false
 
 jobs:
@@ -45,16 +45,16 @@ jobs:
       - name: Verify PlotSquared is not bundled into Metropolis
         run: |
           set -euo pipefail
-          test -s target/Metropolis_R55_DEV.jar
-          if jar tf target/Metropolis_R55_DEV.jar | grep -q '^com/plotsquared/'; then
+          test -s target/Metropolis_R56_DEV.jar
+          if jar tf target/Metropolis_R56_DEV.jar | grep -q '^com/plotsquared/'; then
             echo "PlotSquared classes were incorrectly bundled into Metropolis."
             exit 1
           fi
-          unzip -p target/Metropolis_R55_DEV.jar plugin.yml | grep -Eq '^depend:.*PlotSquared'
-          unzip -p target/Metropolis_R55_DEV.jar plugin.yml | grep -Eq '^depend:.*WorldEdit'
+          unzip -p target/Metropolis_R56_DEV.jar plugin.yml | grep -Eq '^depend:.*PlotSquared'
+          unzip -p target/Metropolis_R56_DEV.jar plugin.yml | grep -Eq '^depend:.*WorldEdit'
 
-      - name: R55 PlotSquared integration source audit
-        run: python3 QA/R55/check_plotsquared_plotworld.py
+      - name: R56 PlotSquared integration source audit
+        run: python3 QA/R56/check_plotsquared_plotworld.py
 
       - name: PlotSquared cell-layout regression
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
@@ -67,25 +67,25 @@ jobs:
 
       - name: Create the versioned Metropolis source archive
         run: |
-          git archive --format=zip --output=Metropolis_R55_SOURCE.zip HEAD
-          test -s Metropolis_R55_SOURCE.zip
+          git archive --format=zip --output=Metropolis_R56_SOURCE.zip HEAD
+          test -s Metropolis_R56_SOURCE.zip
 
       - name: Create the Metropolis-only plugin package
         run: |
           set -euo pipefail
           mkdir -p package
-          cp target/Metropolis_R55_DEV.jar package/
+          cp target/Metropolis_R56_DEV.jar package/
           test "$(find package -maxdepth 1 -type f -name '*.jar' | wc -l)" -eq 1
-          (cd package && zip -q ../Metropolis_R55_PACKAGE.zip Metropolis_R55_DEV.jar)
-          test "$(unzip -Z1 Metropolis_R55_PACKAGE.zip | grep -Ec '[.]jar$')" -eq 1
-          unzip -t Metropolis_R55_PACKAGE.zip
+          (cd package && zip -q ../Metropolis_R56_PACKAGE.zip Metropolis_R56_DEV.jar)
+          test "$(unzip -Z1 Metropolis_R56_PACKAGE.zip | grep -Ec '[.]jar$')" -eq 1
+          unzip -t Metropolis_R56_PACKAGE.zip
 
       - name: Upload Metropolis package and separate source archive
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R55_DELIVERABLES
+          name: Metropolis_R56_DELIVERABLES
           path: |
-            Metropolis_R55_PACKAGE.zip
-            Metropolis_R55_SOURCE.zip
+            Metropolis_R56_PACKAGE.zip
+            Metropolis_R56_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
