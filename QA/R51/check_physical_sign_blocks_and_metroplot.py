@@ -34,6 +34,7 @@ must(plugin_version == version and version in {
          "0.1.70-R52-ChunkAligned-FilledPlots",
           "0.1.71-R52-Plotworld-Progress",
          "0.1.72-R52-LiveForceTeleport",
+         "0.1.73-R53-GridRectangles",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
     "Metropolis_R52_Chunked_Plotworld_DEV"
@@ -42,6 +43,8 @@ expected_final_name = (
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if version == "0.1.70-R52-ChunkAligned-FilledPlots"
+    else "Metropolis_Plotworld_LiveForceTeleport_DEV"
+    if version == "0.1.73-R53-GridRectangles"
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"
     if version == "0.1.72-R52-LiveForceTeleport"
     else "Metropolis_Plotworld_Progress_DEV"
@@ -137,7 +140,7 @@ must("processFillerChunk()" in plot_command and "Material.SMOOTH_STONE" in plot_
      and "registerFloorFootprint(slot)" in plot_command,
      "unoccupied separator/common floor columns must be filled with smooth stone through a chunk queue")
 must("new PlotworldChunkGenerator(plugin)" in plot_command
-     and "PluginConfig.getBuildHeight() + 1 - groundLevel" in plot_command,
+     and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
      "plotworld must use the configured Metropolis ground height and its normal underground generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
 must("Material.STONE_BRICKS" in plotworld_generator
