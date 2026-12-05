@@ -100,7 +100,7 @@ public final class SchematicPlotLayoutProbe {
                 new SchematicPlotLayout.Request("build-b-rotated", "family-b", ContextType.RESIDENTIAL,
                         SchematicType.BUILD, 40, 20, 32, false, 6),
                 new SchematicPlotLayout.Request("build-b-other", "family-d", ContextType.RESIDENTIAL,
-                        SchematicType.BUILD, 48, 20, 32, false, 7),
+                        SchematicType.BUILD, 48, 20, 32, false, 4),
                 new SchematicPlotLayout.Request("road-a", "road-family", ContextType.STREET,
                         SchematicType.ROAD, 32, 8, 16, false, 8),
                 new SchematicPlotLayout.Request("road-b", "road-family", ContextType.FOREST,
@@ -244,6 +244,7 @@ public final class SchematicPlotLayoutProbe {
                 require(slots.get(i).unclaimed, "all stress future-build plots follow every populated schematic");
             }
             assertMajorGroupBands(slots, expected.size(), "stress seed=" + seed);
+            assertVariantFamiliesContiguous(slots, expected.size(), "stress seed=" + seed);
 
             for (int i = 0; i < slots.size(); i++) {
                 SchematicPlotLayout.Slot a = slots.get(i);
