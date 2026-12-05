@@ -1,3 +1,4 @@
+# Build validation for R59's original-source PlotWorld pipeline.
 name: R59 Java 25 build
 
 on:
