@@ -1,33 +1,24 @@
 package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.plugin.MetropolisPlugin;
-import java.util.HashMap;
+import ch.k42.metropolis.plugin.PluginConfig;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
 import org.bukkit.generator.BiomeProvider;
-import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 
 /**
- * Flat municipal work-ground for the schematic catalogue.
+ * Base terrain provider for the Metropolis schematic world.
  *
- * The complete rectangular plan is supplied before the world is created.
- * The rectangular municipal ground is generated in full before any schematic
- * is pasted. Asset plots and future-build plots receive grass; every street,
- * group buffer and other unused part of the rectangular ground receives stone
- * bricks. No later floor repaint is needed.
- *
- * Solid stone/dirt substrate and the bedrock floor are written directly by
- * this generator. Terrain-only cave, ore and bedrock populators are disabled:
- * they have no purpose in an asset workspace and would alter or slow the
- * completed plot grid. Resin-brick outlines and configured cutout markers
- * are stamped only after the whole ground phase has completed.
+ * This generator deliberately does NOT draw plots, roads, plot floors or
+ * borders. PlotSquared's PARTIAL area generator owns those surfaces and
+ * augments every chunk in its finite region after this base terrain is made.
+ * This provider only supplies the underlying substrate and safe spawn.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -42,62 +33,17 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
-    private final Map<Long, byte[]> surfaceByChunk;
-
     public PlotworldChunkGenerator() {
-        this(null, List.of());
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
-        this(plugin, List.of());
-    }
-
-    public PlotworldChunkGenerator(MetropolisPlugin plugin, List<SchematicPlotLayout.Slot> layout) {
-        // Keep the plugin argument for construction-site compatibility. The
-        // plotworld intentionally does not register Metropolis terrain populators.
-        this.surfaceByChunk = buildSurfaceLookup(layout);
-    }
-
-    /** Preferred path: consume the same explicit full-grid plan as the build queue. */
-    public PlotworldChunkGenerator(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) {
-        this(plugin, plan == null ? List.of() : plan.slots);
-    }
-
-    /**
-     * Precompute one 256-cell surface mask per occupied chunk. Generation
-     * then performs one map lookup per chunk instead of scanning every plot
-     * for every block, and the floor is never rewritten after generation.
-     *
-     * 0 = street stone brick, 1 = grass plot floor.
-     */
-    private static Map<Long, byte[]> buildSurfaceLookup(List<SchematicPlotLayout.Slot> layout) {
-        Map<Long, byte[]> result = new HashMap<>();
-        if (layout == null || layout.isEmpty()) return result;
-        for (SchematicPlotLayout.Slot slot : layout) {
-            for (int x = slot.x; x < slot.x + slot.width; x++) {
-                int chunkX = Math.floorDiv(x, 16);
-                int localX = Math.floorMod(x, 16);
-                for (int z = slot.z; z < slot.z + slot.length; z++) {
-                    int chunkZ = Math.floorDiv(z, 16);
-                    int localZ = Math.floorMod(z, 16);
-                    long key = chunkKey(chunkX, chunkZ);
-                    byte[] cells = result.computeIfAbsent(key, ignored -> new byte[256]);
-                    cells[localX * 16 + localZ] = 1;
-                }
-            }
-        }
-        return Map.copyOf(result);
-    }
-
-    private static long chunkKey(int chunkX, int chunkZ) {
-        return ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
+        // Constructor signature is used by PlotSquared's Bukkit generator
+        // discovery; all plot surfaces are supplied by PlotSquared itself.
     }
 
     @Override
     public boolean shouldGenerateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
-        // The workspace uses Metropolis's controlled stone/soil strata, not
-        // vanilla hills, aquifers or cave decoration.
-        return false;
+        return true;
     }
 
     @Override
@@ -107,53 +53,45 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public void generateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData data) {
-        int buildHeight = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
-                data.getMaxHeight() - 2);
+        int buildHeight = Math.min(PluginConfig.getBuildHeight(), data.getMaxHeight() - 2);
         int minHeight = data.getMinHeight();
-        boolean vanillaUnderworld = ch.k42.metropolis.plugin.PluginConfig.isVanillaUnderworld()
+        boolean vanillaUnderworld = PluginConfig.isVanillaUnderworld()
                 && worldInfo.getEnvironment() == World.Environment.NORMAL
                 && minHeight < 0;
         int bedrockFloor = vanillaUnderworld ? minHeight : Math.max(minHeight, 0);
 
-        // Match the ordinary Metropolis substrate: open void below Y=0 when
-        // underworld mode is disabled; otherwise use deepslate below the
-        // transition and ordinary stone above it.
-        int firstStone = bedrockFloor + 5;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 data.setBlock(x, bedrockFloor, z, Material.BEDROCK);
-                for (int layer = 1; layer <= 4 && bedrockFloor + layer < buildHeight - 4; layer++) {
+                for (int layer = 1; layer <= 4 && bedrockFloor + layer < buildHeight - 2; layer++) {
                     if (random.nextDouble() < (5 - layer) / 5.0) {
                         data.setBlock(x, bedrockFloor + layer, z, Material.BEDROCK);
                     }
                 }
 
-                for (int y = firstStone; y < buildHeight - 3; y++) {
-                    Material substrate = vanillaUnderworld && y < 0 ? Material.DEEPSLATE : Material.STONE;
+                for (int y = bedrockFloor + 5; y < buildHeight - 3; y++) {
+                    Material substrate = vanillaUnderworld && y < 0
+                            ? Material.DEEPSLATE : Material.STONE;
                     if (vanillaUnderworld && y >= 0 && y < 8
                             && random.nextDouble() < (8 - y) / 8.0) {
                         substrate = Material.DEEPSLATE;
                     }
                     data.setBlock(x, y, z, substrate);
                 }
-
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ));
-                byte material = surface == null ? 0 : surface[x * 16 + z];
-                Material surfaceMaterial = material == 1
-                        ? Material.GRASS_BLOCK : Material.STONE_BRICKS;
-                data.setBlock(x, buildHeight, z, surfaceMaterial);
+                // PlotSquared replaces this neutral substrate surface within
+                // its finite PARTIAL area with grass plots and stone-brick roads.
+                data.setBlock(x, buildHeight, z, Material.STONE_BRICKS);
             }
         }
     }
 
     @Override
     public List<org.bukkit.generator.BlockPopulator> getDefaultPopulators(World world) {
-        // No terrain decorators: the generator already writes its bedrock,
-        // solid substrate and final plot/street surface. Cave/ore populators
-        // would mutate that stable workspace and waste time on every chunk.
+        // PlotSquared injects its own augmented plot generator here when it
+        // registers the finite PARTIAL area. Metro must not repaint it.
         return List.of();
     }
 
@@ -164,8 +102,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public Location getFixedSpawnLocation(World world, Random random) {
-        int buildHeight = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
-                world.getMaxHeight() - 2);
+        int buildHeight = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
         return new Location(world, 8.5, buildHeight + 1.0, 8.5);
     }
 }
