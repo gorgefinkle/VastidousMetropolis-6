@@ -74,6 +74,12 @@ final class PlotworldPlotIndex {
         }
     }
 
+    static boolean hasRecords(World world) throws IOException {
+        Path index = indexPath(world);
+        return Files.isRegularFile(index) && Files.size(index) > 0L
+                && Files.readAllLines(index, StandardCharsets.UTF_8).stream().anyMatch(line -> !line.isBlank());
+    }
+
     static List<Plot> read(World world) throws IOException {
         Path index = indexPath(world);
         if (!Files.isRegularFile(index)) return List.of();
