@@ -116,12 +116,17 @@ for token in ("deterministic", "finite PlotSquared area", "vacant cells",
     must(token in probe, f"PlotSquared plan regression missing {token}")
 
 # Ground anchor comes from the pristine source before all rotation / mirror copies exist.
-must('CACHE_VERSION = "26.2-2"' in importer
+must('CACHE_VERSION = "26.2-3"' in importer
      and "this.estimateGroundLevelY(original)" in importer
-     and importer.index("this.estimateGroundLevelY(original)") < importer.index("AffineTransform rotate90"),
-     "the unrotated source schematic must establish groundLevelY before rotation")
-must("estimateStreetLevel" not in clipboard and "estimateGroundLevelY" not in clipboard,
-     "FileClipboard must not derive height from a directional variant during construction")
+     and importer.index("this.estimateGroundLevelY(original)") < importer.index("AffineTransform rotate90")
+     and "persistGroundLevelY(configPath, cacheFolder, groundLevelY)" in importer
+     and "Files.writeString(sourcePath, serialized" in importer
+     and "Files.writeString(cachedConfig, serialized" in importer,
+     "the unrotated source must establish and persist one groundLevelY into source and shared cache CONFIG files")
+must("estimateStreetLevel" not in clipboard and "estimateGroundLevelY" not in clipboard
+     and "estimateGroundLevel(" not in command
+     and "groundLevel <= 0" in command,
+     "FileClipboard and plotworld placement must not derive height from a directional variant; they require the persisted asset anchor")
 
 must("<version>R55</version>" in pom and "version: R55" in plugin_yml
      and "<finalName>Metropolis_R55_DEV</finalName>" in pom,
