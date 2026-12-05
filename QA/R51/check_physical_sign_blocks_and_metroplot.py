@@ -40,6 +40,8 @@ expected_final_name = (
     else "Metropolis_R52_1_Plotworld_Placement_Fix_DEV"
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
+    if version == "0.1.70-R52-ChunkAligned-FilledPlots"
+    else "Metropolis_Plotworld_Progress_DEV"
 )
 must(f"<finalName>{expected_final_name}</finalName>" in pom,
      "R52 development JAR must have the versioned filename")
