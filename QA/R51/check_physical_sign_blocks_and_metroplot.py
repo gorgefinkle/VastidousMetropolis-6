@@ -143,11 +143,13 @@ must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
      and "pasteSlice(" in plot_command
      and "currentSliceIndex++" in plot_command,
      "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
-must("processFillerChunk()" in plot_command and "registerFloorFootprint(slot)" in plot_command,
-     "unoccupied separator/common floor chunks must be generated through the bounded chunk queue")
-must("new PlotworldChunkGenerator(plugin, slots)" in plot_command
+must("processGridChunk()" in plot_command and "plotworldGridChunkQueue" in plot_command
+     and "buildCompleteGridChunkQueue()" in plot_command,
+     "the complete rectangular municipal ground must be generated through the bounded queue before schematic placement")
+must("new PlotworldChunkGenerator(plugin, plan)" in plot_command
+     and "new SchematicPlotLayout().plan(requests)" in plot_command
      and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
-     "plotworld must use the configured Metropolis ground height and pass its complete layout to the chunk generator")
+     "plotworld must plan explicit full-grid bounds before passing its plan to the chunk generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
 must("Material.GRASS_BLOCK" in plotworld_generator
      and "Material.STONE_BRICKS" in plotworld_generator
@@ -166,11 +168,13 @@ must("buildSurfaceLookup(layout)" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator
      and "WildDecor" not in plotworld_generator,
      "plotworld floor must be assigned once from the complete layout during chunk generation, without wilderness vegetation")
-filler_start = plot_command.index("private void processFillerChunk()")
-filler_end = plot_command.index("private List<int[]> reservationShapes()", filler_start)
-must(".setType(" not in plot_command[filler_start:filler_end]
-     and ".setBlock(" not in plot_command[filler_start:filler_end],
-     "street queue must not repaint the floor after chunks generate")
+grid_start = plot_command.index("private void processGridChunk()")
+grid_end = plot_command.index("private List<int[]> reservationShapes()", grid_start)
+must(".setType(" not in plot_command[grid_start:grid_end]
+     and ".setBlock(" not in plot_command[grid_start:grid_end]
+     and plot_command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+         < plot_command.index("if (activeIndex < activePlots.size())"),
+     "the full ground queue must not repaint and must finish before asset pastes")
 must(".metropolis-plot-index-v3.tsv" in plot_index
      and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index
      and '"v4"' in plot_index and '"UNCLAIMED"' in plot_index
@@ -246,4 +250,4 @@ must("clearStreetsOnly" not in plugin_config
      and "clearStreetsOnly" not in config_yml,
      "obsolete clearStreetsOnly toggle and New City auto-override must be removed")
 
-print("PASS R52: physical ROAD/HIGHWAY sign blocks, context/Clear tags, chunked square plotworld, soil/stone ground and future lots")
+print("PASS R54: physical ROAD/HIGHWAY sign blocks, context/Clear tags, full rectangular grid-first plotworld and bespoke asset plots")
