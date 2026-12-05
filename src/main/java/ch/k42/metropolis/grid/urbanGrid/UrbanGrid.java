@@ -1745,7 +1745,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          }
       }
       if (nullCities > 0 || nullWater > 0)
-         Minions.w("CREEK PLAN UNFILLED tile=("+this.root.X+","+this.root.Y+") cityBlockOrStreet="+nullCities+" creekCells="+nullWater+"; no post-plan forest substitution");
+         Minions.w("CREEK PLAN UNFILLED tile=("+this.root.X+","+this.root.Y+") cityBlockOrStreet="+nullCities+" creekCells="+nullWater+"; dry forest fallback never substitutes for a missing planned city/road/water owner");
    }
 
    private void placeGroundFallback(int x, int z, String site) {
