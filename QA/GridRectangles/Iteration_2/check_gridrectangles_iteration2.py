@@ -26,7 +26,7 @@ must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in lay
      and "thenComparingInt(r -> r.catalogueOrder)" in layout,
      "layout ordering must be type, primary context, then original catalogue iteration")
 must("List<List<Request>> groups" in layout
-     and "groupOffsetZ = Math.addExact(groupOffsetZ, usedGroupDepth)" in layout,
+     and "groupOffsetZ = Math.addExact(groupOffsetZ, usedDepth)" in layout,
      "each type/context family must be packed in its own separate contiguous physical band")
 must("assertContextBands(packed, activeCount" in layout_probe
      and "assertContextBands(slots, expected.size()" in layout_probe,
@@ -80,6 +80,21 @@ must("Only LANDMARK schematics can author cutouts on all four sides" in plot
      "ordinary schematics must reject non-front marker runs and new LANDMARKs may retain all four sides")
 must("clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState())" in plot,
      "authoring markers must be removed from the exported schematic clipboard")
+must("paintCutoutIndicators(currentPlot, chunkX, chunkZ)" in command
+     and "private void paintCutoutIndicators(PlotEntry entry" in command
+     and "Material.POLISHED_BLACKSTONE_BRICK_SLAB" in command
+     and "cutoutMarkerSlab" in command,
+     "plotworld generation must visibly overlay configured cutout spans with distinct dark edge slabs")
+must("CutoutMarkerLayout.blocks(" in command
+     and "entry.config.getCutouts()" in command
+     and "entry.config.getCutoutN()" in command
+     and "entry.config.getCutoutE()" in command
+     and "entry.config.getCutoutS()" in command
+     and "entry.config.getCutoutW()" in command,
+     "all configured local-side cutout spans must be mapped to visible plot-border blocks")
+must("public static List<BlockPosition> blocks(" in marker_layout,
+     "cutout indicator mapping must use a testable exact edge-coordinate helper")
+
 must("writeJsonAtomically(configDestination, savedConfig)" in plot,
      "matching CONFIG.json must be written beside the unincorporated schematic")
 must("plot.savedName == null" in plot
@@ -93,10 +108,10 @@ must("extent - highIndex" in marker_layout and "lowIndex + 1" in marker_layout,
 for token in ("NORTH", "EAST", "SOUTH", "WEST", "duplicate collapse", "bounds validation"):
     must(token in marker_probe, f"cutout marker probe missing {token}")
 
-version = "0.1.74-GridRectangles-Iteration-2"
+version = "R53"
 must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_yml,
-     "Maven and plugin versions must both identify GridRectangles Iteration 2")
-must("<finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>" in pom,
-     "JAR name must retain the iteration number")
+     "Maven and plugin versions must both identify R53")
+must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
+     "JAR name must retain the R53 release number")
 
 print("PASS GridRectangles Iteration 2: context grouping, deterministic iteration order, one-time grass/stone floor assignment, edge-slab cutout extraction and CONFIG preservation")
