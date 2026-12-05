@@ -716,9 +716,9 @@ final class PlotSquaredPlotworld {
 
             // Persist the connected claim and reciprocal merge edges through
             // PlotSquared. HybridGen still paints its regular coordinate grid,
-            // independent of these merge flags, so the internal road blocks are
-            // physically removed later by removeInternalRoads() after the full
-            // base grid has been generated and before schematic pastes begin.
+            // independent of these merge flags, so internal road blocks are
+            // physically removed after the asset footprint chunks are generated
+            // and before schematic pastes begin.
             for (int x = minX; x <= maxX; x++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     Plot cell = area.getPlotAbs(PlotId.of(x, z));
