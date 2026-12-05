@@ -19,9 +19,9 @@ import org.bukkit.generator.WorldInfo;
 /**
  * Flat municipal work-ground for the schematic catalogue.
  *
- * Unused plot pads start as GRASS_BLOCK with three layers of DIRT below them.
- * The plotworld build queue paints every unclaimed street/separator column with
- * STONE_BRICKS while preserving active and future-build plot footprints.
+ * Unused plot pads start as GREEN_CONCRETE with three layers of DIRT below them.
+ * Their plot centres are marked by white-concrete cross-stripes; the plotworld
+ * build queue paints every unclaimed street/separator column with STONE_BRICKS.
  *
  * Underground caves, ore veins and bedrock use Metropolis's normal populators.
  * Plot borders are not part of the generator: the catalogue placement queue
@@ -97,9 +97,10 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // Grass is the default plot surface. The bounded filler queue replaces
-                // every non-plot column with stone bricks for streets and separators.
-                data.setBlock(x, buildHeight, z, Material.GRASS_BLOCK);
+                // Green concrete is the default floor for future-build plots.
+                // The reserved-plot queue overlays a one-block white centre cross.
+                // The bounded filler queue replaces every street/separator column.
+                data.setBlock(x, buildHeight, z, Material.GREEN_CONCRETE);
             }
         }
     }

@@ -319,6 +319,8 @@ public final class CommandMetro implements CommandExecutor {
         private int currentBottomY;
         private List<ChunkSlice> currentSlices;
         private int currentSliceIndex;
+        private List<Long> currentStripeChunks;
+        private int currentStripeIndex;
         private List<Long> currentBorderChunks;
         private int currentBorderIndex;
 
@@ -643,6 +645,7 @@ public final class CommandMetro implements CommandExecutor {
                     + fillerChunkQueue.size() + " separator chunks.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
+            sender.sendMessage("Unused plot floors use green concrete with one-block white centre cross-stripes; streets remain stone bricks.");
             sender.sendMessage("Placement uses fixed 16-block-high paste atoms, batched within a 4 ms server-tick budget; file decoding runs off-thread and progress is logged every 10 seconds.");
         }
 
@@ -929,6 +932,49 @@ public final class CommandMetro implements CommandExecutor {
             }
         }
 
+        /**
+         * Return only the chunks touched by the two one-block centre stripes.
+         * The world generator supplies the green-concrete base; this bounded
+         * queue writes the white markings without repainting whole plot floors.
+         */
+        private List<Long> centerStripeChunks(SchematicPlotLayout.Slot slot) {
+            LinkedHashSet<Long> unique = new LinkedHashSet<>();
+            int centerX = slot.x + slot.width / 2;
+            int centerZ = slot.z + slot.length / 2;
+            for (int z = slot.z; z < slot.z + slot.length; z++) {
+                unique.add(chunkKey(Math.floorDiv(centerX, 16), Math.floorDiv(z, 16)));
+            }
+            for (int x = slot.x; x < slot.x + slot.width; x++) {
+                unique.add(chunkKey(Math.floorDiv(x, 16), Math.floorDiv(centerZ, 16)));
+            }
+            List<Long> result = new ArrayList<>(unique);
+            result.sort(Comparator.comparingInt((Long k) -> (int) (k >> 32))
+                    .thenComparingInt(k -> (int) (long) k));
+            return result;
+        }
+
+        private void paintCenterStripeChunk(SchematicPlotLayout.Slot slot, int chunkX, int chunkZ) {
+            world.getChunkAt(chunkX, chunkZ);
+            int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+            int centerX = slot.x + slot.width / 2;
+            int centerZ = slot.z + slot.length / 2;
+
+            if (Math.floorDiv(centerX, 16) == chunkX) {
+                for (int z = slot.z; z < slot.z + slot.length; z++) {
+                    if (Math.floorDiv(z, 16) == chunkZ) {
+                        world.getBlockAt(centerX, floorY, z).setType(Material.WHITE_CONCRETE, false);
+                    }
+                }
+            }
+            if (Math.floorDiv(centerZ, 16) == chunkZ) {
+                for (int x = slot.x; x < slot.x + slot.width; x++) {
+                    if (Math.floorDiv(x, 16) == chunkX) {
+                        world.getBlockAt(x, floorY, centerZ).setType(Material.WHITE_CONCRETE, false);
+                    }
+                }
+            }
+        }
+
         private List<Long> borderChunks(SchematicPlotLayout.Slot slot) {
             LinkedHashSet<Long> unique = new LinkedHashSet<>();
             int minX = slot.x - 1;
@@ -1010,6 +1056,16 @@ public final class CommandMetro implements CommandExecutor {
 
         private void processReservedPlot() throws Exception {
             currentReserved = reservedPlots.get(reservedIndex);
+            if (currentStripeChunks == null) {
+                currentStripeChunks = centerStripeChunks(currentReserved.slot);
+                currentStripeIndex = 0;
+            }
+            if (currentStripeIndex < currentStripeChunks.size()) {
+                long key = currentStripeChunks.get(currentStripeIndex++);
+                paintCenterStripeChunk(currentReserved.slot, (int) (key >> 32), (int) key);
+                return;
+            }
+
             if (currentBorderChunks == null) {
                 currentBorderChunks = borderChunks(currentReserved.slot);
                 currentBorderIndex = 0;
@@ -1032,6 +1088,8 @@ public final class CommandMetro implements CommandExecutor {
                             + " CHUNKS", currentReserved.slot.width, 1, currentReserved.slot.length, true);
             reservedIndex++;
             currentReserved = null;
+            currentStripeChunks = null;
+            currentStripeIndex = 0;
             currentBorderChunks = null;
             currentBorderIndex = 0;
             if (reservedIndex == reservedPlots.size()) {
