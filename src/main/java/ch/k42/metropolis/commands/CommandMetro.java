@@ -136,8 +136,30 @@ public final class CommandMetro implements CommandExecutor {
                     sender.sendMessage("The saved plotworld exists, but Paper could not load it. Check the server log.");
                 }
             } else {
-                sender.sendMessage("A " + PLOTWORLD_NAME + " folder already exists but its plotworld build is not marked complete. "
-                        + "It was not overwritten, to protect any schematic edits. Back it up and remove that world folder before creating a fresh plotworld.");
+                // A previous build may have been interrupted after the player
+                // already entered the world. Never strand players by demanding
+                // deletion of that folder: load the saved partial world with
+                // the same generator and let them return to inspect their work.
+                if (existing != null && !(existing.getGenerator() instanceof PlotworldChunkGenerator)) {
+                    sender.sendMessage("The existing partial plotworld is loaded with a different generator. It was left untouched; no files were deleted.");
+                    return;
+                }
+                if (existing == null) {
+                    WorldCreator partial = new WorldCreator(PLOTWORLD_NAME);
+                    partial.environment(World.Environment.NORMAL);
+                    partial.generateStructures(false);
+                    partial.generator(new PlotworldChunkGenerator(plugin));
+                    existing = Bukkit.createWorld(partial);
+                }
+                if (existing != null) {
+                    configureWorld(existing);
+                    boolean interrupted = new File(worldFolder, ACTIVE_MARKER).isFile();
+                    sender.sendMessage("The plotworld is incomplete" + (interrupted ? " (an in-progress marker remains)" : " (no completion marker exists)")
+                            + ". Existing edits were preserved. Opening the saved partial world; nothing was deleted and schematic placement was not restarted.");
+                    teleport(sender, existing);
+                } else {
+                    sender.sendMessage("The partial plotworld folder was preserved, but Paper could not load it. Check the server log; do not delete the folder.");
+                }
             }
             return;
         }
