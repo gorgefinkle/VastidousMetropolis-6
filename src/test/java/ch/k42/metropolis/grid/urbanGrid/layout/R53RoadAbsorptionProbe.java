@@ -1,6 +1,8 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.plugin.PluginConfig;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
@@ -8,6 +10,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.logging.Logger;
+import java.lang.reflect.Proxy;
 
 /**
  * Seed-targeted diagnostic for the R53 road/pocket acceptance path.
@@ -44,6 +48,7 @@ public final class R53RoadAbsorptionProbe {
         if (!configFile.isFile()) {
             throw new IllegalStateException("Missing shipped R53 config: " + configFile.getAbsolutePath());
         }
+        installProbeLogger();
         PluginConfig.loadFromFile(YamlConfiguration.loadConfiguration(configFile));
 
         WorldLayout layout = WorldLayouts.forSeed(seed);
@@ -142,6 +147,33 @@ public final class R53RoadAbsorptionProbe {
         if (!domain.solved || domain.unresolvedDryCells > 0) {
             throw new AssertionError("Seeded domain did not reach a clean solved layout: " + domain.failNote);
         }
+    }
+
+
+    /**
+     * PluginConfig emits its ordinary load summary through Bukkit's logger.
+     * The seed probe runs without a live server, so provide only that logger
+     * surface instead of booting Paper or mocking its generation services.
+     */
+    private static void installProbeLogger() {
+        Logger logger = Logger.getLogger("R53RoadAbsorptionProbe");
+        Server server = (Server) Proxy.newProxyInstance(
+                Server.class.getClassLoader(), new Class<?>[]{Server.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getLogger")) return logger;
+                    Class<?> type = method.getReturnType();
+                    if (!type.isPrimitive()) return null;
+                    if (type == boolean.class) return false;
+                    if (type == char.class) return '\\0';
+                    if (type == byte.class) return (byte) 0;
+                    if (type == short.class) return (short) 0;
+                    if (type == int.class) return 0;
+                    if (type == long.class) return 0L;
+                    if (type == float.class) return 0.0f;
+                    if (type == double.class) return 0.0d;
+                    return null;
+                });
+        Bukkit.setServer(server);
     }
 
     private static List<Component> components(WorldLayout.Domain d, WaterField water, int[][] counts) {
