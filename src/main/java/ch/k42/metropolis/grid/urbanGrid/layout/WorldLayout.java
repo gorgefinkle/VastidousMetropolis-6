@@ -753,7 +753,9 @@ public final class WorldLayout {
       int n = 0;
       for (int x = d.minX; x <= d.maxX; x++) {
          for (int z = d.minZ; z <= d.maxZ; z++) {
-            if (d.kind[x - d.minX][z - d.minZ] == ZONE && !(this.zone != null && this.zone.at(x, z))) {
+            int kind = d.kind[x - d.minX][z - d.minZ];
+            if ((kind == ZONE || kind == UNCLAIMED)
+                    && !(this.zone != null && this.zone.at(x, z))) {
                n++;
             }
          }
@@ -794,7 +796,7 @@ public final class WorldLayout {
       // occupies them. Crucially, this does NOT relabel their ZONE status,
       // so the river/ocean/creek painter retains the entire bank profile.
       for (int ix=0;ix<d.kind.length;ix++)for(int iz=0;iz<d.kind[ix].length;iz++) {
-         if(d.kind[ix][iz]!=ZONE)continue;
+         if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
          if(this.zone!=null && this.zone.at(wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
@@ -1045,7 +1047,9 @@ public final class WorldLayout {
 
    /** Is the domain-local chunk ground left over by the carve that only the blocks can take: not water, not in the shore's reach? */
    private boolean isPocket(Domain d, int x, int z) {
-      return x >= 0 && z >= 0 && x < d.kind.length && z < d.kind[0].length && d.kind[x][z] == ZONE
+      if (x < 0 || z < 0 || x >= d.kind.length || z >= d.kind[0].length) return false;
+      int kind = d.kind[x][z];
+      return (kind == ZONE || kind == UNCLAIMED)
               && !(this.zone != null && this.zone.at(d.minX + x, d.minZ + z));
    }
 
@@ -1217,7 +1221,11 @@ public final class WorldLayout {
    }
 
    private static boolean dryPocket(Domain d, Mask water, int x, int z) {
-      return d.kindAt(x, z) == ZONE && (water == null || !water.at(x, z));
+      // d.kindAt() returns UNCLAIMED outside a domain too, so check the
+      // actual rectangle before allowing a default/unassigned cell to merge.
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
+      int kind = d.kindAt(x, z);
+      return (kind == ZONE || kind == UNCLAIMED) && (water == null || !water.at(x, z));
    }
 
    // -------------------------------------------------------------------- landmarks
