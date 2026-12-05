@@ -16,7 +16,9 @@ assert "NORTH_M.schem" not in base_sources
 
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
 assert "Material.BEDROCK" in generator
-assert "Material.GREEN_CONCRETE" in generator and "Material.WHITE_CONCRETE" in generator
+assert "Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
+assert "surfaceMaterial == Material.GRASS_BLOCK" in generator
+assert "Material.GREEN_CONCRETE" not in generator and "Material.WHITE_CONCRETE" not in generator
 assert "default -> Material.STONE_BRICKS" in generator
 assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator

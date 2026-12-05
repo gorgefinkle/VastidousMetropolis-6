@@ -55,9 +55,11 @@ must("processReservedPlot()" in command and "appendUnclaimed(" in command,
 # Every chunk receives its final surface from the complete layout during generation.
 must("buildSurfaceLookup(layout)" in generator and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
      "plot/street materials must be resolved from all slot footprints before chunk generation")
-must("Material.GREEN_CONCRETE" in generator and "Material.WHITE_CONCRETE" in generator
-     and "Material.STONE_BRICKS" in generator,
-     "unused plots must be green with white centre stripes and street cells must be stone brick")
+must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
+     and "surfaceMaterial == Material.GRASS_BLOCK" in generator
+     and "Material.GREEN_CONCRETE" not in generator
+     and "Material.WHITE_CONCRETE" not in generator,
+     "plot footprints must be grass and street cells stone brick from the moment each chunk is generated")
 must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
      "the chunk generator must receive the complete layout before world chunks are generated")
 must("private void processFillerChunk()" in command
@@ -68,8 +70,9 @@ filler_end = command.index("private List<int[]> reservationShapes()", filler_sta
 filler_body = command[filler_start:filler_end]
 must(".setType(" not in filler_body and ".setBlock(" not in filler_body,
      "filler pass must not change any floor blocks after chunk generation")
-must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
-     "white stripes must be generated as final surface blocks, not painted later")
+must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command
+     and "WHITE_CONCRETE" not in generator and "GREEN_CONCRETE" not in generator,
+     "the floor must stay grass on plots; no centre stripe or post-build material pass is permitted")
 must("new CavePopulator(world.getSeed())" in generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
      and "new BedrockFloorPopulator(" in generator,
@@ -228,7 +231,7 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS GridRectangles Iteration 2: type/context groups, stable catalogue iteration, final green/white pad surfaces, stone-brick streets, spacing, future plots and async progress")
+print("PASS GridRectangles Iteration 2: type/context groups, stable catalogue iteration, one-time grass/stone floor assignment, spacing, future plots and async progress")
 
 
 # Claim enlargement is limited to whole 16-block chunk increments and may not
@@ -245,9 +248,9 @@ must("hasPlacedBlocksAboveFloor" in plot_command
      "claim resize must refuse to overwrite any claim with existing construction");
 must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
      "resized claim dimensions must be atomically persisted")
-must("Material.GREEN_CONCRETE" in plot_command and "Material.WHITE_CONCRETE" in plot_command
-     and "Material.RESIN_BRICK_SLAB" in plot_command,
-     "resized unused claims must use green concrete, white centre stripes and the resin-brick border")
+must("Material.GRASS_BLOCK" in plot_command and "Material.RESIN_BRICK_SLAB" in plot_command
+     and "Material.GREEN_CONCRETE" not in plot_command and "Material.WHITE_CONCRETE" not in plot_command,
+     "resized unused claims must restore the grass floor and resin-brick border")
 must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
      and "Material.STONE_BRICKS" in plot_command,
      "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")

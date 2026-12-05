@@ -38,10 +38,11 @@ must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
 must("buildSurfaceLookup(layout)" in generator
      and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
      "generator must precompute final surface masks from all plot slots")
-must("default -> Material.STONE_BRICKS" in generator
-     and "Material.GREEN_CONCRETE" in generator
-     and "Material.WHITE_CONCRETE" in generator,
-     "street, plot and centre-stripe surfaces must be final during generation")
+must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
+     and "surfaceMaterial == Material.GRASS_BLOCK" in generator
+     and "Material.GREEN_CONCRETE" not in generator
+     and "Material.WHITE_CONCRETE" not in generator,
+     "plot footprints must get grass and non-plot street cells stone bricks during chunk generation")
 must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
      "complete plot layout must be supplied to the generator before world creation")
 filler_start = command.index("private void processFillerChunk()")
@@ -51,9 +52,10 @@ must("world.getChunkAt(chunkX, chunkZ)" in filler
      and ".setType(" not in filler and ".setBlock(" not in filler,
      "later street queue may generate chunks but may not repaint floor blocks")
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
-     "centre stripes must not be applied in a later painting stage")
-must("Material.GREEN_CONCRETE" in plot and "Material.WHITE_CONCRETE" in plot,
-     "resizing a claim must restore the same green floor and white centre cross")
+     "there must be no later centre-stripe painting stage")
+must("Material.GRASS_BLOCK" in plot and "Material.RESIN_BRICK_SLAB" in plot
+     and "Material.GREEN_CONCRETE" not in plot and "Material.WHITE_CONCRETE" not in plot,
+     "resizing a claim must restore the same grass floor and resin-brick outline")
 
 must("CUTOUT_MARKER_MATERIAL = Material.POLISHED_BLACKSTONE_BRICK_SLAB" in plot,
      "cutout marker must use a half-slab distinct from the resin plot outline")
@@ -96,4 +98,4 @@ must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_
 must("<finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>" in pom,
      "JAR name must retain the iteration number")
 
-print("PASS GridRectangles Iteration 2: context grouping, deterministic iteration order, one-time green/white/stone floor assignment, edge-slab cutout extraction and CONFIG preservation")
+print("PASS GridRectangles Iteration 2: context grouping, deterministic iteration order, one-time grass/stone floor assignment, edge-slab cutout extraction and CONFIG preservation")

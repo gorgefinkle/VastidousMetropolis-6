@@ -64,14 +64,12 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
      * then performs one map lookup per chunk instead of scanning every plot
      * for every block, and the floor is never rewritten after generation.
      *
-     * 0 = street stone brick, 1 = green plot concrete, 2 = white centre stripe.
+     * 0 = street stone brick, 1 = grass plot floor.
      */
     private static Map<Long, byte[]> buildSurfaceLookup(List<SchematicPlotLayout.Slot> layout) {
         Map<Long, byte[]> result = new HashMap<>();
         if (layout == null || layout.isEmpty()) return result;
         for (SchematicPlotLayout.Slot slot : layout) {
-            int centerX = slot.x + slot.width / 2;
-            int centerZ = slot.z + slot.length / 2;
             for (int x = slot.x; x < slot.x + slot.width; x++) {
                 int chunkX = Math.floorDiv(x, 16);
                 int localX = Math.floorMod(x, 16);
@@ -80,8 +78,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                     int localZ = Math.floorMod(z, 16);
                     long key = chunkKey(chunkX, chunkZ);
                     byte[] cells = result.computeIfAbsent(key, ignored -> new byte[256]);
-                    cells[localX * 16 + localZ] = (byte) (slot.unclaimed
-                            && (x == centerX || z == centerZ) ? 2 : 1);
+                    cells[localX * 16 + localZ] = 1;
                 }
             }
         }
@@ -141,11 +138,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 }
                 byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ));
                 byte material = surface == null ? 0 : surface[x * 16 + z];
-                Material surfaceMaterial = switch (material) {
-                    case 1 -> Material.GREEN_CONCRETE;
-                    case 2 -> Material.WHITE_CONCRETE;
-                    default -> Material.STONE_BRICKS;
-                };
+                Material surfaceMaterial = material == 1
+                        ? Material.GRASS_BLOCK : Material.STONE_BRICKS;
                 data.setBlock(x, buildHeight, z, surfaceMaterial);
             }
         }

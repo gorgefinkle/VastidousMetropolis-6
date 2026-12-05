@@ -145,15 +145,17 @@ must("new PlotworldChunkGenerator(plugin, slots)" in plot_command
      and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
      "plotworld must use the configured Metropolis ground height and pass its complete layout to the chunk generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-must("Material.GREEN_CONCRETE" in plotworld_generator
-     and "Material.WHITE_CONCRETE" in plotworld_generator
-     and "default -> Material.STONE_BRICKS" in plotworld_generator
+must("Material.GRASS_BLOCK" in plotworld_generator
+     and "Material.STONE_BRICKS" in plotworld_generator
+     and "surfaceMaterial == Material.GRASS_BLOCK" in plotworld_generator
+     and "Material.GREEN_CONCRETE" not in plotworld_generator
+     and "Material.WHITE_CONCRETE" not in plotworld_generator
      and "Material.DIRT" in plotworld_generator
      and "Material.STONE" in plotworld_generator
      and "new CavePopulator(world.getSeed())" in plotworld_generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
      and "new BedrockFloorPopulator(" in plotworld_generator,
-     "plotworld must generate green plot pads, white centre stripes, stone-brick streets, dirt/stone strata and normal cave/ore/bedrock populators")
+     "plotworld must generate grass plot pads and stone-brick streets during chunk generation, with dirt/stone strata and normal cave/ore/bedrock populators")
 must("buildSurfaceLookup(layout)" in plotworld_generator
      and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator

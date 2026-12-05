@@ -14,9 +14,9 @@ Each type/context family is packed independently into its own contiguous rectang
 
 ## Surface assignment
 
-The complete slot layout is passed into PlotworldChunkGenerator before the world is created. Each chunk gets its final floor blocks during chunk generation:
+The complete slot layout is passed into PlotworldChunkGenerator before the world is created. Each chunk gets its final floor blocks during chunk generation, with no later repaint:
 
-- Unused plots: green concrete with a one-block white centre cross
+- Plot footprints, including unused future-build lots: grass blocks
 - Streets and separators: stone bricks
 - Plot border: bottom-half resin-brick slab
 

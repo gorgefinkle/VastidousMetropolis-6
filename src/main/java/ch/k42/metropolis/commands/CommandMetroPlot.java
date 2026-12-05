@@ -269,7 +269,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             }
             if (hasPlacedBlocksAboveFloor(world, target)) {
                 resizing.remove(player.getUniqueId());
-                player.sendMessage("Resize rejected: this claim already contains blocks above its green-concrete floor. Resize must happen before building so existing work is never erased.");
+                player.sendMessage("Resize rejected: this claim already contains blocks above its grass floor. Resize must happen before building so existing work is never erased.");
                 return;
             }
 
@@ -308,7 +308,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             List<PlotworldPlotIndex.Plot> updated = new ArrayList<>(plots.size());
             for (PlotworldPlotIndex.Plot plot : plots) updated.add(plot == target ? expanded : plot);
             player.sendMessage("Resizing " + target.sourceName + " by " + chunks
-                    + " chunk(s) toward " + direction + ". The claim index will update after the green pad, white centre stripes and outline are placed.");
+                    + " chunk(s) toward " + direction + ". The claim index will update after the grass pad and resin-brick outline are placed.");
             paintResizedClaim(player, world, target, expanded, updated);
         } catch (Exception failure) {
             resizing.remove(player.getUniqueId());
@@ -397,8 +397,6 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         world.getChunkAt(chunkX, chunkZ);
                         int baseX = chunkX << 4;
                         int baseZ = chunkZ << 4;
-                        int centerX = expanded.minX + expanded.width / 2;
-                        int centerZ = expanded.minZ + expanded.length / 2;
                         for (int dx = 0; dx < 16; dx++) {
                             for (int dz = 0; dz < 16; dz++) {
                                 int x = baseX + dx;
@@ -406,9 +404,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                                 boolean inside = x >= expanded.minX && x < expanded.minX + expanded.width
                                         && z >= expanded.minZ && z < expanded.minZ + expanded.length;
                                 if (inside) {
-                                    Material padMaterial = x == centerX || z == centerZ
-                                            ? Material.WHITE_CONCRETE : Material.GREEN_CONCRETE;
-                                    world.getBlockAt(x, floorY, z).setType(padMaterial, false);
+                                    world.getBlockAt(x, floorY, z).setType(Material.GRASS_BLOCK, false);
                                     world.getBlockAt(x, outlineY, z).setType(Material.AIR, false);
                                 } else if (isOutlineCell(expanded, x, z)) {
                                     world.getBlockAt(x, outlineY, z).setBlockData(outline, false);
@@ -438,7 +434,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     updateOpenLotLabel(world, expanded);
                     resizing.remove(player.getUniqueId());
                     player.sendMessage("Claim resized to " + (expanded.width / 16.0) + "×"
-                            + (expanded.length / 16.0) + " chunks. The unused claim has a green-concrete floor with white centre cross-stripes.");
+                            + (expanded.length / 16.0) + " chunks. The unused claim has a grass floor.");
                     player.sendMessage("You can now build inside the updated WorldEdit selection.");
                     cancel();
                 } catch (Exception failure) {
