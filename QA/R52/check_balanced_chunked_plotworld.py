@@ -98,8 +98,10 @@ for token in ("pack(requests)", "family-a", "chunk grid",
 init_start = command.index("private void initializeWorldAndLayout(List")
 init_end = command.index("private void registerFloorFootprint", init_start)
 init_body = command[init_start:init_end]
-must("teleport(sender, world)" not in init_body,
-     "player must not be teleported into the world while it is still an empty stone-brick floor")
+must("if (forceTeleport)" in init_body
+     and init_body.index("this.worldReady = true") < init_body.index("if (forceTeleport)")
+     and "teleport(sender, world)" in init_body,
+     "optional -f teleport must occur only after world creation and reserved-lot spawn setup")
 finish_start = command.index("private void finish()")
 finish_body = command[finish_start:]
 must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
