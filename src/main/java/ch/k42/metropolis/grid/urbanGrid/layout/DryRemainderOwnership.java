@@ -20,12 +20,20 @@ final class DryRemainderOwnership {
         Result result = new Result();
         for (int i = 0; i < domain.kind.length; i++) {
             for (int j = 0; j < domain.kind[i].length; j++) {
-                if (domain.kind[i][j] != WorldLayout.ZONE) continue;
+                if (domain.kind[i][j] != WorldLayout.ZONE && domain.kind[i][j] != WorldLayout.UNCLAIMED) continue;
                 int x = domain.minX + i, z = domain.minZ + j;
                 // Actual water and the renderer's own bank/shore remain ZONE.
-                // Only dry remainders reach the forest handoff.
-                if (shore != null && shore.at(x,z)) continue;
-                if (prepared.owns(x,z)) { result.shore++; continue; }
+                // Only dry ZONE and in-domain UNCLAIMED remainders reach the forest handoff.
+                if (shore != null && shore.at(x,z)) {
+                    domain.kind[i][j] = WorldLayout.ZONE;
+                    result.shore++;
+                    continue;
+                }
+                if (prepared.owns(x,z)) {
+                    domain.kind[i][j] = WorldLayout.ZONE;
+                    result.shore++;
+                    continue;
+                }
 
                 boolean stillNeedsUrbanOwnership =
                         (domain.shoreRoad != null && domain.shoreRoad[i][j])
