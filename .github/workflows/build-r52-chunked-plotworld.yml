@@ -1,4 +1,4 @@
-name: Metropolis R52.2 Chunk-Aligned Filled Plots
+name: Metropolis Plotworld — Chunk Alignment and Live Progress
 
 on:
   push:
@@ -29,21 +29,21 @@ jobs:
         run: python3 QA/R50/check_plotworld_hardening.py
       - name: R51 physical sign and plot-editing source audit
         run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
-      - name: R52.2 plotworld placement and spawn audit
+      - name: Plotworld placement, stable name and progress audit
         run: python3 QA/R52/check_balanced_chunked_plotworld.py
-      - name: R52.2 context-grouped layout probe
+      - name: Plotworld context-grouped layout probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
       - name: Assemble versioned source archive
         run: |
-          zip -qr Metropolis_R52_2_Chunk_Aligned_Filled_Plots_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+          zip -qr Metropolis_Plotworld_Progress_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
       - name: Assemble exact two-file development package
         run: |
           mkdir -p package
-          cp target/Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV.jar package/Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV.jar
+          cp target/Metropolis_Plotworld_Progress_DEV.jar package/Metropolis_Plotworld_Progress_DEV.jar
           cp Metropolis_R52_2_Chunk_Aligned_Filled_Plots_SOURCE.zip package/
-          (cd package && zip -q ../Metropolis_R52_2_Chunk_Aligned_Filled_Plots_PACKAGE.zip ./*)
+          (cd package && zip -q ../Metropolis_Plotworld_Progress_PACKAGE.zip ./*)
           unzip -t Metropolis_R52_2_Chunk_Aligned_Filled_Plots_PACKAGE.zip
-      - name: Upload R52.2 chunk-aligned filled-plots candidate
+      - name: Upload plotworld progress candidate
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_R52_2_Chunk_Aligned_Filled_Plots
