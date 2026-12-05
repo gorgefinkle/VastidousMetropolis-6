@@ -264,6 +264,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 player.sendMessage("The selected region is not an indexed unused future-build claim. Stand in the lot and run /metroplot select first.");
                 return;
             }
+            if (hasPlacedBlocksAboveFloor(world, target)) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("Resize rejected: this claim already contains blocks above its grass floor. Resize must happen before building so existing work is never erased.");
+                return;
+            }
 
             int delta = Math.multiplyExact(chunks, 16);
             int minX = target.minX;
@@ -307,6 +312,21 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("Could not resize this claim: " + failure.getMessage());
             plugin.getLogger().warning("Plot claim resize failed for " + player.getName() + ": " + failure);
         }
+    }
+
+    private static boolean hasPlacedBlocksAboveFloor(World world, PlotworldPlotIndex.Plot plot) {
+        int floorY = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
+                world.getMaxHeight() - 2);
+        int minX = plot.minX;
+        int maxX = plot.minX + plot.width;
+        int minZ = plot.minZ;
+        int maxZ = plot.minZ + plot.length;
+        for (int x = minX; x < maxX; x++) {
+            for (int z = minZ; z < maxZ; z++) {
+                if (world.getHighestBlockYAt(x, z) > floorY) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hasOneChunkStreetClearance(PlotworldPlotIndex.Plot a,
