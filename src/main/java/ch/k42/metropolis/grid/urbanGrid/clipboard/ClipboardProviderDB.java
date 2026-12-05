@@ -1,5 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.clipboard;
 
+import ch.k42.metropolis.commands.PlotworldContextPriority;
 import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.Direction;
