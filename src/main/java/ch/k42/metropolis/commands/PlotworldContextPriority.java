@@ -32,8 +32,9 @@ public final class PlotworldContextPriority {
         return switch (context) {
             case HIGHRISE -> 0;
             case MIDRISE -> 1;
-            case LOWRISE -> 2;
-            case RESIDENTIAL, DENSERESIDENTIAL -> 3;
+            case INDUSTRIAL -> 2;
+            case LOWRISE -> 3;
+            case RESIDENTIAL, DENSERESIDENTIAL -> 4;
             default -> 100 + context.ordinal();
         };
     }
