@@ -156,9 +156,15 @@ dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryR
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 must("growAcrossDryPocket" in world_layout and "for (int amount = remaining; amount >= 1; amount--)" in world_layout,
      "absorption must test complete multi-chunk dry strips atomically, not only a one-chunk row")
+must("(kind == ZONE || kind == UNCLAIMED)" in world_layout and "!d.owned[x][z]" in world_layout,
+     "dry ZONE and unclaimed cells may be absorbed only when they belong to this exact domain")
+must("final boolean[][] owned" in world_layout and "d.owned[x - d.minX][z - d.minZ] = true" in world_layout,
+     "domain masks must exclude bounding-box cells owned by neighboring domains")
 must("auditCompletedCoverage(d, shore, remainder.unresolved)" in world_layout,
      "forest fallback must not hide an unresolved block/road frame from planner failure accounting")
-must("domain.kind[i][j] = WorldLayout.NATURAL" in dry_remainder
+must("!domain.owned[i][j]" in dry_remainder
+     and "domain.kind[i][j] != WorldLayout.UNCLAIMED" in dry_remainder
+     and "domain.kind[i][j] = WorldLayout.NATURAL" in dry_remainder
      and "result.unresolved++" in dry_remainder,
      "every dry remainder must become FOREST while incomplete urban ownership remains auditable")
 must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_grid
