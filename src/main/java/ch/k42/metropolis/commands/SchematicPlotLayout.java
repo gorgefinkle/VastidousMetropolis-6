@@ -160,6 +160,9 @@ public final class SchematicPlotLayout {
                 Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
         int activeMaxX = maxX;
         int activeMaxZ = groupOffsetZ;
+        // Reserved-plot vacancy/expansion stages update the overall maximum
+        // extent after all populated type/context bands have been placed.
+        int maxZ = activeMaxZ;
 
         emptyTemplates.sort(Comparator
                 .comparingLong((Request r) ->
