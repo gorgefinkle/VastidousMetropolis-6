@@ -523,12 +523,6 @@ final class PlotSquaredPlotworld {
 
 
     /**
-     * Verify both outer faces of PlotSquared's final base plot after all
-     * merged-claim road strips have been removed. This catches a missing P2
-     * wrapper at the finite grid boundary rather than checking only an
-     * interior plot wall.
-     */
-    /**
      * Verify the R58 substrate contract before placement begins:
      * - an ordinary spawn plot has real dirt over stone;
      * - a road has no substrate underneath its stone-brick surface;
@@ -576,6 +570,11 @@ final class PlotSquaredPlotworld {
         }
     }
 
+    /**
+     * Verify both outer faces of PlotSquared's finite base plot after the
+     * prepared boundary chunks have been generated. This catches a missing
+     * smooth-stone wrapper rather than checking only an interior plot wall.
+     */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
             throw new IOException("PlotSquared area is unavailable during outer-wrapper verification.");
