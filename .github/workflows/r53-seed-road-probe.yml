@@ -23,3 +23,5 @@ jobs:
           java -cp "target/test-classes:target/classes:$(cat target/test-classpath.txt)" \
             ch.k42.metropolis.grid.urbanGrid.layout.R53RoadAbsorptionProbe \
             4199295574049237295 -29 -190
+          java -cp "target/test-classes:target/classes:$(cat target/test-classpath.txt)" \
+            ch.k42.metropolis.grid.urbanGrid.layout.HighwayFrontageGapAbsorptionProbe
