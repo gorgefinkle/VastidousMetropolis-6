@@ -80,9 +80,9 @@ public final class SchematicPlotLayoutProbe {
         }
         require(overflowRejected, "legacy coordinate overflow is rejected");
 
-        // BUILD schematics form district bands, with members of the same
-        // CONFIG variant family kept together. FILLER, ROAD and HIGHWAY each
-        // stay whole as one category group, regardless of their context tags.
+        // BUILD districts are separate side-by-side columns. CONFIG variants
+        // form compact clusters inside their district; FILLER, ROAD and
+        // HIGHWAY each get their own additional column.
         List<SchematicPlotLayout.Request> requests = List.of(
                 new SchematicPlotLayout.Request("filler-b", "family-b", ContextType.RESIDENTIAL,
                         SchematicType.FILLER, 16, 20, 16, false, 3),
@@ -131,8 +131,12 @@ public final class SchematicPlotLayoutProbe {
         require(packed.get(5).request.context == ContextType.OCEAN
                         && packed.get(5).request.stableKey.equals("build-ocean-boat"),
                 "OCEAN builds remain in their own district group");
-        assertMajorGroupBands(packed, activeCount, "fixture");
+        assertMajorGroupColumns(packed, activeCount, "fixture");
         assertVariantFamiliesContiguous(packed, activeCount, "fixture");
+        require(packed.get(0).x < packed.get(6).x
+                        && packed.get(6).x < packed.get(8).x
+                        && packed.get(8).x < packed.get(10).x,
+                "BUILD districts, FILLER, ROAD and HIGHWAY must occupy separate columns across the world");
 
         int emptyCount = 0;
         int minX = Integer.MAX_VALUE;
@@ -164,8 +168,8 @@ public final class SchematicPlotLayoutProbe {
         require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
                 "the final populated-plus-empty layout is centered on whole chunk coordinates");
 
-        // Future lots form their own group after all populated district and
-        // support-category groups, rather than filling gaps inside those groups.
+        // Future lots form their own final column after populated district
+        // and support-category columns, rather than filling their gaps.
         List<SchematicPlotLayout.Request> vacancyRequests = List.of(
                 new SchematicPlotLayout.Request("a-thin-tall", "a-family", ContextType.RESIDENTIAL,
                         16, 20, 80, false),
@@ -177,15 +181,15 @@ public final class SchematicPlotLayoutProbe {
         SchematicPlotLayout.Slot pocket = vacancyPacked.stream()
                 .filter(slot -> slot.unclaimed).findFirst().orElseThrow();
         int populatedEnd = vacancyPacked.stream().filter(slot -> !slot.unclaimed)
-                .mapToInt(slot -> slot.z + slot.length + 18)
+                .mapToInt(slot -> slot.x + slot.width + 1)
                 .max().orElseThrow();
-        require(pocket.z - 1 - populatedEnd >= SchematicPlotLayout.GROUP_GAP_CHUNKS * 16 - 1,
-                "unclaimed plots must remain in a separate group beyond the populated district");
+        require(pocket.x - 1 - populatedEnd >= SchematicPlotLayout.GROUP_GAP_CHUNKS * 16 - 1,
+                "unclaimed plots must remain in a separate final column beyond populated districts");
         require(pocket.width > 0 && pocket.length > 0,
                 "isolated empty lots retain valid block-space footprints");
 
         testNegotiatedGridStress();
-        System.out.println("PASS GridRectangles Iteration 2: exact rectangles, district/category groups, clustered CONFIG variants and three-chunk group buffers");
+        System.out.println("PASS GridRectangles Iteration 2: full rectangular world, separate district/category columns, clustered CONFIG variants and three-chunk group buffers");
         System.out.println("PASS GridRectangles Iteration 2: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
@@ -243,7 +247,7 @@ public final class SchematicPlotLayoutProbe {
             for (int i = expected.size(); i < slots.size(); i++) {
                 require(slots.get(i).unclaimed, "all stress future-build plots follow every populated schematic");
             }
-            assertMajorGroupBands(slots, expected.size(), "stress seed=" + seed);
+            assertMajorGroupColumns(slots, expected.size(), "stress seed=" + seed);
             assertVariantFamiliesContiguous(slots, expected.size(), "stress seed=" + seed);
 
             for (int i = 0; i < slots.size(); i++) {
@@ -266,23 +270,22 @@ public final class SchematicPlotLayoutProbe {
     }
 
     /**
-     * Each BUILD context and each non-BUILD schematic type occupies its own
-     * major Z band, with a deliberate three-chunk buffer to the next group.
+     * Each BUILD district and each non-BUILD category occupies its own X
+     * column. The column ranges must be ordered and separated by three chunks.
      */
-    private static void assertMajorGroupBands(List<SchematicPlotLayout.Slot> slots,
-                                              int activeCount, String label) {
+    private static void assertMajorGroupColumns(List<SchematicPlotLayout.Slot> slots,
+                                                int activeCount, String label) {
         Map<String, int[]> bounds = new LinkedHashMap<>();
         for (int i = 0; i < activeCount; i++) {
             SchematicPlotLayout.Slot slot = slots.get(i);
             String key = majorGroupKey(slot.request);
-            int minZ = slot.z - SchematicPlotLayout.BORDER_BLOCKS;
-            int maxZ = slot.z + slot.length + SchematicPlotLayout.BORDER_BLOCKS
-                    + SchematicPlotLayout.GAP_BLOCKS;
+            int minX = slot.x - SchematicPlotLayout.BORDER_BLOCKS;
+            int maxX = slot.x + slot.width + SchematicPlotLayout.BORDER_BLOCKS;
             int[] range = bounds.get(key);
-            if (range == null) bounds.put(key, new int[]{minZ, maxZ});
+            if (range == null) bounds.put(key, new int[]{minX, maxX});
             else {
-                range[0] = Math.min(range[0], minZ);
-                range[1] = Math.max(range[1], maxZ);
+                range[0] = Math.min(range[0], minX);
+                range[1] = Math.max(range[1], maxX);
             }
         }
 
@@ -291,7 +294,7 @@ public final class SchematicPlotLayoutProbe {
             int[] range = entry.getValue();
             if (previousEnd != Integer.MIN_VALUE) {
                 require(range[0] - previousEnd >= SchematicPlotLayout.GROUP_GAP_CHUNKS * 16 - 1,
-                        label + " groups do not have the required clear buffer: " + entry.getKey());
+                        label + " major groups are not separate side-by-side columns: " + entry.getKey());
             }
             previousEnd = range[1];
         }
