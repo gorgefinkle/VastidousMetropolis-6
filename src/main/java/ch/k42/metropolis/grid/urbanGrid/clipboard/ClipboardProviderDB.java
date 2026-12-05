@@ -112,126 +112,79 @@ public class ClipboardProviderDB implements ClipboardProvider {
    }
 
    /**
-    * PlotWorld is built from every retained original import snapshot, not the
-    * persistent directional cache. This mirrors the cache library's
-    * content-addressed identity: equal original schematic bytes map to one
-    * catalogue entry, while distinct revisions remain distinct assets.
+    * PlotWorld uses exactly the completed import folder named "Import" under
+    * plugins/Metropolis/done. It must not read the active import/ folder, any
+    * timestamped Import-* archive, or merge multiple import generations.
     */
    @Override
    public List<SchematicSource> getInitialSchematicSources() {
-      List<File> snapshots = listOriginalSourceSnapshots();
-      if (snapshots.isEmpty()) {
-         throw new IllegalStateException("No original .schem files were found in plugins/Metropolis/import or done.");
+      File sourceRoot = findCompletedImportFolder();
+      List<File> schematics = listOriginalSchematics(sourceRoot);
+      if (schematics.isEmpty()) {
+         throw new IllegalStateException("No original .schem files were found in the required completed import folder: "
+                 + sourceRoot.getAbsolutePath());
       }
 
-      Map<String, SchematicSource> sourceByHash = new LinkedHashMap<>();
-      Map<String, String> sortNameByHash = new HashMap<>();
-      for (File snapshot : snapshots) {
-         List<File> schematics = listOriginalSchematics(snapshot);
-         if (schematics.isEmpty()) continue;
-
-         // Build a separate config index for each completed import snapshot.
-         // This prevents same-named assets from different imports from
-         // accidentally inheriting another snapshot's JSON metadata.
-         Map<String, ConfigBinding> configByName = new HashMap<>();
-         for (File jsonFile : listJsonFiles(snapshot)) {
-            SchematicConfig config = SchematicConfig.fromFile(jsonFile);
-            if (config == null) continue;
-            ConfigBinding binding = new ConfigBinding(jsonFile, config);
-            if (!"CONFIG.json".equalsIgnoreCase(jsonFile.getName())) {
-               registerConfigAlias(configByName, jsonFile.getName(), binding);
-            }
-            for (String declared : config.getSchematics()) {
-               if (declared == null || declared.isBlank()) continue;
-               registerConfigAlias(configByName, declared, binding);
-               registerConfigAlias(configByName, new File(declared).getName(), binding);
-            }
+      Map<String, ConfigBinding> configByName = new HashMap<>();
+      for (File jsonFile : listJsonFiles(sourceRoot)) {
+         SchematicConfig config = SchematicConfig.fromFile(jsonFile);
+         if (config == null) continue;
+         ConfigBinding binding = new ConfigBinding(jsonFile, config);
+         if (!"CONFIG.json".equalsIgnoreCase(jsonFile.getName())) {
+            registerConfigAlias(configByName, jsonFile.getName(), binding);
          }
-
-         for (File schematic : schematics) {
-            ConfigBinding binding = resolveSourceConfig(schematic, configByName);
-            if (binding == null) {
-               throw new IllegalStateException("No original JSON config maps to schematic '" + schematic.getName()
-                       + "' in completed import snapshot " + snapshot.getAbsolutePath()
-                       + ". PlotWorld requires the original pre-rotation schematic and its owning config.");
-            }
-            String hash = sourceContentHash(schematic);
-            SchematicSource existing = sourceByHash.get(hash);
-            if (existing != null && !existing.originalFileName().equals(schematic.getName())) {
-               throw new IllegalStateException("Different original schematic filenames share content hash " + hash
-                       + ": " + existing.originalFileName() + " and " + schematic.getName()
-                       + ". Refusing to collapse two differently named source assets.");
-            }
-
-            // A later completed snapshot may intentionally revise the config
-            // for identical schematic bytes. Keep the latest exact original
-            // config while retaining a single catalogue entry for that content.
-            sourceByHash.put(hash, new SchematicSource(schematic, binding.file));
-            String displayName = binding.config.getBuildName();
-            if (displayName == null || displayName.isBlank()) displayName = schematic.getName();
-            sortNameByHash.put(hash, displayName.toLowerCase(java.util.Locale.ROOT));
+         for (String declared : config.getSchematics()) {
+            if (declared == null || declared.isBlank()) continue;
+            registerConfigAlias(configByName, declared, binding);
+            registerConfigAlias(configByName, new File(declared).getName(), binding);
          }
       }
 
-      if (sourceByHash.isEmpty()) {
-         throw new IllegalStateException("No original .schem files were discovered in the retained import snapshots.");
+      List<SchematicSource> result = new ArrayList<>(schematics.size());
+      Map<SchematicSource, String> sortNames = new HashMap<>();
+      for (File schematic : schematics) {
+         ConfigBinding binding = resolveSourceConfig(schematic, configByName);
+         if (binding == null) {
+            throw new IllegalStateException("No original JSON config maps to schematic '" + schematic.getName()
+                    + "' in " + sourceRoot.getAbsolutePath()
+                    + ". PlotWorld requires each original pre-rotation schematic and its owning config.");
+         }
+         SchematicSource source = new SchematicSource(schematic, binding.file);
+         String displayName = binding.config.getBuildName();
+         if (displayName == null || displayName.isBlank()) displayName = schematic.getName();
+         result.add(source);
+         sortNames.put(source, displayName.toLowerCase(java.util.Locale.ROOT));
       }
 
-      List<Map.Entry<String, SchematicSource>> ordered = new ArrayList<>(sourceByHash.entrySet());
-      ordered.sort(Comparator
-              .comparing((Map.Entry<String, SchematicSource> entry) -> sortNameByHash.get(entry.getKey()))
-              .thenComparing(entry -> entry.getValue().originalFileName().toLowerCase(java.util.Locale.ROOT))
-              .thenComparing(Map.Entry::getKey));
-      List<SchematicSource> result = ordered.stream().map(Map.Entry::getValue).toList();
-      Minions.i("PlotWorld discovered " + result.size() + " original pre-rotation schematics across "
-              + snapshots.size() + " retained import snapshot(s); no plugins/Metropolis/cache files were read.");
+      result.sort(Comparator.comparing((SchematicSource source) -> sortNames.get(source))
+              .thenComparing(source -> source.originalFileName().toLowerCase(java.util.Locale.ROOT))
+              .thenComparing(source -> source.schematicFile().getAbsolutePath()));
+      Minions.i("PlotWorld discovered " + result.size() + " original pre-rotation schematics and source configs "
+              + "from the single completed folder " + sourceRoot.getAbsolutePath()
+              + "; no cache or other import folders were consulted.");
       return List.copyOf(result);
    }
 
-   /**
-    * Preserve the same accumulated source inventory as the ordinary cache
-    * loader. Each import folder is retained under done/import or done/import-
-    * <timestamp>; all non-empty snapshots participate. A still-populated
-    * import/ folder is included last because it represents the newest set if
-    * Windows prevented the importer from moving it.
-    */
-   private static List<File> listOriginalSourceSnapshots() {
-      List<File> snapshots = new ArrayList<>();
+   private static File findCompletedImportFolder() {
       File doneRoot = new File("plugins/Metropolis/done");
       File[] folders = doneRoot.listFiles(File::isDirectory);
-      if (folders != null) {
-         java.util.Arrays.stream(folders)
-                 .filter(folder -> folder.getName().equalsIgnoreCase("import")
-                         || folder.getName().toLowerCase(java.util.Locale.ROOT).startsWith("import-"))
-                 .filter(folder -> !listOriginalSchematics(folder).isEmpty())
-                 .sorted(Comparator.comparingLong(ClipboardProviderDB::snapshotOrder)
-                         .thenComparing(File::getName))
-                 .forEach(snapshots::add);
+      if (folders == null) {
+         throw new IllegalStateException("The required completed import folder is unavailable: "
+                 + new File(doneRoot, "Import").getAbsolutePath());
       }
-
-      // Also accept a manually arranged done/ root, but only when it has no
-      // named import snapshots to prevent recursively double-counting them.
-      if (snapshots.isEmpty() && !listOriginalSchematics(doneRoot).isEmpty()) {
-         snapshots.add(doneRoot);
+      List<File> matches = java.util.Arrays.stream(folders)
+              .filter(folder -> folder.getName().equalsIgnoreCase("Import"))
+              .toList();
+      if (matches.size() != 1) {
+         throw new IllegalStateException("PlotWorld reads only plugins/Metropolis/done/Import. Found "
+                 + matches.size() + " folders with that exact name; no cache, active import/, or Import-* "
+                 + "fallback will be used.");
       }
-
-      File importRoot = new File("plugins/Metropolis/import");
-      if (!listOriginalSchematics(importRoot).isEmpty()) {
-         snapshots.add(importRoot);
+      File sourceRoot = matches.get(0);
+      if (!sourceRoot.isDirectory() || !sourceRoot.canRead()) {
+         throw new IllegalStateException("The required completed import folder is not readable: " + sourceRoot);
       }
-      return List.copyOf(snapshots);
-   }
-
-   private static long snapshotOrder(File folder) {
-      String name = folder.getName();
-      if (name.regionMatches(true, 0, "import-", 0, 7)) {
-         try {
-            return Long.parseLong(name.substring(7));
-         } catch (NumberFormatException ignored) {
-            // A manually named import-* folder falls back to its filesystem timestamp.
-         }
-      }
-      return folder.lastModified();
+      return sourceRoot;
    }
 
    private static List<File> listOriginalSchematics(File root) {
