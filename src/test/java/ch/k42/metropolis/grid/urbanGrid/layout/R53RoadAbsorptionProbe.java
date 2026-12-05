@@ -74,7 +74,7 @@ public final class R53RoadAbsorptionProbe {
 
         int[][] counts = new int[6][1];
         List<Component> dryComponents = components(domain, water, counts);
-        dryComponents.sort(Comparator.comparingInt(Component::distanceTo).reversed());
+        dryComponents.sort(Comparator.comparingInt(c -> c.distanceTo(centerX, centerZ)));
         int nearMinX = centerX - 48, nearMaxX = centerX + 48;
         int nearMinZ = centerZ - 48, nearMaxZ = centerZ + 48;
         List<Component> relevant = new ArrayList<>();
