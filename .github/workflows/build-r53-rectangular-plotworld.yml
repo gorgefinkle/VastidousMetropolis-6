@@ -1,5 +1,5 @@
 name: Metropolis R53 — Negotiated Rectangular Plot Grid
-# R53 exact 16-block streets, grass claim pads, chunk-only claim resizing, and safe partial-world return (audited)
+# R53 exact 16-block streets, grass claim pads, chunk-only claim resizing, and safe partial-world return (audited with resize street halo)
 
 on:
   push:
