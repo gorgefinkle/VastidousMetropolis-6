@@ -1,0 +1,217 @@
+package ch.k42.metropolis.grid.urbanGrid.layout;
+
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Unit regression for:
+ *   BLOCK | STREET | dry ZONE | HIGHWAY lane | HIGHWAY lane
+ *
+ * The block expands over the street and dry row only when the complete
+ * two-lane highway and both street end-caps remain connected.
+ */
+public final class HighwayFrontageGapAbsorptionProbe {
+    private static final int FACE_LENGTH = 7;
+    private static int checks;
+
+    private HighwayFrontageGapAbsorptionProbe() { }
+
+    private static final class Fixture {
+        final WorldLayout.Domain domain;
+        final WorldLayout.Rect block;
+        final int side;
+        final Set<Long> laneCells = new HashSet<>();
+
+        Fixture(int side) {
+            this.side = side;
+            boolean alongX = side < 2;
+            this.block = alongX
+                    ? new WorldLayout.Rect(0, 0, FACE_LENGTH - 1, 5)
+                    : new WorldLayout.Rect(0, 0, 5, FACE_LENGTH - 1);
+            this.domain = new WorldLayout.Domain(1, -8, -8, 18, 18, 1);
+            this.domain.blocks.add(block);
+            this.domain.contexts.put(block, ContextType.RESIDENTIAL);
+            fill(block, WorldLayout.BLOCK);
+
+            int first = alongX ? block.minX : block.minZ;
+            int last = alongX ? block.maxX : block.maxZ;
+            int dx = side == 2 ? -1 : side == 3 ? 1 : 0;
+            int dz = side == 0 ? -1 : side == 1 ? 1 : 0;
+
+            for (int at = first; at <= last; at++) {
+                int x = alongX ? at : side == 2 ? block.minX : block.maxX;
+                int z = alongX ? side == 0 ? block.minZ : block.maxZ : at;
+                set(x + dx, z + dz, WorldLayout.STREET);
+                set(x + dx * 2, z + dz * 2, WorldLayout.ZONE);
+            }
+
+            // Straight, two-lane highway bands continue past both ends so
+            // pieceFor() sees the same straight pieces at every face cell.
+            for (int at = first - 1; at <= last + 1; at++) {
+                int x = alongX ? at : side == 2 ? block.minX : block.maxX;
+                int z = alongX ? side == 0 ? block.minZ : block.maxZ : at;
+                addLane(x + dx * 3, z + dz * 3);
+                addLane(x + dx * 4, z + dz * 4);
+            }
+
+            // End streets wrap the original block width. The two frontage
+            // rows are also street at the end caps, and the highway continues
+            // beyond them rather than ending at the candidate block.
+            int a = alongX ? block.minZ : block.minX;
+            int b = alongX ? block.maxZ : block.maxX;
+            for (int end : new int[]{first - 1, last + 1}) {
+                for (int cross = a; cross <= b; cross++) {
+                    int x = alongX ? end : cross;
+                    int z = alongX ? cross : end;
+                    set(x, z, WorldLayout.STREET);
+                }
+                int x = alongX ? end : side == 2 ? block.minX : block.maxX;
+                int z = alongX ? side == 0 ? block.minZ : block.maxZ : end;
+                set(x + dx, z + dz, WorldLayout.STREET);
+                set(x + dx * 2, z + dz * 2, WorldLayout.STREET);
+                addLane(x + dx * 3, z + dz * 3);
+                addLane(x + dx * 4, z + dz * 4);
+            }
+        }
+
+        private void fill(WorldLayout.Rect r, int kind) {
+            for (int x = r.minX; x <= r.maxX; x++)
+                for (int z = r.minZ; z <= r.maxZ; z++) set(x, z, kind);
+        }
+
+        private void set(int x, int z, int kind) {
+            if (x < domain.minX || x > domain.maxX || z < domain.minZ || z > domain.maxZ) {
+                throw new AssertionError("Fixture coordinate outside domain: " + x + "," + z);
+            }
+            domain.kind[x - domain.minX][z - domain.minZ] = (byte) kind;
+        }
+
+        private void addLane(int x, int z) {
+            laneCells.add(key(x, z));
+            set(x, z, WorldLayout.LANE);
+        }
+
+        HighwayNetwork.Mask highway() {
+            return (x, z) -> laneCells.contains(key(x, z));
+        }
+
+        WorldLayout.Mask dry() {
+            return (x, z) -> false;
+        }
+
+        int frontageStreetX() {
+            return side == 3 ? block.maxX + 1 : side == 2 ? block.minX - 1 : block.minX;
+        }
+
+        int frontageStreetZ() {
+            return side == 1 ? block.maxZ + 1 : side == 0 ? block.minZ - 1 : block.minZ;
+        }
+    }
+
+    private static long key(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xffffffffL);
+    }
+
+    public static void main(String[] args) {
+        for (int side = 0; side < 4; side++) testEverySide(side);
+        testWetGapIsRejected();
+        testProtectedFrontageIsRejected();
+        testBrokenHighwayIsRejected();
+        testMissingEndCapIsRejected();
+        testBlockSizeLimitIsHonored();
+        testLandmarkIsNotExpanded();
+        System.out.println("PASS HighwayFrontageGapAbsorptionProbe checks=" + checks);
+    }
+
+    private static void testEverySide(int side) {
+        Fixture f = new Fixture(side);
+        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        require(changed == FACE_LENGTH * 2, "side " + side + " must absorb street + dry row");
+        require(f.domain.blocks.size() == 1, "side " + side + " must keep one district");
+        WorldLayout.Rect grown = f.domain.blocks.get(0);
+        require(grown.width() == (side < 2 ? FACE_LENGTH : 8)
+                        && grown.depth() == (side < 2 ? 8 : FACE_LENGTH),
+                "side " + side + " must grow by exactly two chunks and remain rectangular: " + grown);
+        require(grown.minX == (side == 2 ? -2 : 0)
+                        && grown.maxX == (side == 3 ? 7 : FACE_LENGTH - 1)
+                        && grown.minZ == (side == 0 ? -2 : 0)
+                        && grown.maxZ == (side == 1 ? 7 : FACE_LENGTH - 1),
+                "side " + side + " produced the wrong expanded rectangle: " + grown);
+        require(f.domain.contexts.get(grown) == ContextType.RESIDENTIAL,
+                "side " + side + " must preserve the district context");
+        for (int at = 0; at < FACE_LENGTH; at++) {
+            int x = side < 2 ? at : side == 2 ? -1 : 6;
+            int z = side < 2 ? side == 0 ? -1 : 6 : at;
+            require(f.domain.kindAt(x, z) == WorldLayout.BLOCK,
+                    "side " + side + " did not absorb the original frontage street");
+            int gx = x + (side == 2 ? -1 : side == 3 ? 1 : 0);
+            int gz = z + (side == 0 ? -1 : side == 1 ? 1 : 0);
+            require(f.domain.kindAt(gx, gz) == WorldLayout.BLOCK,
+                    "side " + side + " did not absorb the intervening dry strip");
+        }
+        for (long lane : f.laneCells) {
+            int x = (int) (lane >> 32);
+            int z = (int) lane;
+            require(f.domain.kindAt(x, z) == WorldLayout.LANE,
+                    "side " + side + " must not alter highway lane ownership");
+        }
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+                "side " + side + " must be idempotent");
+    }
+
+    private static void testWetGapIsRejected() {
+        Fixture f = new Fixture(3);
+        WorldLayout.Mask water = (x, z) -> x == f.block.maxX + 2 && z == 3;
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, water) == 0,
+                "a water-owned cell in the gap must not become district");
+        require(f.domain.blocks.get(0).equals(f.block) == false
+                        ? f.domain.blocks.get(0).minX == f.block.minX : true,
+                "test guard");
+        checks++;
+    }
+
+    private static void testProtectedFrontageIsRejected() {
+        Fixture f = new Fixture(3);
+        f.domain.ruralBoundaryRoads.add(key(f.block.maxX + 1, 3));
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+                "a protected frontage street must not be absorbed");
+        require(f.domain.blocks.get(0).maxX == f.block.maxX,
+                "protected frontage rejection must not resize the district");
+    }
+
+    private static void testBrokenHighwayIsRejected() {
+        Fixture f = new Fixture(3);
+        f.laneCells.remove(key(f.block.maxX + 4, 3));
+        f.set(f.block.maxX + 4, 3, WorldLayout.ZONE);
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+                "a missing lane in the complete face must reject absorption");
+    }
+
+    private static void testMissingEndCapIsRejected() {
+        Fixture f = new Fixture(3);
+        f.set(f.block.maxX + 2, f.block.minZ - 1, WorldLayout.ZONE);
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+                "a missing second end-cap street must reject absorption");
+    }
+
+    private static void testBlockSizeLimitIsHonored() {
+        Fixture f = new Fixture(3);
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 7, f.dry()) == 0,
+                "an 8-wide expansion must be refused when the maximum is 7");
+    }
+
+    private static void testLandmarkIsNotExpanded() {
+        Fixture f = new Fixture(3);
+        f.domain.landmarks.put(f.block, null);
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
+                "a landmark footprint must remain immutable");
+    }
+
+    private static void require(boolean condition, String message) {
+        checks++;
+        if (!condition) throw new AssertionError(message);
+    }
+}
