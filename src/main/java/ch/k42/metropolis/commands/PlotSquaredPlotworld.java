@@ -368,10 +368,18 @@ final class PlotSquaredPlotworld {
     }
 
     /**
-     * Validate the chunk-aligned mask against PlotSquared's actual plot
-     * manager before any bulk preparation or schematic paste is allowed.
-     * The configured -8 road offset places plot interiors in even-numbered
-     * 16-block chunks and roads in odd-numbered chunks on both axes.
+     * Validate the chunk-aligned mask against PlotSquared's underlying plot
+     * geometry before any bulk preparation or schematic paste is allowed.
+     *
+     * IMPORTANT: use getPlotIdAbs(), not getPlotId(). getPlotId() deliberately
+     * maps road coordinates back to their adjacent plot when that road has
+     * already been merged. AreaHandle reserves and merges the asset footprints
+     * before this audit runs, so getPlotId() can report a valid PlotId for an
+     * internal road strip. getPlotIdAbs() checks the base grid geometry without
+     * applying merge ownership, which is exactly what the substrate mask needs.
+     *
+     * With 16-block plots, 16-block roads and -8 offset, plot interiors occupy
+     * even-numbered chunks and road intervals occupy odd-numbered chunks.
      */
     private static void validateTerrainMaskAlignment(AreaHandle handle,
                                                      SchematicPlotLayout.Plan plan) throws IOException {
@@ -387,22 +395,22 @@ final class PlotSquaredPlotworld {
         int sampleZ = 8;
         int sampleY = handle.area instanceof ClassicPlotWorld classic
                 ? classic.PLOT_HEIGHT : PluginConfig.getBuildHeight();
-        if (!PlotId.of(1, 1).equals(handle.area.getPlotManager().getPlotId(sampleX, sampleY, sampleZ))) {
+        if (!PlotId.of(1, 1).equals(handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, sampleZ))) {
             throw new IOException("PlotSquared's first plot does not begin at the expected block-aligned origin (8,8).");
         }
 
         for (int plotX = 1; plotX <= plan.widthPlots; plotX++) {
             int expectedChunkX = (plotX - 1) * 2;
             int plotBlockX = expectedChunkX * 16 + 8;
-            PlotId actualPlot = handle.area.getPlotManager().getPlotId(plotBlockX, sampleY, sampleZ);
+            PlotId actualPlot = handle.area.getPlotManager().getPlotIdAbs(plotBlockX, sampleY, sampleZ);
             if (!PlotId.of(plotX, 1).equals(actualPlot)) {
-                throw new IOException("PlotSquared's actual X plot geometry disagrees with the R58 chunk mask "
+                throw new IOException("PlotSquared's actual X plot geometry disagrees with the PlotWorld substrate mask "
                         + "at plot column " + plotX + " (expected " + PlotId.of(plotX, 1)
                         + ", got " + actualPlot + ").");
             }
-            PlotId roadId = handle.area.getPlotManager().getPlotId(plotBlockX + 16, sampleY, sampleZ);
+            PlotId roadId = handle.area.getPlotManager().getPlotIdAbs(plotBlockX + 16, sampleY, sampleZ);
             if (roadId != null) {
-                throw new IOException("PlotSquared's X road interval is not aligned with the R58 substrate mask "
+                throw new IOException("PlotSquared's X road interval is not aligned with the PlotWorld substrate mask "
                         + "between plot columns " + plotX + " and " + (plotX + 1) + ".");
             }
         }
@@ -410,15 +418,15 @@ final class PlotSquaredPlotworld {
         for (int plotZ = 1; plotZ <= plan.depthPlots; plotZ++) {
             int expectedChunkZ = (plotZ - 1) * 2;
             int plotBlockZ = expectedChunkZ * 16 + 8;
-            PlotId actualPlot = handle.area.getPlotManager().getPlotId(sampleX, sampleY, plotBlockZ);
+            PlotId actualPlot = handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, plotBlockZ);
             if (!PlotId.of(1, plotZ).equals(actualPlot)) {
-                throw new IOException("PlotSquared's actual Z plot geometry disagrees with the R58 chunk mask "
+                throw new IOException("PlotSquared's actual Z plot geometry disagrees with the PlotWorld substrate mask "
                         + "at plot row " + plotZ + " (expected " + PlotId.of(1, plotZ)
                         + ", got " + actualPlot + ").");
             }
-            PlotId roadId = handle.area.getPlotManager().getPlotId(sampleX, sampleY, plotBlockZ + 16);
+            PlotId roadId = handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, plotBlockZ + 16);
             if (roadId != null) {
-                throw new IOException("PlotSquared's Z road interval is not aligned with the R58 substrate mask "
+                throw new IOException("PlotSquared's Z road interval is not aligned with the PlotWorld substrate mask "
                         + "between plot rows " + plotZ + " and " + (plotZ + 1) + ".");
             }
         }
