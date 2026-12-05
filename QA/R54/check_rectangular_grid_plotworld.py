@@ -91,10 +91,15 @@ must("gridTotalChunks = Math.multiplyExact(width, depth)" in command
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command
      and "WHITE_CONCRETE" not in generator and "GREEN_CONCRETE" not in generator,
      "the floor must stay grass on plots; no centre stripe or post-build material pass is permitted")
-must("new CavePopulator(world.getSeed())" in generator
-     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
-     and "new BedrockFloorPopulator(" in generator,
-     "underground ground population must reuse Metropolis cave, ore and bedrock populators")
+must("getDefaultPopulators(World world)" in generator
+     and "return List.of();" in generator
+     and "new CavePopulator" not in generator
+     and "new OrePopulator" not in generator
+     and "new BedrockFloorPopulator" not in generator
+     and "Material.BEDROCK" in generator
+     and "Material.DIRT" in generator
+     and "Material.STONE" in generator,
+     "the plotworld must retain a solid substrate and bedrock without cave, ore or duplicate bedrock population")
 
 # Street separators and plot outlines keep distinct final materials.
 must("Material.STONE_BRICKS" in generator and "Material.RESIN_BRICK_SLAB" in command
