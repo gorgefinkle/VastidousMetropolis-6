@@ -19,6 +19,7 @@ import ch.k42.metropolis.minions.Minions;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.type.Wall;
 import org.bukkit.block.data.type.Slab;
@@ -176,6 +177,7 @@ public class BridgeParcel extends StreetParcel {
       WaterField waterField = this.grid.planWater();
       int baseX = this.chunkX << 4;
       int baseZ = this.chunkZ << 4;
+      ChunkSnapshot heightmap = chunk.getChunkSnapshot();
       int waterY = RiverConfig.getRiverBuildHeight() - RiverConfig.getRiverDepth();
       // The deck sits at the road's ACTUAL rendered surface height, not at
       // a value re-derived from buildHeight/riverDepth/bridgeClearance --
@@ -205,7 +207,7 @@ public class BridgeParcel extends StreetParcel {
                // An ocean-owned TILE remains ocean-owned: selecting an
                // ordinary-river carver by raw per-column coast distance
                // would disagree with its neighbour's planned painter.
-               OceanParcel.carveColumn(world, chunk, ocean, this.grid, rand, baseX + lx, baseZ + lz);
+               OceanParcel.carveColumn(world, chunk, heightmap, ocean, this.grid, rand, baseX + lx, baseZ + lz);
             } else {
                RiverParcel.carveColumnWithCreeks(world, river, this.grid, rand, baseX + lx, baseZ + lz);
             }
