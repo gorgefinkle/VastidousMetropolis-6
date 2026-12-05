@@ -125,6 +125,7 @@ public final class R53RoadAbsorptionProbe {
                     + " blockAdjacent=" + blockAdjacent + " cells=" + compactCells(c.cells()));
             if (Math.min(c.width(), c.depth()) == 1 && Math.max(c.width(), c.depth()) >= 6) {
                 printComponentNeighborhood(domain, water, c);
+                printAdjacentBlocks(domain, c);
             }
         }
 
@@ -181,6 +182,49 @@ public final class R53RoadAbsorptionProbe {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Unable to install standalone Bukkit logger", e);
         }
+    }
+
+
+    private static void printAdjacentBlocks(WorldLayout.Domain domain, Component target) {
+        System.out.println("ADJACENT_BLOCK_CANDIDATES_FOR_TARGET:");
+        for (WorldLayout.Rect block : domain.blocks()) {
+            boolean zOverlap = block.maxZ >= target.minZ() && block.minZ <= target.maxZ();
+            boolean xOverlap = block.maxX >= target.minX() && block.minX <= target.maxX();
+            int eastGap = target.minX() - block.maxX() - 1;
+            int westGap = block.minX - target.maxX() - 1;
+            int northGap = target.minZ() - block.maxZ - 1;
+            int southGap = block.minZ - target.maxZ() - 1;
+            boolean candidate = zOverlap && eastGap >= 0 && eastGap <= 3
+                    || zOverlap && westGap >= 0 && westGap <= 3
+                    || xOverlap && northGap >= 0 && northGap <= 3
+                    || xOverlap && southGap >= 0 && southGap <= 3;
+            if (!candidate) continue;
+            System.out.println("BLOCK rect=" + block + " size=" + block.width() + "x" + block.depth()
+                    + " context=" + domain.contexts.get(block)
+                    + " landmark=" + domain.landmarks.containsKey(block));
+            if (zOverlap && eastGap >= 0 && eastGap <= 3) {
+                System.out.println("  east-face offsets from block edge:");
+                for (int dist = 1; dist <= 4; dist++) {
+                    StringBuilder line = new StringBuilder("    dist=" + dist + " ");
+                    int x = block.maxX + dist;
+                    for (int z = Math.max(block.minZ, target.minZ()); z <= Math.min(block.maxZ, target.maxZ()); z++) {
+                        line.append(kindGlyph(domain.kindAt(x,z)));
+                    }
+                    System.out.println(line);
+                }
+            }
+        }
+    }
+
+    private static char kindGlyph(int kind) {
+        return switch (kind) {
+            case WorldLayout.LANE -> '=';
+            case WorldLayout.STREET -> '+';
+            case WorldLayout.BLOCK -> '#';
+            case WorldLayout.ZONE -> '.';
+            case WorldLayout.NATURAL -> 'n';
+            default -> '?';
+        };
     }
 
     private static List<Component> components(WorldLayout.Domain d, WaterField water, int[][] counts) {
