@@ -19,14 +19,14 @@ probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.
 pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 
-# Two-dimensional packing: one block outline plus a one-chunk clear separator.
+# Chunk-aligned packing with individual plot clearances and wider major-group buffers.
 must("public List<Slot> pack(List<Request> requests)" in layout,
      "plot catalogue must use the 2D packing API")
 must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
-must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
-     and "r.catalogueOrder" in layout,
-     "schematics must be grouped by type and primary context, preserving source catalogue iteration inside each group")
+must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
+     and "variantFamilyKey(request)" in layout and "r.catalogueOrder" in layout,
+     "BUILD schematics must group by district and CONFIG variant, while FILLER, ROAD and HIGHWAY each stay in one category group")
 must("allocationChunks(" in layout and "findPlacement(" in layout
      and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout
      and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout
@@ -35,8 +35,9 @@ must("allocationChunks(" in layout and "findPlacement(" in layout
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
-must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
-     "plot catalogue must be compacted and centered around both X and Z axes")
+must("Math.sqrt((double) groupArea)" in layout and "Math.sqrt((double) emptyArea)" in layout
+     and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+     "each group must be compactly packed and the complete plotworld centered on both axes")
 must("new SchematicPlotLayout().pack(requests)" in command,
      "catalogue generator must use centered 2D packing")
 must("reservationShapes()" in command and "requestedReservedCount = Math.max(48" in command,
@@ -113,12 +114,13 @@ must(version == "R53" and plugin_version == version,
 must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
      "R53 JAR must use the release-numbered development name")
 
-# Probe covers chunk-grid alignment, context/family adjacency, exact gap
-# constraints and placement of empty lots into leftover populated-row space.
+# Probe covers chunk-grid alignment, district/category band separation,
+# CONFIG variant continuity, exact plot clearance and a distinct future-lot group.
 for token in ("pack(requests)", "expectedOrder", "block-space",
               "full 16-block street", "all populated plots are placed before empty plots",
-              "empty lot must occupy the under-height vacancy", "FILLER schematics form a separate group"):
-    must(token in probe, f"R52.2 layout probe missing {token}")
+              "assertMajorGroupBands", "assertVariantFamiliesContiguous",
+              "three-chunk group buffers", "unclaimed plots must remain in a separate group"):
+    must(token in probe, f"R53 grouped-layout probe missing {token}")
 
 
 # -f may be issued as a second command while the build is already active.
@@ -166,8 +168,9 @@ must('usage: /metro plotworld [-f]' in plugin_yml,
 # true vacancies before the layout expands.
 must("allocationChunks(" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
      "plot positions and clearance must remain in exact chunk-grid units")
-must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
-     "empty lots must be placed into real vacancies after populated plots")
+must("emptyTemplates.sort" in layout and "emptyGroupOffsetZ" in layout
+     and "findPlacement(emptyOccupied" in layout,
+     "empty lots must be packed together in their own final physical group")
 must("int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
 
@@ -217,9 +220,9 @@ must("!domain.owned[i][j]" in dry_remainder
 must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_grid
      and "TerrainFallbackParcel" not in urban_grid[urban_grid.index("private void placeGroundFallback"):urban_grid.index("private boolean touchesLane", urban_grid.index("private void placeGroundFallback"))],
      "last-resort unowned dry ground must receive a FOREST parcel, not a filler fallback or null")
-must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
-     and "findPlacement(occupied, fillWidth" in layout,
-     "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
+must("emptyGroupWidth = Math.max" in layout and "Math.sqrt((double) emptyArea)" in layout
+     and "findPlacement(emptyOccupied, emptyGroupWidth" in layout,
+     "empty lots must use a compact two-dimensional final group kept clear of active district/category groups")
 must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
@@ -235,7 +238,7 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS GridRectangles Iteration 2: type/context groups, stable catalogue iteration, one-time grass/stone floor assignment, spacing, future plots and async progress")
+print("PASS GridRectangles Iteration 2: district/category bands, CONFIG variant clusters, chunk alignment, grass/stone floors, separated future lots and async progress")
 
 
 # Claim enlargement is limited to whole 16-block chunk increments and may not
