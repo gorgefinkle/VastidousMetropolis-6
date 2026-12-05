@@ -27,13 +27,15 @@ must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
 must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
      and "r.catalogueOrder" in layout,
      "schematics must be grouped by type and primary context, preserving source catalogue iteration inside each group")
-must("allocationExtent(" in layout and "class MaxRectsPacker" in layout
-     and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
-     "all plots must use exact block-space rectangles with a single 16-block street clearance")
+must("allocationChunks(" in layout and "findPlacement(" in layout
+     and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout
+     and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout
+     and "Math.multiplyExact(Math.addExact(placement.chunkZ, shiftChunksZ), 16)" in layout,
+     "all schematic origins must be packed and centered in whole 16-block chunk units")
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
-must("Math.sqrt((double) paddedArea)" in layout and "shiftX" in layout and "shiftZ" in layout,
+must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
      "plot catalogue must be compacted and centered around both X and Z axes")
 must("new SchematicPlotLayout().pack(requests)" in command,
      "catalogue generator must use centered 2D packing")
@@ -106,10 +108,10 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.74-GridRectangles-Iteration-2" and plugin_version == version,
-     "Maven and plugin versions must match the GridRectangles iteration")
-must("<finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>" in pom,
-     "GridRectangles Iteration 2 JAR must use the iteration-numbered development name")
+must(version == "R53" and plugin_version == version,
+     "Maven and plugin versions must both use the R53 release identifier")
+must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
+     "R53 JAR must use the release-numbered development name")
 
 # Probe covers chunk-grid alignment, context/family adjacency, exact gap
 # constraints and placement of empty lots into leftover populated-row space.
@@ -162,9 +164,9 @@ must('usage: /metro plotworld [-f]' in plugin_yml,
 
 # Every claim is packed in exact block space; empty templates are fitted into
 # true vacancies before the layout expands.
-must("allocationExtent(" in layout and "shiftX" in layout and "shiftZ" in layout,
-     "plot positions and clearance must remain in exact block-space units")
-must("emptyTemplates.sort" in layout and "vacancyPacker.place" in layout,
+must("allocationChunks(" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+     "plot positions and clearance must remain in exact chunk-grid units")
+must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
      "empty lots must be placed into real vacancies after populated plots")
 must("int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
@@ -216,7 +218,7 @@ must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_gr
      and "TerrainFallbackParcel" not in urban_grid[urban_grid.index("private void placeGroundFallback"):urban_grid.index("private boolean touchesLane", urban_grid.index("private void placeGroundFallback"))],
      "last-resort unowned dry ground must receive a FOREST parcel, not a filler fallback or null")
 must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
-     and "expandedPacker.place(allocationWidth, allocationLength)" in layout,
+     and "findPlacement(occupied, fillWidth" in layout,
      "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
 must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
