@@ -610,9 +610,9 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Fill every chunk in the plotworld's rectangular footprint. Active
-         * and reserved lot pads remain stone brick; all unused columns in the
-         * one-chunk separators and common areas become smooth stone.
+         * Fill every chunk in the plotworld's rectangular footprint. Active schematic footprints retain their own contents. Reserved future-build
+         * plots remain grass; all columns outside plot footprints become
+         * stone-brick streets and separators.
          */
         private void buildFillerChunkQueue() {
             if (minFootprintChunkX == Integer.MAX_VALUE) return;
@@ -654,13 +654,13 @@ public final class CommandMetro implements CommandExecutor {
             for (int x = 0; x < 16; x++) {
                 for (int z = 0; z < 16; z++) {
                     if (!retained[x * 16 + z]) {
-                        world.getBlockAt(baseX + x, y, baseZ + z).setType(Material.SMOOTH_STONE, false);
+                        world.getBlockAt(baseX + x, y, baseZ + z).setType(Material.STONE_BRICKS, false);
                     }
                 }
             }
             if (fillerIndex % 128 == 0 || fillerIndex == fillerChunkQueue.size()) {
                 sender.sendMessage("Plotworld filler floor: " + fillerIndex + "/" + fillerChunkQueue.size()
-                        + " chunks finished in smooth stone.");
+                        + " chunks finished in stone bricks.");
             }
         }
 
