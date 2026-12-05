@@ -141,7 +141,7 @@ public class OceanParcel extends Parcel {
         if (chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
             return;
         }
-        carveChunk(generator);
+        carveChunk(generator, chunk);
     }
 
     /**
@@ -149,9 +149,10 @@ public class OceanParcel extends Parcel {
      * so an OceanBoatParcel can carve the other chunks its boat covers before
      * pasting (see OceanBoatParcel.populate()).
      */
-    protected void carveChunk(MetropolisGenerator generator) {
+    protected void carveChunk(MetropolisGenerator generator, Chunk chunk) {
         World world = generator.getWorld();
-        if (world == null) {
+        if (world == null || chunk == null
+                || chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
             return;
         }
 
@@ -165,7 +166,7 @@ public class OceanParcel extends Parcel {
             for (int lz = 0; lz < 16; lz++) {
                 int x = baseX + lx;
                 int z = baseZ + lz;
-                carveColumn(world, ocean, this.grid, rand, x, z);
+                carveColumn(world, chunk, ocean, this.grid, rand, x, z);
                 // Ocean owns its merged river-mouth water too; the shared
                 // hydrology sample decides whether this exact column is wet.
                 WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, x, z);
@@ -323,7 +324,11 @@ public class OceanParcel extends Parcel {
      * averaged over the same small window RiverParcel uses wherever a river is near, so the channel's banks and the
      * coast's beach flow into each other with no seam. With grid == null (BridgeParcel's columns) it is the plain beach.
      */
-    public static void carveColumn(World world, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
+    public static void carveColumn(World world, Chunk chunk, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
+        if (chunk == null || chunk.getX() != Math.floorDiv(blockX, 16)
+                || chunk.getZ() != Math.floorDiv(blockZ, 16)) {
+            throw new IllegalArgumentException("Ocean column must be carved through its already-loaded owning chunk.");
+        }
         int buildHeight = OceanConfig.getOceanBuildHeight();
         // One sample per column: the merged distance (ocean united with any
         // river channel crossing this box), the water surface level -- one
@@ -346,7 +351,8 @@ public class OceanParcel extends Parcel {
             double shoreRamp = Math.min(4.0, bankMarginBlock > 0 ? bankMarginBlock : 4.0);
             double shoreT = shoreRamp <= 0 ? 1.0 : Math.min(1.0, distanceInside / shoreRamp);
             int depth = Math.max(1, sample.columnDepth);
-            paintWater(world, rand, blockX, blockZ, waterY, buildHeight, shoreT, depth);
+            int currentTop = chunk.getHighestBlockYAt(blockX & 15, blockZ & 15);
+            paintWater(world, rand, blockX, blockZ, waterY, buildHeight, shoreT, depth, currentTop);
             // R30ea parity: detail the actual submerged floor after the water column
             // has been carved.  Restore the original integration point rather than
             // applying seabed materials globally to unrelated terrain.
@@ -369,7 +375,7 @@ public class OceanParcel extends Parcel {
             double targetY = beachTargetY(ocean, grid, blockX, blockZ, waterY, buildHeight, rampBlock);
             RiverParcel.paintBank(world, rand, blockX, blockZ, waterY, buildHeight, bankT, targetY, -distanceInside);
         } else {
-            paintLand(world, blockX, blockZ, buildHeight);
+            paintLand(world, chunk, blockX, blockZ, buildHeight);
         }
     }
 
@@ -452,8 +458,7 @@ public class OceanParcel extends Parcel {
      * (near-shore vs. open water) in a way the river's fixed max depth
      * never needed to.
      */
-    private static void paintWater(World world, GridRandom rand, int x, int z, int waterY, int buildHeight, double shoreT, int depth) {
-        int currentTop = world.getHighestBlockYAt(x, z);
+    private static void paintWater(World world, GridRandom rand, int x, int z, int waterY, int buildHeight, double shoreT, int depth, int currentTop) {
         for (int y = waterY + 1; y <= Math.max(currentTop, buildHeight + 2); y++) {
             world.getBlockAt(x, y, z).setType(Material.AIR, false);
         }
@@ -516,8 +521,8 @@ public class OceanParcel extends Parcel {
     }
 
     /** Flat, deterministic dry land pinned to buildHeight -- the "beyond the beach" case, same role as RiverParcel.paintLand(). */
-    private static void paintLand(World world, int x, int z, int buildHeight) {
-        int currentTop = world.getHighestBlockYAt(x, z);
+    private static void paintLand(World world, Chunk chunk, int x, int z, int buildHeight) {
+        int currentTop = chunk.getHighestBlockYAt(x & 15, z & 15);
         clearAboveKeepingTrees(world, x, z, buildHeight + 1, Math.max(currentTop, buildHeight + 1));
         world.getBlockAt(x, buildHeight, z).setType(Material.GRASS_BLOCK, false);
         for (int y = buildHeight - 1; y >= Math.max(1, buildHeight - 3); y--) {
