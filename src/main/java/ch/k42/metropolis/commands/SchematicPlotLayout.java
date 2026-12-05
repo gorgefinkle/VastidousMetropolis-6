@@ -91,32 +91,63 @@ public final class SchematicPlotLayout {
         int maxX = 0;
         int maxZ = 0;
 
-        // Begin with a blank, chunk-aligned cell grid. Each schematic negotiates
-        // a rectangular group of cells large enough for its footprint, outline
-        // and required clearance. The first fitting rectangle is claimed in
-        // row-major order; later plots can use genuine vacancies left beneath
-        // shorter earlier allocations instead of inheriting a shelf's full
-        // row depth. This is the same stable-grid / merged-rectangle model
-        // used by established plotworlds, without permitting non-rectangular
-        // building allocations.
-        Set<Long> occupied = new HashSet<>();
+        // Pack each schematic-type/context family into its own physical Z band.
+        // Each band's internal coordinates remain whole chunk cells; later
+        // families cannot occupy a vacancy left by an earlier family.
+        List<List<Request>> groups = new ArrayList<>();
+        List<Request> currentGroup = null;
+        int currentType = Integer.MIN_VALUE;
+        int currentContext = Integer.MIN_VALUE;
         for (Request request : active) {
-            int allocationWidth = allocationChunks(request.width);
-            int allocationLength = allocationChunks(request.length);
-            int searchDepth = Math.addExact(maxZ, allocationLength);
-            int[] position = findPlacement(occupied, rowWidth, searchDepth,
-                    allocationWidth, allocationLength);
-            if (position == null) {
-                throw new IllegalStateException("Could not allocate rectangular plot cells for "
-                        + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
+            int typeKey = typeOrder(request.schematicType);
+            int contextKey = contextOrder(request.context);
+            if (currentGroup == null || typeKey != currentType || contextKey != currentContext) {
+                currentGroup = new ArrayList<>();
+                groups.add(currentGroup);
+                currentType = typeKey;
+                currentContext = contextKey;
             }
-            Placement placement = new Placement(request, position[0], position[1],
-                    allocationWidth, allocationLength);
-            placements.add(placement);
-            occupy(occupied, placement.chunkX, placement.chunkZ,
-                    placement.allocationWidth, placement.allocationLength);
-            maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
-            maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
+            currentGroup.add(request);
+        }
+
+        Set<Long> occupied = new HashSet<>();
+        int groupOffsetZ = 0;
+        for (List<Request> group : groups) {
+            long groupArea = 0L;
+            long groupDepth = 0L;
+            int groupWidest = 1;
+            for (Request request : group) {
+                int w = allocationChunks(request.width);
+                int h = allocationChunks(request.length);
+                groupWidest = Math.max(groupWidest, w);
+                groupArea = Math.addExact(groupArea, Math.multiplyExact((long) w, h));
+                groupDepth = Math.addExact(groupDepth, h);
+            }
+            int groupWidth = Math.max(groupWidest,
+                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) groupArea) * 1.15)));
+            int groupHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, groupDepth));
+            Set<Long> groupOccupied = new HashSet<>();
+            int usedDepth = 0;
+            for (Request request : group) {
+                int allocationWidth = allocationChunks(request.width);
+                int allocationLength = allocationChunks(request.length);
+                int[] position = findPlacement(groupOccupied, groupWidth,
+                        Math.max(1, groupHeight), allocationWidth, allocationLength);
+                if (position == null) {
+                    throw new IllegalStateException("Could not allocate rectangular plot cells for "
+                            + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
+                }
+                int globalZ = Math.addExact(groupOffsetZ, position[1]);
+                Placement placement = new Placement(request, position[0], globalZ,
+                        allocationWidth, allocationLength);
+                placements.add(placement);
+                occupy(groupOccupied, position[0], position[1], allocationWidth, allocationLength);
+                occupy(occupied, position[0], globalZ, allocationWidth, allocationLength);
+                maxX = Math.max(maxX, Math.addExact(position[0], allocationWidth));
+                usedDepth = Math.max(usedDepth, Math.addExact(position[1], allocationLength));
+            }
+            groupOffsetZ = Math.addExact(groupOffsetZ, usedDepth);
+            maxZ = groupOffsetZ;
         }
         int activeMaxZ = maxZ;
 
