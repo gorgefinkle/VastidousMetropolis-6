@@ -694,7 +694,8 @@ public final class CommandMetro implements CommandExecutor {
                 long key = currentBorderChunks.get(currentBorderIndex++);
                 int chunkX = (int) (key >> 32);
                 int chunkZ = (int) key;
-                paintBorderChunk(currentPlot.slot, chunkX, chunkZ);
+                // PlotSquared already generated the plot boundary; Metro overlays
+                // only authored cutout indicators that are part of this asset's CONFIG.
                 paintCutoutIndicators(currentPlot, chunkX, chunkZ);
                 return;
             }
@@ -713,7 +714,7 @@ public final class CommandMetro implements CommandExecutor {
             clearCurrentPlot();
             if (activeIndex % 10 == 0 || activeIndex == activePlots.size()) {
                 sender.sendMessage("Plotworld schematic placement: " + activeIndex + "/" + activePlots.size()
-                        + " source plots placed; " + reservedPlots.size() + " future lots remain.");
+                        + " schematics placed in PlotSquared-managed plots.");
             }
         }
 
@@ -875,40 +876,6 @@ public final class CommandMetro implements CommandExecutor {
             return ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
         }
 
-        private void paintBorderChunk(SchematicPlotLayout.Slot slot, int chunkX, int chunkZ) {
-            world.getChunkAt(chunkX, chunkZ);
-            int minX = slot.x - 1;
-            int maxX = slot.x + slot.width;
-            int minZ = slot.z - 1;
-            int maxZ = slot.z + slot.length;
-            int borderY = PluginConfig.getBuildHeight() + 1;
-
-            if (Math.floorDiv(minZ, 16) == chunkZ) {
-                for (int x = minX; x <= maxX; x++) {
-                    if (Math.floorDiv(x, 16) == chunkX) placeLowerSlab(x, borderY, minZ);
-                }
-            }
-            if (Math.floorDiv(maxZ, 16) == chunkZ) {
-                for (int x = minX; x <= maxX; x++) {
-                    if (Math.floorDiv(x, 16) == chunkX) placeLowerSlab(x, borderY, maxZ);
-                }
-            }
-            if (Math.floorDiv(minX, 16) == chunkX) {
-                for (int z = minZ + 1; z < maxZ; z++) {
-                    if (Math.floorDiv(z, 16) == chunkZ) placeLowerSlab(minX, borderY, z);
-                }
-            }
-            if (Math.floorDiv(maxX, 16) == chunkX) {
-                for (int z = minZ + 1; z < maxZ; z++) {
-                    if (Math.floorDiv(z, 16) == chunkZ) placeLowerSlab(maxX, borderY, z);
-                }
-            }
-        }
-
-        private void placeLowerSlab(int x, int y, int z) {
-            world.getBlockAt(x, y, z).setBlockData(lowerBorderSlab, false);
-        }
-
         /**
          * Overlay a distinct dark slab on every authored CONFIG cutout span.
          * The normal resin-brick outline remains everywhere else. Ordinary
@@ -971,44 +938,12 @@ public final class CommandMetro implements CommandExecutor {
                     entry.width, entry.height, entry.length));
         }
 
-        private void processReservedPlot() throws Exception {
-            currentReserved = reservedPlots.get(reservedIndex);
-            if (currentBorderChunks == null) {
-                currentBorderChunks = borderChunks(currentReserved.slot);
-                currentBorderIndex = 0;
-            }
-            if (currentBorderIndex < currentBorderChunks.size()) {
-                long key = currentBorderChunks.get(currentBorderIndex++);
-                paintBorderChunk(currentReserved.slot, (int) (key >> 32), (int) key);
-                return;
-            }
-
-            int minY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 2);
-            long footprintArea = (long) currentReserved.slot.width * currentReserved.slot.length;
-            int selectionSafeHeight = (int) Math.max(1L, 16_000_000L / Math.max(1L, footprintArea));
-            int height = Math.max(1, Math.min(world.getMaxHeight() - minY, selectionSafeHeight));
-            PlotworldPlotIndex.appendUnclaimed(world, currentReserved.number,
-                    currentReserved.slot.x, minY, currentReserved.slot.z,
-                    currentReserved.slot.width, height, currentReserved.slot.length);
-            createLabel(currentReserved.slot, currentReserved.number, "UNCLAIMED FUTURE LOT",
-                    "RESERVED", currentReserved.slot.width / 16 + "×" + currentReserved.slot.length / 16
-                            + " CHUNKS", currentReserved.slot.width, 1, currentReserved.slot.length, true);
-            reservedIndex++;
-            currentReserved = null;
-            currentBorderChunks = null;
-            currentBorderIndex = 0;
-            if (reservedIndex == reservedPlots.size()) {
-                sender.sendMessage("Reserved " + reservedPlots.size()
-                        + " empty future-build plots in mixed footprint sizes.");
-            }
-        }
-
         private void createLabel(SchematicPlotLayout.Slot slot, int ordinal, String title, String type,
                                  String contexts, int width, int height, int length, boolean unclaimed) {
             double y = PluginConfig.getBuildHeight() + 2.5;
             double z = slot.z - 3.0;
             TextDisplay display = world.spawn(new Location(world, slot.x + width / 2.0, y, z), TextDisplay.class);
-            String prefix = unclaimed ? "OPEN LOT #" : "#";
+            String prefix = "#";
             display.text(Component.text(String.format(Locale.ROOT, "%s%03d  %s\n%s | %s\n%s",
                     prefix, ordinal, title, type, contexts, width + "×" + height + "×" + length)));
             display.setAlignment(TextDisplay.TextAlignment.CENTER);
@@ -1048,34 +983,32 @@ public final class CommandMetro implements CommandExecutor {
             cancel();
             building = false;
             try {
-                // Keep players out until the full grid and every bespoke
-                // schematic/plot boundary have been generated. The first arrival is inside a reserved,
-                // empty plot so it cannot land inside a building.
-                ReservedEntry spawnLot = reservedPlots.get(0);
-                int spawnX = spawnLot.slot.x + spawnLot.slot.width / 2;
-                int spawnZ = spawnLot.slot.z + spawnLot.slot.length / 2;
-                int spawnY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 1);
-                world.setSpawnLocation(spawnX, spawnY, spawnZ);
-
+                world.setSpawnLocation(plotArea.spawnLocation(PluginConfig.getBuildHeight()));
                 Files.deleteIfExists(activeMarker.toPath());
                 Files.writeString(new File(world.getWorldFolder(), COMPLETE_MARKER).toPath(),
-                        "schematics=" + activePlots.size() + "\nunclaimed=" + reservedPlots.size() + "\n",
+                        "plotsquared=7.6.1\nschematics=" + activePlots.size()
+                                + "\nbasePlots=" + planCellCount()
+                                + "\nclaimablePlots=" + reservedCount + "\n",
                         StandardCharsets.UTF_8);
             } catch (IOException e) {
-                plugin.getLogger().severe("Could not mark plotworld complete: " + e.getMessage());
-                sender.sendMessage("All placements finished, but the completion marker could not be saved. See the server log.");
+                plugin.getLogger().severe("Could not mark PlotSquared plotworld complete: " + e.getMessage());
+                sender.sendMessage("All schematic placements finished, but the completion marker could not be saved. See the server log.");
                 return;
             }
-            sender.sendMessage("Plotworld complete: " + activePlots.size()
-                    + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
-                    + gridTotalChunks + " full-grid chunks.");
-            sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
-                    + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
+            sender.sendMessage("PlotSquared plotworld complete: " + activePlots.size()
+                    + " schematic assets placed; " + reservedCount + " ordinary vacant plots remain claimable.");
+            sender.sendMessage("PlotSquared owns the plot grid, roads, floors, borders, merges and claims. "
+                    + "Metro's /metroplot tools save schematic and cutout metadata.");
             teleport(sender, world);
             activePlotworldBuild = null;
             pendingForceTeleportPlayers.clear();
         }
+
+        private long planCellCount() {
+            return (long) plotArea.area.getMax().getX() * plotArea.area.getMax().getY();
+        }
     }
+
 
 
     private static final class PlotEntry {
@@ -1103,16 +1036,6 @@ public final class CommandMetro implements CommandExecutor {
             this.variantKey = variantKey;
             this.schematicType = schematicType;
             this.catalogueOrder = catalogueOrder;
-        }
-    }
-
-    private static final class ReservedEntry {
-        final int number;
-        final SchematicPlotLayout.Slot slot;
-
-        ReservedEntry(int number, SchematicPlotLayout.Slot slot) {
-            this.number = number;
-            this.slot = slot;
         }
     }
 
