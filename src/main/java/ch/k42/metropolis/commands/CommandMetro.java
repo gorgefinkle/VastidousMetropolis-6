@@ -757,10 +757,13 @@ public final class CommandMetro implements CommandExecutor {
                         }
                         BlockVector3 sourceMin = region.getMinimumPoint();
                         int groundLevel = entry.config.getGroundLevelY();
-                        if (groundLevel == 0) {
-                            groundLevel = estimateGroundLevel(clipboard);
-                            entry.config.setGroundLevelY(groundLevel);
+                        if (groundLevel <= 0) {
+                            throw new IOException("CONFIG.json has no persisted groundLevelY for "
+                                    + entry.file.getName() + ". Re-import the asset so Metropolis can measure it once from the original pre-rotation schematic.");
                         }
+                        // groundLevelY is a per-asset source anchor persisted by
+                        // ClipboardImporter before directional variants are loaded.
+                        // Never estimate it from this cache variant.
                         int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
                         List<ChunkSlice> slices = buildChunkSlices(entry.slot, sourceMin,
                                 entry.width, entry.height, entry.length, bottomY);
@@ -791,20 +794,6 @@ public final class CommandMetro implements CommandExecutor {
                 currentClipboardLoadPending = false;
                 throw schedulingFailure;
             }
-        }
-
-        private int estimateGroundLevel(com.sk89q.worldedit.extent.clipboard.Clipboard clipboard) {
-            Region region = clipboard.getRegion();
-            BlockVector3 min = region.getMinimumPoint();
-            for (int y = region.getHeight() - 2; y >= 0; y--) {
-                com.sk89q.worldedit.world.block.BlockType type = clipboard.getBlock(min.add(0, y, 0)).getBlockType();
-                String id = type.id();
-                if (!type.getMaterial().isAir() && !id.equals("minecraft:short_grass")
-                        && !id.equals("minecraft:grass") && !id.equals("minecraft:dandelion")) {
-                    return y + 1;
-                }
-            }
-            return 1;
         }
 
         private List<ChunkSlice> buildChunkSlices(SchematicPlotLayout.Slot slot, BlockVector3 sourceMin,
