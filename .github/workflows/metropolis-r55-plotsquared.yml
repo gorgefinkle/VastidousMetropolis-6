@@ -30,25 +30,27 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build official PlotSquared 7.6.1 from source
+      - name: Resolve the standalone PlotSquared 7.6.1 API dependency
         run: |
-          git clone --depth 1 --branch 7.6.1 https://github.com/IntellectualSites/PlotSquared.git /tmp/PlotSquared
-          cd /tmp/PlotSquared
-          ./gradlew --no-daemon clean build
-          test -s Bukkit/build/libs/plotsquared-bukkit-7.6.1.jar
+          mvn --batch-mode --no-transfer-progress dependency:tree \
+            -Dincludes=com.intellectualsites.plotsquared:plotsquared-bukkit,com.intellectualsites.plotsquared:plotsquared-core
+          grep -q '<artifactId>plotsquared-bukkit</artifactId>' pom.xml
+          grep -q '<version>${plotsquared.version}</version>' pom.xml
+          grep -q '<scope>provided</scope>' pom.xml
 
-      - name: Install the freshly built PlotSquared API into Maven local repository
-        run: |
-          mvn --batch-mode --no-transfer-progress install:install-file \
-            -Dfile=/tmp/PlotSquared/Bukkit/build/libs/plotsquared-bukkit-7.6.1.jar \
-            -DgroupId=com.intellectualsites.plotsquared \
-            -DartifactId=plotsquared-bukkit \
-            -Dversion=7.6.1 \
-            -Dpackaging=jar \
-            -DgeneratePom=true
-
-      - name: Compile and verify Metropolis against PlotSquared
+      - name: Compile and verify Metropolis against PlotSquared 7.6.1
         run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Verify PlotSquared is not bundled into Metropolis
+        run: |
+          set -euo pipefail
+          test -s target/Metropolis_R55_DEV.jar
+          if jar tf target/Metropolis_R55_DEV.jar | grep -q '^com/plotsquared/'; then
+            echo "PlotSquared classes were incorrectly bundled into Metropolis."
+            exit 1
+          fi
+          unzip -p target/Metropolis_R55_DEV.jar plugin.yml | grep -Eq '^depend:.*PlotSquared'
+          unzip -p target/Metropolis_R55_DEV.jar plugin.yml | grep -Eq '^depend:.*WorldEdit'
 
       - name: R55 PlotSquared integration source audit
         run: python3 QA/R55/check_plotsquared_plotworld.py
@@ -62,54 +64,27 @@ jobs:
       - name: Multi-chunk absorption and forest fallback regression
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.LayoutAbsorptionProbe
 
-      - name: Assemble Metro and PlotSquared source archives
+      - name: Create the versioned Metropolis source archive
         run: |
           git archive --format=zip --output=Metropolis_R55_SOURCE.zip HEAD
-          git -C /tmp/PlotSquared archive --format=zip --output="$GITHUB_WORKSPACE/PlotSquared-7.6.1-SOURCE.zip" 7.6.1
           test -s Metropolis_R55_SOURCE.zip
-          test -s PlotSquared-7.6.1-SOURCE.zip
 
-      - name: Assemble combined two-plugin test package
+      - name: Create the Metropolis-only plugin package
         run: |
+          set -euo pipefail
           mkdir -p package
           cp target/Metropolis_R55_DEV.jar package/
-          cp /tmp/PlotSquared/Bukkit/build/libs/plotsquared-bukkit-7.6.1.jar package/PlotSquared-7.6.1.jar
-          cp Metropolis_R55_SOURCE.zip package/
-          cp PlotSquared-7.6.1-SOURCE.zip package/
-          cp /tmp/PlotSquared/LICENSE package/PlotSquared-GPL-3.0.txt
-          cat > package/INSTALL.txt <<'EOF'
-          METROPOLIS R55 + PLOTSQUARED 7.6.1
+          test "$(find package -maxdepth 1 -type f -name '*.jar' | wc -l)" -eq 1
+          (cd package && zip -q ../Metropolis_R55_PACKAGE.zip Metropolis_R55_DEV.jar)
+          test "$(unzip -Z1 Metropolis_R55_PACKAGE.zip | grep -Ec '\.jar$')" -eq 1
+          unzip -t Metropolis_R55_PACKAGE.zip
 
-          Install BOTH JARs in the server plugins directory:
-            Metropolis_R55_DEV.jar
-            PlotSquared-7.6.1.jar
-
-          WorldEdit is also required by both plugins and must be installed
-          as a compatible server plugin.
-
-          Metropolis hard-depends on PlotSquared and WorldEdit. PlotSquared
-          owns the finite PARTIAL plot area, plots, roads, floors, borders,
-          plot merges and claim protection. Metro invokes that area only
-          for /metro plotworld; ordinary Metropolis world generation remains
-          on its existing generator.
-
-          The PlotSquared JAR in this package was built from the official
-          IntellectualSites/PlotSquared 7.6.1 source tag. The matching source
-          archive and GPL-3.0 license are included.
-          EOF
-          (cd package && zip -q -r ../Metropolis_R55_PLOTSQUARED_PACKAGE.zip .)
-          unzip -t Metropolis_R55_PLOTSQUARED_PACKAGE.zip
-          test -s Metropolis_R55_PLOTSQUARED_PACKAGE.zip
-
-      - name: Upload R55 integrated package and both source archives
+      - name: Upload Metropolis package and separate source archive
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R55_PlotSquared_7.6.1
+          name: Metropolis_R55_DELIVERABLES
           path: |
-            target/Metropolis_R55_DEV.jar
-            package/PlotSquared-7.6.1.jar
+            Metropolis_R55_PACKAGE.zip
             Metropolis_R55_SOURCE.zip
-            PlotSquared-7.6.1-SOURCE.zip
-            Metropolis_R55_PLOTSQUARED_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
