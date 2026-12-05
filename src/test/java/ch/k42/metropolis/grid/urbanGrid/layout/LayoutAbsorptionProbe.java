@@ -11,10 +11,11 @@ public final class LayoutAbsorptionProbe {
     public static void main(String[] args) {
         testEastAbsorbsTwoByFiveRemainder();
         testEastAbsorbsToTenByFive();
+        testProductionAbsorbPocketsCommitsTenByFive();
         testAllFourGrowthDirections();
         testWaterAndMissingRoadRejectAbsorption();
         testDryRemaindersBecomeForestButWaterRemainsShore();
-        System.out.println("PASS R53: multi-chunk 2x5/3x5 absorption, rectangular 10x5 growth, four directions, water protection and Forest fallback");
+        System.out.println("PASS R53: production absorbPockets commits 10x5, mixed 2x5/3x5 geometry, four directions, water/domain protection and Forest fallback");
     }
 
     private static void testEastAbsorbsTwoByFiveRemainder() {
@@ -49,6 +50,35 @@ public final class LayoutAbsorptionProbe {
         require(grown.width() == 10 && grown.depth() == 5,
                 "7x5 plus 3x5 must produce the reported 10x5 acceptable rectangle");
         require(grown.maxX == 11, "the full 3-cell remainder must be absorbed");
+    }
+
+    private static void testProductionAbsorbPocketsCommitsTenByFive() {
+        // Exercise the actual production pass, not only its geometry helper.
+        WorldLayout layout = new WorldLayout(
+                new ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork(
+                        1L, 120.0, 20.0, 0.1, 1.0, 0.0),
+                1L, 4, 14, 64);
+        WorldLayout.Domain domain = domain(0, 0, 20, 12);
+        WorldLayout.Rect block = new WorldLayout.Rect(2, 3, 8, 7); // 7x5
+        domain.blocks.add(block);
+        fill(domain, block, WorldLayout.BLOCK);
+        fill(domain, new WorldLayout.Rect(9, 3, 11, 7), WorldLayout.ZONE); // 3x5
+        fill(domain, new WorldLayout.Rect(12, 3, 12, 7), WorldLayout.STREET);
+
+        layout.absorbPockets(domain);
+
+        require(domain.blocks.size() == 1, "production absorption must retain the same single district rectangle");
+        WorldLayout.Rect committed = domain.blocks.get(0);
+        require(committed.width() == 10 && committed.depth() == 5
+                        && committed.minX == 2 && committed.maxX == 11
+                        && committed.minZ == 3 && committed.maxZ == 7,
+                "production absorbPockets() must commit the full 10x5 rectangle, not only report a proposed extent");
+        for (int x = 9; x <= 11; x++) for (int z = 3; z <= 7; z++) {
+            require(domain.kindAt(x, z) == WorldLayout.BLOCK,
+                    "production absorption must reassign every absorbed cell to BLOCK");
+        }
+        require(domain.kindAt(12, 5) == WorldLayout.STREET,
+                "production absorption must preserve the existing outer street");
     }
 
     private static void testAllFourGrowthDirections() {
