@@ -336,11 +336,11 @@ public final class CommandMetro implements CommandExecutor {
         private void requestForceTeleport(Player player) {
             forceTeleportPlayers.add(player.getUniqueId());
             if (gridReady && world != null) {
-                player.sendMessage("Plotworld: -f accepted; teleporting now while bespoke placement continues.");
+                player.sendMessage("Plotworld: -f accepted; teleporting now while PlotSquared grid and asset placement continue.");
                 teleport(player, world);
                 forceTeleportPlayers.remove(player.getUniqueId());
             } else {
-                player.sendMessage("Plotworld: -f request queued. You will be teleported after the complete rectangular ground is generated; bespoke placement follows afterward.");
+                player.sendMessage("Plotworld: -f request queued. You will be teleported after PlotSquared has generated the full plot grid; asset placement follows afterward.");
             }
         }
 
@@ -380,8 +380,8 @@ public final class CommandMetro implements CommandExecutor {
                 int atomsThisTick = 0;
                 while (atomsThisTick < MAX_PLOTWORLD_ATOMS_PER_TICK
                         && (atomsThisTick == 0 || System.nanoTime() < deadline)) {
-                    // Complete the rectangular ground before any bespoke
-                    // asset plot is pasted or outlined.
+                    // Generate the complete PlotSquared area before any schematic
+                    // is pasted into its merged asset plots.
                     if (gridProcessedChunks < gridTotalChunks) {
                         processGridChunk();
                         atomsThisTick++;
@@ -425,8 +425,8 @@ public final class CommandMetro implements CommandExecutor {
                 if (prepareIndex < files.size()) {
                     stage = "measuring schematic dimensions " + prepareIndex + "/" + files.size();
                 } else if (layoutPending) {
-                    stage = "planning the full rectangular plotworld columns and bespoke chunk-aligned asset plots for " + prepared.size()
-                            + " populated schematics and " + reservedCount + " empty plots (worker thread)";
+                    stage = "planning PlotSquared base plot cells for " + prepared.size()
+                            + " schematic assets (worker thread)";
                 } else {
                     stage = "preparing layout";
                 }
@@ -441,10 +441,8 @@ public final class CommandMetro implements CommandExecutor {
                 stage = "placing bespoke asset plots " + activeIndex + "/" + activePlots.size()
                         + "; current=" + current + "; current 16-high paste atoms=" + sliceDone + "/" + sliceTotal
                         + "; total paste atoms completed=" + processedSlices;
-            } else if (reservedIndex < reservedPlots.size()) {
-                stage = "outlining unclaimed grass plots " + reservedIndex + "/" + reservedPlots.size();
             } else {
-                stage = "finalizing completion marker and spawn";
+                stage = "finalizing PlotSquared claims, completion marker and spawn";
             }
 
             String message = "Plotworld progress [" + PLOTWORLD_NAME + "]: " + stage + ".";
@@ -643,7 +641,7 @@ public final class CommandMetro implements CommandExecutor {
             nextGridChunkZ = minGridChunkZ;
         }
 
-        /** Generate one coordinate from the full rectangular grid; no floor repaint follows. */
+        /** Generate one coordinate in the PlotSquared finite area; its populator supplies plot surfaces. */
         private void processGridChunk() {
             int chunkX = nextGridChunkX;
             int chunkZ = nextGridChunkZ;
@@ -665,7 +663,7 @@ public final class CommandMetro implements CommandExecutor {
             }
             if (!gridReady && gridProcessedChunks == gridTotalChunks) {
                 gridReady = true;
-                String ready = "Full rectangular plotworld ground is ready. Beginning bespoke schematic and future-lot placement.";
+                String ready = "PlotSquared plotworld ground is ready. Beginning schematic placement.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
                 teleportForceRequestedPlayers();
