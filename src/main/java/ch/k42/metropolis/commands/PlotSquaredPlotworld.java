@@ -292,14 +292,20 @@ final class PlotSquaredPlotworld {
     private static void validateTerrainMaskAlignment(AreaHandle handle,
                                                      SchematicPlotLayout.Plan plan) throws IOException {
         Plot first = handle.area.getPlotAbs(PlotId.of(1, 1));
-        if (first == null || first.getRegions().size() != 1) {
+        if (first == null) {
             throw new IOException("PlotSquared cannot resolve the first plot for terrain-mask alignment checks.");
         }
-        CuboidRegion firstRegion = first.getRegions().iterator().next();
-        int sampleX = firstRegion.getMinimumPoint().x() + firstRegion.getWidth() / 2;
-        int sampleZ = firstRegion.getMinimumPoint().z() + firstRegion.getLength() / 2;
+        // The configured -8 road offset makes the first base plot occupy
+        // block coordinates 0..15 on both axes. Use its known interior center;
+        // the center of a merged asset rectangle could itself be an old road
+        // strip and would be an invalid sample after the merges are installed.
+        int sampleX = 8;
+        int sampleZ = 8;
         int sampleY = handle.area instanceof ClassicPlotWorld classic
                 ? classic.PLOT_HEIGHT : PluginConfig.getBuildHeight();
+        if (!PlotId.of(1, 1).equals(handle.area.getPlotManager().getPlotId(sampleX, sampleY, sampleZ))) {
+            throw new IOException("PlotSquared's first plot does not begin at the expected block-aligned origin (8,8).");
+        }
 
         for (int plotX = 1; plotX <= plan.widthPlots; plotX++) {
             int expectedChunkX = (plotX - 1) * 2;
