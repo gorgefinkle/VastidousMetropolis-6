@@ -269,7 +269,11 @@ public final class HighwayFrontageGapAbsorptionProbe {
 
         void addLane(int x,int z) {
             lanes.add(key(x,z));
-            set(x,z,WorldLayout.LANE);
+            // Highway masks legitimately extend beyond the owning district
+            // domain so road piece classification can inspect continuations.
+            if (x>=domain.minX && x<=domain.maxX && z>=domain.minZ && z<=domain.maxZ) {
+                set(x,z,WorldLayout.LANE);
+            }
         }
 
         HighwayNetwork.Mask highway() { return (x,z)->lanes.contains(key(x,z)); }
