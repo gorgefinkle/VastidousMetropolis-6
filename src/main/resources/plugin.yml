@@ -1,11 +1,11 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R54
+version: R55
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R54 full rectangular grid-first plotworld
-softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
+description: Metropolis (1927) — PlotSquared-backed schematic plotworld
+depend: [PlotSquared, WorldEdit]\nsoftdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
 prefix: Metropolis
