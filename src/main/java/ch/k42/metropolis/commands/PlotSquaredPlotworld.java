@@ -23,6 +23,7 @@ import com.plotsquared.core.setup.PlotAreaBuilder;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 import com.sk89q.worldedit.regions.CuboidRegion;
