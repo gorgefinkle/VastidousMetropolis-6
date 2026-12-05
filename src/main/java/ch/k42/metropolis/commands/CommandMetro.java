@@ -3,6 +3,7 @@ package ch.k42.metropolis.commands;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.ClipboardProvider;
 import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import com.sk89q.worldedit.EditSession;
@@ -446,7 +447,7 @@ public final class CommandMetro implements CommandExecutor {
                 variantKey = file.getName();
             }
             PlotEntry entry = new PlotEntry(file, config, configFile, width, height, length,
-                    primary, variantKey);
+                    primary, variantKey, config.getSchematicType(), prepareIndex);
             prepared.add(entry);
             prepareIndex++;
             if (prepareIndex % 25 == 0 || prepareIndex == files.size()) {
@@ -490,7 +491,8 @@ public final class CommandMetro implements CommandExecutor {
                         for (PlotEntry entry : sourceSnapshot) {
                             String key = entry.file.getCanonicalPath();
                             SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
-                                    key, entry.variantKey, entry.context, entry.width, entry.height, entry.length, false);
+                                    key, entry.variantKey, entry.context, entry.schematicType,
+                                    entry.width, entry.height, entry.length, false, entry.catalogueOrder);
                             requests.add(request);
                             activeByKey.put(key, entry);
                         }
@@ -737,7 +739,11 @@ public final class CommandMetro implements CommandExecutor {
                 groundLevel = estimateGroundLevel(currentClipboard);
                 entry.config.setGroundLevelY(groundLevel);
             }
-            currentBottomY = PluginConfig.getBuildHeight() + 1 - groundLevel;
+            // The plot floor occupies buildHeight. Keep the authored ground
+            // reference one full block ABOVE that floor, as in the earlier
+            // catalogue layout; do not lower the schematics to compensate for
+            // the new configurable floor height.
+            currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
             currentSlices = buildChunkSlices(entry.slot, currentSourceMin,
                     entry.width, entry.height, entry.length, currentBottomY);
             currentSliceIndex = 0;
@@ -1014,10 +1020,12 @@ public final class CommandMetro implements CommandExecutor {
         final int length;
         final ContextType context;
         final String variantKey;
+        final SchematicType schematicType;
+        final int catalogueOrder;
         SchematicPlotLayout.Slot slot;
 
         PlotEntry(File file, SchematicConfig config, File configFile, int width, int height, int length,
-                  ContextType context, String variantKey) {
+                  ContextType context, String variantKey, SchematicType schematicType, int catalogueOrder) {
             this.file = file;
             this.config = config;
             this.configFile = configFile;
@@ -1026,6 +1034,8 @@ public final class CommandMetro implements CommandExecutor {
             this.length = length;
             this.context = context;
             this.variantKey = variantKey;
+            this.schematicType = schematicType;
+            this.catalogueOrder = catalogueOrder;
         }
     }
 
