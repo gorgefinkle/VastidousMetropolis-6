@@ -56,7 +56,7 @@ import net.kyori.adventure.text.Component;
 
 /** Root for /metro subcommands. The claim workflow is intentionally separate. */
 public final class CommandMetro implements CommandExecutor {
-    public static final String PLOTWORLD_NAME = "plotworld-r55";
+    public static final String PLOTWORLD_NAME = "PlotWorld";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
     // Deterministic asset order, fixed-size paste atoms, time-bounded tick batches.
@@ -116,90 +116,15 @@ public final class CommandMetro implements CommandExecutor {
             return;
         }
 
-        File worldFolder = new File(Bukkit.getWorldContainer(), PLOTWORLD_NAME);
-        World existing = Bukkit.getWorld(PLOTWORLD_NAME);
-        World resumeWorld = null;
-        File completeMarker = new File(worldFolder, COMPLETE_MARKER);
-        if (existing != null || worldFolder.exists()) {
-            if (completeMarker.isFile()) {
-                // PlotSquared wraps the configured Bukkit ChunkGenerator in its own
-                // BukkitPlotGenerator. Do not compare the runtime generator class
-                // to Metro's delegate; attachExisting below validates the persisted
-                // PlotSquared area and leaves the world untouched if it is missing.
-                if (existing == null) {
-                    WorldCreator saved = new WorldCreator(PLOTWORLD_NAME);
-                    saved.environment(World.Environment.NORMAL);
-                    saved.generateStructures(false);
-                    saved.generator(new PlotworldChunkGenerator(plugin));
-                    existing = Bukkit.createWorld(saved);
-                }
-                if (existing != null) {
-                    try {
-                        PlotSquaredPlotworld.attachExisting(plugin, existing);
-                    } catch (Exception attachFailure) {
-                        sender.sendMessage("The saved world could not be reopened as its original PlotSquared area: " + attachFailure.getMessage());
-                        plugin.getLogger().severe("Could not reattach saved PlotSquared plotworld: " + attachFailure);
-                        return;
-                    }
-                    sender.sendMessage("The PlotSquared plotworld already exists. Existing edits, merged plots and claims were preserved.");
-                    teleport(sender, existing);
-                } else {
-                    sender.sendMessage("The saved plotworld exists, but Paper could not load it. Check the server log.");
-                }
-            } else {
-                // Preserve active builds, indexed asset output and player-owned
-                // plots. Spawn chunks may already exist even when setup failed
-                // before the first grid pass, so region files alone are not a
-                // reason to strand a clean bootstrap.
-                if (existing == null) {
-                    WorldCreator partial = new WorldCreator(PLOTWORLD_NAME);
-                    partial.environment(World.Environment.NORMAL);
-                    partial.generateStructures(false);
-                    partial.generator(new PlotworldChunkGenerator(plugin));
-                    existing = Bukkit.createWorld(partial);
-                }
-                if (existing == null) {
-                    sender.sendMessage("The partial plotworld folder was preserved, but Paper could not load it. Check the server log; do not delete the folder.");
-                    return;
-                }
-                try {
-                    PlotSquaredPlotworld.attachExisting(plugin, existing);
-                } catch (Exception attachFailure) {
-                    sender.sendMessage("The partial world was preserved but PlotSquared could not reattach its saved area: " + attachFailure.getMessage());
-                    plugin.getLogger().severe("Could not reattach partial PlotSquared plotworld: " + attachFailure);
-                    return;
-                }
-                boolean interrupted = new File(worldFolder, ACTIVE_MARKER).isFile();
-                boolean indexedAssets;
-                try {
-                    indexedAssets = PlotworldPlotIndex.hasRecords(existing);
-                } catch (IOException indexFailure) {
-                    sender.sendMessage("The saved plot index could not be read; the partial world was left untouched: " + indexFailure.getMessage());
-                    plugin.getLogger().warning("Could not inspect partial plotworld index: " + indexFailure);
-                    return;
-                }
-                boolean playerOwnedPlots = PlotSquaredPlotworld.hasPlayerOwnedPlots(existing);
-                boolean savedChunks = hasStoredRegionChunks(worldFolder);
-                if (!interrupted && !indexedAssets && !playerOwnedPlots) {
-                    resumeWorld = existing;
-                    String message = "Plotworld: found an unstarted PlotSquared bootstrap"
-                            + (savedChunks ? " with pre-generated spawn chunks" : "")
-                            + "; no schematic index or player-owned plots exist. Retaining the world and resuming asset registration.";
-                    sender.sendMessage(message);
-                    plugin.getLogger().info(message);
-                } else {
-                    String reason = interrupted ? "an in-progress marker remains"
-                            : indexedAssets ? "the schematic plot index already contains placed assets"
-                            : "player-owned PlotSquared claims exist";
-                    sender.sendMessage("The PlotSquared plotworld is incomplete (" + reason
-                            + "). Existing edits and PlotSquared claims were preserved. Nothing was deleted and schematic placement was not restarted.");
-                    teleport(sender, existing);
-                    return;
-                }
-            }
+        try {
+            PlotSquaredPlotworld.ensureFreshTargetAvailable();
+        } catch (IOException notFresh) {
+            String message = "Plotworld: " + notFresh.getMessage();
+            sender.sendMessage(message);
+            plugin.getLogger().warning(message);
+            return;
         }
 
-        final World resumeTarget = resumeWorld;
         this.building = true;
         pendingForceTeleportPlayers.clear();
         activePlotworldBuild = null;
@@ -237,7 +162,7 @@ public final class CommandMetro implements CommandExecutor {
                         sender.sendMessage(message);
                         plugin.getLogger().info(message);
                         PlotworldBuild build = new PlotworldBuild(sender, discovered,
-                                new LinkedHashSet<>(pendingForceTeleportPlayers), resumeTarget);
+                                new LinkedHashSet<>(pendingForceTeleportPlayers));
                         activePlotworldBuild = build;
                         pendingForceTeleportPlayers.clear();
                         build.runTaskTimer(plugin, 1L, 1L);
@@ -330,7 +255,6 @@ public final class CommandMetro implements CommandExecutor {
         private final CommandSender sender;
         private final List<File> files;
         private final Set<UUID> forceTeleportPlayers;
-        private final World resumeWorld;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
         private int minGridChunkX = Integer.MAX_VALUE;
@@ -369,11 +293,10 @@ public final class CommandMetro implements CommandExecutor {
 
         private final Slab cutoutMarkerSlab;
 
-        private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers, World resumeWorld) {
+        private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
             this.files = new ArrayList<>(files);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
-            this.resumeWorld = resumeWorld;
             this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
             this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
         }
@@ -650,9 +573,7 @@ public final class CommandMetro implements CommandExecutor {
 
             // PlotSquared creates and registers the finite PARTIAL area, merges
             // the reserved asset cells, and returns its own calculated regions.
-            plotArea = resumeWorld == null
-                    ? PlotSquaredPlotworld.create(plugin, plan)
-                    : PlotSquaredPlotworld.resumeExisting(plugin, resumeWorld, plan);
+            plotArea = PlotSquaredPlotworld.create(plugin, plan);
             world = plotArea.world;
             if (world == null) throw new IOException("PlotSquared created no Bukkit world.");
 
