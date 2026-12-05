@@ -25,7 +25,7 @@ assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
 
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
-assert '"MetropolisPlotworld_R52_2"' in command
+assert 'PLOTWORLD_NAME = "plotworld"' in command
 assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
 assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
