@@ -83,7 +83,7 @@ expected_final_name = (
     if plugin_version.startswith("0.1.69-R52")
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if plugin_version.startswith("0.1.70-R52")
-    else "Metropolis_Plotworld_LiveForceTeleport_DEV"
+    else "Metropolis_Plotworld_GridRectangles_DEV"
     if plugin_version.startswith("0.1.73-R53")
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"
     if plugin_version.startswith("0.1.72-R52")
