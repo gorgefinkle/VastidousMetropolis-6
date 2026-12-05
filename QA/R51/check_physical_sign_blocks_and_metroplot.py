@@ -37,9 +37,12 @@ must(plugin_version == version and version in {
          "0.1.73-R53-GridRectangles",
          "0.1.74-GridRectangles-Iteration-2",
          "R53",
+         "R54",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
-    "Metropolis_R53_DEV"
+    "Metropolis_R54_DEV"
+    if version == "R54"
+    else "Metropolis_R53_DEV"
     if version == "R53"
     else
     "Metropolis_R52_Chunked_Plotworld_DEV"
