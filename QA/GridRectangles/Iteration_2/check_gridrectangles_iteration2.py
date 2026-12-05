@@ -59,9 +59,12 @@ grid = command[grid_start:grid_end]
 must("world.getChunkAt(chunkX, chunkZ)" in grid
      and ".setType(" not in grid and ".setBlock(" not in grid,
      "full-grid queue may generate chunks but may not repaint floor blocks")
-must(command.index("if (gridIndex < plotworldGridChunkQueue.size())")
-     < command.index("if (activeIndex < activePlots.size())"),
-     "the complete municipal ground must be generated before any schematic paste")
+must("gridTotalChunks = Math.multiplyExact(width, depth)" in command
+     and "nextGridChunkX = minGridChunkX" in command
+     and "nextGridChunkZ = minGridChunkZ" in command
+     and command.index("if (gridProcessedChunks < gridTotalChunks)")
+         < command.index("if (activeIndex < activePlots.size())"),
+     "the complete municipal ground must be streamed across every rectangle coordinate before any schematic paste")
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
      "there must be no later centre-stripe painting stage")
 must("Material.GRASS_BLOCK" in plot and "Material.RESIN_BRICK_SLAB" in plot
