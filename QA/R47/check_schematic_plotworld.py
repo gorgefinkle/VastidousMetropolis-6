@@ -35,12 +35,14 @@ assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
 assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
-assert "processGridChunk()" in command and "plotworldGridChunkQueue" in command
+assert "processGridChunk()" in command and "gridTotalChunks" in command
 grid_start = command.index("private void processGridChunk()")
 grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
 assert ".setType(" not in command[grid_start:grid_end]
 assert ".setBlock(" not in command[grid_start:grid_end]
-assert command.index("if (gridIndex < plotworldGridChunkQueue.size())") < command.index("if (activeIndex < activePlots.size())")
+assert "nextGridChunkX = minGridChunkX" in command
+assert "nextGridChunkZ = minGridChunkZ" in command
+assert command.index("if (gridProcessedChunks < gridTotalChunks)") < command.index("if (activeIndex < activePlots.size())")
 assert "creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command
 assert "new SchematicPlotLayout().plan(requests)" in command
 assert "getInitialSchematicFiles()" in command
