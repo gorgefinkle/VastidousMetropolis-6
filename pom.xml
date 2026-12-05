@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R61</version>
+    <version>R62</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R61 catalogue and raw-schematic PlotWorld)</name>
-    <description>R61 adds fault-isolated missing-config handling, hierarchy ordering across BUILD and FILLER, depth-tier boat ordering, and raw schematic preservation in PlotWorld.</description>
+    <name>Metropolis for Paper 26.2 (R62 street-sign preview command)</name>
+    <description>R62 adds a tagged municipal road/highway sign give command while retaining the R61 PlotWorld catalogue and raw-schematic behavior.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -69,7 +69,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R61_DEV</finalName>
+        <finalName>Metropolis_R62_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
