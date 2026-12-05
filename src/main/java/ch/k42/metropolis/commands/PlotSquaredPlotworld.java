@@ -250,6 +250,28 @@ final class PlotSquaredPlotworld {
         return new AreaHandle(world, area);
     }
 
+    /**
+     * Resume an R55 bootstrap that stopped before it began generating chunks.
+     * The existing PlotSquared area and any already-persisted server plot
+     * records are retained; reservation and merge setup is idempotent.
+     */
+    static AreaHandle resumeExisting(MetropolisPlugin plugin, World world,
+                                     SchematicPlotLayout.Plan plan) throws IOException {
+        Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
+        if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
+            throw new IOException("PlotSquared 7.6.1 is required to resume the saved Metropolis plotworld.");
+        }
+        if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
+            throw new IOException("The supplied world is not the R55 Metropolis plotworld.");
+        }
+        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        if (area == null) {
+            throw new IOException("The existing world has no registered PlotSquared area to resume.");
+        }
+        validateArea(area, plan);
+        return new AreaHandle(world, area, plan);
+    }
+
     private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
         if (area.getType() != PlotAreaType.PARTIAL || area.getTerrain() != PlotAreaTerrainType.NONE) {
             throw new IOException("The Metropolis world is not registered as a PlotSquared PARTIAL/NONE area.");
