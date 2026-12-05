@@ -171,11 +171,17 @@ public final class SchematicPlotLayoutProbe {
         require(emptyCount == 2, "both empty-lot templates are retained");
         require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
                 "the final populated-plus-empty layout is centered on whole chunk coordinates");
-        require(fullPlan.minChunkX < Math.floorDiv(minX, 16)
-                        && fullPlan.maxChunkX > Math.floorDiv(maxX, 16)
-                        && fullPlan.minChunkZ < Math.floorDiv(minZ, 16)
-                        && fullPlan.maxChunkZ > Math.floorDiv(maxZ, 16),
-                "the full municipal ground must include an outer chunk margin around every bespoke plot");
+        int minPlotX = packed.stream().mapToInt(slot -> slot.x).min().orElseThrow();
+        int maxPlotX = packed.stream().mapToInt(slot -> slot.x + slot.width).max().orElseThrow();
+        int minPlotZ = packed.stream().mapToInt(slot -> slot.z).min().orElseThrow();
+        int maxPlotZ = packed.stream().mapToInt(slot -> slot.z + slot.length).max().orElseThrow();
+        int westMarginBlocks = minPlotX - fullPlan.minChunkX * 16;
+        int eastMarginBlocks = (fullPlan.maxChunkX + 1) * 16 - maxPlotX;
+        int northMarginBlocks = minPlotZ - fullPlan.minChunkZ * 16;
+        int southMarginBlocks = (fullPlan.maxChunkZ + 1) * 16 - maxPlotZ;
+        require(westMarginBlocks >= 16 && eastMarginBlocks >= 16
+                        && northMarginBlocks >= 16 && southMarginBlocks >= 16,
+                "the full municipal ground must extend at least one chunk beyond the outermost bespoke plot footprints");
         long fullChunkCount = (long) fullPlan.widthChunks() * fullPlan.depthChunks();
         require(fullChunkCount == (long) (fullPlan.maxChunkX - fullPlan.minChunkX + 1)
                         * (fullPlan.maxChunkZ - fullPlan.minChunkZ + 1),
