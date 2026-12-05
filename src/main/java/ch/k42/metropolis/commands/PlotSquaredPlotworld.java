@@ -423,10 +423,13 @@ final class PlotSquaredPlotworld {
         area.PLOT_BEDROCK = true;
         area.PLACE_TOP_BLOCK = true;
         area.MAIN_BLOCK = new BlockBucket("minecraft:stone");
-        area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
+        // Each P2 plot floor is a deterministic-per-column 50/50 mix of
+        // the two green concretes. Streets remain stone brick; perimeter
+        // wrappers are smooth-stone slabs. Resin is reserved for cutout cues.
+        area.TOP_BLOCK = new BlockBucket("50%minecraft:green_concrete,50%minecraft:lime_concrete");
         area.ROAD_BLOCK = new BlockBucket("minecraft:stone_bricks");
-        area.WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab");
-        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab");
+        area.WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
+        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
     }
 
