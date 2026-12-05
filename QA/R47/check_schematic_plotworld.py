@@ -35,7 +35,6 @@ assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
 assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
-assert "public Plan plan(List<Request> requests)" in layout if False else True
 assert "processGridChunk()" in command and "plotworldGridChunkQueue" in command
 grid_start = command.index("private void processGridChunk()")
 grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
@@ -49,6 +48,7 @@ assert "new SchematicPlotLayout()" in command
 assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+assert "public Plan plan(List<Request> requests)" in layout
 assert "GAP_BLOCKS = 16" in layout
 assert "MAX_ROW_WIDTH_BLOCKS" in layout
 assert "GROUP_GAP_CHUNKS = 3" in layout
