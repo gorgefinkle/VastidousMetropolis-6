@@ -214,6 +214,28 @@ public final class R53RoadAbsorptionProbe {
                 System.out.println("EXACT_SEED_DRY_GAP_ELIGIBLE=" + eligible
                         + " side=EAST block=" + block + " dryRowX=" + (block.maxX + 2)
                         + " highwayX=" + (block.maxX + 3) + ".." + (block.maxX + 4));
+                WaterField exactWater = WorldLayouts.waterFor(4199295574049237295L);
+                for (int z = Math.max(block.minZ, target.minZ()); z <= Math.min(block.maxZ, target.maxZ()); z++) {
+                    int streetX = block.maxX + 1, gapX = block.maxX + 2;
+                    int laneA = block.maxX + 3, laneB = block.maxX + 4;
+                    int si = streetX - domain.minX, gi = gapX - domain.minX;
+                    int zi = z - domain.minZ;
+                    boolean fixed = domain.fixedRoadBeforeCarve != null && domain.fixedRoadBeforeCarve[si][zi];
+                    boolean urban = domain.urbanBoundaryRoads.contains((((long) streetX) << 32) ^ (z & 0xffffffffL));
+                    boolean rural = domain.ruralBoundaryRoads.contains((((long) streetX) << 32) ^ (z & 0xffffffffL));
+                    boolean provisional = domain.provisionalRecoveredFrameRoads.contains((((long) streetX) << 32) ^ (z & 0xffffffffL));
+                    boolean shore = domain.shoreRoad != null && domain.shoreRoad[si][zi];
+                    boolean fixedCreek = domain.creekOutletRing.containsKey((((long) streetX) << 32) ^ (z & 0xffffffffL));
+                    RoadType pa = HighwayNetwork.pieceFor(lanes, laneA, z);
+                    RoadType pb = HighwayNetwork.pieceFor(lanes, laneB, z);
+                    System.out.println("FACE z=" + z + " street=" + domain.kindAt(streetX,z)
+                            + " fixed=" + fixed + " urban=" + urban + " rural=" + rural
+                            + " provisional=" + provisional + " shore=" + shore + " creek=" + fixedCreek
+                            + " gapKind=" + domain.kindAt(gapX,z) + " gapOwned=" + domain.owned[gi][zi]
+                            + " water=" + exactWater.at(gapX,z)
+                            + " laneA=" + pa + "/" + ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(pa)
+                            + " laneB=" + pb + "/" + ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(pb));
+                }
             }
             if (zOverlap && eastGap >= 0 && eastGap <= 3) {
                 System.out.println("  east-face offsets from block edge:");
