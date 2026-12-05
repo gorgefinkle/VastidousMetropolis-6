@@ -19,10 +19,9 @@ import org.bukkit.generator.WorldInfo;
 /**
  * Flat municipal work-ground for the schematic catalogue.
  *
- * There is deliberately NO grass/soil surface, biome dressing, trees, flowers
- * or wilderness terrain. The top of the ground is a replaceable STONE_BRICKS
- * floor at the configured Metropolis build height; three layers of DIRT sit
- * directly below it, then the same STONE substrate used by Metropolis.
+ * Unused plot pads start as GRASS_BLOCK with three layers of DIRT below them.
+ * The plotworld build queue paints every unclaimed street/separator column with
+ * STONE_BRICKS while preserving active and future-build plot footprints.
  *
  * Underground caves, ore veins and bedrock use Metropolis's normal populators.
  * Plot borders are not part of the generator: the catalogue placement queue
@@ -98,8 +97,9 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // Hard, flat, non-organic working surface: no grass block.
-                data.setBlock(x, buildHeight, z, Material.STONE_BRICKS);
+                // Grass is the default plot surface. The bounded filler queue replaces
+                // every non-plot column with stone bricks for streets and separators.
+                data.setBlock(x, buildHeight, z, Material.GRASS_BLOCK);
             }
         }
     }
