@@ -49,14 +49,14 @@ jobs:
           cp target/Metropolis_R54_DEV.jar package/
           cp Metropolis_R54_SOURCE.zip package/
           (cd package && zip -q ../Metropolis_R54_PACKAGE.zip ./*)
-          unzip -t Metropolis_R53_PACKAGE.zip
+          unzip -t Metropolis_R54_PACKAGE.zip
       - name: Upload GridRectangles Iteration 2
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R53
+          name: Metropolis_R54
           path: |
-            target/Metropolis_R53_DEV.jar
+            target/Metropolis_R54_DEV.jar
             Metropolis_R53_SOURCE.zip
-            Metropolis_R53_PACKAGE.zip
+            Metropolis_R54_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
