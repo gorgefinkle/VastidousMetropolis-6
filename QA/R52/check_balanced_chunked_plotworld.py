@@ -119,7 +119,7 @@ must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
 must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
      and "findPlacement(occupied, rowWidth, activeMaxZ" in layout,
      "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
-must("prepared.size() * 2" in command and "i % shapes.size()" not in command,
+must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
 # Startup inventory and pure layout packing must not block the Paper main thread.
@@ -131,5 +131,7 @@ must("Plotworld progress [" in command and "lastProgressReportNanos" in command,
      "plotworld must report live stage progress at a regular interval")
 must("plugin.getLogger().info(message)" in command,
      "progress must be visible in the server console, not only to the command sender")
+must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
+     "slow source inventory must emit recurring progress while it is running")
 
 print("PASS: chunk-aligned grouped plots, one-chunk spacing, vacancy-filling empty plots, stable plotworld name, async setup, live progress")
