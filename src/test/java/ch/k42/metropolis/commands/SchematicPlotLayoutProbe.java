@@ -136,6 +136,7 @@ public final class SchematicPlotLayoutProbe {
                 "OCEAN builds remain in their own district group");
         assertMajorGroupColumns(packed, activeCount, "fixture");
         assertVariantFamiliesContiguous(packed, activeCount, "fixture");
+        assertVariantFamilyClusters(packed, activeCount, "fixture");
         require(packed.get(0).x < packed.get(6).x
                         && packed.get(6).x < packed.get(8).x
                         && packed.get(8).x < packed.get(10).x,
@@ -180,8 +181,10 @@ public final class SchematicPlotLayoutProbe {
                         * (fullPlan.maxChunkZ - fullPlan.minChunkZ + 1),
                 "full plotworld bounds must describe one continuous rectangle with no missing chunks");
         for (SchematicPlotLayout.Slot slot : packed) {
-            require(fullPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16)),
-                    "every bespoke asset plot must be inside the established municipal grid");
+            require(fullPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16))
+                            && fullPlan.containsChunk(Math.floorDiv(slot.x + slot.width - 1, 16),
+                                    Math.floorDiv(slot.z + slot.length - 1, 16)),
+                    "the full rectangle of every bespoke asset plot must be inside the established municipal grid");
         }
 
         // Future lots form their own final column after populated district
@@ -270,8 +273,10 @@ public final class SchematicPlotLayoutProbe {
             assertVariantFamiliesContiguous(slots, expected.size(), "stress seed=" + seed);
             assertVariantFamilyClusters(slots, expected.size(), "stress seed=" + seed);
             for (SchematicPlotLayout.Slot slot : slots) {
-                require(stressPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16)),
-                        "every randomized plot must be placed inside the predefined full grid");
+                require(stressPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16))
+                                && stressPlan.containsChunk(Math.floorDiv(slot.x + slot.width - 1, 16),
+                                        Math.floorDiv(slot.z + slot.length - 1, 16)),
+                        "every randomized plot footprint must be placed inside the predefined full grid");
             }
 
             for (int i = 0; i < slots.size(); i++) {
