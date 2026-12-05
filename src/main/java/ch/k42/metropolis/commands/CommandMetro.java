@@ -292,7 +292,7 @@ public final class CommandMetro implements CommandExecutor {
                 teleport(player, world);
                 forceTeleportPlayers.remove(player.getUniqueId());
             } else {
-                player.sendMessage("Plotworld: -f request queued. You will be teleported after PlotSquared has generated the full plot grid; asset placement follows afterward.");
+                player.sendMessage("Plotworld: -f request queued. You will be teleported when the schematic footprints and safe-spawn plot are prepared; remaining plots and roads generate on demand.");
             }
         }
 
@@ -340,9 +340,9 @@ public final class CommandMetro implements CommandExecutor {
                         atomsThisTick++;
                         continue;
                     }
-                    // PlotSquared's grid generator paints every base cell first.
-                    // Once the grid exists, remove the real P2 road blocks inside
-                    // each merged asset rectangle before allowing schematic pastes.
+                    // PlotSquared has populated every prepared asset/support
+                    // chunk. Remove internal roads only within merged asset
+                    // rectangles before allowing schematic pastes.
                     if (mergeCleanupIndex < activePlots.size()) {
                         processMergedRoadCleanup();
                         atomsThisTick++;
