@@ -156,6 +156,8 @@ dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryR
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 must("growAcrossDryPocket" in world_layout and "for (int amount = remaining; amount >= 1; amount--)" in world_layout,
      "absorption must test complete multi-chunk dry strips atomically, not only a one-chunk row")
+must("final int cap = this.maxBlock;" in world_layout,
+     "absorption must obey the active relaxation trial limit, not the maximum slack envelope")
 must("(kind == ZONE || kind == UNCLAIMED)" in world_layout and "!d.owned[x][z]" in world_layout,
      "dry ZONE and unclaimed cells may be absorbed only when they belong to this exact domain")
 must("final boolean[][] owned" in world_layout and "d.owned[x - d.minX][z - d.minZ] = true" in world_layout,
