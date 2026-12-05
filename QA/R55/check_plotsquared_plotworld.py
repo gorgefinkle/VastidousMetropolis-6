@@ -42,10 +42,11 @@ for token in ("PlotAreaBuilder.ofPlotArea(model)", "PlotAreaType.PARTIAL",
     must(token in bridge, f"PlotSquared area setup/restore missing {token}")
 must("PLOT_WIDTH = PLOT_BLOCKS" in bridge and "ROAD_WIDTH = ROAD_BLOCKS" in bridge
      and "ROAD_OFFSET_X = ROAD_OFFSET" in bridge and "ROAD_OFFSET_Z = ROAD_OFFSET" in bridge
-     and 'new BlockBucket("minecraft:grass_block")' in bridge
+     and 'new BlockBucket("50%minecraft:green_concrete,50%minecraft:lime_concrete")' in bridge
      and 'new BlockBucket("minecraft:stone_bricks")' in bridge
+     and 'new BlockBucket("minecraft:smooth_stone_slab")' in bridge
      and 'new BlockBucket("minecraft:resin_brick_slab")' not in bridge,
-     "PlotSquared must own the 16-block plot / 16-block road grid and stone-brick roads; resin must not be used as a general plot border")
+     "PlotSquared must own the 16-block grid, green-concrete mixed floors, stone-brick roads and smooth-stone slab wrappers; resin is not a general border material")
 must("cell.setOwner(DBFunc.SERVER)" in bridge and "ServerPlotFlag.SERVER_PLOT_TRUE" in bridge
      and "mergeAdjacentPlots(cell," in bridge and "lesser.setMerged(forward, true)" in bridge
      and "greater.setMerged(reverse, true)" in bridge and "lesser.mergeData(greater)" in bridge
@@ -109,7 +110,10 @@ must("paintResizedClaim(" not in editor and "isOutlineCell(" not in editor
      and "setType(Material.STONE_BRICKS" not in editor,
      "resize may not repaint a home-grown floor, road or outline over PlotSquared")
 must("scanCutoutMarkers(player.getWorld(), plot)" in editor
-     and "CUTOUT_MARKER_MATERIAL = Material.POLISHED_BLACKSTONE_BRICK_SLAB" in editor
+     and "CUTOUT_MARKER_MATERIAL = Material.RESIN_BRICK_SLAB" in editor
+     and "Bukkit.createBlockData(Material.RESIN_BRICK_SLAB)" in command
+     and "Material.POLISHED_BLACKSTONE_BRICK_SLAB" not in command
+     and "Material.POLISHED_BLACKSTONE_BRICK_SLAB" not in editor
      and "applyCutoutScan(savedConfig" in editor
      and "addCutoutField(config, \"cutouts\", scan.north)" in editor
      and "addCutoutField(config, \"cutoutE\", scan.east)" in editor
