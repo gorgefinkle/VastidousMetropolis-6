@@ -191,7 +191,7 @@ public final class R53RoadAbsorptionProbe {
         for (WorldLayout.Rect block : domain.blocks()) {
             boolean zOverlap = block.maxZ >= target.minZ() && block.minZ <= target.maxZ();
             boolean xOverlap = block.maxX >= target.minX() && block.minX <= target.maxX();
-            int eastGap = target.minX() - block.maxX() - 1;
+            int eastGap = target.minX() - block.maxX - 1;
             int westGap = block.minX - target.maxX() - 1;
             int northGap = target.minZ() - block.maxZ - 1;
             int southGap = block.minZ - target.maxZ() - 1;
