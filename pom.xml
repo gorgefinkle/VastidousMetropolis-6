@@ -45,8 +45,8 @@
             <version>${worldedit.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- PlotSquared is a hard runtime dependency and owns the plotworld grid and claims.
-             CI builds the pinned official source tag and installs this artifact locally before Maven. -->
+        <!-- PlotSquared is a separate hard runtime dependency. Metro compiles against
+             its published 7.6.1 API, but never shades or bundles the PlotSquared plugin. -->
         <dependency>
             <groupId>com.intellectualsites.plotsquared</groupId>
             <artifactId>plotsquared-bukkit</artifactId>
