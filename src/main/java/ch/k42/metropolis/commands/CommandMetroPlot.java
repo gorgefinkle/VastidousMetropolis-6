@@ -219,6 +219,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 player.sendMessage("That PlotSquared plot is already claimed by another player.");
                 return;
             }
+            // Selecting a vacant native P2 plot claims it through PlotSquared
+            // before the player builds. Otherwise P2's protection would quite
+            // correctly prevent editing an unowned cell.
+            if (!base.hasOwner()) {
+                base.setOwner(player.getUniqueId());
+                owner = player.getUniqueId();
+            }
 
             Set<CuboidRegion> regions = base.getRegions();
             if (regions.size() != 1) {
