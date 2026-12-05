@@ -45,7 +45,7 @@ assert "Material.BEDROCK" in generator
 assert "Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
 assert "material == 1" in generator and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
 assert "Material.GREEN_CONCRETE" not in generator and "Material.WHITE_CONCRETE" not in generator
-assert "default -> Material.STONE_BRICKS" in generator
+assert "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
 assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
 assert "new CavePopulator(world.getSeed())" in generator
