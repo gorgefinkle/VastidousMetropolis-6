@@ -3,6 +3,7 @@ package ch.k42.metropolis.grid.urbanGrid.layout;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
+import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
