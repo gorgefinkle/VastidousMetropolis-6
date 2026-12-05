@@ -528,6 +528,54 @@ final class PlotSquaredPlotworld {
      * wrapper at the finite grid boundary rather than checking only an
      * interior plot wall.
      */
+    /**
+     * Verify the R58 substrate contract before placement begins:
+     * - an ordinary spawn plot has real dirt over stone;
+     * - a road has no substrate underneath its stone-brick surface;
+     * - a schematic-reserved plot cell has no substrate beneath its P2 floor.
+     *
+     * Samples are taken from prepared chunks, before internal asset roads are
+     * removed and before schematics are pasted.
+     */
+    static void verifySelectiveSubstrate(AreaHandle handle,
+                                         SchematicPlotLayout.Slot reservedSlot) throws IOException {
+        if (handle == null || reservedSlot == null
+                || !(handle.area instanceof ClassicPlotWorld classic)) {
+            throw new IOException("Cannot verify selective PlotWorld substrate without a ClassicPlotWorld and asset slot.");
+        }
+        int floorY = classic.PLOT_HEIGHT;
+        CuboidRegion spawnRegion = handle.spawnPlot.getRegions().iterator().next();
+        int spawnX = spawnRegion.getMinimumPoint().x() + spawnRegion.getWidth() / 2;
+        int spawnZ = spawnRegion.getMinimumPoint().z() + spawnRegion.getLength() / 2;
+
+        Material spawnFloor = handle.world.getBlockAt(spawnX, floorY, spawnZ).getType();
+        Material spawnDirt = handle.world.getBlockAt(spawnX, floorY - 1, spawnZ).getType();
+        Material spawnStone = handle.world.getBlockAt(spawnX, floorY - 4, spawnZ).getType();
+        if ((spawnFloor != Material.GREEN_CONCRETE && spawnFloor != Material.LIME_CONCRETE)
+                || spawnDirt != Material.DIRT || spawnStone != Material.STONE) {
+            throw new IOException("An ordinary claimable spawn plot does not have its expected P2 floor and real 3D substrate "
+                    + "(floor=" + spawnFloor + ", below=" + spawnDirt + ", deeper=" + spawnStone + ").");
+        }
+
+        int reservedX = (reservedSlot.plotX - 1) * GRID_PERIOD + 8;
+        int reservedZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
+        Material reservedFloor = handle.world.getBlockAt(reservedX, floorY, reservedZ).getType();
+        Material reservedBelow = handle.world.getBlockAt(reservedX, floorY - 1, reservedZ).getType();
+        if ((reservedFloor != Material.GREEN_CONCRETE && reservedFloor != Material.LIME_CONCRETE)
+                || !reservedBelow.isAir()) {
+            throw new IOException("A schematic-reserved plot cell unexpectedly contains substrate or lost its P2 floor "
+                    + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
+        }
+
+        int roadX = (reservedSlot.plotX - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
+        Material roadFloor = handle.world.getBlockAt(roadX, floorY, reservedZ).getType();
+        Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, reservedZ).getType();
+        if (roadFloor != Material.STONE_BRICKS || !roadBelow.isAir()) {
+            throw new IOException("A PlotSquared road unexpectedly contains substrate or lost its stone-brick surface "
+                    + "(road=" + roadFloor + ", below=" + roadBelow + ").");
+        }
+    }
+
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
             throw new IOException("PlotSquared area is unavailable during outer-wrapper verification.");
