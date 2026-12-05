@@ -128,7 +128,9 @@ public class ClipboardProviderDB implements ClipboardProvider {
          SchematicConfig config = SchematicConfig.fromFile(jsonFile);
          if (config == null) continue;
          ConfigBinding binding = new ConfigBinding(jsonFile, config);
-         registerConfigAlias(configByName, jsonFile.getName(), binding);
+         if (!"CONFIG.json".equalsIgnoreCase(jsonFile.getName())) {
+            registerConfigAlias(configByName, jsonFile.getName(), binding);
+         }
          for (String declared : config.getSchematics()) {
             if (declared == null || declared.isBlank()) continue;
             registerConfigAlias(configByName, declared, binding);
@@ -230,7 +232,7 @@ public class ClipboardProviderDB implements ClipboardProvider {
    }
 
    private static String normalizeConfigKey(String key) {
-      return key.trim().replace('\\\\', '/').toLowerCase(java.util.Locale.ROOT);
+      return key.trim().replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
    }
 
    private static ConfigBinding resolveSourceConfig(File schematic,

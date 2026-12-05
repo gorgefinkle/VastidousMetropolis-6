@@ -393,8 +393,8 @@ public final class CommandMetro implements CommandExecutor {
 
             String stage;
             if (!worldReady) {
-                if (prepareIndex < files.size()) {
-                    stage = "measuring schematic dimensions " + prepareIndex + "/" + files.size();
+                if (prepareIndex < sources.size()) {
+                    stage = "measuring schematic dimensions " + prepareIndex + "/" + sources.size();
                 } else if (layoutPending) {
                     stage = "planning PlotSquared base plot cells for " + prepared.size()
                             + " schematic assets (worker thread)";
@@ -436,7 +436,7 @@ public final class CommandMetro implements CommandExecutor {
             try {
                 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                     try {
-                        for (int i = 0; i < files.size(); i++) {
+                        for (int i = 0; i < sources.size(); i++) {
                             prepared.add(readPlotMetadata(sources.get(i), i));
                             prepareIndex = i + 1;
                         }

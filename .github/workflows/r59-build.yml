@@ -3,7 +3,7 @@ name: R59 Java 25 build
 on:
   push:
     branches:
-      - feature/r59-lazy-plotworld-generation
+      - feature/r59-plotworld-original-sources
   pull_request:
     branches:
       - main
