@@ -355,10 +355,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                                    PlotworldPlotIndex.Plot oldPlot,
                                    PlotworldPlotIndex.Plot expanded,
                                    List<PlotworldPlotIndex.Plot> updatedIndex) {
-        int borderMinX = expanded.minX - 1;
-        int borderMaxX = expanded.minX + expanded.width;
-        int borderMinZ = expanded.minZ - 1;
-        int borderMaxZ = expanded.minZ + expanded.length;
+        // Generate and paint the full 16-block road halo as well as the
+        // claim outline. This matters when an edge claim grows into chunks
+        // outside the original plotworld filler rectangle.
+        int borderMinX = expanded.minX - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int borderMaxX = expanded.minX + expanded.width + SchematicPlotLayout.GAP_BLOCKS;
+        int borderMinZ = expanded.minZ - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int borderMaxZ = expanded.minZ + expanded.length + SchematicPlotLayout.GAP_BLOCKS;
         int minChunkX = Math.floorDiv(borderMinX, 16);
         int maxChunkX = Math.floorDiv(borderMaxX, 16);
         int minChunkZ = Math.floorDiv(borderMinZ, 16);
@@ -402,6 +405,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                                     world.getBlockAt(x, outlineY, z).setType(Material.AIR, false);
                                 } else if (isOutlineCell(expanded, x, z)) {
                                     world.getBlockAt(x, outlineY, z).setBlockData(outline, false);
+                                } else if (isWithinRoadHalo(expanded, x, z)
+                                        && !belongsToAnotherPlot(updatedIndex, expanded, x, z)) {
+                                    world.getBlockAt(x, floorY, z).setType(Material.STONE_BRICKS, false);
                                 }
                             }
                         }
@@ -436,6 +442,28 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private static boolean isWithinRoadHalo(PlotworldPlotIndex.Plot plot, int x, int z) {
+        int minX = plot.minX - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int maxX = plot.minX + plot.width + SchematicPlotLayout.GAP_BLOCKS;
+        int minZ = plot.minZ - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int maxZ = plot.minZ + plot.length + SchematicPlotLayout.GAP_BLOCKS;
+        return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+    }
+
+    private static boolean belongsToAnotherPlot(List<PlotworldPlotIndex.Plot> plots,
+                                                PlotworldPlotIndex.Plot resized,
+                                                int x, int z) {
+        for (PlotworldPlotIndex.Plot plot : plots) {
+            if (plot == resized) continue;
+            int minX = plot.minX - 1;
+            int maxX = plot.minX + plot.width;
+            int minZ = plot.minZ - 1;
+            int maxZ = plot.minZ + plot.length;
+            if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return true;
+        }
+        return false;
     }
 
     private static boolean isOutlineCell(PlotworldPlotIndex.Plot plot, int x, int z) {
