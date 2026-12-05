@@ -177,7 +177,14 @@ final class HighwayFrontageRoads {
    private static boolean openHighwayAt(HighwayNetwork.Mask highway, int x, int z, int mask) {
       if (!highway.at(x, z)) return false;
       RoadType piece = HighwayNetwork.pieceFor(highway, x, z);
-      return piece != null && (PieceOpenness.sides(piece) & mask) == mask;
+      if (piece == null) return false;
+      if ((PieceOpenness.sides(piece) & mask) == mask) return true;
+      // A bend's inner lane is authored as a TURN piece even though the
+      // completed 2x2 bend resolves it to an all-open C; its adjacent straight
+      // is likewise a bend-straight. The base piece mask alone would falsely
+      // reject a legitimate curved highway frontage. bendInfo verifies that
+      // this lane belongs to the network's complete deterministic bend shape.
+      return HighwayNetwork.bendInfo(highway, x, z) != null;
    }
 
    private static boolean ownedDryZone(WorldLayout.Domain d, WorldLayout.Mask water, int x, int z) {
