@@ -687,7 +687,13 @@ public final class CommandMetro implements CommandExecutor {
         private void processGridChunk() {
             int chunkX = nextGridChunkX;
             int chunkZ = nextGridChunkZ;
-            world.getChunkAt(chunkX, chunkZ);
+            boolean chunkAlreadyGenerated = world.isChunkGenerated(chunkX, chunkZ);
+            org.bukkit.Chunk generatedChunk = world.getChunkAt(chunkX, chunkZ);
+            if (chunkAlreadyGenerated) {
+                // Bukkit does not replay populators for chunks that were already
+                // generated before the PlotSquared area was attached.
+                PlotSquaredPlotworld.augmentPreviouslyGeneratedChunk(plotArea, generatedChunk);
+            }
             // Chunk 0,0 contains the centre of PlotSquared's first base plot.
             // Inspect its floor and boundary after normal Bukkit population;
             // if the P2 hook did not run, stop before a single asset is pasted.
