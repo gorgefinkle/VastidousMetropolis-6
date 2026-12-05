@@ -160,8 +160,9 @@ must("(kind == ZONE || kind == UNCLAIMED)" in world_layout and "!d.owned[x][z]" 
      "dry ZONE and unclaimed cells may be absorbed only when they belong to this exact domain")
 must("final boolean[][] owned" in world_layout and "d.owned[x - d.minX][z - d.minZ] = true" in world_layout,
      "domain masks must exclude bounding-box cells owned by neighboring domains")
-must("auditCompletedCoverage(d, shore, remainder.unresolved)" in world_layout,
-     "forest fallback must not hide an unresolved block/road frame from planner failure accounting")
+must("auditCompletedCoverage(d, shore, d.dryRemainderFallbackFailures)" in world_layout
+     and "Math.max(" in world_layout and "remainder.unresolved" in world_layout,
+     "forest fallback failures must persist across late-neighbour re-finalization and remain in planner accounting")
 must("!domain.owned[i][j]" in dry_remainder
      and "domain.kind[i][j] != WorldLayout.UNCLAIMED" in dry_remainder
      and "domain.kind[i][j] = WorldLayout.NATURAL" in dry_remainder
