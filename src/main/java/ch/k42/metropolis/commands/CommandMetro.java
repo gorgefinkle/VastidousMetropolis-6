@@ -532,11 +532,9 @@ public final class CommandMetro implements CommandExecutor {
         private void beginLayoutAsync() {
             layoutPending = true;
             List<PlotEntry> sourceSnapshot = List.copyOf(prepared);
-            int requestedReservedCount = Math.max(48, Math.min(256, sourceSnapshot.size() * 2));
-            reservedCount = requestedReservedCount;
             String queuedMessage = "Plotworld: measured " + sourceSnapshot.size()
-                    + " schematic footprints; designing a full rectangular plotworld with side-by-side BUILD district, FILLER, ROAD and HIGHWAY columns, plus "
-                    + requestedReservedCount + " empty plots off-thread.";
+                    + " schematic footprints; assigning them to a finite PlotSquared grid. "
+                    + "Unused base plots remain claimable in the same area.";
             sender.sendMessage(queuedMessage);
             plugin.getLogger().info(queuedMessage);
 
@@ -547,23 +545,10 @@ public final class CommandMetro implements CommandExecutor {
                         Map<String, PlotEntry> activeByKey = new HashMap<>();
                         for (PlotEntry entry : sourceSnapshot) {
                             String key = entry.file.getCanonicalPath();
-                            SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
-                                    key, entry.variantKey, entry.context, entry.schematicType,
-                                    entry.width, entry.height, entry.length, false, entry.catalogueOrder);
-                            requests.add(request);
-                            activeByKey.put(key, entry);
-                        }
-
-                        List<int[]> shapes = reservationShapes();
-                        for (int i = 0; i < requestedReservedCount; i++) {
-                            // Empty plots use chunk-sized shapes so the layout
-                            // can fill under-height vacancies and row-end gaps.
-                            int shapeIndex = i < shapes.size()
-                                    ? i : 3 + ((i - shapes.size()) % 5);
-                            int[] shape = shapes.get(shapeIndex);
-                            String key = String.format(Locale.ROOT, "UNCLAIMED-%04d", i + 1);
                             requests.add(new SchematicPlotLayout.Request(
-                                    key, "UNCLAIMED", null, shape[0] * 16, 1, shape[1] * 16, true));
+                                    key, entry.variantKey, entry.context, entry.schematicType,
+                                    entry.width, entry.height, entry.length, false, entry.catalogueOrder));
+                            activeByKey.put(key, entry);
                         }
 
                         SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(requests);
@@ -576,7 +561,7 @@ public final class CommandMetro implements CommandExecutor {
                                 return;
                             }
                             try {
-                                initializeWorldAndLayout(plan, immutableActiveByKey, requestedReservedCount);
+                                initializeWorldAndLayout(plan, immutableActiveByKey);
                             } catch (Exception failure) {
                                 failBuild(failure);
                             }
@@ -591,70 +576,58 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         private void initializeWorldAndLayout(SchematicPlotLayout.Plan plan,
-                                              Map<String, PlotEntry> activeByKey,
-                                              int requestedReservedCount) throws Exception {
+                                              Map<String, PlotEntry> activeByKey) throws Exception {
             if (worldReady) return;
-            if (plan == null || plan.slots.isEmpty()) throw new IOException("The plot layout produced no plots.");
-            List<SchematicPlotLayout.Slot> slots = plan.slots;
-            reservedCount = requestedReservedCount;
-
-            int reserveNumber = 0;
-            for (SchematicPlotLayout.Slot slot : slots) {
-                if (slot.unclaimed) {
-                    reservedPlots.add(new ReservedEntry(++reserveNumber, slot));
-                } else {
-                    PlotEntry entry = activeByKey.get(slot.request.stableKey);
-                    if (entry == null) throw new IOException("Could not map a packed plot to its source schematic.");
-                    entry.slot = slot;
-                    activePlots.add(entry);
-                }
+            if (plan == null || plan.slots.isEmpty()) {
+                throw new IOException("The PlotSquared plot plan contains no schematic plots.");
             }
-            if (activePlots.isEmpty()) throw new IOException("No populated schematic plots were included in the layout.");
-            if (reservedPlots.isEmpty()) throw new IOException("No empty reserved plots were included in the layout.");
-            // The world bounds are explicit and independent of which chunk
-            // happens to load first. Queue every chunk so the complete ground
-            // exists before the first asset paste.
-            minGridChunkX = plan.minChunkX;
-            maxGridChunkX = plan.maxChunkX;
-            minGridChunkZ = plan.minChunkZ;
-            maxGridChunkZ = plan.maxChunkZ;
+
+            for (SchematicPlotLayout.Slot slot : plan.slots) {
+                PlotEntry entry = activeByKey.get(slot.request.stableKey);
+                if (entry == null) {
+                    throw new IOException("Could not map a PlotSquared allocation to its source schematic.");
+                }
+                entry.slot = slot;
+                activePlots.add(entry);
+            }
+            if (activePlots.isEmpty()) {
+                throw new IOException("No schematic assets were assigned to the PlotSquared area.");
+            }
+
+            // PlotSquared creates and registers the finite PARTIAL area, merges
+            // the reserved asset cells, and returns its own calculated regions.
+            plotArea = PlotSquaredPlotworld.create(plugin, plan);
+            world = plotArea.world;
+            if (world == null) throw new IOException("PlotSquared created no Bukkit world.");
+
+            minGridChunkX = plotArea.minChunkX;
+            maxGridChunkX = plotArea.maxChunkX;
+            minGridChunkZ = plotArea.minChunkZ;
+            maxGridChunkZ = plotArea.maxChunkZ;
+            reservedCount = plan.unclaimedPlotCells;
             prepareCompleteGridGeneration();
 
-            WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
-            creator.environment(World.Environment.NORMAL);
-            creator.generateStructures(false);
-            creator.generator(new PlotworldChunkGenerator(plugin, plan));
-            world = Bukkit.createWorld(creator);
-            if (world == null) throw new IOException("Paper could not create " + PLOTWORLD_NAME + ".");
-
             configureWorld(world);
-            ReservedEntry spawnLot = reservedPlots.get(0);
-            int spawnX = spawnLot.slot.x + spawnLot.slot.width / 2;
-            int spawnZ = spawnLot.slot.z + spawnLot.slot.length / 2;
-            int spawnY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 1);
-            world.setSpawnLocation(spawnX, spawnY, spawnZ);
+            world.setSpawnLocation(plotArea.spawnLocation(PluginConfig.getBuildHeight()));
             activeMarker = new File(world.getWorldFolder(), ACTIVE_MARKER);
             Files.writeString(activeMarker.toPath(),
-                    "plotworld generation started\n",
+                    "PlotSquared 7.6.1 PARTIAL area generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
             teleportForceRequestedPlayers();
-            String message = "Building " + PLOTWORLD_NAME + ": full rectangular grid "
-                    + plan.widthChunks() + "×" + plan.depthChunks() + " chunks; "
-                    + activePlots.size() + " bespoke asset plots across separate district/category columns; "
-                    + reservedPlots.size() + " unclaimed grass plots; "
-                    + gridTotalChunks + " ground chunks to generate before placement.";
+
+            String message = "Building " + PLOTWORLD_NAME + " with PlotSquared 7.6.1: "
+                    + plan.widthPlots + "×" + plan.depthPlots + " base plots; "
+                    + activePlots.size() + " server-reserved schematic plots; "
+                    + reservedCount + " ordinary claimable plots; "
+                    + gridTotalChunks + " chunks in the finite PlotSquared area.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("The complete ground grid is generated before asset pastes. -f teleport requests are held until that ground is ready; asset and unclaimed plots get grass, while streets and spare grid ground get stone bricks.");
-            sender.sendMessage("Placement uses fixed 16-block-high paste atoms, batched within a 4 ms server-tick budget; file decoding runs off-thread and progress is logged every 10 seconds.");
+            sender.sendMessage("PlotSquared generates the grass floors, stone-brick roads, resin-brick borders, plot geometry, and claim system. Metro only pastes schematics and adds their authored cutout indicators.");
+            sender.sendMessage("The complete PlotSquared area is generated before schematic pastes. Vacant plots are normal claimable PlotSquared plots.");
+            sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }
 
-        /**
-         * Prepare a streaming row-major cursor over the explicit rectangular
-         * world bounds. This avoids allocating one Long per chunk for large
-         * catalogue layouts while still guaranteeing every chunk is visited.
-         */
         private void prepareCompleteGridGeneration() {
             if (minGridChunkX > maxGridChunkX || minGridChunkZ > maxGridChunkZ) {
                 throw new IllegalStateException("The rectangular plotworld grid has invalid chunk bounds.");
@@ -697,22 +670,6 @@ public final class CommandMetro implements CommandExecutor {
                 plugin.getLogger().info(ready);
                 teleportForceRequestedPlayers();
             }
-        }
-
-        private List<int[]> reservationShapes() {
-            // Sizes are expressed in whole chunks. Rotations are explicit so
-            // narrow leftover spaces can be filled without turning every
-            // reserved lot into a square.
-            int[][] defaults = {
-                    {1, 1}, {2, 1}, {1, 2}, {2, 2},
-                    {3, 2}, {2, 3}, {3, 3}, {4, 4},
-                    {6, 4}, {4, 6}, {8, 8}
-            };
-            List<int[]> result = new ArrayList<>();
-            for (int[] shape : defaults) result.add(shape);
-            result.sort(Comparator.comparingLong((int[] shape) -> (long) shape[0] * shape[1])
-                    .thenComparingInt(shape -> shape[0]).thenComparingInt(shape -> shape[1]));
-            return result;
         }
 
         private void processActivePlot() throws Exception {
