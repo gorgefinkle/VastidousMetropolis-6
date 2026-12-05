@@ -292,19 +292,21 @@ public final class CommandMetro implements CommandExecutor {
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
         private final List<ReservedEntry> reservedPlots = new ArrayList<>();
-        private final List<Long> plotworldGridChunkQueue = new ArrayList<>();
-
         private int minGridChunkX = Integer.MAX_VALUE;
         private int maxGridChunkX = Integer.MIN_VALUE;
         private int minGridChunkZ = Integer.MAX_VALUE;
         private int maxGridChunkZ = Integer.MIN_VALUE;
+        private int nextGridChunkX;
+        private int nextGridChunkZ;
+        private long gridProcessedChunks;
+        private long gridTotalChunks;
 
         private volatile int prepareIndex;
         private boolean preflightPending;
         private boolean currentClipboardLoadPending;
         private int activeIndex;
         private int reservedIndex;
-        private int gridIndex;
+
         private int reservedCount;
         private int processedSlices;
         private boolean layoutPending;
@@ -386,7 +388,7 @@ public final class CommandMetro implements CommandExecutor {
                         && (atomsThisTick == 0 || System.nanoTime() < deadline)) {
                     // Complete the rectangular ground before any bespoke
                     // asset plot is pasted or outlined.
-                    if (gridIndex < plotworldGridChunkQueue.size()) {
+                    if (gridProcessedChunks < gridTotalChunks) {
                         processGridChunk();
                         atomsThisTick++;
                         continue;
@@ -439,9 +441,9 @@ public final class CommandMetro implements CommandExecutor {
                 } else {
                     stage = "preparing layout";
                 }
-            } else if (gridIndex < plotworldGridChunkQueue.size()) {
+            } else if (gridProcessedChunks < gridTotalChunks) {
                 stage = "generating complete rectangular plotworld ground "
-                        + gridIndex + "/" + plotworldGridChunkQueue.size();
+                        + gridProcessedChunks + "/" + gridTotalChunks;
             } else if (activeIndex < activePlots.size()) {
                 String current = currentPlot == null ? "loading next schematic"
                         : currentPlot.file.getName();
@@ -627,7 +629,7 @@ public final class CommandMetro implements CommandExecutor {
             maxGridChunkX = plan.maxChunkX;
             minGridChunkZ = plan.minChunkZ;
             maxGridChunkZ = plan.maxChunkZ;
-            buildCompleteGridChunkQueue();
+            prepareCompleteGridGeneration();
 
             WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
             creator.environment(World.Environment.NORMAL);
@@ -652,7 +654,7 @@ public final class CommandMetro implements CommandExecutor {
                     + plan.widthChunks() + "×" + plan.depthChunks() + " chunks; "
                     + activePlots.size() + " bespoke asset plots across separate district/category columns; "
                     + reservedPlots.size() + " unclaimed grass plots; "
-                    + plotworldGridChunkQueue.size() + " ground chunks to generate before placement.";
+                    + gridTotalChunks + " ground chunks to generate before placement.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
             sender.sendMessage("The complete ground grid is generated before asset pastes. -f teleport requests are held until that ground is ready; asset and unclaimed plots get grass, while streets and spare grid ground get stone bricks.");
@@ -660,44 +662,46 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Queue every chunk in the explicit rectangular world bounds, including
-         * chunks wholly occupied by plot footprints. This phase completes the
-         * full grass-and-stone municipal ground before a single asset is pasted.
+         * Prepare a streaming row-major cursor over the explicit rectangular
+         * world bounds. This avoids allocating one Long per chunk for large
+         * catalogue layouts while still guaranteeing every chunk is visited.
          */
-        private void buildCompleteGridChunkQueue() {
+        private void prepareCompleteGridGeneration() {
             if (minGridChunkX > maxGridChunkX || minGridChunkZ > maxGridChunkZ) {
                 throw new IllegalStateException("The rectangular plotworld grid has invalid chunk bounds.");
             }
-            long expected = Math.multiplyExact(
-                    (long) maxGridChunkX - minGridChunkX + 1L,
-                    (long) maxGridChunkZ - minGridChunkZ + 1L);
-            if (expected > Integer.MAX_VALUE) {
-                throw new IllegalStateException("The rectangular plotworld is too large for a bounded chunk queue: "
-                        + expected + " chunks.");
+            long width = (long) maxGridChunkX - minGridChunkX + 1L;
+            long depth = (long) maxGridChunkZ - minGridChunkZ + 1L;
+            if (width < 1L || depth < 1L) {
+                throw new IllegalStateException("The rectangular plotworld grid dimensions are invalid.");
             }
-            for (int cz = minGridChunkZ; cz <= maxGridChunkZ; cz++) {
-                for (int cx = minGridChunkX; cx <= maxGridChunkX; cx++) {
-                    plotworldGridChunkQueue.add(chunkKey(cx, cz));
-                }
-            }
-            if (plotworldGridChunkQueue.size() != expected) {
-                throw new IllegalStateException("The full plotworld grid chunk queue is incomplete.");
-            }
+            gridTotalChunks = Math.multiplyExact(width, depth);
+            gridProcessedChunks = 0L;
+            nextGridChunkX = minGridChunkX;
+            nextGridChunkZ = minGridChunkZ;
         }
 
-        /** One whole-grid chunk is a bounded build atom; no floor repaint follows. */
+        /** Generate one coordinate from the full rectangular grid; no floor repaint follows. */
         private void processGridChunk() {
-            long key = plotworldGridChunkQueue.get(gridIndex++);
-            int chunkX = (int) (key >> 32);
-            int chunkZ = (int) key;
+            int chunkX = nextGridChunkX;
+            int chunkZ = nextGridChunkZ;
             world.getChunkAt(chunkX, chunkZ);
-            if (gridIndex % 128 == 0 || gridIndex == plotworldGridChunkQueue.size()) {
+            gridProcessedChunks++;
+
+            if (nextGridChunkX < maxGridChunkX) {
+                nextGridChunkX++;
+            } else {
+                nextGridChunkX = minGridChunkX;
+                if (nextGridChunkZ < maxGridChunkZ) nextGridChunkZ++;
+            }
+
+            if (gridProcessedChunks % 128L == 0L || gridProcessedChunks == gridTotalChunks) {
                 String progress = "Complete plotworld ground generated: "
-                        + gridIndex + "/" + plotworldGridChunkQueue.size() + " chunks.";
+                        + gridProcessedChunks + "/" + gridTotalChunks + " chunks.";
                 sender.sendMessage(progress);
                 plugin.getLogger().info(progress);
             }
-            if (!gridReady && gridIndex == plotworldGridChunkQueue.size()) {
+            if (!gridReady && gridProcessedChunks == gridTotalChunks) {
                 gridReady = true;
                 String ready = "Full rectangular plotworld ground is ready. Beginning bespoke schematic and future-lot placement.";
                 sender.sendMessage(ready);
@@ -1118,7 +1122,7 @@ public final class CommandMetro implements CommandExecutor {
             }
             sender.sendMessage("Plotworld complete: " + activePlots.size()
                     + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
-                    + plotworldGridChunkQueue.size() + " full-grid chunks.");
+                    + gridTotalChunks + " full-grid chunks.");
             sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
             teleport(sender, world);
