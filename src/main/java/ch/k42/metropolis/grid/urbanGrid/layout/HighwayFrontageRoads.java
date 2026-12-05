@@ -108,7 +108,7 @@ final class HighwayFrontageRoads {
     * streets are retained on both ends so the enlarged block has a complete
     * highway-facing road boundary rather than an isolated rectangular carve.
     */
-   private static boolean eligibleAcrossDryGap(WorldLayout.Domain d, WorldLayout.Mask water,
+   static boolean eligibleAcrossDryGap(WorldLayout.Domain d, WorldLayout.Mask water,
                                                 HighwayNetwork.Mask highway, WorldLayout.Rect rect,
                                                 int side, int maximum) {
       boolean alongX = side < 2;
