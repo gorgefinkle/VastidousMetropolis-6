@@ -44,8 +44,8 @@ must("PLOT_WIDTH = PLOT_BLOCKS" in bridge and "ROAD_WIDTH = ROAD_BLOCKS" in brid
      and "ROAD_OFFSET_X = ROAD_OFFSET" in bridge and "ROAD_OFFSET_Z = ROAD_OFFSET" in bridge
      and 'new BlockBucket("minecraft:grass_block")' in bridge
      and 'new BlockBucket("minecraft:stone_bricks")' in bridge
-     and 'new BlockBucket("minecraft:resin_brick_slab")' in bridge,
-     "PlotSquared must own the 16-block plot / 16-block road grid, grass floors, stone-brick roads and resin-brick borders")
+     and 'new BlockBucket("minecraft:resin_brick_slab")' not in bridge,
+     "PlotSquared must own the 16-block plot / 16-block road grid and stone-brick roads; resin must not be used as a general plot border")
 must("cell.setOwner(DBFunc.SERVER)" in bridge and "ServerPlotFlag.SERVER_PLOT_TRUE" in bridge
      and "mergeAdjacentPlots(cell," in bridge and "lesser.setMerged(forward, true)" in bridge
      and "greater.setMerged(reverse, true)" in bridge and "lesser.mergeData(greater)" in bridge
@@ -53,6 +53,16 @@ must("cell.setOwner(DBFunc.SERVER)" in bridge and "ServerPlotFlag.SERVER_PLOT_TR
      "asset footprints must be protected and merged through PlotSquared's persistent plot records")
 must("firstFreePlot(" in bridge and "plot.hasOwner()" in bridge,
      "the safe spawn must be an actual vacant PlotSquared plot")
+must("BukkitAugmentedGenerator.get(world)" in bridge
+     and "ensureAugmentedGenerator(world)" in bridge
+     and "augmentPreviouslyGeneratedChunk(" in bridge
+     and "verifyAugmentedChunk(" in bridge,
+     "the real PlotSquared augmented generator must be installed, repair pre-generated spawn chunks and be verified before schematic placement")
+must("removeInternalRoads(" in bridge
+     and "removeRoadEast(queue)" in bridge
+     and "removeRoadSouth(queue)" in bridge
+     and "removeRoadSouthEast(queue)" in bridge,
+     "merged asset rectangles must physically clear their internal PlotSquared road strips through P2's native plot manager")
 
 # Every plotworld request must create or reattach through PlotSquared.
 must("PlotSquaredPlotworld.create(plugin, plan)" in command
@@ -64,8 +74,13 @@ must("existing.getGenerator() instanceof PlotworldChunkGenerator" not in command
      "saved-world validation must use PlotSquared area registration, not reject P2's BukkitPlotGenerator wrapper")
 must("gridProcessedChunks < gridTotalChunks" in command
      and command.index("if (gridProcessedChunks < gridTotalChunks)")
-         < command.index("if (activeIndex < activePlots.size())"),
-     "the whole finite P2 area must generate before any schematic is pasted")
+         < command.index("if (mergeCleanupIndex < activePlots.size())")
+     and command.index("if (mergeCleanupIndex < activePlots.size())")
+         < command.index("if (activeIndex < activePlots.size())")
+     and "processMergedRoadCleanup()" in command
+     and "PlotSquaredPlotworld.verifyAugmentedChunk(plotArea)" in command
+     and "PlotSquaredPlotworld.augmentPreviouslyGeneratedChunk(plotArea, generatedChunk)" in command,
+     "P2 augmentation must be verified, the full grid generated, merged asset roads physically cleared, and only then may schematics be pasted")
 must("processReservedPlot()" not in command and "reservationShapes()" not in command
      and "new SchematicPlotLayout.Request(\n                                    key" in command,
      "Metro must not synthesize a second reserve-lot system; unused P2 cells remain claimable")
