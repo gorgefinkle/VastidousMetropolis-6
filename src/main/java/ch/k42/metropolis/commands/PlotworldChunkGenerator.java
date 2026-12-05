@@ -1,10 +1,6 @@
 package ch.k42.metropolis.commands;
 
-import ch.k42.metropolis.generator.populators.BedrockFloorPopulator;
-import ch.k42.metropolis.generator.populators.CavePopulator;
-import ch.k42.metropolis.generator.populators.OrePopulator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +23,11 @@ import org.bukkit.generator.WorldInfo;
  * group buffer and other unused part of the rectangular ground receives stone
  * bricks. No later floor repaint is needed.
  *
- * Underground caves, ore veins and bedrock use Metropolis's normal populators.
- * Resin-brick plot outlines and configured dark cutout markers are stamped
- * only after the whole ground phase has completed.
+ * Solid stone/dirt substrate and the bedrock floor are written directly by
+ * this generator. Terrain-only cave, ore and bedrock populators are disabled:
+ * they have no purpose in an asset workspace and would alter or slow the
+ * completed plot grid. Resin-brick outlines and configured cutout markers
+ * are stamped only after the whole ground phase has completed.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -44,7 +42,6 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
-    private final MetropolisPlugin plugin;
     private final Map<Long, byte[]> surfaceByChunk;
 
     public PlotworldChunkGenerator() {
@@ -56,7 +53,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin, List<SchematicPlotLayout.Slot> layout) {
-        this.plugin = plugin;
+        // Keep the plugin argument for construction-site compatibility. The
+        // plotworld intentionally does not register Metropolis terrain populators.
         this.surfaceByChunk = buildSurfaceLookup(layout);
     }
 
@@ -152,19 +150,11 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     @Override
-    public List<BlockPopulator> getDefaultPopulators(World world) {
-        if (plugin == null) return List.of();
-        List<BlockPopulator> populators = new ArrayList<>();
-        // These are the same underground population passes registered by
-        // MetropolisGenerator. The city/parcel populator is intentionally not
-        // included, so this world never gets roads, buildings or wilderness.
-        populators.add(new CavePopulator(world.getSeed()));
-        populators.add(new OrePopulator(world, plugin.getPopulatorConfig().getOres()));
-        populators.add(new BedrockFloorPopulator(
-                ch.k42.metropolis.plugin.PluginConfig.isVanillaUnderworld()
-                        && world.getEnvironment() == World.Environment.NORMAL
-                        && world.getMinHeight() < 0));
-        return populators;
+    public List<org.bukkit.generator.BlockPopulator> getDefaultPopulators(World world) {
+        // No terrain decorators: the generator already writes its bedrock,
+        // solid substrate and final plot/street surface. Cave/ore populators
+        // would mutate that stable workspace and waste time on every chunk.
+        return List.of();
     }
 
     @Override
