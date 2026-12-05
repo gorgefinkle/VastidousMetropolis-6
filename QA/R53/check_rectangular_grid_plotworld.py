@@ -63,9 +63,12 @@ must("new CavePopulator(world.getSeed())" in generator
      and "new BedrockFloorPopulator(" in generator,
      "underground ground population must reuse Metropolis cave, ore and bedrock populators")
 
-# Street floor is stone brick; plot wrapper is a lower smooth-stone slab above the floor.
-must("Material.STONE_BRICKS" in command and "Material.SMOOTH_STONE_SLAB" in command,
-     "streets must be stone bricks and plot borders must retain smooth-stone slabs")
+# Street floor remains stone brick; the dynamically sized plot wrapper uses bottom-half resin-brick slabs.
+must("Material.STONE_BRICKS" in command and "Material.RESIN_BRICK_SLAB" in command
+     and "Material.RESIN_BRICK_SLAB" in plot_command
+     and "Material.SMOOTH_STONE_SLAB" not in command
+     and "Material.SMOOTH_STONE_SLAB" not in plot_command,
+     "streets must remain stone bricks and both initial/resized plot outlines must use resin-brick slabs")
 must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
      "plot border slab must be lower half")
 must("borderY = PluginConfig.getBuildHeight() + 1" in command,
@@ -208,8 +211,8 @@ must("hasPlacedBlocksAboveFloor" in plot_command
      "claim resize must refuse to overwrite any claim with existing construction");
 must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
      "resized claim dimensions must be atomically persisted")
-must("Material.GRASS_BLOCK" in plot_command and "Material.SMOOTH_STONE_SLAB" in plot_command,
-     "resized unused claim must be repainted grass with its border restored")
+must("Material.GRASS_BLOCK" in plot_command and "Material.RESIN_BRICK_SLAB" in plot_command,
+     "resized unused claim must be repainted grass with its resin-brick border restored")
 must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
      and "Material.STONE_BRICKS" in plot_command,
      "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")
