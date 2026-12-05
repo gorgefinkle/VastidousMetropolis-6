@@ -1,5 +1,6 @@
 import ch.k42.metropolis.commands.PlotworldContextPriority;
-import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;\nimport ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.List;
 
 /** Executable priority regression probe; run after the production classes compile. */

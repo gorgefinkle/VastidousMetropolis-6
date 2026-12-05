@@ -715,7 +715,7 @@ public final class CommandMetro implements CommandExecutor {
             String type = currentPlot.config.getSchematicType() == null
                     ? "UNCATEGORIZED" : currentPlot.config.getSchematicType().name();
             createLabel(currentPlot.slot, activeIndex + 1, title, type,
-                    contextLabel(currentPlot.config), currentPlot.width, currentPlot.height, currentPlot.length, false);
+                    contextLabel(currentPlot), currentPlot.width, currentPlot.height, currentPlot.length, false);
             activeIndex++;
             clearCurrentPlot();
             if (activeIndex % 10 == 0 || activeIndex == activePlots.size()) {
@@ -945,12 +945,8 @@ public final class CommandMetro implements CommandExecutor {
             display.setPersistent(true);
         }
 
-        private String contextLabel(SchematicConfig config) {
-            try {
-                return PlotworldContextPriority.preferred(config.getContext()).name();
-            } catch (RuntimeException missingContext) {
-                return "UNDEFINED";
-            }
+        private String contextLabel(PlotEntry entry) {
+            return entry.context == null ? "UNDEFINED" : entry.context.name();
         }
 
         private void clearCurrentPlot() {
