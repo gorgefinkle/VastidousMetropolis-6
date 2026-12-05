@@ -30,7 +30,7 @@ must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and
      "plot catalogue must be compacted and centered around both X and Z axes")
 must("new SchematicPlotLayout().pack(requests)" in command,
      "catalogue generator must use centered 2D packing")
-must("reservationShapes()" in command and "reservedCount = Math.max(48" in command,
+must("reservationShapes()" in command and "requestedReservedCount = Math.max(48" in command,
      "future-build areas must be reserved in multiple footprint sizes")
 
 # The catalogue build itself is chunk queued; there may be no one-operation-per-schematic path.
@@ -67,9 +67,9 @@ must("borderY = PluginConfig.getBuildHeight() + 1" in command,
 must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
      "filler pass must protect each active/reserved plot footprint from repainting")
 
-# R51 and failed R52 worlds are left in place; R52.2 uses a clean world folder to avoid overwriting edits.
-must('"MetropolisPlotworld_R52_2"' in command,
-     "R52.2 must use a clean workspace name and preserve the failed R52 world folder")
+# Each test uses a fresh server tree, so keep the world identifier stable.
+must('PLOTWORLD_NAME = "plotworld"' in command,
+     "workspace world must use the stable name plotworld")
 
 # v4 adds explicitly indexable unclaimed plots while keeping v3 read compatibility.
 must('"v4"' in index and '"v3"' in index and '"UNCLAIMED"' in index,
@@ -81,9 +81,9 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.70-R52-ChunkAligned-FilledPlots" and plugin_version == version,
+must(version == "0.1.71-R52-Plotworld-Progress" and plugin_version == version,
      "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV</finalName>" in pom,
+must("<finalName>Metropolis_Plotworld_Progress_DEV</finalName>" in pom,
      "R52 JAR must use the versioned development name")
 
 # Probe covers chunk-grid alignment, context/family adjacency, exact gap
@@ -95,7 +95,7 @@ for token in ("pack(requests)", "family-a", "chunk grid",
 
 
 # Never teleport into the newly created world before the placement/filler queues finish.
-init_start = command.index("private void initializeWorldAndLayout()")
+init_start = command.index("private void initializeWorldAndLayout(List")
 init_end = command.index("private void registerFloorFootprint", init_start)
 init_body = command[init_start:init_end]
 must("teleport(sender, world)" not in init_body,
@@ -107,8 +107,8 @@ must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
      "completed plotworld must spawn inside a reserved empty lot")
 must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender, world)"),
      "teleport must occur only after the completed-world marker is written")
-must('"MetropolisPlotworld_R52_2"' in command,
-     "placement fix must use a fresh world folder instead of reusing the failed R52 world")
+must('PLOTWORLD_NAME = "plotworld"' in command,
+     "plotworld name must remain stable across fresh test trees")
 
 # Every R52.2 origin is calculated in whole chunk units, and empty templates
 # are fitted after the active build coordinates have been fixed.
@@ -122,4 +122,14 @@ must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in 
 must("prepared.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
-print("PASS R52.2: chunk-aligned grouped plots, one-chunk spacing, compact vacancy-filling empty lots, delayed arrival")
+# Startup inventory and pure layout packing must not block the Paper main thread.
+must("runTaskAsynchronously(plugin, () ->" in command,
+     "schematic inventory and layout packing must run off-thread")
+must("beginLayoutAsync()" in command and "new SchematicPlotLayout().pack(requests)" in command,
+     "layout must be packed asynchronously before the world is created")
+must("Plotworld progress [" in command and "lastProgressReportNanos" in command,
+     "plotworld must report live stage progress at a regular interval")
+must("plugin.getLogger().info(message)" in command,
+     "progress must be visible in the server console, not only to the command sender")
+
+print("PASS: chunk-aligned grouped plots, one-chunk spacing, vacancy-filling empty plots, stable plotworld name, async setup, live progress")
