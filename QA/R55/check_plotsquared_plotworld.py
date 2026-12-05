@@ -47,7 +47,9 @@ must("PLOT_WIDTH = PLOT_BLOCKS" in bridge and "ROAD_WIDTH = ROAD_BLOCKS" in brid
      and 'new BlockBucket("minecraft:resin_brick_slab")' in bridge,
      "PlotSquared must own the 16-block plot / 16-block road grid, grass floors, stone-brick roads and resin-brick borders")
 must("cell.setOwner(DBFunc.SERVER)" in bridge and "ServerPlotFlag.SERVER_PLOT_TRUE" in bridge
-     and "cell.mergePlot(" in bridge and "merged.getRegions()" in bridge,
+     and "mergeAdjacentPlots(cell," in bridge and "lesser.setMerged(forward, true)" in bridge
+     and "greater.setMerged(reverse, true)" in bridge and "lesser.mergeData(greater)" in bridge
+     and "removeMergedRoadsSafely(" in bridge and "merged.getRegions()" in bridge,
      "asset footprints must be protected and merged through PlotSquared's persistent plot records")
 must("firstFreePlot(" in bridge and "plot.hasOwner()" in bridge,
      "the safe spawn must be an actual vacant PlotSquared plot")
@@ -81,7 +83,7 @@ must("getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID)" in editor
      and "getPlotAbs(" in editor
      and "SelectedPlot.plotSquared(" in editor,
      "vacant lot selection must resolve native P2 IDs under the player")
-must("inner.mergePlot(added, true, null)" in editor
+must("PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, true)" in editor
      and "added.setOwner(player.getUniqueId())" in editor
      and "area.getMin()" in editor and "area.getMax()" in editor,
      "resize must merge adjacent P2 cells and stay inside the finite P2 area")
@@ -129,6 +131,15 @@ must("estimateStreetLevel" not in clipboard and "estimateGroundLevelY" not in cl
      and "estimateGroundLevel(" not in command
      and "groundLevel <= 0" in command,
      "FileClipboard and plotworld placement must not derive height from a directional variant; they require the persisted asset anchor")
+
+ocean = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanParcel.java")
+bridge_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
+boat_tail = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanBoatTailParcel.java")
+must("chunk.getHighestBlockYAt(" in ocean and "world.getHighestBlockYAt(" not in ocean
+     and "carveChunk(generator, chunk)" in ocean
+     and "OceanParcel.carveColumn(world, chunk," in bridge_parcel
+     and "world.getChunkAt(this.chunkX, this.chunkZ)" in boat_tail,
+     "ocean and boat-tail painting must use one already-loaded chunk and its local heightmap, never world-level height lookups")
 
 must("<version>R55</version>" in pom and "version: R55" in plugin_yml
      and "<finalName>Metropolis_R55_DEV</finalName>" in pom,
