@@ -434,7 +434,7 @@ final class PlotSquaredPlotworld {
             throw new IOException("The active PlotSquared area is not a ClassicPlotWorld.");
         }
         com.plotsquared.core.location.Location bottom =
-                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMax());
+                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMin());
         com.plotsquared.core.location.Location top =
                 handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
         int wallY = classic.WALL_HEIGHT + 1;
