@@ -33,6 +33,7 @@ must(plugin_version == version and version in {
          "0.1.69-R52-Placement-Fix",
          "0.1.70-R52-ChunkAligned-FilledPlots",
           "0.1.71-R52-Plotworld-Progress",
+         "0.1.72-R52-LiveForceTeleport",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
     "Metropolis_R52_Chunked_Plotworld_DEV"
@@ -41,6 +42,8 @@ expected_final_name = (
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if version == "0.1.70-R52-ChunkAligned-FilledPlots"
+    else "Metropolis_Plotworld_LiveForceTeleport_DEV"
+    if version == "0.1.72-R52-LiveForceTeleport"
     else "Metropolis_Plotworld_Progress_DEV"
 )
 must(f"<finalName>{expected_final_name}</finalName>" in pom,
