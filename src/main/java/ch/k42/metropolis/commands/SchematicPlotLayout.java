@@ -51,12 +51,6 @@ public final class SchematicPlotLayout {
         return slot;
     }
 
-    /**
-     * First plans the complete rectangular plotworld as side-by-side
-     * district/category columns. Each column contains compact CONFIG-variant
-     * clusters, and each cluster receives bespoke chunk-aligned plots sized
-     * to the exact source schematics. Unclaimed templates form a final column.
-     */
     /** Compatibility view for small callers that only need plot placements. */
     public List<Slot> pack(List<Request> requests) {
         return plan(requests).slots;
@@ -141,7 +135,8 @@ public final class SchematicPlotLayout {
         // family remains a contiguous sub-region inside that range.
         List<Placement> placements = new ArrayList<>(requests.size());
         int columnOffsetX = 0;
-        for (ColumnPlan column : columns) {
+        for (int columnIndex = 0; columnIndex < columns.size(); columnIndex++) {
+            ColumnPlan column = columns.get(columnIndex);
             for (FamilyPlan family : column.families) {
                 for (LocalPlacement local : family.placements) {
                     placements.add(new Placement(local.request,
@@ -150,8 +145,10 @@ public final class SchematicPlotLayout {
                             local.allocationWidth, local.allocationLength));
                 }
             }
-            columnOffsetX = Math.addExact(columnOffsetX,
-                    Math.addExact(column.widthChunks, GROUP_GAP_CHUNKS));
+            columnOffsetX = Math.addExact(columnOffsetX, column.widthChunks);
+            if (columnIndex + 1 < columns.size()) {
+                columnOffsetX = Math.addExact(columnOffsetX, GROUP_GAP_CHUNKS);
+            }
         }
 
         int maxX = worldWidthChunks;
