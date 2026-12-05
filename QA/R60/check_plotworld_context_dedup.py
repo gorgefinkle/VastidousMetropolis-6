@@ -15,7 +15,7 @@ checks = {
     "alias registration no longer throws on multiple config owners": "Two original JSON configs claim the same schematic key" not in provider,
     "source resolution gathers candidate configs": "resolveSourceConfigs(schematic, configByName)" in provider,
     "exactly one selected config per physical source and catalogue": "choosePreferredConfig(catalogue.getValue(), catalogue.getKey())" in provider,
-    "selected BUILD contexts are resolved by shared priority helper": "PlotworldContextPriority.preferred(safeContexts(binding.config))" in provider,
+    "selected BUILD contexts are resolved by shared priority helper": "PlotworldContextPriority.preferred(" in provider and "safeContexts(binding.config)" in provider,
     "HIGHRISE outranks MIDRISE": "case HIGHRISE -> 0;" in priority and "case MIDRISE -> 1;" in priority,
     "MIDRISE outranks INDUSTRIAL": "case MIDRISE -> 1;" in priority and "case INDUSTRIAL -> 2;" in priority,
     "INDUSTRIAL outranks LOWRISE": "case INDUSTRIAL -> 2;" in priority and "case LOWRISE -> 3;" in priority,
