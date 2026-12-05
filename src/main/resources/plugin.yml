@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.71-R52-Plotworld-Progress
+version: 0.1.72-R52-LiveForceTeleport
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — chunk-aligned schematic plotworld with live build progress
+description: Metropolis (1927) — chunk-aligned schematic plotworld with live progress and late force teleport
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
