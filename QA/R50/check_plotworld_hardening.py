@@ -85,9 +85,12 @@ assert plugin_version in {
     "0.1.73-R53-GridRectangles",
     "0.1.74-GridRectangles-Iteration-2",
     "R53",
+    "R54",
 }
 expected_final_name = (
-    "Metropolis_R53_DEV"
+    "Metropolis_R54_DEV"
+    if plugin_version == "R54"
+    else "Metropolis_R53_DEV"
     if plugin_version == "R53"
     else
     "Metropolis_R50_Plotworld_Hardening_DEV"
