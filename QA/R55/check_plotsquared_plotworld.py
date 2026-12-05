@@ -69,8 +69,13 @@ must("removeInternalRoads(" in bridge
 must("PlotSquaredPlotworld.create(plugin, plan)" in command
      and "PlotSquaredPlotworld.attachExisting(plugin, existing)" in command
      and "PlotSquaredPlotworld.resumeExisting(plugin, resumeWorld, plan)" in command
-     and "hasStoredRegionChunks(worldFolder)" in command,
-     "the world creation and saved-world reload paths must both attach to PlotSquared")
+     and "hasStoredRegionChunks(worldFolder)" in command
+     and "PlotworldPlotIndex.hasRecords(existing)" in command
+     and "PlotSquaredPlotworld.hasPlayerOwnedPlots(existing)" in command
+     and "!interrupted && !indexedAssets && !playerOwnedPlots" in command
+     and "static boolean hasRecords(World world)" in read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
+     and "for (Plot plot : area.getPlots())" in bridge,
+     "clean unstarted bootstraps must resume even when spawn chunks exist, while indexed assets and player-owned claims are preserved")
 must("existing.getGenerator() instanceof PlotworldChunkGenerator" not in command,
      "saved-world validation must use PlotSquared area registration, not reject P2's BukkitPlotGenerator wrapper")
 must("gridProcessedChunks < gridTotalChunks" in command
