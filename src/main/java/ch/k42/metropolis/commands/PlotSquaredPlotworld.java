@@ -10,6 +10,7 @@ import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import org.bukkit.generator.ChunkGenerator;
 import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.generator.ClassicPlotWorld;
+import com.plotsquared.core.generator.HybridPlotWorld;
 import com.plotsquared.core.generator.IndependentPlotGenerator;
 import com.plotsquared.core.location.Direction;
 import com.plotsquared.core.plot.BlockBucket;
@@ -289,6 +290,17 @@ final class PlotSquaredPlotworld {
      */
     private static void ensureAugmentedGenerator(World world) throws IOException {
         if (world == null) throw new IOException("PlotSquared cannot augment a missing plotworld.");
+        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        if (!(area instanceof HybridPlotWorld hybrid)) {
+            throw new IOException("PlotSquared did not load the required HybridPlotWorld area for "
+                    + world.getName() + "/" + AREA_ID + ".");
+        }
+        // P2 may find optional generation schematics in its global folder. They
+        // are not part of this asset workspace: the configured native pattern
+        // must supply floors, roads and smooth-stone wrappers consistently.
+        hybrid.ROAD_SCHEMATIC_ENABLED = false;
+        hybrid.PLOT_SCHEMATIC = false;
+
         BukkitAugmentedGenerator.get(world);
         boolean installed = world.getPopulators().stream()
                 .anyMatch(populator -> populator instanceof BukkitAugmentedGenerator);
@@ -449,12 +461,14 @@ final class PlotSquaredPlotworld {
         if (plan != null && !PlotId.of(plan.widthPlots, plan.depthPlots).equals(area.getMax())) {
             throw new IOException("The existing PlotSquared area has different finite plot bounds from this asset plan. It was left unchanged.");
         }
-        if (!(area instanceof ClassicPlotWorld classic)
-                || classic.PLOT_WIDTH != PLOT_BLOCKS
-                || classic.ROAD_WIDTH != ROAD_BLOCKS
-                || classic.ROAD_OFFSET_X != ROAD_OFFSET
-                || classic.ROAD_OFFSET_Z != ROAD_OFFSET) {
-            throw new IOException("The loaded PlotSquared area does not match the required 16-block plot / 16-block road grid.");
+        if (!(area instanceof HybridPlotWorld hybrid)
+                || hybrid.PLOT_WIDTH != PLOT_BLOCKS
+                || hybrid.ROAD_WIDTH != ROAD_BLOCKS
+                || hybrid.ROAD_OFFSET_X != ROAD_OFFSET
+                || hybrid.ROAD_OFFSET_Z != ROAD_OFFSET
+                || hybrid.ROAD_SCHEMATIC_ENABLED
+                || hybrid.PLOT_SCHEMATIC) {
+            throw new IOException("The loaded PlotSquared area does not match the required native 16-block grid with Metropolis-controlled block patterns.");
         }
     }
 
