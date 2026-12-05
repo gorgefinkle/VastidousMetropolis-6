@@ -81,9 +81,9 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.71-R52-Plotworld-Progress" and plugin_version == version,
+must(version == "0.1.72-R52-LiveForceTeleport" and plugin_version == version,
      "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_Plotworld_Progress_DEV</finalName>" in pom,
+must("<finalName>Metropolis_Plotworld_LiveForceTeleport_DEV</finalName>" in pom,
      "R52 JAR must use the versioned development name")
 
 # Probe covers chunk-grid alignment, context/family adjacency, exact gap
