@@ -381,11 +381,11 @@ final class PlotSquaredPlotworld {
         }
         int floorY = classic.PLOT_HEIGHT;
         Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
-        Material outerWall = handle.world.getBlockAt(15, classic.WALL_HEIGHT + 1, 8).getType();
-        if (plotFloor == Material.AIR || plotFloor == Material.STONE_BRICKS
-                || outerWall == Material.AIR) {
-            throw new IOException("PlotSquared's augmented generator did not paint its grid in chunk 0,0 "
-                    + "(plot floor=" + plotFloor + ", outer wall=" + outerWall + "). "
+        Material internalWall = handle.world.getBlockAt(15, classic.WALL_HEIGHT + 1, 8).getType();
+        boolean validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE;
+        if (!validFloor || internalWall != Material.SMOOTH_STONE_SLAB) {
+            throw new IOException("PlotSquared's augmented generator did not paint the configured grid in chunk 0,0 "
+                    + "(plot floor=" + plotFloor + ", wall=" + internalWall + "). "
                     + "The substrate-only world was not accepted and schematic placement will not begin.");
         }
     }
@@ -406,6 +406,36 @@ final class PlotSquaredPlotworld {
             }
         }
         return false;
+    }
+
+    /**
+     * Verify both outer faces of PlotSquared's final base plot after all
+     * merged-claim road strips have been removed. This catches a missing P2
+     * wrapper at the finite grid boundary rather than checking only an
+     * interior plot wall.
+     */
+    static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
+        if (handle == null || handle.world == null || handle.area == null) {
+            throw new IOException("PlotSquared area is unavailable during outer-wrapper verification.");
+        }
+        if (!(handle.area instanceof ClassicPlotWorld classic)) {
+            throw new IOException("The active PlotSquared area is not a ClassicPlotWorld.");
+        }
+        com.plotsquared.core.location.Location bottom =
+                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMax());
+        com.plotsquared.core.location.Location top =
+                handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
+        int wallY = classic.WALL_HEIGHT + 1;
+        int eastWallX = top.getX();
+        int eastWallZ = (bottom.getZ() + top.getZ()) / 2;
+        int southWallX = (bottom.getX() + top.getX()) / 2;
+        int southWallZ = top.getZ();
+        Material east = handle.world.getBlockAt(eastWallX, wallY, eastWallZ).getType();
+        Material south = handle.world.getBlockAt(southWallX, wallY, southWallZ).getType();
+        if (east != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
+            throw new IOException("PlotSquared did not retain smooth-stone slab wrappers on the outer grid plots "
+                    + "(east=" + east + ", south=" + south + ").");
+        }
     }
 
     private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
