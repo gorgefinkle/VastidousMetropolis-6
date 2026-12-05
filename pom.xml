@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.73-R53-GridRectangles</version>
+    <version>R54</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (plotworld: negotiated rectangular grid plots)</name>
-    <description>Plotworld uses a blank chunk-cell grid, rectangular BUILD/FILLER allocations in catalogue order, open future plots, off-thread inventory and layout work, and live progress.</description>
+    <name>Metropolis for Paper 26.2 (R53)</name>
+    <description>R53 restores chunk-aligned deterministic schematic placement while retaining type/context ordering, grass plot floors, stone-brick streets, and edge-slab cutout authoring.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>
+        <finalName>Metropolis_R54_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

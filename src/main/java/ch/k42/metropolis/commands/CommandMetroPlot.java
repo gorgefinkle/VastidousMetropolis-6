@@ -25,6 +25,7 @@ import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.selector.CuboidRegionSelector;
+import com.sk89q.worldedit.world.block.BlockTypes;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -45,16 +46,20 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.data.type.Slab;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /**
@@ -67,12 +72,15 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Listener {
     private static final String PLOTWORLD_NAME = CommandMetro.PLOTWORLD_NAME;
     private static final long MAX_SELECTION_VOLUME = 16_000_000L;
+    // Distinct from the resin-brick claim outline and unmistakable against concrete pads.
+    private static final Material CUTOUT_MARKER_MATERIAL = Material.POLISHED_BLACKSTONE_BRICK_SLAB;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private final MetropolisPlugin plugin;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
+    private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
     public CommandMetroPlot(MetropolisPlugin plugin) {
         this.plugin = plugin;
@@ -86,11 +94,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]");
+            sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
             return true;
         }
         if ("select".equalsIgnoreCase(args[0]) && args.length == 1) {
             select(sender);
+            return true;
+        }
+        if ("resize".equalsIgnoreCase(args[0]) && args.length == 3) {
+            resize(sender, args[1], args[2]);
             return true;
         }
         if ("save".equalsIgnoreCase(args[0])) {
@@ -103,13 +115,19 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             tag(sender, "add".equalsIgnoreCase(args[1]), args.length == 3 ? args[2] : null);
             return true;
         }
-        sender.sendMessage("Usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]");
+        sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return matching(List.of("select", "save", "tag"), args[0]);
+        if (args.length == 1) return matching(List.of("select", "resize", "save", "tag"), args[0]);
+        if (args.length == 2 && "resize".equalsIgnoreCase(args[0])) {
+            return matching(List.of("north", "south", "east", "west"), args[1]);
+        }
+        if (args.length == 3 && "resize".equalsIgnoreCase(args[0])) {
+            return matching(List.of("1", "2", "3", "4", "8", "16"), args[2]);
+        }
         if (args.length == 2 && "tag".equalsIgnoreCase(args[0])) {
             return matching(List.of("add", "remove"), args[1]);
         }
@@ -194,6 +212,310 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
+    /**
+     * Grow an unused future-build claim by whole chunks only. The claim may
+     * expand only when every other active/reserved plot still has a full
+     * 16-block street between its one-block outline and the resized claim.
+     */
+    private void resize(CommandSender sender, String rawDirection, String rawChunks) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can resize a future-build claim.");
+            return;
+        }
+        SelectedPlot selection = requireSelected(player);
+        if (selection == null) return;
+        if (selection.original || selection.savedName != null) {
+            player.sendMessage("Only an unused, unbuilt future-build claim can be resized.");
+            return;
+        }
+
+        final int chunks;
+        try {
+            chunks = Integer.parseInt(rawChunks);
+        } catch (NumberFormatException invalid) {
+            player.sendMessage("Chunk count must be a whole number from 1 to 16.");
+            return;
+        }
+        if (chunks < 1 || chunks > 16) {
+            player.sendMessage("Chunk count must be a whole number from 1 to 16.");
+            return;
+        }
+        String direction = rawDirection.toLowerCase(Locale.ROOT);
+        if (!List.of("north", "south", "east", "west").contains(direction)) {
+            player.sendMessage("Choose north, south, east, or west.");
+            return;
+        }
+        if (!resizing.add(player.getUniqueId())) {
+            player.sendMessage("A claim resize is already running for you.");
+            return;
+        }
+
+        try {
+            World world = player.getWorld();
+            List<PlotworldPlotIndex.Plot> plots = PlotworldPlotIndex.read(world);
+            PlotworldPlotIndex.Plot target = plots.stream()
+                    .filter(plot -> plot.unclaimed
+                            && plot.minX == selection.min.x()
+                            && plot.minY == selection.min.y()
+                            && plot.minZ == selection.min.z()
+                            && plot.width == selection.max.x() - selection.min.x() + 1
+                            && plot.height == selection.max.y() - selection.min.y() + 1
+                            && plot.length == selection.max.z() - selection.min.z() + 1)
+                    .findFirst().orElse(null);
+            if (target == null) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("The selected region is not an indexed unused future-build claim. Stand in the lot and run /metroplot select first.");
+                return;
+            }
+            if (hasPlacedBlocksAboveFloor(world, target)) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("Resize rejected: this claim already contains blocks above its grass floor. Resize must happen before building so existing work is never erased.");
+                return;
+            }
+
+            int delta = Math.multiplyExact(chunks, 16);
+            int minX = target.minX;
+            int minZ = target.minZ;
+            int width = target.width;
+            int length = target.length;
+            switch (direction) {
+                case "west" -> { minX = Math.subtractExact(minX, delta); width = Math.addExact(width, delta); }
+                case "east" -> width = Math.addExact(width, delta);
+                case "north" -> { minZ = Math.subtractExact(minZ, delta); length = Math.addExact(length, delta); }
+                case "south" -> length = Math.addExact(length, delta);
+                default -> throw new IllegalArgumentException("Unknown resize direction");
+            }
+            long selectionVolume = (long) width * target.height * length;
+            if (selectionVolume < 1L || selectionVolume > MAX_SELECTION_VOLUME) {
+                resizing.remove(player.getUniqueId());
+                player.sendMessage("That claim size would exceed WorldEdit's 16-million-block selection safety limit.");
+                return;
+            }
+
+            PlotworldPlotIndex.Plot expanded = new PlotworldPlotIndex.Plot(
+                    target.sourceName, target.schematicFileName, target.cacheConfigPath,
+                    minX, target.minY, minZ, width, target.height, length, true);
+            for (PlotworldPlotIndex.Plot other : plots) {
+                if (other == target) continue;
+                if (!hasOneChunkStreetClearance(expanded, other)) {
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Resize rejected: it would leave less than one full 16-block stone-brick street between this claim and '"
+                            + other.sourceName + "'. Choose another direction or a smaller chunk increase.");
+                    return;
+                }
+            }
+
+            List<PlotworldPlotIndex.Plot> updated = new ArrayList<>(plots.size());
+            for (PlotworldPlotIndex.Plot plot : plots) updated.add(plot == target ? expanded : plot);
+            player.sendMessage("Resizing " + target.sourceName + " by " + chunks
+                    + " chunk(s) toward " + direction + ". The claim index will update after the grass pad and resin-brick outline are placed.");
+            paintResizedClaim(player, world, target, expanded, updated);
+        } catch (Exception failure) {
+            resizing.remove(player.getUniqueId());
+            player.sendMessage("Could not resize this claim: " + failure.getMessage());
+            plugin.getLogger().warning("Plot claim resize failed for " + player.getName() + ": " + failure);
+        }
+    }
+
+    private static boolean hasPlacedBlocksAboveFloor(World world, PlotworldPlotIndex.Plot plot) {
+        int floorY = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
+                world.getMaxHeight() - 2);
+        int minX = plot.minX;
+        int maxX = plot.minX + plot.width;
+        int minZ = plot.minZ;
+        int maxZ = plot.minZ + plot.length;
+        for (int x = minX; x < maxX; x++) {
+            for (int z = minZ; z < maxZ; z++) {
+                if (world.getHighestBlockYAt(x, z) > floorY) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasOneChunkStreetClearance(PlotworldPlotIndex.Plot a,
+                                                        PlotworldPlotIndex.Plot b) {
+        long gapX = -1L;
+        long gapZ = -1L;
+        long aEndX = (long) a.minX + a.width;
+        long bEndX = (long) b.minX + b.width;
+        if (aEndX <= b.minX) {
+            gapX = (long) b.minX - aEndX - 2L;
+        } else if (bEndX <= a.minX) {
+            gapX = (long) a.minX - bEndX - 2L;
+        }
+        long aEndZ = (long) a.minZ + a.length;
+        long bEndZ = (long) b.minZ + b.length;
+        if (aEndZ <= b.minZ) {
+            gapZ = (long) b.minZ - aEndZ - 2L;
+        } else if (bEndZ <= a.minZ) {
+            gapZ = (long) a.minZ - bEndZ - 2L;
+        }
+        return gapX >= SchematicPlotLayout.GAP_BLOCKS
+                || gapZ >= SchematicPlotLayout.GAP_BLOCKS;
+    }
+
+    private void paintResizedClaim(Player player, World world,
+                                   PlotworldPlotIndex.Plot oldPlot,
+                                   PlotworldPlotIndex.Plot expanded,
+                                   List<PlotworldPlotIndex.Plot> updatedIndex) {
+        // Generate and paint the full 16-block road halo as well as the
+        // claim outline. This matters when an edge claim grows into chunks
+        // outside the original plotworld filler rectangle.
+        int borderMinX = expanded.minX - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int borderMaxX = expanded.minX + expanded.width + SchematicPlotLayout.GAP_BLOCKS;
+        int borderMinZ = expanded.minZ - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int borderMaxZ = expanded.minZ + expanded.length + SchematicPlotLayout.GAP_BLOCKS;
+        int minChunkX = Math.floorDiv(borderMinX, 16);
+        int maxChunkX = Math.floorDiv(borderMaxX, 16);
+        int minChunkZ = Math.floorDiv(borderMinZ, 16);
+        int maxChunkZ = Math.floorDiv(borderMaxZ, 16);
+        List<Long> chunks = new ArrayList<>();
+        for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+            for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                chunks.add(((long) cx << 32) ^ (cz & 0xffffffffL));
+            }
+        }
+        chunks.sort(Comparator.comparingInt((Long key) -> (int) (key >> 32))
+                .thenComparingInt(key -> (int) (long) key));
+
+        Slab outline = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
+        outline.setType(Slab.Type.BOTTOM);
+        int floorY = Math.min(ch.k42.metropolis.plugin.PluginConfig.getBuildHeight(),
+                world.getMaxHeight() - 2);
+        int outlineY = Math.min(floorY + 1, world.getMaxHeight() - 1);
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            private int cursor;
+
+            @Override
+            public void run() {
+                try {
+                    if (cursor < chunks.size()) {
+                        long key = chunks.get(cursor++);
+                        int chunkX = (int) (key >> 32);
+                        int chunkZ = (int) key;
+                        world.getChunkAt(chunkX, chunkZ);
+                        int baseX = chunkX << 4;
+                        int baseZ = chunkZ << 4;
+                        for (int dx = 0; dx < 16; dx++) {
+                            for (int dz = 0; dz < 16; dz++) {
+                                int x = baseX + dx;
+                                int z = baseZ + dz;
+                                boolean inside = x >= expanded.minX && x < expanded.minX + expanded.width
+                                        && z >= expanded.minZ && z < expanded.minZ + expanded.length;
+                                if (inside) {
+                                    world.getBlockAt(x, floorY, z).setType(Material.GRASS_BLOCK, false);
+                                    world.getBlockAt(x, outlineY, z).setType(Material.AIR, false);
+                                } else if (isOutlineCell(expanded, x, z)) {
+                                    world.getBlockAt(x, outlineY, z).setBlockData(outline, false);
+                                } else if (isWithinRoadHalo(expanded, x, z)
+                                        && !belongsToAnotherPlot(updatedIndex, expanded, x, z)) {
+                                    world.getBlockAt(x, floorY, z).setType(Material.STONE_BRICKS, false);
+                                }
+                            }
+                        }
+                        if (cursor % 32 == 0 || cursor == chunks.size()) {
+                            player.sendMessage("Claim resize terrain: " + cursor + "/" + chunks.size()
+                                    + " chunks painted.");
+                        }
+                        return;
+                    }
+
+                    PlotworldPlotIndex.replaceAll(world, updatedIndex);
+                    SelectedPlot resizedSelection = SelectedPlot.created(world,
+                            BlockVector3.at(expanded.minX, expanded.minY, expanded.minZ),
+                            BlockVector3.at(expanded.minX + expanded.width - 1,
+                                    expanded.minY + expanded.height - 1,
+                                    expanded.minZ + expanded.length - 1));
+                    selected.put(player.getUniqueId(), resizedSelection);
+                    if (player.isOnline() && player.getWorld().getUID().equals(world.getUID())) {
+                        setWorldEditSelection(player, resizedSelection.min, resizedSelection.max);
+                    }
+                    updateOpenLotLabel(world, expanded);
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Claim resized to " + (expanded.width / 16.0) + "×"
+                            + (expanded.length / 16.0) + " chunks. The unused claim has a grass floor.");
+                    player.sendMessage("You can now build inside the updated WorldEdit selection.");
+                    cancel();
+                } catch (Exception failure) {
+                    resizing.remove(player.getUniqueId());
+                    player.sendMessage("Claim resize stopped before the index was changed: " + failure.getMessage());
+                    plugin.getLogger().warning("Claim resize painting failed: " + failure);
+                    cancel();
+                }
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private static boolean isWithinRoadHalo(PlotworldPlotIndex.Plot plot, int x, int z) {
+        int minX = plot.minX - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int maxX = plot.minX + plot.width + SchematicPlotLayout.GAP_BLOCKS;
+        int minZ = plot.minZ - SchematicPlotLayout.GAP_BLOCKS - 1;
+        int maxZ = plot.minZ + plot.length + SchematicPlotLayout.GAP_BLOCKS;
+        return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+    }
+
+    private static boolean belongsToAnotherPlot(List<PlotworldPlotIndex.Plot> plots,
+                                                PlotworldPlotIndex.Plot resized,
+                                                int x, int z) {
+        for (PlotworldPlotIndex.Plot plot : plots) {
+            if (plot == resized) continue;
+            int minX = plot.minX - 1;
+            int maxX = plot.minX + plot.width;
+            int minZ = plot.minZ - 1;
+            int maxZ = plot.minZ + plot.length;
+            if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return true;
+        }
+        return false;
+    }
+
+    private static boolean isOutlineCell(PlotworldPlotIndex.Plot plot, int x, int z) {
+        int left = plot.minX - 1;
+        int right = plot.minX + plot.width;
+        int north = plot.minZ - 1;
+        int south = plot.minZ + plot.length;
+        return (z == north || z == south) && x >= left && x <= right
+                || (x == left || x == right) && z >= north && z <= south;
+    }
+
+    private static void updateOpenLotLabel(World world, PlotworldPlotIndex.Plot plot) {
+        int number;
+        try {
+            number = Integer.parseInt(plot.sourceName.substring(plot.sourceName.lastIndexOf('#') + 1).trim());
+        } catch (RuntimeException missingNumber) {
+            return;
+        }
+        String prefix = String.format(Locale.ROOT, "OPEN LOT #%03d", number);
+        TextDisplay match = null;
+        for (TextDisplay display : world.getEntitiesByClass(TextDisplay.class)) {
+            if (PLAIN.serialize(display.text()).startsWith(prefix)) {
+                match = display;
+                break;
+            }
+        }
+        if (match == null) {
+            match = world.spawn(new org.bukkit.Location(world,
+                    plot.minX + plot.width / 2.0, ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 2.5,
+                    plot.minZ - 3.0), TextDisplay.class);
+            match.setAlignment(TextDisplay.TextAlignment.CENTER);
+            match.setLineWidth(160);
+            match.setDefaultBackground(true);
+            match.setShadowed(true);
+            match.setSeeThrough(true);
+            match.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+            match.setInvulnerable(true);
+            match.setGravity(false);
+            match.setPersistent(true);
+        } else {
+            match.teleport(new org.bukkit.Location(world,
+                    plot.minX + plot.width / 2.0, ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 2.5,
+                    plot.minZ - 3.0));
+        }
+        match.text(Component.text(String.format(Locale.ROOT,
+                "OPEN LOT #%03d  UNCLAIMED FUTURE LOT\nRESERVED | %d×%d CHUNKS\n%d×1×%d",
+                number, plot.width / 16, plot.length / 16, plot.width, plot.length)));
+    }
+
     private void setWorldEditSelection(Player player, BlockVector3 min, BlockVector3 max) {
         var world = BukkitAdapter.adapt(player.getWorld());
         LocalSession session = WorldEdit.getInstance().getSessionManager().get(BukkitAdapter.adapt(player));
@@ -233,18 +555,27 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private void saveSelected(Player player, SelectedPlot plot, String requestedName) {
+        Path destination = null;
+        Path configDestination = null;
+        boolean wroteSchematic = false;
         try {
             ensureSelectionStillMatches(player, plot);
             String safeName = safeFileName(requestedName);
             Path folder = unincorporatedFolder();
             Files.createDirectories(folder);
-            Path destination = folder.resolve(safeName + ".schem");
-            if (Files.exists(destination)) {
-                player.sendMessage("Not saved: " + destination.getFileName()
-                        + " already exists in plugins/Metropolis/unincorporated-schematics. Choose another name; existing work is never overwritten.");
+            destination = folder.resolve(safeName + ".schem");
+            configDestination = folder.resolve(safeName + ".json");
+            if (Files.exists(destination) || Files.exists(configDestination)) {
+                player.sendMessage("Not saved: " + safeName
+                        + " already has a schematic or CONFIG.json in plugins/Metropolis/unincorporated-schematics. "
+                        + "Choose another name; existing work is never overwritten.");
                 return;
             }
 
+            // Marker slabs are authored on the outer edge of the plot at the
+            // selection's bottom Y. They are removed from the exported .schem
+            // but remain in the editable plotworld as visible authoring cues.
+            CutoutScan cutouts = scanCutoutMarkers(player.getWorld(), plot);
             Region region = new CuboidRegion(plot.min, plot.max);
             Clipboard clipboard = new BlockArrayClipboard(region);
             clipboard.setOrigin(plot.min);
@@ -253,6 +584,36 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             copy.setCopyingEntities(false);
             copy.setCopyingBiomes(false);
             Operations.complete(copy);
+            for (BlockVector3 marker : cutouts.markerPositions) {
+                clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState());
+            }
+
+            // Original plots receive a renamed CONFIG copy beside the saved
+            // schematic. Source import files and the active cache are untouched.
+            // A new plot with markers gets a partial config that the tag wizard
+            // can complete without discarding its detected cutout arrays.
+            JsonObject savedConfig = null;
+            if (plot.original) {
+                savedConfig = readJsonObject(findOriginalConfig(plot));
+                savedConfig.addProperty("buildName", safeName);
+                JsonArray names = new JsonArray();
+                names.add(destination.getFileName().toString());
+                savedConfig.add("schematics", names);
+                if (cutouts.hasMarkers()) {
+                    applyCutoutScan(savedConfig, cutouts, isLandmarkCutoutConfig(savedConfig));
+                }
+            } else if (cutouts.hasMarkers()) {
+                savedConfig = new JsonObject();
+                savedConfig.addProperty("buildName", safeName);
+                JsonArray names = new JsonArray();
+                names.add(destination.getFileName().toString());
+                savedConfig.add("schematics", names);
+                // Metadata is chosen by the tag wizard after save. Retain all
+                // four detected sides provisionally; finishNewConfig() will
+                // write the correct schema once it knows whether this is a
+                // normal build (front-only cutouts) or a LANDMARK.
+                applyCutoutScan(savedConfig, cutouts, true);
+            }
 
             ClipboardFormat format = ClipboardFormats.findByFile(destination.toFile());
             if (format == null) throw new IOException("WorldEdit cannot write Sponge .schem files on this server.");
@@ -260,20 +621,164 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                  ClipboardWriter writer = format.getWriter(output)) {
                 writer.write(clipboard);
+                wroteSchematic = true;
             } catch (Exception failure) {
                 Files.deleteIfExists(destination);
                 throw failure;
             }
 
+            if (savedConfig != null) {
+                try {
+                    writeJsonAtomically(configDestination, savedConfig);
+                } catch (Exception failure) {
+                    Files.deleteIfExists(destination);
+                    Files.deleteIfExists(configDestination);
+                    throw failure;
+                }
+            }
+
             plot.savedName = safeName;
+            plot.cutoutScan = cutouts;
             player.sendMessage("Saved " + destination.toAbsolutePath());
-            player.sendMessage("The schematic is unincorporated and was not added to the active cache or import queue.");
+            if (cutouts.hasMarkers()) {
+                player.sendMessage("Detected " + cutouts.markerPositions.size() + " "
+                        + CUTOUT_MARKER_MATERIAL + " cutout marker slabs. Marker blocks were removed from the exported .schem.");
+                player.sendMessage("Updated CONFIG cutouts: " + cutouts.summary()
+                        + " in " + configDestination.toAbsolutePath());
+            } else {
+                player.sendMessage("No cutout marker slabs were found; any existing CONFIG cutout fields were preserved.");
+            }
+            if (plot.original) {
+                player.sendMessage("A separate CONFIG.json copy was saved beside this unincorporated schematic; "
+                        + "the original import/done files and cache were not changed.");
+            } else if (cutouts.hasMarkers()) {
+                player.sendMessage("A partial CONFIG.json was saved with the cutouts. Use /metroplot tag add <CONTEXT> "
+                        + "to complete the schematic type and context.");
+            } else {
+                player.sendMessage("The schematic is unincorporated. Use /metroplot tag add <CONTEXT> to create its CONFIG.json.");
+            }
         } catch (Exception failure) {
+            if (wroteSchematic && destination != null) {
+                try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
+            }
             player.sendMessage("Could not save the selected plot: " + failure.getMessage());
             plugin.getLogger().warning("Plot save failed for " + player.getName() + ": " + failure);
         }
     }
 
+    /**
+     * Find full-block marker runs on the four outer edges at the selection's
+     * bottom Y. Corner markers are rejected because they belong to two faces.
+     */
+    private static CutoutScan scanCutoutMarkers(World world, SelectedPlot plot) throws IOException {
+        int minX = plot.min.x();
+        int maxX = plot.max.x();
+        int minZ = plot.min.z();
+        int maxZ = plot.max.z();
+        int y = plot.min.y();
+
+        if (isCutoutMarker(world, minX, y, minZ)
+                || isCutoutMarker(world, maxX, y, minZ)
+                || isCutoutMarker(world, minX, y, maxZ)
+                || isCutoutMarker(world, maxX, y, maxZ)) {
+            throw new IOException("Cutout marker slabs cannot occupy plot corners. Start a marker run one block in from a corner.");
+        }
+
+        List<Integer> northIndices = new ArrayList<>();
+        List<Integer> eastIndices = new ArrayList<>();
+        List<Integer> southIndices = new ArrayList<>();
+        List<Integer> westIndices = new ArrayList<>();
+        List<BlockVector3> positions = new ArrayList<>();
+
+        for (int x = minX + 1; x < maxX; x++) {
+            if (isCutoutMarker(world, x, y, minZ)) {
+                northIndices.add(x - minX);
+                positions.add(BlockVector3.at(x, y, minZ));
+            }
+            if (isCutoutMarker(world, x, y, maxZ)) {
+                southIndices.add(x - minX);
+                positions.add(BlockVector3.at(x, y, maxZ));
+            }
+        }
+        for (int z = minZ + 1; z < maxZ; z++) {
+            if (isCutoutMarker(world, maxX, y, z)) {
+                eastIndices.add(z - minZ);
+                positions.add(BlockVector3.at(maxX, y, z));
+            }
+            if (isCutoutMarker(world, minX, y, z)) {
+                westIndices.add(z - minZ);
+                positions.add(BlockVector3.at(minX, y, z));
+            }
+        }
+
+        return new CutoutScan(positions,
+                CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.NORTH, maxX - minX + 1, northIndices),
+                CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.EAST, maxZ - minZ + 1, eastIndices),
+                CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.SOUTH, maxX - minX + 1, southIndices),
+                CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.WEST, maxZ - minZ + 1, westIndices));
+    }
+
+    private static boolean isCutoutMarker(World world, int x, int y, int z) {
+        return world.getBlockAt(x, y, z).getType() == CUTOUT_MARKER_MATERIAL;
+    }
+
+    /**
+     * Normal schematics use the legacy single-side "cutouts" array for the
+     * source NORTH/front side. The four fixed-side arrays are reserved for
+     * LANDMARK configs, which are guaranteed to have roads around each side.
+     */
+    private static void applyCutoutScan(JsonObject config, CutoutScan scan,
+                                        boolean landmark) throws IOException {
+        if (scan == null || !scan.hasMarkers()) return;
+
+        if (!landmark && (!scan.east.isEmpty() || !scan.south.isEmpty() || !scan.west.isEmpty())) {
+            throw new IOException("Only LANDMARK schematics can author cutouts on all four sides. "
+                    + "For an ordinary build, place cutout marker slabs on its NORTH/front edge only.");
+        }
+
+        for (String key : List.of("cutouts", "cutoutN", "cutoutE", "cutoutS", "cutoutW")) {
+            config.remove(key);
+        }
+        if (landmark) {
+            addCutoutField(config, "cutoutN", scan.north);
+            addCutoutField(config, "cutoutE", scan.east);
+            addCutoutField(config, "cutoutS", scan.south);
+            addCutoutField(config, "cutoutW", scan.west);
+        } else {
+            addCutoutField(config, "cutouts", scan.north);
+        }
+    }
+
+    private static boolean isLandmarkCutoutConfig(JsonObject config) {
+        JsonElement explicit = config.get("landmark");
+        if (explicit != null && explicit.isJsonPrimitive()) {
+            try {
+                if (explicit.getAsBoolean()) return true;
+            } catch (RuntimeException ignored) {
+                // A malformed optional flag does not override the context.
+            }
+        }
+        JsonElement contexts = config.get("context");
+        if (contexts == null || !contexts.isJsonArray()) return false;
+        for (JsonElement context : contexts.getAsJsonArray()) {
+            if (context.isJsonPrimitive() && "LANDMARK".equalsIgnoreCase(context.getAsString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+    private static void addCutoutField(JsonObject config, String key,
+                                       List<CutoutMarkerLayout.Span> spans) {
+        if (spans.isEmpty()) return;
+        JsonArray result = new JsonArray();
+        for (CutoutMarkerLayout.Span span : spans) {
+            JsonObject item = new JsonObject();
+            item.addProperty("startPoint", span.startPoint());
+            item.addProperty("length", span.length());
+            result.add(item);
+        }
+        config.add(key, result);
+    }
     private void tag(CommandSender sender, boolean add, String rawTag) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Only a player can tag a plot.");
@@ -314,7 +819,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private void applyClearTag(Player player, SelectedPlot plot, boolean add) {
         try {
             Path configPath;
-            if (plot.original) {
+            if (plot.original && plot.savedName == null) {
                 configPath = findOriginalConfig(plot);
             } else {
                 configPath = unincorporatedFolder().resolve(plot.savedName + ".json");
@@ -343,7 +848,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             root.remove("clear");
             root.addProperty("Clear", add);
             writeJsonAtomically(configPath, root);
-            if (plot.original) syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+            if (plot.original && plot.savedName == null) {
+                syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+            }
 
             player.sendMessage((add ? "Added" : "Removed") + " custom build tag Clear: " + add
                     + " in " + configPath.toAbsolutePath());
@@ -358,13 +865,22 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private void applyTag(Player player, SelectedPlot plot, boolean add, ContextType context) {
         try {
             Path configPath;
-            if (plot.original) {
+            if (plot.original && plot.savedName == null) {
                 configPath = findOriginalConfig(plot);
             } else {
                 configPath = unincorporatedFolder().resolve(plot.savedName + ".json");
                 if (!Files.isRegularFile(configPath)) {
                     if (!add) {
                         player.sendMessage("This new plot does not have a CONFIG.json yet. Use /metroplot tag add to create one.");
+                        return;
+                    }
+                    beginNewConfigWizard(player, plot, context.name(), false);
+                    return;
+                }
+                JsonObject sidecar = readJsonObject(configPath);
+                if (!sidecar.has("schematicType")) {
+                    if (!add) {
+                        player.sendMessage("Complete this schematic's type and context first with /metroplot tag add " + context.name() + ".");
                         return;
                     }
                     beginNewConfigWizard(player, plot, context.name(), false);
@@ -390,8 +906,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             values.stream().sorted().forEach(updated::add);
             root.add("context", updated);
             writeJsonAtomically(configPath, root);
+            if (plot.original && plot.savedName == null) {
+                syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
+            }
 
-            if (plot.original) syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root);
             player.sendMessage((add ? "Added " : "Removed ") + context.name()
                     + " in " + configPath.toAbsolutePath());
             player.sendMessage("The active in-memory schematic index is unchanged until the next Metropolis restart/reimport.");
@@ -400,7 +918,6 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             plugin.getLogger().warning("Plot config tag update failed for " + player.getName() + ": " + failure);
         }
     }
-
     private void beginNewConfigWizard(Player player, SelectedPlot plot, String firstContext, boolean clear) {
         PendingInput input = PendingInput.newConfig(plot);
         if (firstContext != null && !firstContext.isBlank()) input.contexts.add(firstContext);
@@ -500,11 +1017,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             throw new IOException("Save the plot schematic first; missing " + schematic.getFileName());
         }
         Path config = unincorporatedFolder().resolve(input.plot.savedName + ".json");
-        if (Files.exists(config)) {
-            throw new IOException("A config already exists at " + config.getFileName() + "; it was not overwritten.");
+        JsonObject root = Files.isRegularFile(config) ? readJsonObject(config) : new JsonObject();
+        if (root.has("schematicType")) {
+            throw new IOException("A complete config already exists at " + config.getFileName() + "; it was not overwritten.");
         }
-
-        JsonObject root = new JsonObject();
         root.addProperty("buildName", input.plot.savedName);
         JsonArray names = new JsonArray();
         names.add(schematic.getFileName().toString());
@@ -514,10 +1030,16 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         input.contexts.stream().sorted().forEach(contexts::add);
         root.add("context", contexts);
         root.addProperty("roadType", roadType.name());
-        root.addProperty("Clear", input.clear);
-        root.addProperty("groundLevelY", 0);
-        root.addProperty("rotate", true);
-        root.addProperty("roadFacing", true);
+        boolean existingClear = root.has("Clear") && root.get("Clear").isJsonPrimitive()
+                && root.get("Clear").getAsBoolean();
+        root.addProperty("Clear", input.clear || existingClear);
+        if (!root.has("groundLevelY")) root.addProperty("groundLevelY", 0);
+        if (!root.has("rotate")) root.addProperty("rotate", true);
+        if (!root.has("roadFacing")) root.addProperty("roadFacing", true);
+        if (input.plot.cutoutScan != null && input.plot.cutoutScan.hasMarkers()) {
+            boolean landmarkCutouts = input.contexts.contains("LANDMARK") || isLandmarkCutoutConfig(root);
+            applyCutoutScan(root, input.plot.cutoutScan, landmarkCutouts);
+        }
         writeJsonAtomically(config, root);
 
         this.pending.remove(player.getUniqueId());
@@ -618,6 +1140,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private SelectedPlot requireSelected(Player player) {
+        if (this.resizing.contains(player.getUniqueId())) {
+            player.sendMessage("Your claim is still being resized; wait for the terrain pass to finish.");
+            return null;
+        }
         SelectedPlot plot = this.selected.get(player.getUniqueId());
         if (plot == null) {
             player.sendMessage("Select a plot first with /metroplot select.");
@@ -676,6 +1202,46 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 .map(Enum::name).sorted().reduce((a, b) -> a + ", " + b).orElse("");
     }
 
+    private static final class CutoutScan {
+        final List<BlockVector3> markerPositions;
+        final List<CutoutMarkerLayout.Span> north;
+        final List<CutoutMarkerLayout.Span> east;
+        final List<CutoutMarkerLayout.Span> south;
+        final List<CutoutMarkerLayout.Span> west;
+
+        CutoutScan(List<BlockVector3> markerPositions,
+                   List<CutoutMarkerLayout.Span> north,
+                   List<CutoutMarkerLayout.Span> east,
+                   List<CutoutMarkerLayout.Span> south,
+                   List<CutoutMarkerLayout.Span> west) {
+            this.markerPositions = List.copyOf(markerPositions);
+            this.north = List.copyOf(north);
+            this.east = List.copyOf(east);
+            this.south = List.copyOf(south);
+            this.west = List.copyOf(west);
+        }
+
+        boolean hasMarkers() {
+            return !markerPositions.isEmpty();
+        }
+
+        String summary() {
+            List<String> parts = new ArrayList<>();
+            appendSummary(parts, "N", north);
+            appendSummary(parts, "E", east);
+            appendSummary(parts, "S", south);
+            appendSummary(parts, "W", west);
+            return parts.isEmpty() ? "none" : String.join(", ", parts);
+        }
+
+        private static void appendSummary(List<String> parts, String side,
+                                          List<CutoutMarkerLayout.Span> spans) {
+            for (CutoutMarkerLayout.Span span : spans) {
+                parts.add(side + " start=" + span.startPoint() + " length=" + span.length());
+            }
+        }
+    }
+
     private static final class SelectedPlot {
         final UUID worldId;
         final BlockVector3 min;
@@ -685,6 +1251,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         final String schematicFileName;
         final String cacheConfigPath;
         String savedName;
+        CutoutScan cutoutScan;
 
         private SelectedPlot(UUID worldId, BlockVector3 min, BlockVector3 max, boolean original,
                              String sourceName, String schematicFileName, String cacheConfigPath) {

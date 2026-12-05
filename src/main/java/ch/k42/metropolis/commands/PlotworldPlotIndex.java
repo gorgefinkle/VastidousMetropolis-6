@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -44,6 +45,33 @@ final class PlotworldPlotIndex {
                 + System.lineSeparator();
         Files.writeString(index, line, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+    }
+
+    /** Atomically replace the index after a reserved claim changes size. */
+    static void replaceAll(World world, List<Plot> plots) throws IOException {
+        Path index = indexPath(world);
+        Files.createDirectories(index.getParent());
+        Path temp = index.resolveSibling(INDEX_FILE + ".resize-tmp");
+        StringBuilder content = new StringBuilder();
+        for (Plot plot : plots) {
+            if (plot.width < 1 || plot.height < 1 || plot.length < 1) {
+                throw new IOException("Plot index dimensions must be positive");
+            }
+            String kind = plot.unclaimed ? "UNCLAIMED" : "ACTIVE";
+            content.append(String.join("\t",
+                    "v4", kind, encode(plot.sourceName), encode(plot.schematicFileName),
+                    encode(plot.cacheConfigPath), Integer.toString(plot.minX),
+                    Integer.toString(plot.minY), Integer.toString(plot.minZ),
+                    Integer.toString(plot.width), Integer.toString(plot.height),
+                    Integer.toString(plot.length))).append(System.lineSeparator());
+        }
+        Files.writeString(temp, content, StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        try {
+            Files.move(temp, index, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            Files.move(temp, index, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     static List<Plot> read(World world) throws IOException {

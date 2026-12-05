@@ -115,6 +115,24 @@ public class FileClipboard implements Clipboard {
       schematicCache.clear();
    }
 
+   /**
+    * Reuse the parsed asset that the normal schematic loader has already read.
+    * Plotworld metadata inspection and paste share this exact clipboard;
+    * this plotworld path reads it without mutating its source blocks.
+    */
+   public static com.sk89q.worldedit.extent.clipboard.Clipboard getCachedSchematic(File file) {
+      return file == null ? null : schematicCache.get(file.getAbsolutePath());
+   }
+
+   /** Retain a preflight read when the normal loader has not populated the cache. */
+   public static void cacheSchematic(File file,
+           com.sk89q.worldedit.extent.clipboard.Clipboard clipboard) {
+      if (file == null || clipboard == null) {
+         throw new IllegalArgumentException("A schematic file and parsed clipboard are required");
+      }
+      schematicCache.putIfAbsent(file.getAbsolutePath(), clipboard);
+   }
+
    private File file;
    /** file.getAbsolutePath(), worked out once: it is the cache key, asked for on every loadClipboard(). */
    private String cacheKey;
@@ -137,9 +155,6 @@ public class FileClipboard implements Clipboard {
       this.blockCount = region.getWidth() * region.getHeight() * region.getLength();
       this.groupId = groupId;
       this.mirrored = mirrored;
-      if (config.getGroundLevelY() == 0) {
-         config.setGroundLevelY(this.estimateStreetLevel());
-      }
       deferredSources.put(this.file.getAbsolutePath(), this);
    }
 
@@ -627,25 +642,6 @@ public class FileClipboard implements Clipboard {
               PluginConfig.getVerticalLootDelineation()
       );
       return bias.selectLootLevel(worldY, min, max, weights, random);
-   }
-
-   private int estimateStreetLevel() {
-      com.sk89q.worldedit.extent.clipboard.Clipboard clipboard = this.loadClipboard();
-      Region region = clipboard.getRegion();
-      BlockVector3 min = region.getMinimumPoint();
-      int height = region.getHeight();
-      if (height - 2 < 0) {
-         return 1;
-      }
-
-      for (int y = height - 2; y >= 0; y--) {
-         BlockType type = clipboard.getBlock(min.add(0, y, 0)).getBlockType();
-         if (!ClipboardBlocks.isAirOrGroundCover(type)) {
-            return y + 1;
-         }
-      }
-
-      return 1;
    }
 
    @Override

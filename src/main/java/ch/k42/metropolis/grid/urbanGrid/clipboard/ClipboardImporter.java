@@ -178,6 +178,27 @@ public class ClipboardImporter {
    }
 
    /**
+    * Measures the street-level anchor on the original, pre-rotation schematic.
+    * This value belongs to the asset, not to any directional cache variant.
+    */
+   private int estimateGroundLevelY(Clipboard clipboard) {
+      Region region = clipboard.getRegion();
+      BlockVector3 min = region.getMinimumPoint();
+      int height = region.getHeight();
+      if (height - 2 < 0) {
+         return 1;
+      }
+
+      for (int y = height - 2; y >= 0; y--) {
+         if (!ClipboardBlocks.isAirOrGroundCover(
+                 clipboard.getBlock(min.add(0, y, 0)).getBlockType())) {
+            return y + 1;
+         }
+      }
+      return 1;
+   }
+
+   /**
     * Deletes the target file before saving, if it happens to already
     * exist. The cache folder itself already gets wiped and recreated
     * fresh at the top of rotateAndCacheSchematic(), so under normal
@@ -200,7 +221,7 @@ public class ClipboardImporter {
     * Bump this when what a cache folder CONTAINS changes (the rotation code, the
     * file format, the naming), and every existing cache is rebuilt once.
     */
-   private static final String CACHE_VERSION = "26.2-1";
+   private static final String CACHE_VERSION = "26.2-2";
 
    /**
     * True if {@code cacheFolder} already holds a complete, current import of this
@@ -265,7 +286,19 @@ public class ClipboardImporter {
               ? new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem",
                              "NORTH_M.schem", "EAST_M.schem", "SOUTH_M.schem", "WEST_M.schem"}
               : new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem"};
-      if (isCacheCurrent(cacheFolder, configPath, expected)) {
+
+      // The CONFIG value may still be unset on a later boot even when the
+      // directional cache is current. Measure from the original source before
+      // taking that fast path, never from a cached rotation.
+      boolean cacheCurrent = isCacheCurrent(cacheFolder, configPath, expected);
+      Clipboard original = null;
+      if (config.getGroundLevelY() == 0 || !cacheCurrent) {
+         original = this.loadClipboard(format, schematicFile);
+         if (config.getGroundLevelY() == 0) {
+            config.setGroundLevelY(this.estimateGroundLevelY(original));
+         }
+      }
+      if (cacheCurrent) {
          Minions.d("Cache for '%s' is up to date, skipping it.", schematicFile.getName());
          return true;
       }
@@ -302,8 +335,7 @@ public class ClipboardImporter {
          File southMirroredFile = new File(cacheFolder, "SOUTH_M.schem");
          File westMirroredFile = new File(cacheFolder, "WEST_M.schem");
 
-         Clipboard original = this.loadClipboard(format, schematicFile);
-
+         // Reuse the pristine source clipboard loaded above for the cache rebuild.
          // rotateY(-90), NOT +90. This was the actual bug behind the whole
          // "flipped/facing wrong way" investigation -- it had nothing to
          // do with the mirror axis at all. A 180-degree turn lands at the

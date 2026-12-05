@@ -6,7 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 public final class SchematicPlotLayoutProbe {
     public static void main(String[] args) {
@@ -75,9 +80,9 @@ public final class SchematicPlotLayoutProbe {
         }
         require(overflowRejected, "legacy coordinate overflow is rejected");
 
-        // Populated source order is retained, while FILLER is always kept
-        // after every BUILD schematic. Context and CONFIG hash must not
-        // scramble the actual source catalogue.
+        // BUILD districts are separate side-by-side columns. CONFIG variants
+        // form compact clusters inside their district; FILLER, ROAD and
+        // HIGHWAY each get their own additional column.
         List<SchematicPlotLayout.Request> requests = List.of(
                 new SchematicPlotLayout.Request("filler-b", "family-b", ContextType.RESIDENTIAL,
                         SchematicType.FILLER, 16, 20, 16, false, 3),
@@ -90,21 +95,52 @@ public final class SchematicPlotLayoutProbe {
                         SchematicType.FILLER, 16, 20, 16, false, 4),
                 new SchematicPlotLayout.Request("build-c", "family-c", ContextType.PARK,
                         SchematicType.BUILD, 96, 30, 64, false, 1),
+                new SchematicPlotLayout.Request("build-ocean-boat", "family-ocean", ContextType.OCEAN,
+                        SchematicType.BUILD, 80, 24, 40, false, 5),
+                new SchematicPlotLayout.Request("build-b-rotated", "family-b", ContextType.RESIDENTIAL,
+                        SchematicType.BUILD, 40, 20, 32, false, 6),
+                new SchematicPlotLayout.Request("build-b-other", "family-d", ContextType.RESIDENTIAL,
+                        SchematicType.BUILD, 48, 20, 32, false, 4),
+                new SchematicPlotLayout.Request("road-a", "road-family", ContextType.STREET,
+                        SchematicType.ROAD, 32, 8, 16, false, 8),
+                new SchematicPlotLayout.Request("road-b", "road-family", ContextType.FOREST,
+                        SchematicType.ROAD, 32, 8, 16, false, 9),
+                new SchematicPlotLayout.Request("highway-a", "highway-family", ContextType.HIGHWAY,
+                        SchematicType.HIGHWAY, 64, 8, 16, false, 10),
+                new SchematicPlotLayout.Request("highway-b", "highway-family", ContextType.PARK,
+                        SchematicType.HIGHWAY, 64, 8, 16, false, 11),
                 new SchematicPlotLayout.Request("open-large", "family-empty", null, 128, 1, 128, true));
-        List<SchematicPlotLayout.Slot> packed = new SchematicPlotLayout().pack(requests);
+        SchematicPlotLayout.Plan fullPlan = new SchematicPlotLayout().plan(requests);
+        List<SchematicPlotLayout.Slot> packed = fullPlan.slots;
         require(packed.size() == requests.size(), "each populated plot and empty-lot template receives a slot");
+        require(fullPlan.widthChunks() > 0 && fullPlan.depthChunks() > 0,
+                "the full rectangular plotworld must have explicit positive chunk dimensions");
 
         int activeCount = (int) requests.stream().filter(r -> !r.unclaimed).count();
-        String[] expectedOrder = {"build-a", "build-c", "build-b", "filler-b", "filler-a"};
+        String[] expectedOrder = {"build-b", "build-b-rotated", "build-b-other",
+                "build-a", "build-c", "build-ocean-boat",
+                "filler-b", "filler-a", "road-a", "road-b", "highway-a", "highway-b"};
         for (int i = 0; i < activeCount; i++) {
             SchematicPlotLayout.Slot slot = packed.get(i);
             require(!slot.unclaimed, "all populated plots are placed before empty plots");
             require(slot.request.stableKey.equals(expectedOrder[i]),
-                    "BUILD catalogue order comes first, followed by FILLER catalogue order");
+                    "district/category and variant-family order is stable");
         }
         require(packed.get(0).request.schematicType == SchematicType.BUILD
-                && packed.get(3).request.schematicType == SchematicType.FILLER,
-                "FILLER schematics form a separate group after BUILD");
+                && packed.get(6).request.schematicType == SchematicType.FILLER
+                && packed.get(8).request.schematicType == SchematicType.ROAD
+                && packed.get(10).request.schematicType == SchematicType.HIGHWAY,
+                "BUILD districts, FILLER, ROAD and HIGHWAY each receive their own major group");
+        require(packed.get(5).request.context == ContextType.OCEAN
+                        && packed.get(5).request.stableKey.equals("build-ocean-boat"),
+                "OCEAN builds remain in their own district group");
+        assertMajorGroupColumns(packed, activeCount, "fixture");
+        assertVariantFamiliesContiguous(packed, activeCount, "fixture");
+        assertVariantFamilyClusters(packed, activeCount, "fixture");
+        require(packed.get(0).x < packed.get(6).x
+                        && packed.get(6).x < packed.get(8).x
+                        && packed.get(8).x < packed.get(10).x,
+                "BUILD districts, FILLER, ROAD and HIGHWAY must occupy separate columns across the world");
 
         int emptyCount = 0;
         int minX = Integer.MAX_VALUE;
@@ -113,8 +149,10 @@ public final class SchematicPlotLayoutProbe {
         int maxZ = Integer.MIN_VALUE;
         for (int i = 0; i < packed.size(); i++) {
             SchematicPlotLayout.Slot left = packed.get(i);
+            require(left.width > 0 && left.length > 0,
+                    "block-space plot origins retain positive rectangular footprints");
             require(Math.floorMod(left.x, 16) == 0 && Math.floorMod(left.z, 16) == 0,
-                    "every plot origin must lie exactly on the chunk grid");
+                    "every packed schematic origin must be aligned to the 16-block chunk grid");
             if (left.unclaimed) emptyCount++;
             minX = Math.min(minX, left.x - 1);
             maxX = Math.max(maxX, left.x + left.width);
@@ -127,16 +165,36 @@ public final class SchematicPlotLayoutProbe {
                 boolean clearZ = (long) left.z + left.length + 18L <= right.z
                         || (long) right.z + right.length + 18L <= left.z;
                 require(clearX || clearZ,
-                        "chunk-grid plots must retain the outline plus at least one full chunk of separation");
+                        "all plots must retain their one-block outlines plus a full 16-block street");
             }
         }
         require(emptyCount == 2, "both empty-lot templates are retained");
         require(minX < 0 && maxX > 0 && minZ < 0 && maxZ > 0,
                 "the final populated-plus-empty layout is centered on whole chunk coordinates");
+        int minPlotX = packed.stream().mapToInt(slot -> slot.x).min().orElseThrow();
+        int maxPlotX = packed.stream().mapToInt(slot -> slot.x + slot.width).max().orElseThrow();
+        int minPlotZ = packed.stream().mapToInt(slot -> slot.z).min().orElseThrow();
+        int maxPlotZ = packed.stream().mapToInt(slot -> slot.z + slot.length).max().orElseThrow();
+        int westMarginBlocks = minPlotX - fullPlan.minChunkX * 16;
+        int eastMarginBlocks = (fullPlan.maxChunkX + 1) * 16 - maxPlotX;
+        int northMarginBlocks = minPlotZ - fullPlan.minChunkZ * 16;
+        int southMarginBlocks = (fullPlan.maxChunkZ + 1) * 16 - maxPlotZ;
+        require(westMarginBlocks >= 16 && eastMarginBlocks >= 16
+                        && northMarginBlocks >= 16 && southMarginBlocks >= 16,
+                "the full municipal ground must extend at least one chunk beyond the outermost bespoke plot footprints");
+        long fullChunkCount = (long) fullPlan.widthChunks() * fullPlan.depthChunks();
+        require(fullChunkCount == (long) (fullPlan.maxChunkX - fullPlan.minChunkX + 1)
+                        * (fullPlan.maxChunkZ - fullPlan.minChunkZ + 1),
+                "full plotworld bounds must describe one continuous rectangle with no missing chunks");
+        for (SchematicPlotLayout.Slot slot : packed) {
+            require(fullPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16))
+                            && fullPlan.containsChunk(Math.floorDiv(slot.x + slot.width - 1, 16),
+                                    Math.floorDiv(slot.z + slot.length - 1, 16)),
+                    "the full rectangle of every bespoke asset plot must be inside the established municipal grid");
+        }
 
-        // A short plot beside a taller plot leaves a real rectangle beneath
-        // it. The empty plot must be fitted into that vacancy, not appended as
-        // a separate faraway row.
+        // Future lots form their own final column after populated district
+        // and support-category columns, rather than filling their gaps.
         List<SchematicPlotLayout.Request> vacancyRequests = List.of(
                 new SchematicPlotLayout.Request("a-thin-tall", "a-family", ContextType.RESIDENTIAL,
                         16, 20, 80, false),
@@ -145,21 +203,19 @@ public final class SchematicPlotLayoutProbe {
                 new SchematicPlotLayout.Request("fill-pocket", "empty", null,
                         32, 1, 16, true));
         List<SchematicPlotLayout.Slot> vacancyPacked = new SchematicPlotLayout().pack(vacancyRequests);
-        SchematicPlotLayout.Slot shortPlot = vacancyPacked.stream()
-                .filter(slot -> "b-wide-short".equals(slot.request.stableKey)).findFirst().orElseThrow();
         SchematicPlotLayout.Slot pocket = vacancyPacked.stream()
                 .filter(slot -> slot.unclaimed).findFirst().orElseThrow();
-        int rowBottom = vacancyPacked.stream().filter(slot -> !slot.unclaimed)
-                .mapToInt(slot -> slot.z + (int) Math.ceil((slot.length + 18.0) / 16.0) * 16)
+        int populatedEnd = vacancyPacked.stream().filter(slot -> !slot.unclaimed)
+                .mapToInt(slot -> slot.x + slot.width + 1)
                 .max().orElseThrow();
-        require(pocket.x >= shortPlot.x && pocket.z > shortPlot.z && pocket.z < rowBottom,
-                "empty lot must occupy the under-height vacancy in the populated row");
-        require(Math.floorMod(pocket.x, 16) == 0 && Math.floorMod(pocket.z, 16) == 0,
-                "vacancy-filled empty lots remain chunk aligned");
+        require(pocket.x - 1 - populatedEnd >= SchematicPlotLayout.GROUP_GAP_CHUNKS * 16 - 1,
+                "unclaimed plots must remain in a separate final column beyond populated districts");
+        require(pocket.width > 0 && pocket.length > 0,
+                "isolated empty lots retain valid block-space footprints");
 
         testNegotiatedGridStress();
-        System.out.println("PASS R53: blank chunk grid, rectangular cell allocations, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
-        System.out.println("PASS R53: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
+        System.out.println("PASS GridRectangles Iteration 2: full rectangular grid first, side-by-side district/category columns, bespoke asset plots and clustered CONFIG variants");
+        System.out.println("PASS GridRectangles Iteration 2: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
 
@@ -195,14 +251,23 @@ public final class SchematicPlotLayoutProbe {
             // fields, not the cache hash or collection insertion accident,
             // must determine catalogue placement.
             Collections.shuffle(requests, random);
+            Map<String, Integer> firstVariantOrder = new HashMap<>();
+            for (SchematicPlotLayout.Request request : expected) {
+                String familyKey = majorGroupKey(request) + "/" + variantFamilyKey(request);
+                firstVariantOrder.merge(familyKey, request.catalogueOrder, Math::min);
+            }
             expected.sort(Comparator
-                    .comparingInt((SchematicPlotLayout.Request r) -> r.schematicType == SchematicType.BUILD ? 0
-                            : r.schematicType == SchematicType.FILLER ? 1
-                            : r.schematicType == SchematicType.ROAD ? 2 : 3)
-                    .thenComparingInt(r -> r.catalogueOrder));
+                    .comparingInt((SchematicPlotLayout.Request r) -> typeOrder(r.schematicType))
+                    .thenComparingInt(SchematicPlotLayoutProbe::groupContextOrder)
+                    .thenComparingInt(r -> firstVariantOrder.get(majorGroupKey(r) + "/" + variantFamilyKey(r)))
+                    .thenComparingInt(r -> r.catalogueOrder)
+                    .thenComparing(r -> r.stableKey));
 
-            List<SchematicPlotLayout.Slot> slots = new SchematicPlotLayout().pack(requests);
+            SchematicPlotLayout.Plan stressPlan = new SchematicPlotLayout().plan(requests);
+            List<SchematicPlotLayout.Slot> slots = stressPlan.slots;
             require(slots.size() == requests.size(), "every stress schematic and reserved plot receives a slot");
+            require(stressPlan.widthChunks() > 0 && stressPlan.depthChunks() > 0,
+                    "each randomized layout must expose complete rectangular world bounds");
             for (int i = 0; i < expected.size(); i++) {
                 require(slots.get(i).request == expected.get(i),
                         "stress catalogue group/order is stable despite scrambled input, seed=" + seed + " index=" + i);
@@ -210,11 +275,22 @@ public final class SchematicPlotLayoutProbe {
             for (int i = expected.size(); i < slots.size(); i++) {
                 require(slots.get(i).unclaimed, "all stress future-build plots follow every populated schematic");
             }
+            assertMajorGroupColumns(slots, expected.size(), "stress seed=" + seed);
+            assertVariantFamiliesContiguous(slots, expected.size(), "stress seed=" + seed);
+            assertVariantFamilyClusters(slots, expected.size(), "stress seed=" + seed);
+            for (SchematicPlotLayout.Slot slot : slots) {
+                require(stressPlan.containsChunk(Math.floorDiv(slot.x, 16), Math.floorDiv(slot.z, 16))
+                                && stressPlan.containsChunk(Math.floorDiv(slot.x + slot.width - 1, 16),
+                                        Math.floorDiv(slot.z + slot.length - 1, 16)),
+                        "every randomized plot footprint must be placed inside the predefined full grid");
+            }
 
             for (int i = 0; i < slots.size(); i++) {
                 SchematicPlotLayout.Slot a = slots.get(i);
+                require(a.width > 0 && a.length > 0,
+                        "stress plot origins remain valid block-space coordinates");
                 require(Math.floorMod(a.x, 16) == 0 && Math.floorMod(a.z, 16) == 0,
-                        "stress plot origins remain chunk-aligned");
+                        "stress schematic origins must remain chunk aligned, seed=" + seed);
                 for (int j = i + 1; j < slots.size(); j++) {
                     SchematicPlotLayout.Slot b = slots.get(j);
                     boolean clearX = (long) a.x + a.width + 18L <= b.x
@@ -226,6 +302,123 @@ public final class SchematicPlotLayoutProbe {
                 }
             }
         }
+    }
+
+    /**
+     * Each BUILD district and each non-BUILD category occupies its own X
+     * column. The column ranges must be ordered and separated by three chunks.
+     */
+    private static void assertMajorGroupColumns(List<SchematicPlotLayout.Slot> slots,
+                                                int activeCount, String label) {
+        Map<String, int[]> bounds = new LinkedHashMap<>();
+        for (int i = 0; i < activeCount; i++) {
+            SchematicPlotLayout.Slot slot = slots.get(i);
+            String key = majorGroupKey(slot.request);
+            int minX = slot.x - SchematicPlotLayout.BORDER_BLOCKS;
+            int maxX = slot.x + slot.width + SchematicPlotLayout.BORDER_BLOCKS;
+            int[] range = bounds.get(key);
+            if (range == null) bounds.put(key, new int[]{minX, maxX});
+            else {
+                range[0] = Math.min(range[0], minX);
+                range[1] = Math.max(range[1], maxX);
+            }
+        }
+
+        int previousEnd = Integer.MIN_VALUE;
+        for (Map.Entry<String, int[]> entry : bounds.entrySet()) {
+            int[] range = entry.getValue();
+            if (previousEnd != Integer.MIN_VALUE) {
+                require(range[0] - previousEnd >= SchematicPlotLayout.GROUP_GAP_CHUNKS * 16 - 1,
+                        label + " major groups are not separate side-by-side columns: " + entry.getKey());
+            }
+            previousEnd = range[1];
+        }
+    }
+
+    /** Members sharing one CONFIG variant key must form one continuous sub-group. */
+    private static void assertVariantFamiliesContiguous(List<SchematicPlotLayout.Slot> slots,
+                                                        int activeCount, String label) {
+        Map<String, Set<String>> closedFamilies = new HashMap<>();
+        String previousMajor = null;
+        String previousFamily = null;
+        for (int i = 0; i < activeCount; i++) {
+            SchematicPlotLayout.Request request = slots.get(i).request;
+            String major = majorGroupKey(request);
+            String family = variantFamilyKey(request);
+            if (!major.equals(previousMajor)) {
+                previousMajor = major;
+                previousFamily = family;
+                continue;
+            }
+            if (!family.equals(previousFamily)) {
+                closedFamilies.computeIfAbsent(major, ignored -> new HashSet<>()).add(previousFamily);
+                require(!closedFamilies.get(major).contains(family),
+                        label + " variant family was split into multiple sub-groups: " + family);
+                previousFamily = family;
+            }
+        }
+    }
+
+    /** Variant families share one Z cluster and remain separated from adjacent families. */
+    private static void assertVariantFamilyClusters(List<SchematicPlotLayout.Slot> slots,
+                                                    int activeCount, String label) {
+        Map<String, int[]> bounds = new LinkedHashMap<>();
+        Map<String, String> majorByFamily = new LinkedHashMap<>();
+        for (int i = 0; i < activeCount; i++) {
+            SchematicPlotLayout.Slot slot = slots.get(i);
+            String major = majorGroupKey(slot.request);
+            String family = major + "/" + variantFamilyKey(slot.request);
+            int minZ = slot.z - SchematicPlotLayout.BORDER_BLOCKS;
+            int maxZ = slot.z + slot.length + SchematicPlotLayout.BORDER_BLOCKS;
+            int[] range = bounds.get(family);
+            if (range == null) {
+                bounds.put(family, new int[]{minZ, maxZ});
+                majorByFamily.put(family, major);
+            } else {
+                range[0] = Math.min(range[0], minZ);
+                range[1] = Math.max(range[1], maxZ);
+            }
+        }
+
+        Map<String, Integer> previousFamily = new HashMap<>();
+        for (Map.Entry<String, int[]> entry : bounds.entrySet()) {
+            String major = majorByFamily.get(entry.getKey());
+            Integer previousEnd = previousFamily.put(major, entry.getValue()[1]);
+            if (previousEnd != null) {
+                require(entry.getValue()[0] - previousEnd >= SchematicPlotLayout.VARIANT_GROUP_GAP_CHUNKS * 16 - 1,
+                        label + " CONFIG variant families are not separate local clusters: " + entry.getKey());
+            }
+        }
+    }
+
+    private static String majorGroupKey(SchematicPlotLayout.Request request) {
+        int context = request.schematicType == SchematicType.BUILD ? contextOrder(request.context) : Integer.MIN_VALUE;
+        return request.schematicType.name() + "/" + context;
+    }
+
+    private static String variantFamilyKey(SchematicPlotLayout.Request request) {
+        return request.variantKey == null || request.variantKey.isBlank()
+                ? "S:" + request.stableKey : "V:" + request.variantKey;
+    }
+
+    private static int typeOrder(SchematicType type) {
+        if (type == SchematicType.BUILD) return 0;
+        if (type == SchematicType.FILLER) return 1;
+        if (type == SchematicType.ROAD) return 2;
+        if (type == SchematicType.HIGHWAY) return 3;
+        return type == null ? Integer.MAX_VALUE : 4 + type.ordinal();
+    }
+
+    private static int groupContextOrder(SchematicPlotLayout.Request request) {
+        return request.schematicType == SchematicType.BUILD ? contextOrder(request.context) : Integer.MIN_VALUE;
+    }
+
+    private static int contextOrder(ContextType context) {
+        if (context == null || context == ContextType.UNDEFINED
+                || context == ContextType.DENSERESIDENTIAL_PRIMARY) {
+            return Integer.MAX_VALUE;
+        }
+        return context.ordinal();
     }
 
     private static void require(boolean condition, String message) {

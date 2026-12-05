@@ -35,14 +35,24 @@ must(plugin_version == version and version in {
           "0.1.71-R52-Plotworld-Progress",
          "0.1.72-R52-LiveForceTeleport",
          "0.1.73-R53-GridRectangles",
+         "0.1.74-GridRectangles-Iteration-2",
+         "R53",
+         "R54",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
+    "Metropolis_R54_DEV"
+    if version == "R54"
+    else "Metropolis_R53_DEV"
+    if version == "R53"
+    else
     "Metropolis_R52_Chunked_Plotworld_DEV"
     if version == "0.1.68-R52-Chunked-Plotworld"
     else "Metropolis_R52_1_Plotworld_Placement_Fix_DEV"
     if version == "0.1.69-R52-Placement-Fix"
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if version == "0.1.70-R52-ChunkAligned-FilledPlots"
+    else "Metropolis_Plotworld_GridRectangles_Iteration_2_DEV"
+    if version == "0.1.74-GridRectangles-Iteration-2"
     else "Metropolis_Plotworld_GridRectangles_DEV"
     if version == "0.1.73-R53-GridRectangles"
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"
@@ -51,7 +61,7 @@ expected_final_name = (
 )
 must(f"<finalName>{expected_final_name}</finalName>" in pom,
      "R52 development JAR must have the versioned filename")
-must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
+must("  metroplot:" in plugin_yml and "usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
 must('this.getCommand("metroplot")' in plugin and "new ch.k42.metropolis.commands.CommandMetroPlot(this)" in plugin,
      "/metroplot must be registered with the plugin")
@@ -136,24 +146,40 @@ must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
      and "pasteSlice(" in plot_command
      and "currentSliceIndex++" in plot_command,
      "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
-must("processFillerChunk()" in plot_command and "Material.SMOOTH_STONE" in plot_command
-     and "registerFloorFootprint(slot)" in plot_command,
-     "unoccupied separator/common floor columns must be filled with smooth stone through a chunk queue")
-must("new PlotworldChunkGenerator(plugin)" in plot_command
+must("processGridChunk()" in plot_command and "gridTotalChunks" in plot_command
+     and "prepareCompleteGridGeneration()" in plot_command,
+     "the complete rectangular municipal ground must be generated through the bounded queue before schematic placement")
+must("new PlotworldChunkGenerator(plugin, plan)" in plot_command
+     and "new SchematicPlotLayout().plan(requests)" in plot_command
      and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
-     "plotworld must use the configured Metropolis ground height and its normal underground generator")
+     "plotworld must plan explicit full-grid bounds before passing its plan to the chunk generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-must("Material.STONE_BRICKS" in plotworld_generator
+must("Material.GRASS_BLOCK" in plotworld_generator
+     and "Material.STONE_BRICKS" in plotworld_generator
+     and "material == 1" in plotworld_generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in plotworld_generator
+     and "Material.GREEN_CONCRETE" not in plotworld_generator
+     and "Material.WHITE_CONCRETE" not in plotworld_generator
      and "Material.DIRT" in plotworld_generator
      and "Material.STONE" in plotworld_generator
-     and "new CavePopulator(world.getSeed())" in plotworld_generator
-     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
-     and "new BedrockFloorPopulator(" in plotworld_generator,
-     "plotworld must have a stone-brick work floor, dirt/stone strata and Metropolis cave/ore/bedrock populators")
-must("Material.GRASS_BLOCK" not in plotworld_generator
+     and "getDefaultPopulators(World world)" in plotworld_generator
+     and "return List.of();" in plotworld_generator
+     and "new CavePopulator" not in plotworld_generator
+     and "new OrePopulator" not in plotworld_generator
+     and "new BedrockFloorPopulator" not in plotworld_generator,
+     "plotworld must generate grass pads, stone-brick streets and its own solid bedrock/dirt/stone substrate without terrain populators")
+must("buildSurfaceLookup(layout)" in plotworld_generator
+     and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator
      and "WildDecor" not in plotworld_generator,
-     "plotworld must not add a grass surface or wilderness vegetation")
+     "plotworld floor must be assigned once from the complete layout during chunk generation, without wilderness vegetation")
+grid_start = plot_command.index("private void processGridChunk()")
+grid_end = plot_command.index("private List<int[]> reservationShapes()", grid_start)
+must(".setType(" not in plot_command[grid_start:grid_end]
+     and ".setBlock(" not in plot_command[grid_start:grid_end]
+     and plot_command.index("if (gridProcessedChunks < gridTotalChunks)")
+         < plot_command.index("if (activeIndex < activePlots.size())"),
+     "the full ground queue must not repaint and must finish before asset pastes")
 must(".metropolis-plot-index-v3.tsv" in plot_index
      and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index
      and '"v4"' in plot_index and '"UNCLAIMED"' in plot_index
@@ -206,9 +232,10 @@ must('@SerializedName(value = "Clear", alternate = {"clear"})' in schematic_conf
      and "public boolean isClear()" in schematic_config,
      "SchematicConfig must expose the documented Clear boolean")
 must('root.addProperty("Clear", add)' in metroplot
-     and 'root.addProperty("Clear", input.clear)' in metroplot
+     and "boolean existingClear = " in metroplot
+     and 'root.addProperty("Clear", input.clear || existingClear)' in metroplot
      and 'applyClearTag(player, plot, add)' in metroplot,
-     "metroplot tag add/remove must write Clear true/false and new configs must persist it")
+     "metroplot tag add/remove must write Clear true/false and new-config completion must preserve an existing partial-sidecar Clear flag")
 must("beginNewConfigWizard(player, plot, null, true)" in metroplot
      and "input.clear = clear" in metroplot,
      "tag add Clear on a new plot must run the config wizard and retain the tag")
@@ -228,4 +255,4 @@ must("clearStreetsOnly" not in plugin_config
      and "clearStreetsOnly" not in config_yml,
      "obsolete clearStreetsOnly toggle and New City auto-override must be removed")
 
-print("PASS R52: physical ROAD/HIGHWAY sign blocks, context/Clear tags, chunked square plotworld, soil/stone ground and future lots")
+print("PASS R54: physical ROAD/HIGHWAY sign blocks, context/Clear tags, full rectangular grid-first plotworld and bespoke asset plots")

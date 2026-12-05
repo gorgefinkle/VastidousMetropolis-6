@@ -1,11 +1,9 @@
 package ch.k42.metropolis.commands;
 
-import ch.k42.metropolis.generator.populators.BedrockFloorPopulator;
-import ch.k42.metropolis.generator.populators.CavePopulator;
-import ch.k42.metropolis.generator.populators.OrePopulator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,14 +17,17 @@ import org.bukkit.generator.WorldInfo;
 /**
  * Flat municipal work-ground for the schematic catalogue.
  *
- * There is deliberately NO grass/soil surface, biome dressing, trees, flowers
- * or wilderness terrain. The top of the ground is a replaceable STONE_BRICKS
- * floor at the configured Metropolis build height; three layers of DIRT sit
- * directly below it, then the same STONE substrate used by Metropolis.
+ * The complete rectangular plan is supplied before the world is created.
+ * The rectangular municipal ground is generated in full before any schematic
+ * is pasted. Asset plots and future-build plots receive grass; every street,
+ * group buffer and other unused part of the rectangular ground receives stone
+ * bricks. No later floor repaint is needed.
  *
- * Underground caves, ore veins and bedrock use Metropolis's normal populators.
- * Plot borders are not part of the generator: the catalogue placement queue
- * stamps their lower smooth-stone slabs one block above the floor.
+ * Solid stone/dirt substrate and the bedrock floor are written directly by
+ * this generator. Terrain-only cave, ore and bedrock populators are disabled:
+ * they have no purpose in an asset workspace and would alter or slow the
+ * completed plot grid. Resin-brick outlines and configured cutout markers
+ * are stamped only after the whole ground phase has completed.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -41,14 +42,55 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
-    private final MetropolisPlugin plugin;
+    private final Map<Long, byte[]> surfaceByChunk;
 
     public PlotworldChunkGenerator() {
-        this(null);
+        this(null, List.of());
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
-        this.plugin = plugin;
+        this(plugin, List.of());
+    }
+
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, List<SchematicPlotLayout.Slot> layout) {
+        // Keep the plugin argument for construction-site compatibility. The
+        // plotworld intentionally does not register Metropolis terrain populators.
+        this.surfaceByChunk = buildSurfaceLookup(layout);
+    }
+
+    /** Preferred path: consume the same explicit full-grid plan as the build queue. */
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) {
+        this(plugin, plan == null ? List.of() : plan.slots);
+    }
+
+    /**
+     * Precompute one 256-cell surface mask per occupied chunk. Generation
+     * then performs one map lookup per chunk instead of scanning every plot
+     * for every block, and the floor is never rewritten after generation.
+     *
+     * 0 = street stone brick, 1 = grass plot floor.
+     */
+    private static Map<Long, byte[]> buildSurfaceLookup(List<SchematicPlotLayout.Slot> layout) {
+        Map<Long, byte[]> result = new HashMap<>();
+        if (layout == null || layout.isEmpty()) return result;
+        for (SchematicPlotLayout.Slot slot : layout) {
+            for (int x = slot.x; x < slot.x + slot.width; x++) {
+                int chunkX = Math.floorDiv(x, 16);
+                int localX = Math.floorMod(x, 16);
+                for (int z = slot.z; z < slot.z + slot.length; z++) {
+                    int chunkZ = Math.floorDiv(z, 16);
+                    int localZ = Math.floorMod(z, 16);
+                    long key = chunkKey(chunkX, chunkZ);
+                    byte[] cells = result.computeIfAbsent(key, ignored -> new byte[256]);
+                    cells[localX * 16 + localZ] = 1;
+                }
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
     }
 
     @Override
@@ -98,26 +140,21 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // Hard, flat, non-organic working surface: no grass block.
-                data.setBlock(x, buildHeight, z, Material.STONE_BRICKS);
+                byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ));
+                byte material = surface == null ? 0 : surface[x * 16 + z];
+                Material surfaceMaterial = material == 1
+                        ? Material.GRASS_BLOCK : Material.STONE_BRICKS;
+                data.setBlock(x, buildHeight, z, surfaceMaterial);
             }
         }
     }
 
     @Override
-    public List<BlockPopulator> getDefaultPopulators(World world) {
-        if (plugin == null) return List.of();
-        List<BlockPopulator> populators = new ArrayList<>();
-        // These are the same underground population passes registered by
-        // MetropolisGenerator. The city/parcel populator is intentionally not
-        // included, so this world never gets roads, buildings or wilderness.
-        populators.add(new CavePopulator(world.getSeed()));
-        populators.add(new OrePopulator(world, plugin.getPopulatorConfig().getOres()));
-        populators.add(new BedrockFloorPopulator(
-                ch.k42.metropolis.plugin.PluginConfig.isVanillaUnderworld()
-                        && world.getEnvironment() == World.Environment.NORMAL
-                        && world.getMinHeight() < 0));
-        return populators;
+    public List<org.bukkit.generator.BlockPopulator> getDefaultPopulators(World world) {
+        // No terrain decorators: the generator already writes its bedrock,
+        // solid substrate and final plot/street surface. Cave/ore populators
+        // would mutate that stable workspace and waste time on every chunk.
+        return List.of();
     }
 
     @Override

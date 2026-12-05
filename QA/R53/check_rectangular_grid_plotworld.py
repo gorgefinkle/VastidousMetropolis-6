@@ -19,23 +19,32 @@ probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.
 pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 
-# Two-dimensional packing: one block outline plus a one-chunk clear separator.
-must("public List<Slot> pack(List<Request> requests)" in layout,
-     "plot catalogue must use the 2D packing API")
+# Chunk-aligned packing with individual plot clearances and wider major-group buffers.
+must("public Plan plan(List<Request> requests)" in layout
+     and "public List<Slot> pack(List<Request> requests)" in layout
+     and "WORLD_MARGIN_CHUNKS = 1" in layout
+     and "containsChunk(int chunkX, int chunkZ)" in layout,
+     "plot catalogue must create explicit full-grid chunk bounds with an outer margin before exposing bespoke asset slots")
 must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
-must("typeOrder(r.schematicType)" in layout and "r.catalogueOrder" in layout,
-     "schematics must be grouped by actual SchematicType while preserving source catalogue order")
-must("findPlacement(occupied, rowWidth, searchDepth" in layout
-     and "blank, chunk-aligned cell grid" in layout,
-     "BUILD/FILLER schematics must negotiate rectangular allocations from a blank grid")
+must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
+     and "variantFamilyKey(request)" in layout and "r.catalogueOrder" in layout,
+     "BUILD schematics must group by district and CONFIG variant, while FILLER, ROAD and HIGHWAY each stay in one category group")
+must("allocationChunks(" in layout and "findPlacement(" in layout
+     and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout
+     and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout
+     and "Math.multiplyExact(Math.addExact(placement.chunkZ, shiftChunksZ), 16)" in layout,
+     "all schematic origins must be packed and centered in whole 16-block chunk units")
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
-must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
-     "plot catalogue must be compacted and centered around both X and Z axes")
-must("new SchematicPlotLayout().pack(requests)" in command,
-     "catalogue generator must use centered 2D packing")
+must("Math.sqrt((double) area)" in layout and "worldWidthChunks" in layout
+     and "worldDepthChunks" in layout and "WORLD_MARGIN_CHUNKS = 1" in layout
+     and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+     "all side-by-side district/category columns must be measured into one complete rectangular grid with an outer chunk margin")
+must("new SchematicPlotLayout().plan(requests)" in command
+     and "initializeWorldAndLayout(plan" in command,
+     "catalogue generator must establish the complete world plan before creating and populating it")
 must("reservationShapes()" in command and "requestedReservedCount = Math.max(48" in command,
      "future-build areas must be reserved in multiple footprint sizes")
 
@@ -46,32 +55,57 @@ must("buildChunkSlices(" in command and "pasteSlice(" in command
      "schematic placement must be sliced to individual destination chunks")
 must("currentSliceIndex++" in command and "currentSlices.size()" in command,
      "the plotworld must process one bounded clipboard slice at a time")
-must("processFillerChunk()" in command and "fillerChunkQueue" in command,
-     "filler floor work must also be processed through a bounded chunk queue")
+must("processGridChunk()" in command and "plotworldGridChunkQueue" in command,
+     "the entire rectangular ground must be generated through a bounded chunk queue")
 must("processReservedPlot()" in command and "appendUnclaimed(" in command,
      "future-build lots must be physically outlined and indexed")
 
-# The exact requested floor: stone brick top at Metropolis buildHeight, dirt below, stone substrate.
-must("PluginConfig.getBuildHeight()" in generator and "Material.STONE_BRICKS" in generator,
-     "work floor must be stone brick at configured buildHeight")
-must("Material.DIRT" in generator and "Material.STONE" in generator,
-     "work floor must have Metropolis-style dirt and stone strata below")
-must("Material.GRASS_BLOCK" not in generator and "Material.PODZOL" not in generator,
-     "the workspace must not grow a grass/soil surface")
+# Every chunk receives its final surface from the complete layout during generation.
+must("buildSurfaceLookup(layout)" in generator and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
+     "plot/street materials must be resolved from all slot footprints before chunk generation")
+must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
+     and "material == 1" in generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
+     and "Material.GREEN_CONCRETE" not in generator
+     and "Material.WHITE_CONCRETE" not in generator,
+     "plot footprints must be grass and street cells stone brick from the moment each chunk is generated")
+must("creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command,
+     "the chunk generator must receive the complete world plan before any asset placement")
+must("private void processGridChunk()" in command
+     and "world.getChunkAt(chunkX, chunkZ)" in command,
+     "full-grid phase may generate chunks but must not repaint their final floor")
+grid_start = command.index("private void processGridChunk()")
+grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
+grid_body = command[grid_start:grid_end]
+must(".setType(" not in grid_body and ".setBlock(" not in grid_body,
+     "full-grid pass must not repaint ground after chunk generation")
+must(command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+     < command.index("if (activeIndex < activePlots.size())"),
+     "every full-grid chunk must be generated before any bespoke schematic is pasted")
+must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command
+     and "WHITE_CONCRETE" not in generator and "GREEN_CONCRETE" not in generator,
+     "the floor must stay grass on plots; no centre stripe or post-build material pass is permitted")
 must("new CavePopulator(world.getSeed())" in generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
      and "new BedrockFloorPopulator(" in generator,
      "underground ground population must reuse Metropolis cave, ore and bedrock populators")
 
-# Separator floor is smooth stone; plot wrapper is lower smooth-stone slab above the floor.
-must("Material.SMOOTH_STONE" in command and "Material.SMOOTH_STONE_SLAB" in command,
-     "separator and plot border materials must be smooth stone")
+# Street separators and plot outlines keep distinct final materials.
+must("Material.STONE_BRICKS" in generator and "Material.RESIN_BRICK_SLAB" in command
+     and "Material.RESIN_BRICK_SLAB" in plot_command
+     and "Material.SMOOTH_STONE_SLAB" not in command
+     and "Material.SMOOTH_STONE_SLAB" not in plot_command,
+     "streets must be stone bricks and both initial/resized plot outlines must use resin-brick slabs")
 must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
      "plot border slab must be lower half")
 must("borderY = PluginConfig.getBuildHeight() + 1" in command,
      "plot border slabs must be exactly one block above buildHeight")
-must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
-     "filler pass must protect each active/reserved plot footprint from repainting")
+must("minGridChunkX = plan.minChunkX" in command
+     and "maxGridChunkX = plan.maxChunkX" in command
+     and "minGridChunkZ = plan.minChunkZ" in command
+     and "maxGridChunkZ = plan.maxChunkZ" in command
+     and "buildCompleteGridChunkQueue()" in command,
+     "the build queue must use the explicit complete rectangular plan bounds, not infer a street remainder from individual plots")
 
 # Each test uses a fresh server tree, so keep the world identifier stable.
 must('PLOTWORLD_NAME = "plotworld"' in command,
@@ -87,17 +121,19 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.73-R53-GridRectangles" and plugin_version == version,
-     "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>" in pom,
-     "R53 JAR must use the versioned development name")
+must(version == "R53" and plugin_version == version,
+     "Maven and plugin versions must both use the R53 release identifier")
+must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
+     "R53 JAR must use the release-numbered development name")
 
-# Probe covers chunk-grid alignment, context/family adjacency, exact gap
-# constraints and placement of empty lots into leftover populated-row space.
-for token in ("pack(requests)", "expectedOrder", "chunk grid",
-              "one full chunk of separation", "all populated plots are placed before empty plots",
-              "empty lot must occupy the under-height vacancy", "FILLER schematics form a separate group"):
-    must(token in probe, f"R52.2 layout probe missing {token}")
+# Probe covers chunk-grid alignment, district/category band separation,
+# CONFIG variant continuity, exact plot clearance and a distinct future-lot group.
+for token in ("plan(requests)", "expectedOrder", "block-space",
+              "full 16-block street", "all populated plots are placed before empty plots",
+              "assertMajorGroupColumns", "assertVariantFamiliesContiguous",
+              "assertVariantFamilyClusters", "full rectangular plotworld",
+              "unclaimed plots must remain in a separate final column"):
+    must(token in probe, f"R53 grouped-layout probe missing {token}")
 
 
 # -f may be issued as a second command while the build is already active.
@@ -110,18 +146,23 @@ must("private void requestForceTeleport(CommandSender requester)" in command
      and "pendingForceTeleportPlayers.add(player.getUniqueId())" in command,
      "late -f requests during cache discovery must be queued before PlotworldBuild exists")
 must("private void requestForceTeleport(Player player)" in command
-     and "if (worldReady && world != null)" in command,
-     "late -f requests after world readiness must teleport immediately")
+     and "if (gridReady && world != null)" in command
+     and "if (!gridReady || world == null || forceTeleportPlayers.isEmpty()) return;" in command,
+     "force-teleport requests must wait until the complete rectangular ground exists")
 must("private void teleportForceRequestedPlayers()" in command
      and "Bukkit.getPlayer(playerId)" in command
-     and "teleport(player, world)" in command,
-     "queued -f requests must be drained once the safe spawn is available")
-init_start = command.index("private void initializeWorldAndLayout(List")
-init_end = command.index("private void registerFloorFootprint", init_start)
+     and "teleport(player, world)" in command
+     and "if (!gridReady || world == null || forceTeleportPlayers.isEmpty()) return;" in command
+     and "gridReady = true" in command,
+     "queued -f requests must be drained only after the full grid has finished generating")
+init_start = command.index("private void initializeWorldAndLayout(SchematicPlotLayout.Plan")
+init_end = command.index("private void buildCompleteGridChunkQueue()", init_start)
 init_body = command[init_start:init_end]
 must("world.setSpawnLocation(spawnX, spawnY, spawnZ)" in init_body
+     and "minGridChunkX = plan.minChunkX" in init_body
+     and "maxGridChunkX = plan.maxChunkX" in init_body
      and init_body.index("this.worldReady = true") < init_body.index("teleportForceRequestedPlayers()"),
-     "late -f teleport must happen only after world creation, safe reserved-lot spawn setup and active marker")
+     "world creation must consume explicit full-grid bounds before the complete ground-generation phase begins")
 finish_start = command.index("private void finish()")
 finish_body = command[finish_start:]
 must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
@@ -141,16 +182,41 @@ must('world.setSpawnLocation(spawnX, spawnY, spawnZ)' in command,
 must('usage: /metro plotworld [-f]' in plugin_yml,
      "plugin.yml must document the optional force-teleport flag")
 
-# Every R52.2 origin is calculated in whole chunk units, and empty templates
-# are fitted after the active build coordinates have been fixed.
-must("allocationChunks(" in layout and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout,
-     "plot origins must be aligned to 16-block chunk coordinates")
-must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
-     "empty lots must be placed into real vacancies after populated plots")
-must("currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
+# Every claim is packed in exact block space; empty templates are fitted into
+# true vacancies before the layout expands.
+must("allocationChunks(" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+     "plot positions and clearance must remain in exact chunk-grid units")
+must("emptyTemplates.sort" in layout and "columns.add(planColumn(emptyTemplates, true))" in layout
+     and "return new Plan(result, minChunkX, maxChunkX, minChunkZ, maxChunkZ)" in layout,
+     "unclaimed plots must occupy a distinct final column inside the same explicit rectangular plan")
+must("int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
-must("data.setBlock(x, buildHeight, z, Material.STONE_BRICKS)" in generator,
-     "the plot floor must remain at the configured Metropolis buildHeight")
+
+# The work stream is deterministic from the sorted source catalogue. It is
+# atomized vertically and drained within a bounded per-tick time budget.
+must("PLOTWORLD_TICK_BUDGET_NANOS = 4_000_000L" in command
+     and "MAX_PLOTWORLD_ATOMS_PER_TICK = 48" in command
+     and "System.nanoTime() < deadline" in command,
+     "plotworld work must batch deterministically within a bounded tick budget")
+must("private void startPreflightAsync()" in command
+     and "private PlotEntry readPlotMetadata(File file, int catalogueOrder)" in command
+     and "private void loadCurrentPlotAsync(PlotEntry entry)" in command,
+     "catalogue metadata and clipboard I/O must stay off the Paper main thread")
+must("FileClipboard.getCachedSchematic(file)" in command
+     and "FileClipboard.getCachedSchematic(entry.file)" in command
+     and "FileClipboard.cacheSchematic(file, clipboard)" in command,
+     "plotworld must reuse the parsed source asset rather than decoding duplicate clipboard copies")
+must("PASTE_ATOM_HEIGHT = 16" in command
+     and "for (int yOffset = 0; yOffset < height; yOffset += PASTE_ATOM_HEIGHT)" in command,
+     "large schematics must be split into deterministic 16-block-high paste atoms")
+must("for (int cz = minGridChunkZ; cz <= maxGridChunkZ; cz++)" in command
+     and "for (int cx = minGridChunkX; cx <= maxGridChunkX; cx++)" in command
+     and "plotworldGridChunkQueue.add(chunkKey(cx, cz))" in command,
+     "the grid queue must cover every chunk in the entire rectangular plan, even chunks occupied by plots")
+must("byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator
+     and "material == 1" in generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator,
+     "generator must stamp final grass plot floors and stone-brick streets once from a per-chunk mask")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryRemainderOwnership.java")
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
@@ -173,17 +239,18 @@ must("!domain.owned[i][j]" in dry_remainder
 must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_grid
      and "TerrainFallbackParcel" not in urban_grid[urban_grid.index("private void placeGroundFallback"):urban_grid.index("private boolean touchesLane", urban_grid.index("private void placeGroundFallback"))],
      "last-resort unowned dry ground must receive a FOREST parcel, not a filler fallback or null")
-must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
-     and "findPlacement(occupied, rowWidth, activeMaxZ" in layout,
-     "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
+must("columns.add(planColumn(emptyTemplates, true))" in layout
+     and "emptyTemplates.sort" in layout
+     and "return new Plan(result, minChunkX, maxChunkX, minChunkZ, maxChunkZ)" in layout,
+     "unclaimed plots must form a distinct final column inside the explicit full rectangular grid")
 must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
 
 # Startup inventory and pure layout packing must not block the Paper main thread.
 must("runTaskAsynchronously(plugin, () ->" in command,
      "schematic inventory and layout packing must run off-thread")
-must("beginLayoutAsync()" in command and "new SchematicPlotLayout().pack(requests)" in command,
-     "layout must be packed asynchronously before the world is created")
+must("beginLayoutAsync()" in command and "new SchematicPlotLayout().plan(requests)" in command,
+     "the full municipal grid and bespoke asset plots must be planned asynchronously before the world is created")
 must("Plotworld progress [" in command and "lastProgressReportNanos" in command,
      "plotworld must report live stage progress at a regular interval")
 must("plugin.getLogger().info(message)" in command,
@@ -191,4 +258,33 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS R53: rectangular blank-grid allocations, BUILD/FILLER separation, catalogue order, floor-relative schematic elevation, one-chunk spacing, future plots, stable world name and async progress")
+print("PASS GridRectangles Iteration 2: full rectangular grid first, side-by-side district/category columns, bespoke asset plots, grass/stone floors and async progress")
+
+
+# Claim enlargement is limited to whole 16-block chunk increments and may not
+# reduce the street clearance against any other indexed plot.
+plot_index = read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
+must("resize <north|south|east|west> <chunks>" in plot_command,
+     "plot editing command must expose chunk-count claim resizing")
+must("Math.multiplyExact(chunks, 16)" in plot_command
+     and "hasOneChunkStreetClearance" in plot_command
+     and "SchematicPlotLayout.GAP_BLOCKS" in plot_command,
+     "claim resizing must use whole chunks and preserve the universal 16-block street")
+must("hasPlacedBlocksAboveFloor" in plot_command
+     and "Resize must happen before building" in plot_command,
+     "claim resize must refuse to overwrite any claim with existing construction");
+must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
+     "resized claim dimensions must be atomically persisted")
+must("Material.GRASS_BLOCK" in plot_command and "Material.RESIN_BRICK_SLAB" in plot_command
+     and "Material.GREEN_CONCRETE" not in plot_command and "Material.WHITE_CONCRETE" not in plot_command,
+     "resized unused claims must restore the grass floor and resin-brick border")
+must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
+     and "Material.STONE_BRICKS" in plot_command,
+     "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")
+must("? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
+     and ".setType(Material.STONE_BRICKS, false)" not in command,
+     "grass plots and stone-brick streets must be assigned during chunk generation, not painted after builds")
+must("Opening the saved partial world" in command
+     and "schematic placement was not restarted" in command
+     and "nothing was deleted" in command,
+     "players must be able to return to an incomplete plotworld without deleting or restarting it")

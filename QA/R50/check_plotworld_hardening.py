@@ -41,19 +41,37 @@ assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
 assert "MetropolisGenerator" not in command
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.STONE_BRICKS" in generator
+assert "Material.BEDROCK" in generator
+assert "Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
+assert "material == 1" in generator and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
+assert "Material.GREEN_CONCRETE" not in generator and "Material.WHITE_CONCRETE" not in generator
+assert "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
+assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
-assert "new CavePopulator(world.getSeed())" in generator
-assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+assert "getDefaultPopulators(World world)" in generator
+assert "return List.of();" in generator
+assert "new CavePopulator" not in generator
+assert "new OrePopulator" not in generator
+assert "new BedrockFloorPopulator" not in generator
 assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
-assert "no grass block" in generator.lower()
+assert "creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command
+assert "new SchematicPlotLayout().plan(requests)" in command
+grid_start = command.index("private void processGridChunk()")
+grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
+assert ".setType(" not in command[grid_start:grid_end]
+assert ".setBlock(" not in command[grid_start:grid_end]
+assert "gridTotalChunks = Math.multiplyExact(width, depth)" in command
+assert "nextGridChunkX = minGridChunkX" in command
+assert "nextGridChunkZ = minGridChunkZ" in command
+assert command.index("if (gridProcessedChunks < gridTotalChunks)") < command.index("if (activeIndex < activePlots.size())")
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
-assert "MAX_ROW_WIDTH_BLOCKS" in layout
+assert "GROUP_GAP_CHUNKS = 3" in layout
+assert "WORLD_MARGIN_CHUNKS = 1" in layout
 
 plugin_yml = read("src/main/resources/plugin.yml")
 assert "usage: /metro plotworld" in plugin_yml
@@ -71,8 +89,16 @@ assert plugin_version in {
     "0.1.71-R52-Plotworld-Progress",
     "0.1.72-R52-LiveForceTeleport",
     "0.1.73-R53-GridRectangles",
+    "0.1.74-GridRectangles-Iteration-2",
+    "R53",
+    "R54",
 }
 expected_final_name = (
+    "Metropolis_R54_DEV"
+    if plugin_version == "R54"
+    else "Metropolis_R53_DEV"
+    if plugin_version == "R53"
+    else
     "Metropolis_R50_Plotworld_Hardening_DEV"
     if plugin_version.startswith("0.1.66-R50")
     else "Metropolis_R51_Physical_Sign_Blocks_DEV"
@@ -83,6 +109,8 @@ expected_final_name = (
     if plugin_version.startswith("0.1.69-R52")
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if plugin_version.startswith("0.1.70-R52")
+    else "Metropolis_Plotworld_GridRectangles_Iteration_2_DEV"
+    if plugin_version.startswith("0.1.74-GridRectangles-Iteration-2")
     else "Metropolis_Plotworld_GridRectangles_DEV"
     if plugin_version.startswith("0.1.73-R53")
     else "Metropolis_Plotworld_LiveForceTeleport_DEV"

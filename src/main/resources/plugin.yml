@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: 0.1.73-R53-GridRectangles
+version: R54
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — negotiable rectangular-grid schematic plotworld
+description: Metropolis (1927) — R54 full rectangular grid-first plotworld
 softdepend: [WorldEdit, LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
@@ -20,7 +20,7 @@ commands:
     permission: metropolis.command
   metroplot:
     description: Select, save and tag Metropolis schematic plots
-    usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]
+    usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT|Clear]
     permission: metropolis.command
   freder:
     description: retrieves info about the location
