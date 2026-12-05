@@ -231,7 +231,9 @@ public final class CommandMetro implements CommandExecutor {
         world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
         world.setGameRule(GameRule.DO_FIRE_TICK, false);
         world.setSpawnLocation(8, PluginConfig.getBuildHeight() + 1, 8);
-        world.getChunkAt(0, 0);
+        // Do not force-generate chunk 0,0 here. The explicit preparation queue
+        // includes it and will verify PlotSquared's augmenter exactly once;
+        // generating it here would force an unnecessary manual re-augmentation.
     }
 
     private static void teleport(CommandSender sender, World world) {
