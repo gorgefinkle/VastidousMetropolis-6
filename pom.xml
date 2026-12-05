@@ -15,7 +15,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
         <paper.version>26.2.build.129-stable</paper.version>
-        <worldedit.version>7.4.5</worldedit.version>\n        <plotsquared.version>7.6.1</plotsquared.version>
+        <worldedit.version>7.4.5</worldedit.version>
+        <plotsquared.version>7.6.1</plotsquared.version>
     </properties>
 
     <repositories>
@@ -44,7 +45,15 @@
             <version>${worldedit.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- PlotSquared is a hard runtime dependency and owns the plotworld grid and claims.\n             CI builds the pinned official source tag and installs this artifact locally before Maven. -->\n        <dependency>\n            <groupId>com.intellectualsites.plotsquared</groupId>\n            <artifactId>plotsquared-bukkit</artifactId>\n            <version>${plotsquared.version}</version>\n            <scope>provided</scope>\n        </dependency>\n        <!-- Explicit APIs used by the migration sources. -->
+        <!-- PlotSquared is a hard runtime dependency and owns the plotworld grid and claims.
+             CI builds the pinned official source tag and installs this artifact locally before Maven. -->
+        <dependency>
+            <groupId>com.intellectualsites.plotsquared</groupId>
+            <artifactId>plotsquared-bukkit</artifactId>
+            <version>${plotsquared.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Explicit APIs used by the migration sources. -->
         <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
