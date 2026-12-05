@@ -128,7 +128,7 @@ public final class R53RoadAbsorptionProbe {
                     + " blockAdjacent=" + blockAdjacent + " cells=" + compactCells(c.cells()));
             if (Math.min(c.width(), c.depth()) == 1 && Math.max(c.width(), c.depth()) >= 6) {
                 printComponentNeighborhood(domain, water, c);
-                printAdjacentBlocks(domain, c);
+                printAdjacentBlocks(domain, c, seed);
             }
         }
 
@@ -189,7 +189,7 @@ public final class R53RoadAbsorptionProbe {
     }
 
 
-    private static void printAdjacentBlocks(WorldLayout.Domain domain, Component target) {
+    private static void printAdjacentBlocks(WorldLayout.Domain domain, Component target, long seed) {
         System.out.println("ADJACENT_BLOCK_CANDIDATES_FOR_TARGET:");
         for (WorldLayout.Rect block : domain.blocks()) {
             boolean zOverlap = block.maxZ >= target.minZ() && block.minZ <= target.maxZ();
@@ -207,14 +207,18 @@ public final class R53RoadAbsorptionProbe {
                     + " context=" + domain.contexts.get(block)
                     + " landmark=" + domain.landmarks.containsKey(block));
             if (zOverlap && eastGap == 1) {
-                HighwayNetwork.Snapshot lanes = HighwayNetworks.forSeed(4199295574049237295L)
+                HighwayNetwork.Snapshot lanes = HighwayNetworks.forSeed(seed)
                         .snapshot(domain.minX - 5, domain.minZ - 5, domain.maxX + 5, domain.maxZ + 5);
                 boolean eligible = HighwayFrontageRoads.eligibleAcrossDryGap(
-                        domain, WorldLayouts.waterFor(4199295574049237295L), lanes, block, 3,
+                        domain, WorldLayouts.waterFor(seed), lanes, block, 3,
                         PluginConfig.getBlockSize() + PluginConfig.getBlockSizeSlack());
                 System.out.println("EXACT_SEED_DRY_GAP_ELIGIBLE=" + eligible
                         + " side=EAST block=" + block + " dryRowX=" + (block.maxX + 2)
                         + " highwayX=" + (block.maxX + 3) + ".." + (block.maxX + 4));
+                if (seed == 4199295574049237295L && block.minX == -35 && block.maxX == -30
+                        && block.minZ == -197 && block.maxZ == -191 && !eligible) {
+                    throw new AssertionError("Exact-seed highway frontage candidate was rejected by the production predicate");
+                }
                 WaterField exactWater = WorldLayouts.waterFor(4199295574049237295L);
                 for (int z = Math.max(block.minZ, target.minZ()); z <= Math.min(block.maxZ, target.maxZ()); z++) {
                     int streetX = block.maxX + 1, gapX = block.maxX + 2;
