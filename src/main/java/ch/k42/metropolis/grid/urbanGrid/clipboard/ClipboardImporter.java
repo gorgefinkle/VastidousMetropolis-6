@@ -3,6 +3,11 @@ package ch.k42.metropolis.grid.urbanGrid.clipboard;
 import ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.minions.Minions;
+import ch.k42.metropolis.minions.Nimmersatt;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import ch.k42.metropolis.plugin.PluginConfig;
 import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.extent.clipboard.BlockArrayClipboard;
@@ -178,6 +183,30 @@ public class ClipboardImporter {
    }
 
    /**
+    * Persist the asset's once-computed pre-rotation anchor. ClipboardLoaderMkII
+    * reads a fresh SchematicConfig from each cache folder; changing only the
+    * importer instance would leave those directional variants with groundLevelY=0.
+    */
+   private void persistGroundLevelY(String configPath, File cacheFolder, int groundLevelY) throws IOException {
+      Path sourcePath = Paths.get(configPath);
+      JsonElement parsed = JsonParser.parseString(Nimmersatt.friss(
+              Files.readString(sourcePath, StandardCharsets.UTF_8)));
+      if (!parsed.isJsonObject()) {
+         throw new IOException("Schematic CONFIG root must be an object: " + sourcePath);
+      }
+      JsonObject config = parsed.getAsJsonObject();
+      config.addProperty("groundLevelY", groundLevelY);
+      String serialized = new GsonBuilder().setPrettyPrinting().create().toJson(config)
+              + System.lineSeparator();
+      Files.writeString(sourcePath, serialized, StandardCharsets.UTF_8);
+
+      Path cachedConfig = cacheFolder.toPath().resolve("CONFIG.json");
+      if (Files.isRegularFile(cachedConfig)) {
+         Files.writeString(cachedConfig, serialized, StandardCharsets.UTF_8);
+      }
+   }
+
+   /**
     * Measures the street-level anchor on the original, pre-rotation schematic.
     * This value belongs to the asset, not to any directional cache variant.
     */
@@ -221,7 +250,7 @@ public class ClipboardImporter {
     * Bump this when what a cache folder CONTAINS changes (the rotation code, the
     * file format, the naming), and every existing cache is rebuilt once.
     */
-   private static final String CACHE_VERSION = "26.2-2";
+   private static final String CACHE_VERSION = "26.2-3";
 
    /**
     * True if {@code cacheFolder} already holds a complete, current import of this
@@ -288,18 +317,26 @@ public class ClipboardImporter {
               : new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem"};
 
       // The CONFIG value may still be unset on a later boot even when the
-      // directional cache is current. Measure from the original source before
-      // taking that fast path, never from a cached rotation.
+      // directional cache is current. Measure from the pristine source before
+      // taking that fast path, then persist the single asset-level anchor to
+      // both the source CONFIG and the shared cache CONFIG used by every
+      // directional/mirrored FileClipboard instance.
       boolean cacheCurrent = isCacheCurrent(cacheFolder, configPath, expected);
       Clipboard original = null;
       if (config.getGroundLevelY() == 0 || !cacheCurrent) {
          original = this.loadClipboard(format, schematicFile);
-         if (config.getGroundLevelY() == 0) {
-            config.setGroundLevelY(this.estimateGroundLevelY(original));
+      }
+      if (config.getGroundLevelY() == 0) {
+         if (original == null) {
+            original = this.loadClipboard(format, schematicFile);
          }
+         int groundLevelY = this.estimateGroundLevelY(original);
+         config.setGroundLevelY(groundLevelY);
+         this.persistGroundLevelY(configPath, cacheFolder, groundLevelY);
       }
       if (cacheCurrent) {
-         Minions.d("Cache for '%s' is up to date, skipping it.", schematicFile.getName());
+         Minions.d("Cache for '%s' is up to date, using its persisted pre-rotation groundLevelY=%d.",
+                 schematicFile.getName(), config.getGroundLevelY());
          return true;
       }
       if (cacheFolder.isDirectory()) {
