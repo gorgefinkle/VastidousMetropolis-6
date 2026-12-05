@@ -7,6 +7,7 @@ import ch.k42.metropolis.grid.urbanGrid.context.ContextProviderSimplex;
 import ch.k42.metropolis.grid.urbanGrid.context.DistrictContextAssigner;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
