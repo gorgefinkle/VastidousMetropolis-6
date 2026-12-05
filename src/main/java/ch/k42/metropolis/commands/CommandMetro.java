@@ -8,7 +8,6 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
-import com.plotsquared.bukkit.generator.BukkitAugmentedGenerator;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
@@ -38,7 +37,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.Random;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -715,12 +713,10 @@ public final class CommandMetro implements CommandExecutor {
                 sender.sendMessage(progress);
                 plugin.getLogger().info(progress);
             }
-            if (!gridReady && gridProcessedChunks == gridTotalChunks) {
-                gridReady = true;
-                String ready = "PlotSquared plotworld ground is ready. Beginning schematic placement.";
+            if (gridProcessedChunks == gridTotalChunks) {
+                String ready = "PlotSquared base grid generated. Removing internal roads from merged asset footprints before placement.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
-                teleportForceRequestedPlayers();
             }
         }
 
@@ -733,6 +729,13 @@ public final class CommandMetro implements CommandExecutor {
                         + mergeCleanupIndex + "/" + activePlots.size() + " asset footprints.";
                 sender.sendMessage(progress);
                 plugin.getLogger().info(progress);
+            }
+            if (!gridReady && mergeCleanupIndex == activePlots.size()) {
+                gridReady = true;
+                String ready = "PlotSquared plotworld grid and merged asset footprints are ready. Beginning schematic placement.";
+                sender.sendMessage(ready);
+                plugin.getLogger().info(ready);
+                teleportForceRequestedPlayers();
             }
         }
 
