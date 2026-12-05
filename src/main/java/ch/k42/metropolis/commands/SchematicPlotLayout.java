@@ -20,7 +20,7 @@ public final class SchematicPlotLayout {
     public static final int BORDER_BLOCKS = 1;
     public static final int BORDER_CHUNKS = 1;
     public static final int BORDER_CHUNK_BLOCKS = 16;
-    public static final int MAX_ROW_WIDTH_BLOCKS = 8192;
+    public static final int MAX_ROW_WIDTH_BLOCKS = 512;
 
     private int x = BORDER_CHUNK_BLOCKS;
     private int z = BORDER_CHUNK_BLOCKS;
