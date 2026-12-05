@@ -1,14 +1,12 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.plugin.PluginConfig;
-import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -57,15 +55,6 @@ public final class R53RoadAbsorptionProbe {
         WorldLayout layout = WorldLayouts.forSeed(seed);
         if (layout == null) throw new IllegalStateException("WorldLayout is disabled by the loaded config");
         WaterField water = WorldLayouts.waterFor(seed);
-        // The offline run has no ContextProviderSimplex/clipboard-backed
-        // generator. Return a stable urban context for every block so the
-        // real zoning-time frontage/ownership optimizers execute. This is
-        // deliberately not claimed as a replacement for district zoning.
-        layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
-            ContextType[] contexts = new ContextType[bx.length];
-            Arrays.fill(contexts, ContextType.HIGHRISE);
-            return contexts;
-        });
         WorldLayout.Domain domain = layout.domainAt(centerX, centerZ);
 
         System.out.println("R53_ROAD_ABSORPTION_PROBE");
@@ -81,7 +70,7 @@ public final class R53RoadAbsorptionProbe {
         System.out.println("water=real WaterField river=" + ch.k42.metropolis.grid.urbanGrid.river.RiverConfig.isRiverEnabled()
                 + " ocean=" + ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig.isOceanEnabled()
                 + " lattice=" + water.lattice());
-        System.out.println("runtime-planner-limitations=synthetic HIGHRISE zoning context; no schematic-backed LandmarkPlanner or live creek/hydrology source installed");
+        System.out.println("runtime-planner-limitations=No real ContextProviderSimplex, schematic-backed LandmarkPlanner, or live creek/hydrology source installed");
         System.out.println("domain=id:" + domain.id + " bounds=[" + domain.minX + ".." + domain.maxX
                 + "," + domain.minZ + ".." + domain.maxZ + "] superCells=" + domain.superCells
                 + " solved=" + domain.solved + " attempts=" + domain.attempts
