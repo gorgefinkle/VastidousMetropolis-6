@@ -93,7 +93,8 @@ must('PLOTWORLD_NAME = "PlotWorld"' in command
      and "static AreaHandle resumeExisting" not in bridge
      and "static AreaHandle attachExisting" not in bridge
      and "plotworld-r55" not in command
-     and "WorldCreator" not in command,
+     and "WorldCreator" not in command
+     and "hasStoredRegionChunks" not in command,
      "R57 must create a fresh PlotWorld and may not reuse an earlier iteration")
 must("gridProcessedChunks < gridTotalChunks" in command
      and command.index("if (gridProcessedChunks < gridTotalChunks)")
