@@ -1048,7 +1048,7 @@ public final class WorldLayout {
     * that road (a street between two pieces of countryside of one kind dissolves into them, see PlanRegions). The ground
     * beside the water that is the shore's own (the water mask) is not touched.
     */
-   private void absorbPockets(Domain d) {
+   void absorbPockets(Domain d) {
       final int W = d.kind.length, H = d.kind[0].length;
       final int cap = this.baseMax + this.blockSlack;
       boolean changed = true;
