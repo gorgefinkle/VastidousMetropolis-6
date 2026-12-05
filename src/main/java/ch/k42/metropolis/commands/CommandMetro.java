@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRule;
@@ -58,6 +59,8 @@ public final class CommandMetro implements CommandExecutor {
 
     private final MetropolisPlugin plugin;
     private boolean building;
+    private PlotworldBuild activePlotworldBuild;
+    private final Set<UUID> pendingForceTeleportPlayers = new LinkedHashSet<>();
 
     public CommandMetro(MetropolisPlugin plugin) {
         this.plugin = plugin;
@@ -75,8 +78,29 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage("Usage: /metro plotworld [-f]");
             return true;
         }
+        if (building) {
+            if (args.length == 2) {
+                requestForceTeleport(sender);
+            } else {
+                sender.sendMessage("The schematic plotworld is already being built. Use /metro plotworld -f to teleport as soon as its safe spawn is ready.");
+            }
+            return true;
+        }
         startPlotworld(sender, args.length == 2);
         return true;
+    }
+
+    private void requestForceTeleport(CommandSender requester) {
+        if (!(requester instanceof Player player)) {
+            requester.sendMessage("Plotworld: -f can only teleport a player; the build continues unchanged.");
+            return;
+        }
+        if (activePlotworldBuild != null) {
+            activePlotworldBuild.requestForceTeleport(player);
+            return;
+        }
+        pendingForceTeleportPlayers.add(player.getUniqueId());
+        player.sendMessage("Plotworld: -f request queued. You will be teleported as soon as the plotworld and safe spawn are ready; placement can continue afterward.");
     }
 
     private void startPlotworld(CommandSender sender, boolean forceTeleport) {
@@ -118,6 +142,11 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         this.building = true;
+        pendingForceTeleportPlayers.clear();
+        activePlotworldBuild = null;
+        if (forceTeleport && sender instanceof Player player) {
+            pendingForceTeleportPlayers.add(player.getUniqueId());
+        }
         sender.sendMessage("Plotworld: scanning schematic cache and matching original source files. Progress will be reported to chat and the server console.");
         plugin.getLogger().info("Plotworld: beginning schematic cache inventory scan.");
 
@@ -141,18 +170,25 @@ public final class CommandMetro implements CommandExecutor {
                         progressTask.cancel();
                         if (!plugin.isEnabled()) {
                             building = false;
+                            pendingForceTeleportPlayers.clear();
                             return;
                         }
                         String message = "Plotworld: discovered " + discovered.size()
                                 + " source schematics; beginning dimension measurement.";
                         sender.sendMessage(message);
                         plugin.getLogger().info(message);
-                        new PlotworldBuild(sender, discovered, forceTeleport).runTaskTimer(plugin, 1L, 1L);
+                        PlotworldBuild build = new PlotworldBuild(sender, discovered,
+                                new LinkedHashSet<>(pendingForceTeleportPlayers));
+                        activePlotworldBuild = build;
+                        pendingForceTeleportPlayers.clear();
+                        build.runTaskTimer(plugin, 1L, 1L);
                     });
                 } catch (Exception failure) {
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         progressTask.cancel();
                         building = false;
+                        pendingForceTeleportPlayers.clear();
+                        activePlotworldBuild = null;
                         String message = "Plotworld source scan failed; no world was created: " + failure.getMessage();
                         sender.sendMessage(message);
                         plugin.getLogger().severe(message);
@@ -163,6 +199,8 @@ public final class CommandMetro implements CommandExecutor {
         } catch (RuntimeException schedulingFailure) {
             if (discoveryProgress != null) discoveryProgress.cancel();
             building = false;
+            pendingForceTeleportPlayers.clear();
+            activePlotworldBuild = null;
             sender.sendMessage("Plotworld source scan could not be scheduled: " + schedulingFailure.getMessage());
             plugin.getLogger().severe("Plotworld source scan could not be scheduled: " + schedulingFailure);
         }
@@ -222,7 +260,7 @@ public final class CommandMetro implements CommandExecutor {
     private final class PlotworldBuild extends org.bukkit.scheduler.BukkitRunnable {
         private final CommandSender sender;
         private final List<File> files;
-        private final boolean forceTeleport;
+        private final Set<UUID> forceTeleportPlayers;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
         private final List<ReservedEntry> reservedPlots = new ArrayList<>();
@@ -258,12 +296,36 @@ public final class CommandMetro implements CommandExecutor {
         private ReservedEntry currentReserved;
         private final Slab lowerBorderSlab;
 
-        private PlotworldBuild(CommandSender sender, List<File> files, boolean forceTeleport) {
+        private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
             this.files = new ArrayList<>(files);
-            this.forceTeleport = forceTeleport;
+            this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
             this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
             this.lowerBorderSlab.setType(Slab.Type.BOTTOM);
+        }
+
+        private void requestForceTeleport(Player player) {
+            forceTeleportPlayers.add(player.getUniqueId());
+            if (worldReady && world != null) {
+                player.sendMessage("Plotworld: -f accepted; teleporting now while schematic placement continues.");
+                teleport(player, world);
+                forceTeleportPlayers.remove(player.getUniqueId());
+            } else {
+                player.sendMessage("Plotworld: -f request queued. You will be teleported as soon as the safe plotworld spawn is ready; placement can continue afterward.");
+            }
+        }
+
+        private void teleportForceRequestedPlayers() {
+            if (!worldReady || world == null || forceTeleportPlayers.isEmpty()) return;
+            for (UUID playerId : new ArrayList<>(forceTeleportPlayers)) {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player == null) continue;
+                if (player.getWorld() != world) {
+                    player.sendMessage("Plotworld: teleporting now while schematic placement continues.");
+                    teleport(player, world);
+                }
+                forceTeleportPlayers.remove(playerId);
+            }
         }
 
         @Override
@@ -271,9 +333,12 @@ public final class CommandMetro implements CommandExecutor {
             if (!plugin.isEnabled()) {
                 cancel();
                 building = false;
+                activePlotworldBuild = null;
+                pendingForceTeleportPlayers.clear();
                 return;
             }
             try {
+                if (worldReady) teleportForceRequestedPlayers();
                 reportProgressIfDue();
                 if (!worldReady) {
                     if (prepareIndex < files.size()) {
@@ -305,6 +370,8 @@ public final class CommandMetro implements CommandExecutor {
         private void failBuild(Exception failure) {
             cancel();
             building = false;
+            activePlotworldBuild = null;
+            pendingForceTeleportPlayers.clear();
             String message = "Plotworld build stopped safely: " + failure.getMessage()
                     + ". The incomplete plotworld was not marked complete; no source schematics were changed.";
             sender.sendMessage(message);
@@ -445,6 +512,8 @@ public final class CommandMetro implements CommandExecutor {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!plugin.isEnabled()) {
                                 building = false;
+                                activePlotworldBuild = null;
+                                pendingForceTeleportPlayers.clear();
                                 return;
                             }
                             try {
@@ -506,12 +575,7 @@ public final class CommandMetro implements CommandExecutor {
                     "plotworld generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
-            if (forceTeleport) {
-                String message = "Plotworld: -f enabled; teleporting now while placement continues in the background.";
-                sender.sendMessage(message);
-                plugin.getLogger().info(message);
-                teleport(sender, world);
-            }
+            teleportForceRequestedPlayers();
             String message = "Building " + PLOTWORLD_NAME + ": " + activePlots.size()
                     + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots, "
                     + fillerChunkQueue.size() + " separator chunks.";
@@ -921,6 +985,8 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
             teleport(sender, world);
+            activePlotworldBuild = null;
+            pendingForceTeleportPlayers.clear();
         }
     }
 
