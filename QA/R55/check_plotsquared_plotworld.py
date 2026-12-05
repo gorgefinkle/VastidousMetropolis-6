@@ -137,7 +137,7 @@ must("estimateStreetLevel" not in clipboard and "estimateGroundLevelY" not in cl
 ocean = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanParcel.java")
 bridge_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
 boat_tail = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanBoatTailParcel.java")
-must("chunk.getHighestBlockYAt(" in ocean and "world.getHighestBlockYAt(" not in ocean
+must("heightmap.getHighestBlockYAt(" in ocean and "world.getHighestBlockYAt(" not in ocean
      and "carveChunk(generator, chunk)" in ocean
      and "OceanParcel.carveColumn(world, chunk," in bridge_parcel
      and "world.getChunkAt(this.chunkX, this.chunkZ)" in boat_tail,
