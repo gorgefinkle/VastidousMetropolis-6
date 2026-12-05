@@ -60,7 +60,10 @@ grid_start = command.index("private void processGridChunk()")
 grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
 assert ".setType(" not in command[grid_start:grid_end]
 assert ".setBlock(" not in command[grid_start:grid_end]
-assert command.index("if (gridIndex < plotworldGridChunkQueue.size())") < command.index("if (activeIndex < activePlots.size())")
+assert "gridTotalChunks = Math.multiplyExact(width, depth)" in command
+assert "nextGridChunkX = minGridChunkX" in command
+assert "nextGridChunkZ = minGridChunkZ" in command
+assert command.index("if (gridProcessedChunks < gridTotalChunks)") < command.index("if (activeIndex < activePlots.size())")
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
