@@ -121,13 +121,10 @@ public final class CommandMetro implements CommandExecutor {
         File completeMarker = new File(worldFolder, COMPLETE_MARKER);
         if (existing != null || worldFolder.exists()) {
             if (completeMarker.isFile()) {
-                if (existing != null && !(existing.getGenerator() instanceof PlotworldChunkGenerator)) {
-                    if (!existing.getPlayers().isEmpty() || !Bukkit.unloadWorld(existing, true)) {
-                        sender.sendMessage("The saved plotworld is loaded with a different generator and cannot be safely reattached while players are inside it.");
-                        return;
-                    }
-                    existing = null;
-                }
+                // PlotSquared wraps the configured Bukkit ChunkGenerator in its own
+                // BukkitPlotGenerator. Do not compare the runtime generator class
+                // to Metro's delegate; attachExisting below validates the persisted
+                // PlotSquared area and leaves the world untouched if it is missing.
                 if (existing == null) {
                     WorldCreator saved = new WorldCreator(PLOTWORLD_NAME);
                     saved.environment(World.Environment.NORMAL);
@@ -153,10 +150,9 @@ public final class CommandMetro implements CommandExecutor {
                 // already entered the world. Never strand players by demanding
                 // deletion of that folder: load the saved partial world with
                 // the same generator and let them return to inspect their work.
-                if (existing != null && !(existing.getGenerator() instanceof PlotworldChunkGenerator)) {
-                    sender.sendMessage("The existing partial plotworld is loaded with a different generator. It was left untouched; no files were deleted.");
-                    return;
-                }
+                // The runtime generator may be PlotSquared's BukkitPlotGenerator
+                // wrapper around Metro's substrate generator. Validate ownership
+                // through the persisted PlotSquared area in attachExisting instead.
                 if (existing == null) {
                     WorldCreator partial = new WorldCreator(PLOTWORLD_NAME);
                     partial.environment(World.Environment.NORMAL);
