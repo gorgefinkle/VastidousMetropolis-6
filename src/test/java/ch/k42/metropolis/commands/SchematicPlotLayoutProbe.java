@@ -1,6 +1,7 @@
 package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -71,36 +72,36 @@ public final class SchematicPlotLayoutProbe {
         }
         require(overflowRejected, "legacy coordinate overflow is rejected");
 
-        // Populated schematic plots are sorted by context and CONFIG family.
+        // Populated source order is retained, while FILLER is always kept
+        // after every BUILD schematic. Context and CONFIG hash must not
+        // scramble the actual source catalogue.
         List<SchematicPlotLayout.Request> requests = List.of(
-                new SchematicPlotLayout.Request("res-b", "family-b", ContextType.RESIDENTIAL, 40, 20, 32, false),
-                new SchematicPlotLayout.Request("farm-a", "family-farm", ContextType.FARM, 64, 30, 48, false),
-                new SchematicPlotLayout.Request("res-a-large", "family-a", ContextType.RESIDENTIAL, 64, 24, 48, false),
+                new SchematicPlotLayout.Request("filler-b", "family-b", ContextType.RESIDENTIAL,
+                        SchematicType.FILLER, 16, 20, 16, false, 3),
+                new SchematicPlotLayout.Request("build-b", "family-b", ContextType.RESIDENTIAL,
+                        SchematicType.BUILD, 40, 20, 32, false, 2),
+                new SchematicPlotLayout.Request("build-a", "family-a", ContextType.FARM,
+                        SchematicType.BUILD, 64, 30, 48, false, 0),
                 new SchematicPlotLayout.Request("open-small", "family-empty", null, 16, 1, 16, true),
-                new SchematicPlotLayout.Request("res-a-small", "family-a", ContextType.RESIDENTIAL, 16, 20, 16, false),
-                new SchematicPlotLayout.Request("park-a", "family-park", ContextType.PARK, 96, 30, 64, false),
-                new SchematicPlotLayout.Request("open-large", "family-empty", null, 128, 1, 128, true),
-                new SchematicPlotLayout.Request("res-c", "family-c", ContextType.RESIDENTIAL, 32, 24, 16, false));
+                new SchematicPlotLayout.Request("filler-a", "family-a", ContextType.RESIDENTIAL,
+                        SchematicType.FILLER, 16, 20, 16, false, 4),
+                new SchematicPlotLayout.Request("build-c", "family-c", ContextType.PARK,
+                        SchematicType.BUILD, 96, 30, 64, false, 1),
+                new SchematicPlotLayout.Request("open-large", "family-empty", null, 128, 1, 128, true));
         List<SchematicPlotLayout.Slot> packed = new SchematicPlotLayout().pack(requests);
         require(packed.size() == requests.size(), "each populated plot and empty-lot template receives a slot");
 
         int activeCount = (int) requests.stream().filter(r -> !r.unclaimed).count();
-        int priorContext = -1;
-        int familyAFirst = -1;
-        int familyALast = -1;
+        String[] expectedOrder = {"build-a", "build-c", "build-b", "filler-b", "filler-a"};
         for (int i = 0; i < activeCount; i++) {
             SchematicPlotLayout.Slot slot = packed.get(i);
             require(!slot.unclaimed, "all populated plots are placed before empty plots");
-            int context = slot.request.context == null ? Integer.MAX_VALUE : slot.request.context.ordinal();
-            require(context >= priorContext, "populated plots are grouped by context");
-            priorContext = context;
-            if ("family-a".equals(slot.request.variantKey)) {
-                if (familyAFirst < 0) familyAFirst = i;
-                familyALast = i;
-            }
+            require(slot.request.stableKey.equals(expectedOrder[i]),
+                    "BUILD catalogue order comes first, followed by FILLER catalogue order");
         }
-        require(familyAFirst >= 0 && familyALast - familyAFirst == 1,
-                "same-context variants of one CONFIG family stay adjacent");
+        require(packed.get(0).request.schematicType == SchematicType.BUILD
+                && packed.get(3).request.schematicType == SchematicType.FILLER,
+                "FILLER schematics form a separate group after BUILD");
 
         int emptyCount = 0;
         int minX = Integer.MAX_VALUE;
@@ -153,7 +154,7 @@ public final class SchematicPlotLayoutProbe {
         require(Math.floorMod(pocket.x, 16) == 0 && Math.floorMod(pocket.z, 16) == 0,
                 "vacancy-filled empty lots remain chunk aligned");
 
-        System.out.println("PASS R52.2: chunk-aligned populated plots, context/family grouping, one-chunk clearances and empty lots fitted into vacancies");
+        System.out.println("PASS R53: blank chunk grid, rectangular cell allocations, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
 
