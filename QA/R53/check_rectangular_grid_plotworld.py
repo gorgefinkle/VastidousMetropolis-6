@@ -95,7 +95,7 @@ must("<finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>" in pom,
 # Probe covers chunk-grid alignment, context/family adjacency, exact gap
 # constraints and placement of empty lots into leftover populated-row space.
 for token in ("pack(requests)", "expectedOrder", "block-space",
-              "one full chunk of separation", "all populated plots are placed before empty plots",
+              "full 16-block street", "all populated plots are placed before empty plots",
               "empty lot must occupy the under-height vacancy", "FILLER schematics form a separate group"):
     must(token in probe, f"R52.2 layout probe missing {token}")
 
