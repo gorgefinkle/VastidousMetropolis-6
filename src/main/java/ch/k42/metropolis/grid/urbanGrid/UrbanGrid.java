@@ -1605,7 +1605,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
    }
 
-   /** Chunks that wanted plain ground but had nowhere to go because generator.enableFillerTerrainFallback is off. */
+   /** Planned city/road cells that still had no parcel at a requested fallback site. */
    private int groundFallbackSuppressed = 0;
    // Shared natural owner for any creek-side ground that cannot be reclaimed.
    private ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion creekNaturalGround;
@@ -1618,7 +1618,11 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // packing pass succeeds. Naturalization is for genuinely non-city
       // creek/water/shore ground only, not failed residential infill.
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
-      if (layout != null && layout.kindAt(x, z) == WorldLayout.BLOCK) return;
+      if (layout != null) {
+         int plannedKind = layout.kindAt(x, z);
+         if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
+                 || plannedKind == WorldLayout.LANE) return;
+      }
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
          // A rejected reclaim candidate can still retain its preliminary creek
@@ -1649,13 +1653,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
 
-   /**
-    * The single gate for every "nothing else can take this chunk" case that used to build a TerrainFallbackParcel
-    * unconditionally. generator.enableFillerTerrainFallback is honoured here exactly as District.fillDistrict() honours it:
-    * when it is off, NO TerrainFallbackParcel is created and the chunk is left as the plan / earlier passes left it (it is
-    * not overwritten either, which the morphomos pass used to do). Each suppressed chunk is reported with the site that
-    * wanted it, so a leak in the layout shows up as a warning instead of being quietly painted over as grass.
-    */
    /** One-way ownership transfer after real districts and roads have been painted.
     * It records the existing WorldLayout's decisions: it never creates a new
     * parcel or turns an unsuccessful city parcel into a forest parcel. */
@@ -1735,13 +1732,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
 
 
-   /**
-    * The single gate for every "nothing else can take this chunk" case that used to build a TerrainFallbackParcel
-    * unconditionally. generator.enableFillerTerrainFallback is honoured here exactly as District.fillDistrict() honours it:
-    * when it is off, NO TerrainFallbackParcel is created and the chunk is left as the plan / earlier passes left it (it is
-    * not overwritten either, which the morphomos pass used to do). Each suppressed chunk is reported with the site that
-    * wanted it, so a leak in the layout shows up as a warning instead of being quietly painted over as grass.
-    */
    private void auditUnresolvedCreekOwnership() {
       if (this.creekBands.isEmpty()) return;
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
@@ -1759,6 +1749,23 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private void placeGroundFallback(int x, int z, String site) {
+      if (this.peekParcel(x, z) != null || this.inLotFootprint(x, z)
+              || this.isInsideOceanCarve(x, z)) return;
+
+      WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      if (layout != null) {
+         int plannedKind = layout.kindAt(x, z);
+         if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
+                 || plannedKind == WorldLayout.LANE) {
+            this.groundFallbackSuppressed++;
+            Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
+                    site, x, z, plannedKind);
+            return;
+         }
+      }
+      WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
+      if (water != null && water.kindAt(x, z) != WaterField.Kind.NONE) return;
+
       // Creek-side dry ground uses its existing creek-specific natural owner.
       if (!this.creekBands.isEmpty()) {
          for (CreekBand band : this.creekBands) {
@@ -1781,27 +1788,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
             return;
          }
       }
-
-      if (this.peekParcel(x, z) != null || this.inLotFootprint(x, z)
-              || this.isInsideOceanCarve(x, z)) return;
-
-      // Never disguise a failed city block or planned road as wilderness.
-      // Those are still reported by the independent district/road audits.
-      WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
-      if (layout != null) {
-         int plannedKind = layout.kindAt(x, z);
-         if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
-                 || plannedKind == WorldLayout.LANE) {
-            this.groundFallbackSuppressed++;
-            Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
-                    site, x, z, plannedKind);
-            return;
-         }
-      }
-
-      // A real water/bank owner is never repainted as forest.
-      WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
-      if (water != null && water.kindAt(x, z) != WaterField.Kind.NONE) return;
 
       // The ultimate fallback is explicitly FOREST. The fillerTerrainFallback
       // toggle controls schematic/district filler behaviour, not ownership of
