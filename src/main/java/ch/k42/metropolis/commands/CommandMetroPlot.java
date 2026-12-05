@@ -109,7 +109,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             tag(sender, "add".equalsIgnoreCase(args[1]), args.length == 3 ? args[2] : null);
             return true;
         }
-        sender.sendMessage("Usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT]");
+        sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
         return true;
     }
 
