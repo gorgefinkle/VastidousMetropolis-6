@@ -4,14 +4,14 @@ name: R61 Java 25 build
 on:
   push:
     branches:
-      - feature/r61-plotworld-multiconfig-source-pairs
+      - feature/r61-plotworld-catalogue-raw-schematic
   pull_request:
     branches:
       - main
     paths:
       - "pom.xml"
       - "src/**"
-      - "QA/R61/**"
+      - "QA/R60/**"
       - ".github/workflows/r61-build.yml"
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
           cache: maven
 
       - name: Run PlotWorld source-selection audit
-        run: python3 QA/R61/check_plotworld_context_dedup.py
+        run: python3 QA/R60/check_plotworld_context_dedup.py
 
       - name: Compile and package
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
@@ -41,7 +41,7 @@ jobs:
       - name: Run context-priority runtime probe
         run: |
           mkdir -p target/r61-qa
-          javac --release 25 -cp target/classes -d target/r61-qa QA/R61/PlotworldContextPriorityProbe.java
+          javac --release 25 -cp target/classes -d target/r61-qa QA/R60/PlotworldContextPriorityProbe.java
           java -cp target/classes:target/r61-qa PlotworldContextPriorityProbe
 
       - name: Verify versioned JAR
