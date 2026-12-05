@@ -312,6 +312,7 @@ public final class CommandMetro implements CommandExecutor {
         private World world;
         private File activeMarker;
         private boolean worldReady;
+        private boolean gridReady;
 
         private PlotEntry currentPlot;
         private com.sk89q.worldedit.extent.clipboard.Clipboard currentClipboard;
@@ -338,17 +339,17 @@ public final class CommandMetro implements CommandExecutor {
 
         private void requestForceTeleport(Player player) {
             forceTeleportPlayers.add(player.getUniqueId());
-            if (worldReady && world != null) {
-                player.sendMessage("Plotworld: -f accepted; teleporting now while schematic placement continues.");
+            if (gridReady && world != null) {
+                player.sendMessage("Plotworld: -f accepted; teleporting now while bespoke placement continues.");
                 teleport(player, world);
                 forceTeleportPlayers.remove(player.getUniqueId());
             } else {
-                player.sendMessage("Plotworld: -f request queued. You will be teleported as soon as the safe plotworld spawn is ready; placement can continue afterward.");
+                player.sendMessage("Plotworld: -f request queued. You will be teleported after the complete rectangular ground is generated; bespoke placement follows afterward.");
             }
         }
 
         private void teleportForceRequestedPlayers() {
-            if (!worldReady || world == null || forceTeleportPlayers.isEmpty()) return;
+            if (!gridReady || world == null || forceTeleportPlayers.isEmpty()) return;
             for (UUID playerId : new ArrayList<>(forceTeleportPlayers)) {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null) continue;
@@ -654,7 +655,7 @@ public final class CommandMetro implements CommandExecutor {
                     + plotworldGridChunkQueue.size() + " ground chunks to generate before placement.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("The complete ground grid is generated first: asset and unclaimed plots get grass; surrounding streets and spare grid ground get stone bricks.");
+            sender.sendMessage("The complete ground grid is generated before asset pastes. -f teleport requests are held until that ground is ready; asset and unclaimed plots get grass, while streets and spare grid ground get stone bricks.");
             sender.sendMessage("Placement uses fixed 16-block-high paste atoms, batched within a 4 ms server-tick budget; file decoding runs off-thread and progress is logged every 10 seconds.");
         }
 
@@ -695,6 +696,13 @@ public final class CommandMetro implements CommandExecutor {
                         + gridIndex + "/" + plotworldGridChunkQueue.size() + " chunks.";
                 sender.sendMessage(progress);
                 plugin.getLogger().info(progress);
+            }
+            if (!gridReady && gridIndex == plotworldGridChunkQueue.size()) {
+                gridReady = true;
+                String ready = "Full rectangular plotworld ground is ready. Beginning bespoke schematic and future-lot placement.";
+                sender.sendMessage(ready);
+                plugin.getLogger().info(ready);
+                teleportForceRequestedPlayers();
             }
         }
 
