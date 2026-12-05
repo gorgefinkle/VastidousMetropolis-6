@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source audit for the PlotSquared-backed Metropolis R55 plotworld."""
+"""Source audit for the PlotSquared-backed Metropolis R56 plotworld."""
 
 from pathlib import Path
 import re
@@ -180,8 +180,8 @@ must("heightmap.getHighestBlockYAt(" in ocean and "world.getHighestBlockYAt(" no
      and "world.getChunkAt(this.chunkX, this.chunkZ)" in boat_tail,
      "ocean and boat-tail painting must use one already-loaded chunk and its local heightmap, never world-level height lookups")
 
-must("<version>R55</version>" in pom and "version: R55" in plugin_yml
-     and "<finalName>Metropolis_R55_DEV</finalName>" in pom,
-     "Maven, plugin descriptor and JAR output must carry R55 consistently")
+must("<version>R56</version>" in pom and "version: R56" in plugin_yml
+     and "<finalName>Metropolis_R56_DEV</finalName>" in pom,
+     "Maven, plugin descriptor and JAR output must carry R56 consistently")
 
-print("PASS R55: PlotSquared owns finite grid, plots, roads, floors, borders, merges and claim protection; Metro only plans/pastes assets and authors cutout metadata")
+print("PASS R56: PlotSquared owns finite grid, plots, roads, floors, borders, merges and claim protection; Metro only plans/pastes assets and authors cutout metadata")
