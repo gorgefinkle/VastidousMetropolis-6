@@ -112,7 +112,7 @@ must("SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(requests)" 
      and "plan.unclaimedPlotCells" in command,
      "vacant cell count must be computed from the same finite rectangular P2 area")
 for token in ("deterministic", "finite PlotSquared area", "vacant cells",
-              "16 blocks of floor clearance", "no Metro reserve lots"):
+              "16 blocks of floor clearance", "no Metro-created reserve lots"):
     must(token in probe, f"PlotSquared plan regression missing {token}")
 
 # Ground anchor comes from the pristine source before all rotation / mirror copies exist.
