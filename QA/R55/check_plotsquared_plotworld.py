@@ -106,7 +106,7 @@ for token in ("PLOT_PERIOD_BLOCKS = PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS",
               "widthPlots", "depthPlots", "unclaimedPlotCells"):
     must(token in layout, f"PlotSquared cell planner missing {token}")
 must("List<Request> requests = input.stream().filter(request -> !request.unclaimed)" in layout
-     and "slot.plotX" in layout and "slot.plotWidth" in layout,
+     and "this.plotX = plotX" in layout and "this.plotWidth = plotWidth" in layout,
      "the planner must assign only real schematic assets to native P2 cell rectangles")
 must("SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(requests)" in command
      and "plan.unclaimedPlotCells" in command,
