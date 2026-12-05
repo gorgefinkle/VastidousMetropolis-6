@@ -54,7 +54,7 @@ jobs:
           unzip -p target/Metropolis_R56_DEV.jar plugin.yml | grep -Eq '^depend:.*WorldEdit'
 
       - name: R56 PlotSquared integration source audit
-        run: python3 QA/R56/check_plotsquared_plotworld.py
+        run: python3 QA/R55/check_plotsquared_plotworld.py
 
       - name: PlotSquared cell-layout regression
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
