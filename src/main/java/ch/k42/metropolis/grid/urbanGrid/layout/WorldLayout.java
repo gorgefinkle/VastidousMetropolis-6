@@ -774,7 +774,8 @@ public final class WorldLayout {
     * must not use the Peeler's "closed means solved" result as proof of a
     * valid city layout. It does not pretend to repair the failed geometry.
     */
-   private void auditCompletedCoverage(Domain d, PlannedShoreOwnership.Prepared shore) {
+   private void auditCompletedCoverage(Domain d, PlannedShoreOwnership.Prepared shore,
+                                         int forestFallbackCellsThatStillNeedRoadOrBlockOwnership) {
       // Idempotent if the zoner was attached late. Earlier dry-deficit audit
       // messages must not survive a now-valid, neighbour-aware handoff.
       if (d.coverageAudited) {
@@ -797,13 +798,18 @@ public final class WorldLayout {
          if(this.zone!=null && this.zone.at(wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
       }
+      // Dry cells without legitimate shore ownership are painted as FOREST
+      // by DryRemainderOwnership, never left as ZONE or null. Keep the
+      // planner failure signal when one of those cells should have been a
+      // block/road frame: rendering it naturally must not conceal bad geometry.
+      missing += forestFallbackCellsThatStillNeedRoadOrBlockOwnership;
       d.unresolvedDryCells = missing;
       d.coverageFailureAdded = missing > 0 && d.solved;
       if (missing > 0) {
          if (d.coverageFailureAdded) failedDomains++;
          d.solved = false;
          String detail = "incomplete subdivision: " + missing
-                 + " unallocated dry cells (not explicitly reserved water/bank)";
+                 + " dry cells required forest fallback instead of an owned block/road (water and painter-owned shore are excluded)";
          d.failNote = d.failNote.isEmpty() ? detail : d.failNote + "; " + detail;
       }
    }
@@ -829,6 +835,10 @@ public final class WorldLayout {
       if (this.blockSlack <= 0) {
          solveOnce(d, members);
          adoptLandmarks(d);
+         // Absorption is not a side-effect of relaxed block sizes. Even with
+         // slack=0, a dry 2xN remainder can be absorbed into a neighbouring
+         // legal rectangle whenever the resulting outer frame is a real road.
+         absorbPockets(d);
          if (zone instanceof WaterField)
             CreekReclaim.apply(d, (WaterField) zone, minBlock, maxBlock, this.seed);
          zoneBlocks(d);
@@ -952,7 +962,7 @@ public final class WorldLayout {
       DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(d, this.zone, shore);
       d.naturalRemainderCells += remainder.woodland;
       d.shoreRemainderCells = remainder.shore;
-      auditCompletedCoverage(d, shore);
+      auditCompletedCoverage(d, shore, remainder.unresolved);
       auditCommittedStreetFrames(d);
    }
 
@@ -1016,6 +1026,11 @@ public final class WorldLayout {
       retries = retries0;
       searched = searched0;
       solveOnce(d, members);
+      // Score each relaxation only after trying legal rectangular absorption.
+      // Otherwise the candidate selector prefers a carve with less raw ZONE
+      // area even when a neighbouring block could have absorbed that area.
+      adoptLandmarks(d);
+      absorbPockets(d);
    }
 
    // -------------------------------------------------------------------- using every chunk
@@ -1119,40 +1134,82 @@ public final class WorldLayout {
               && (d.kind[x][z] == STREET || d.kind[x][z] == LANE);
    }
 
-   /** The block with its side (0 N, 1 E, 2 S, 3 W) moved out one chunk over a strip of pocket, or null if it cannot. */
+   /** The block with one side grown across any full-thickness dry pocket strip, or null if it cannot. */
    private Rect grown(Domain d, Rect b, int side, int cap) {
       if (d.landmarks.containsKey(b)) {
          return null;           // a landmark's footprint is the schematic's: it does not grow
       }
-      int sx0 = b.minX, sx1 = b.maxX, sz0 = b.minZ, sz1 = b.maxZ;
-      int ox = 0, oz = 0;
-      switch (side) {
-         case 0: sz0 = sz1 = b.minZ - 1; oz = -1; break;
-         case 1: sx0 = sx1 = b.maxX + 1; ox = 1; break;
-         case 2: sz0 = sz1 = b.maxZ + 1; oz = 1; break;
-         default: sx0 = sx1 = b.minX - 1; ox = -1; break;
-      }
-      if ((side % 2 == 1 ? b.width() + 1 : b.width()) > cap || (side % 2 == 0 ? b.depth() + 1 : b.depth()) > cap) {
-         return null;
-      }
-      for (int x = sx0; x <= sx1; x++) {
-         for (int z = sz0; z <= sz1; z++) {
-            int lx = x - d.minX, lz = z - d.minZ;
-            if (!isPocket(d, lx, lz)) {
-               return null;
+      return growAcrossDryPocket(d, b, side, cap, this.zone);
+   }
+
+   /**
+    * Grow a rectangle by MORE THAN ONE chunk in a single atomic decision.
+    *
+    * The previous implementation tested only a one-chunk strip and required
+    * the new outer edge to already be a road. A 2x5 dry remainder therefore
+    * failed at its first row: the next row was still ZONE, not the outer road.
+    * That made the remainder impossible to absorb even though a valid road
+    * immediately beyond the complete 2x5 strip allowed a 9x5 (or larger)
+    * rectangular block. Search from the largest legal extension down and
+    * commit only when the entire added rectangle is dry pocket and its new
+    * complete outer edge is existing STREET/LANE.
+    */
+   static Rect growAcrossDryPocket(Domain d, Rect block, int side, int cap, Mask water) {
+      if (d == null || block == null || side < 0 || side > 3) return null;
+      int remaining = (side == 1 || side == 3)
+              ? cap - block.width() : cap - block.depth();
+      for (int amount = remaining; amount >= 1; amount--) {
+         Rect next = switch (side) {
+            case 0 -> new Rect(block.minX, block.minZ - amount, block.maxX, block.maxZ);
+            case 1 -> new Rect(block.minX, block.minZ, block.maxX + amount, block.maxZ);
+            case 2 -> new Rect(block.minX, block.minZ, block.maxX, block.maxZ + amount);
+            default -> new Rect(block.minX - amount, block.minZ, block.maxX, block.maxZ);
+         };
+
+         boolean valid = true;
+         // Every cell added to the enlarged block must be dry ZONE. True
+         // water and the painter-owned shore are never absorbed into a block.
+         if (side == 0 || side == 2) {
+            int fromZ = side == 0 ? next.minZ : block.maxZ + 1;
+            int toZ = side == 0 ? block.minZ - 1 : next.maxZ;
+            for (int x = block.minX; x <= block.maxX && valid; x++) {
+               for (int z = fromZ; z <= toZ; z++) {
+                  if (!dryPocket(d, water, x, z)) { valid = false; break; }
+               }
             }
-            int bx = lx + ox, bz = lz + oz;
-            // Do not enlarge an accepted rectangle into a dry pocket unless
-            // the NEW outer edge is already an owned road. The old test only
-            // rejected BLOCK: it silently accepted bare ZONE/NATURAL as a
-            // perimeter and manufactured incomplete districts downstream.
-            if (bx < 0 || bz < 0 || bx >= d.kind.length || bz >= d.kind[0].length
-                    || (d.kind[bx][bz] != STREET && d.kind[bx][bz] != LANE)) {
-               return null;
+         } else {
+            int fromX = side == 3 ? next.minX : block.maxX + 1;
+            int toX = side == 3 ? block.minX - 1 : next.maxX;
+            for (int x = fromX; x <= toX && valid; x++) {
+               for (int z = block.minZ; z <= block.maxZ; z++) {
+                  if (!dryPocket(d, water, x, z)) { valid = false; break; }
+               }
             }
          }
+         if (!valid) continue;
+
+         // The complete new outer face must already be owned by a real road.
+         // We never invent a road as a side-effect of block absorption.
+         if (side == 0 || side == 2) {
+            int edgeZ = side == 0 ? next.minZ - 1 : next.maxZ + 1;
+            for (int x = next.minX; x <= next.maxX; x++) {
+               int kind = d.kindAt(x, edgeZ);
+               if (kind != STREET && kind != LANE) { valid = false; break; }
+            }
+         } else {
+            int edgeX = side == 3 ? next.minX - 1 : next.maxX + 1;
+            for (int z = next.minZ; z <= next.maxZ; z++) {
+               int kind = d.kindAt(edgeX, z);
+               if (kind != STREET && kind != LANE) { valid = false; break; }
+            }
+         }
+         if (valid) return next;
       }
-      return new Rect(Math.min(b.minX, sx0), Math.min(b.minZ, sz0), Math.max(b.maxX, sx1), Math.max(b.maxZ, sz1));
+      return null;
+   }
+
+   private static boolean dryPocket(Domain d, Mask water, int x, int z) {
+      return d.kindAt(x, z) == ZONE && (water == null || !water.at(x, z));
    }
 
    // -------------------------------------------------------------------- landmarks
