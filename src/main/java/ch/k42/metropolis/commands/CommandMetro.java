@@ -944,10 +944,7 @@ public final class CommandMetro implements CommandExecutor {
 
         private String contextLabel(SchematicConfig config) {
             try {
-                List<ContextType> contexts = config.getContext();
-                if (contexts == null || contexts.isEmpty()) return "UNDEFINED";
-                return String.join(",", contexts.stream().filter(value -> value != null)
-                        .map(Enum::name).toList());
+                return PlotworldContextPriority.preferred(config.getContext()).name();
             } catch (RuntimeException missingContext) {
                 return "UNDEFINED";
             }
