@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def must(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+index = read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
+plot_command = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
+generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java")
+pom = read("pom.xml")
+plugin_yml = read("src/main/resources/plugin.yml")
+
+# Two-dimensional packing: one block outline plus a one-chunk clear separator.
+must("public List<Slot> pack(List<Request> requests)" in layout,
+     "plot catalogue must use the 2D packing API")
+must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
+     "plot footprints require one 16-block gap and a one-block outline")
+must("typeOrder(r.schematicType)" in layout and "r.catalogueOrder" in layout,
+     "schematics must be grouped by actual SchematicType while preserving source catalogue order")
+must("findPlacement(occupied, rowWidth, searchDepth" in layout
+     and "blank, chunk-aligned cell grid" in layout,
+     "BUILD/FILLER schematics must negotiate rectangular allocations from a blank grid")
+must("SchematicType.BUILD" in command and "entry.catalogueOrder" in command
+     and "config.getSchematicType()" in command,
+     "plot catalogue must submit real schematic type and original file order")
+must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+     "plot catalogue must be compacted and centered around both X and Z axes")
+must("new SchematicPlotLayout().pack(requests)" in command,
+     "catalogue generator must use centered 2D packing")
+must("reservationShapes()" in command and "requestedReservedCount = Math.max(48" in command,
+     "future-build areas must be reserved in multiple footprint sizes")
+
+# The catalogue build itself is chunk queued; there may be no one-operation-per-schematic path.
+must("buildChunkSlices(" in command and "pasteSlice(" in command
+     and "ForwardExtentCopy copy = new ForwardExtentCopy" in command
+     and "Operations.complete(copy)" in command,
+     "schematic placement must be sliced to individual destination chunks")
+must("currentSliceIndex++" in command and "currentSlices.size()" in command,
+     "the plotworld must process one bounded clipboard slice at a time")
+must("processFillerChunk()" in command and "fillerChunkQueue" in command,
+     "filler floor work must also be processed through a bounded chunk queue")
+must("processReservedPlot()" in command and "appendUnclaimed(" in command,
+     "future-build lots must be physically outlined and indexed")
+
+# The exact requested floor: stone brick top at Metropolis buildHeight, dirt below, stone substrate.
+must("PluginConfig.getBuildHeight()" in generator and "Material.STONE_BRICKS" in generator,
+     "work floor must be stone brick at configured buildHeight")
+must("Material.DIRT" in generator and "Material.STONE" in generator,
+     "work floor must have Metropolis-style dirt and stone strata below")
+must("Material.GRASS_BLOCK" not in generator and "Material.PODZOL" not in generator,
+     "the workspace must not grow a grass/soil surface")
+must("new CavePopulator(world.getSeed())" in generator
+     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+     and "new BedrockFloorPopulator(" in generator,
+     "underground ground population must reuse Metropolis cave, ore and bedrock populators")
+
+# Separator floor is smooth stone; plot wrapper is lower smooth-stone slab above the floor.
+must("Material.SMOOTH_STONE" in command and "Material.SMOOTH_STONE_SLAB" in command,
+     "separator and plot border materials must be smooth stone")
+must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
+     "plot border slab must be lower half")
+must("borderY = PluginConfig.getBuildHeight() + 1" in command,
+     "plot border slabs must be exactly one block above buildHeight")
+must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
+     "filler pass must protect each active/reserved plot footprint from repainting")
+
+# Each test uses a fresh server tree, so keep the world identifier stable.
+must('PLOTWORLD_NAME = "plotworld"' in command,
+     "workspace world must use the stable name plotworld")
+
+# v4 adds explicitly indexable unclaimed plots while keeping v3 read compatibility.
+must('"v4"' in index and '"v3"' in index and '"UNCLAIMED"' in index,
+     "plot index must read legacy records and store unclaimed records")
+must("if (plot.unclaimed)" in plot_command and "SelectedPlot.created" in plot_command,
+     "reserved future-build plots must be selectable and savable")
+must("16_000_000L /" in command,
+     "reserved selection height must stay within WorldEdit's region volume guard")
+
+version = re.search(r"<version>([^<]+)</version>", pom).group(1)
+plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
+must(version == "0.1.73-R53-GridRectangles" and plugin_version == version,
+     "R52 Maven and plugin versions must match")
+must("<finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>" in pom,
+     "R53 JAR must use the versioned development name")
+
+# Probe covers chunk-grid alignment, context/family adjacency, exact gap
+# constraints and placement of empty lots into leftover populated-row space.
+for token in ("pack(requests)", "expectedOrder", "chunk grid",
+              "one full chunk of separation", "all populated plots are placed before empty plots",
+              "empty lot must occupy the under-height vacancy", "FILLER schematics form a separate group"):
+    must(token in probe, f"R52.2 layout probe missing {token}")
+
+
+# -f may be issued as a second command while the build is already active.
+handler_start = command.index("public boolean onCommand(")
+handler_end = command.index("private void startPlotworld(", handler_start)
+handler_body = command[handler_start:handler_end]
+must("if (building)" in handler_body and "requestForceTeleport(sender)" in handler_body,
+     "an in-progress /metro plotworld -f must be accepted instead of rejected as already building")
+must("private void requestForceTeleport(CommandSender requester)" in command
+     and "pendingForceTeleportPlayers.add(player.getUniqueId())" in command,
+     "late -f requests during cache discovery must be queued before PlotworldBuild exists")
+must("private void requestForceTeleport(Player player)" in command
+     and "if (worldReady && world != null)" in command,
+     "late -f requests after world readiness must teleport immediately")
+must("private void teleportForceRequestedPlayers()" in command
+     and "Bukkit.getPlayer(playerId)" in command
+     and "teleport(player, world)" in command,
+     "queued -f requests must be drained once the safe spawn is available")
+init_start = command.index("private void initializeWorldAndLayout(List")
+init_end = command.index("private void registerFloorFootprint", init_start)
+init_body = command[init_start:init_end]
+must("world.setSpawnLocation(spawnX, spawnY, spawnZ)" in init_body
+     and init_body.index("this.worldReady = true") < init_body.index("teleportForceRequestedPlayers()"),
+     "late -f teleport must happen only after world creation, safe reserved-lot spawn setup and active marker")
+finish_start = command.index("private void finish()")
+finish_body = command[finish_start:]
+must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
+     and "world.setSpawnLocation(spawnX, spawnY, spawnZ)" in finish_body,
+     "completed plotworld must spawn inside a reserved empty lot")
+must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender, world)"),
+     "teleport must occur only after the completed-world marker is written")
+must('PLOTWORLD_NAME = "plotworld"' in command,
+     "plotworld name must remain stable across fresh test trees")
+must('!"-f".equalsIgnoreCase(args[1])' in command and "args.length == 2" in command,
+     "plotworld command must accept only the optional -f force-teleport flag")
+must("new PlotworldBuild(sender, discovered," in command
+     and "new LinkedHashSet<>(pendingForceTeleportPlayers)" in command,
+     "force-teleport requests made during discovery must be carried into the scheduled build")
+must('world.setSpawnLocation(spawnX, spawnY, spawnZ)' in command,
+     "early teleport must use the same safe spawn inside the first reserved empty plot")
+must('usage: /metro plotworld [-f]' in plugin_yml,
+     "plugin.yml must document the optional force-teleport flag")
+
+# Every R52.2 origin is calculated in whole chunk units, and empty templates
+# are fitted after the active build coordinates have been fixed.
+must("allocationChunks(" in layout and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout,
+     "plot origins must be aligned to 16-block chunk coordinates")
+must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
+     "empty lots must be placed into real vacancies after populated plots")
+must("currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
+     "schematic ground reference must be one block above the plot floor")
+must("data.setBlock(x, buildHeight, z, Material.STONE_BRICKS)" in generator,
+     "the plot floor must remain at the configured Metropolis buildHeight")
+must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
+     and "findPlacement(occupied, rowWidth, activeMaxZ" in layout,
+     "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
+must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
+     "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
+
+# Startup inventory and pure layout packing must not block the Paper main thread.
+must("runTaskAsynchronously(plugin, () ->" in command,
+     "schematic inventory and layout packing must run off-thread")
+must("beginLayoutAsync()" in command and "new SchematicPlotLayout().pack(requests)" in command,
+     "layout must be packed asynchronously before the world is created")
+must("Plotworld progress [" in command and "lastProgressReportNanos" in command,
+     "plotworld must report live stage progress at a regular interval")
+must("plugin.getLogger().info(message)" in command,
+     "progress must be visible in the server console, not only to the command sender")
+must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
+     "slow source inventory must emit recurring progress while it is running")
+
+print("PASS R53: rectangular blank-grid allocations, BUILD/FILLER separation, catalogue order, floor-relative schematic elevation, one-chunk spacing, future plots, stable world name and async progress")
