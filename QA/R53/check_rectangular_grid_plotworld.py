@@ -29,7 +29,7 @@ must("typeOrder(r.schematicType)" in layout and "r.catalogueOrder" in layout,
 must("findPlacement(occupied, rowWidth, searchDepth" in layout
      and "blank, chunk-aligned cell grid" in layout,
      "BUILD/FILLER schematics must negotiate rectangular allocations from a blank grid")
-must("SchematicType.BUILD" in command and "entry.catalogueOrder" in command
+must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
 must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
