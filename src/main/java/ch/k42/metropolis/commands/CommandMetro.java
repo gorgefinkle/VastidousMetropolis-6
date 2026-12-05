@@ -640,7 +640,7 @@ public final class CommandMetro implements CommandExecutor {
                     + fillerChunkQueue.size() + " separator chunks.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("Placement runs one bounded destination-chunk slice per server tick; progress is logged every 10 seconds.");
+            sender.sendMessage("Placement uses fixed 16-block-high paste atoms, batched within a 4 ms server-tick budget; file decoding runs off-thread and progress is logged every 10 seconds.");
         }
 
         /** Claim each plot footprint plus its one-block slab outline. */
