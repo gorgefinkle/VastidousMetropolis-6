@@ -120,8 +120,8 @@ for token in ("NORTH", "EAST", "SOUTH", "WEST", "duplicate collapse", "bounds va
 
 version = "R54"
 must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_yml,
-     "Maven and plugin versions must both identify R53")
+     "Maven and plugin versions must both identify R54")
 must("<finalName>Metropolis_R54_DEV</finalName>" in pom,
-     "JAR name must retain the R53 release number")
+     "JAR name must retain the R54 release number")
 
 print("PASS R54: complete grid first, side-by-side district/category columns, bespoke plots, CONFIG variant clusters, one-time floors and edge-slab cutouts")
