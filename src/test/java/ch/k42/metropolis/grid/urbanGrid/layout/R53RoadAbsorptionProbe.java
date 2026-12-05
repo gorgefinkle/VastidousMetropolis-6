@@ -235,6 +235,7 @@ public final class R53RoadAbsorptionProbe {
 
     private static void printAdjacentBlocks(WorldLayout.Domain domain, Component target, long seed) {
         System.out.println("ADJACENT_BLOCK_CANDIDATES_FOR_TARGET:");
+        WorldLayout.Rect farmCapCandidate = null;
         for (WorldLayout.Rect block : domain.blocks()) {
             boolean zOverlap = block.maxZ >= target.minZ() && block.minZ <= target.maxZ();
             boolean xOverlap = block.maxX >= target.minX() && block.minX <= target.maxX();
@@ -289,6 +290,18 @@ public final class R53RoadAbsorptionProbe {
             if (block.minX == -35 && block.maxX == -30
                     && block.minZ == -197 && block.maxZ == -190) {
                 printBlockSouthEdge(domain, WorldLayouts.waterFor(seed), block);
+                HighwayNetwork.Snapshot exactLanes = HighwayNetworks.forSeed(seed)
+                        .snapshot(domain.minX - 5, domain.minZ - 5, domain.maxX + 5, domain.maxZ + 5);
+                WorldLayout.Rect core = HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                        domain, WorldLayouts.waterFor(seed), exactLanes, block, 3,
+                        PluginConfig.getBlockSizeMin(),
+                        PluginConfig.getBlockSize() + PluginConfig.getBlockSizeSlack());
+                System.out.println("EXACT_SEED_FARM_BOUNDARY_CAP_ELIGIBLE=" + (core != null)
+                        + " original=" + block + " proposedCore=" + core);
+                if (seed == 4199295574049237295L && core == null) {
+                    throw new AssertionError("Exact-seed FARM boundary-cap candidate was rejected");
+                }
+                farmCapCandidate = block;
             }
             if (zOverlap && eastGap >= 0 && eastGap <= 3) {
                 System.out.println("  east-face offsets from block edge:");
@@ -300,6 +313,29 @@ public final class R53RoadAbsorptionProbe {
                     }
                     System.out.println(line);
                 }
+            }
+        }
+        if (farmCapCandidate != null) {
+            HighwayNetwork.Snapshot exactLanes = HighwayNetworks.forSeed(seed)
+                    .snapshot(domain.minX - 5, domain.minZ - 5, domain.maxX + 5, domain.maxZ + 5);
+            int changed = HighwayFrontageRoads.preventDryGaps(domain, WorldLayouts.waterFor(seed),
+                    exactLanes, PluginConfig.getBlockSizeMin(),
+                    PluginConfig.getBlockSize() + PluginConfig.getBlockSizeSlack());
+            WorldLayout.Rect expected = new WorldLayout.Rect(-35, -197, -28, -191);
+            boolean found = domain.blocks().stream().anyMatch(b -> b.minX == expected.minX
+                    && b.maxX == expected.maxX && b.minZ == expected.minZ && b.maxZ == expected.maxZ);
+            System.out.println("EXACT_SEED_FARM_BOUNDARY_CAP_APPLIED changed=" + changed
+                    + " expectedBlock=" + expected + " found=" + found
+                    + " southStreetProtected=" + domain.ruralBoundaryRoadAt(-32,-190)
+                    + " retainedShoreRoad=" + (domain.kindAt(-28,-190) == WorldLayout.STREET)
+                    + " retainedHighway=" + (domain.kindAt(-27,-190) == WorldLayout.LANE
+                                             && domain.kindAt(-26,-190) == WorldLayout.LANE));
+            if (seed == 4199295574049237295L && (!found || changed != 20
+                    || !domain.ruralBoundaryRoadAt(-32,-190)
+                    || domain.kindAt(-28,-190) != WorldLayout.STREET
+                    || domain.kindAt(-27,-190) != WorldLayout.LANE
+                    || domain.kindAt(-26,-190) != WorldLayout.LANE)) {
+                throw new AssertionError("Exact-seed FARM boundary-cap reframe did not preserve its road owners");
             }
         }
     }
