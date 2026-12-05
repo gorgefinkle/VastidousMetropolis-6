@@ -436,7 +436,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (!added.hasOwner()) added.setOwner(player.getUniqueId());
         // removeRoads=true delegates the road removal to PlotSquared's own
         // plot modification queue, not a Metropolis block repaint.
-        inner.mergePlot(added, true, null);
+        PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, true);
     }
 
     private static boolean hasPlacedBlocksAboveFloor(World world, BlockVector3 min, BlockVector3 max) {
