@@ -1,4 +1,4 @@
-name: Metropolis Plotworld — Chunk Alignment and Live Progress
+name: Metropolis Plotworld — Live Progress and In-Progress Force Teleport
 
 on:
   push:
@@ -35,15 +35,15 @@ jobs:
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
       - name: Assemble versioned source archive
         run: |
-          zip -qr Metropolis_Plotworld_Progress_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+          zip -qr Metropolis_Plotworld_LiveForceTeleport_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
       - name: Assemble exact two-file development package
         run: |
           mkdir -p package
-          cp target/Metropolis_Plotworld_Progress_DEV.jar package/Metropolis_Plotworld_Progress_DEV.jar
+          cp target/Metropolis_Plotworld_LiveForceTeleport_DEV.jar package/Metropolis_Plotworld_LiveForceTeleport_DEV.jar
           cp Metropolis_Plotworld_Progress_SOURCE.zip package/
-          (cd package && zip -q ../Metropolis_Plotworld_Progress_PACKAGE.zip ./*)
+          (cd package && zip -q ../Metropolis_Plotworld_LiveForceTeleport_PACKAGE.zip ./*)
           unzip -t Metropolis_Plotworld_Progress_PACKAGE.zip
-      - name: Upload plotworld progress candidate
+      - name: Upload live force-teleport plotworld candidate
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_Plotworld_Progress
