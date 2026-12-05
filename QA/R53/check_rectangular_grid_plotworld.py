@@ -163,6 +163,10 @@ must("private void startPreflightAsync()" in command
      and "private PlotEntry readPlotMetadata(File file, int catalogueOrder)" in command
      and "private void loadCurrentPlotAsync(PlotEntry entry)" in command,
      "catalogue metadata and clipboard I/O must stay off the Paper main thread")
+must("FileClipboard.getCachedSchematic(file)" in command
+     and "FileClipboard.getCachedSchematic(entry.file)" in command
+     and "FileClipboard.cacheSchematic(file, clipboard)" in command,
+     "plotworld must reuse the parsed source asset rather than decoding duplicate clipboard copies")
 must("PASTE_ATOM_HEIGHT = 16" in command
      and "for (int yOffset = 0; yOffset < height; yOffset += PASTE_ATOM_HEIGHT)" in command,
      "large schematics must be split into deterministic 16-block-high paste atoms")
