@@ -152,7 +152,6 @@ public final class CommandMetro implements CommandExecutor {
                     existing = Bukkit.createWorld(partial);
                 }
                 if (existing != null) {
-                    configureWorld(existing);
                     boolean interrupted = new File(worldFolder, ACTIVE_MARKER).isFile();
                     sender.sendMessage("The plotworld is incomplete" + (interrupted ? " (an in-progress marker remains)" : " (no completion marker exists)")
                             + ". Existing edits were preserved. Opening the saved partial world; nothing was deleted and schematic placement was not restarted.");
