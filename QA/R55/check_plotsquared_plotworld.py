@@ -56,6 +56,9 @@ must("firstFreePlot(" in bridge and "plot.hasOwner()" in bridge,
      "the safe spawn must be an actual vacant PlotSquared plot")
 must("BukkitAugmentedGenerator.get(world)" in bridge
      and "ensureAugmentedGenerator(world)" in bridge
+     and "instanceof HybridPlotWorld hybrid" in bridge
+     and "hybrid.ROAD_SCHEMATIC_ENABLED = false" in bridge
+     and "hybrid.PLOT_SCHEMATIC = false" in bridge
      and "augmentPreviouslyGeneratedChunk(" in bridge
      and "verifyAugmentedChunk(" in bridge
      and "validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE" in bridge
