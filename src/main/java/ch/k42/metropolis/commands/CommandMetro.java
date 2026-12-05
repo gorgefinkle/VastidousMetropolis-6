@@ -408,7 +408,7 @@ public final class CommandMetro implements CommandExecutor {
             } else if (reservedIndex < reservedPlots.size()) {
                 stage = "outlining empty plots " + reservedIndex + "/" + reservedPlots.size();
             } else if (fillerIndex < fillerChunkQueue.size()) {
-                stage = "finishing smooth-stone separator floor chunks " + fillerIndex
+                stage = "finishing stone-brick street chunks " + fillerIndex
                         + "/" + fillerChunkQueue.size();
             } else {
                 stage = "finalizing completion marker and spawn";
@@ -987,7 +987,7 @@ public final class CommandMetro implements CommandExecutor {
             }
             sender.sendMessage("Plotworld complete: " + activePlots.size()
                     + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
-                    + fillerChunkQueue.size() + " smooth-stone filler chunks.");
+                    + fillerChunkQueue.size() + " stone-brick street chunks.");
             sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
                     + ". Empty reserved plots can be selected and saved with /metroplot select and /metroplot save <name>.");
             teleport(sender, world);
