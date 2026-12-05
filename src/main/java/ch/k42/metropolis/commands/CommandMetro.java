@@ -69,15 +69,17 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage("You do not have permission to use /metro.");
             return true;
         }
-        if (args.length != 1 || !"plotworld".equalsIgnoreCase(args[0])) {
-            sender.sendMessage("Usage: /metro plotworld");
+        if ((args.length != 1 && args.length != 2)
+                || !"plotworld".equalsIgnoreCase(args[0])
+                || (args.length == 2 && !"-f".equalsIgnoreCase(args[1]))) {
+            sender.sendMessage("Usage: /metro plotworld [-f]");
             return true;
         }
-        startPlotworld(sender);
+        startPlotworld(sender, args.length == 2);
         return true;
     }
 
-    private void startPlotworld(CommandSender sender) {
+    private void startPlotworld(CommandSender sender, boolean forceTeleport) {
         if (building) {
             sender.sendMessage("The schematic plotworld is already being built.");
             return;
@@ -145,7 +147,7 @@ public final class CommandMetro implements CommandExecutor {
                                 + " source schematics; beginning dimension measurement.";
                         sender.sendMessage(message);
                         plugin.getLogger().info(message);
-                        new PlotworldBuild(sender, discovered).runTaskTimer(plugin, 1L, 1L);
+                        new PlotworldBuild(sender, discovered, forceTeleport).runTaskTimer(plugin, 1L, 1L);
                     });
                 } catch (Exception failure) {
                     Bukkit.getScheduler().runTask(plugin, () -> {
@@ -220,6 +222,7 @@ public final class CommandMetro implements CommandExecutor {
     private final class PlotworldBuild extends org.bukkit.scheduler.BukkitRunnable {
         private final CommandSender sender;
         private final List<File> files;
+        private final boolean forceTeleport;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
         private final List<ReservedEntry> reservedPlots = new ArrayList<>();
@@ -255,9 +258,10 @@ public final class CommandMetro implements CommandExecutor {
         private ReservedEntry currentReserved;
         private final Slab lowerBorderSlab;
 
-        private PlotworldBuild(CommandSender sender, List<File> files) {
+        private PlotworldBuild(CommandSender sender, List<File> files, boolean forceTeleport) {
             this.sender = sender;
             this.files = new ArrayList<>(files);
+            this.forceTeleport = forceTeleport;
             this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
             this.lowerBorderSlab.setType(Slab.Type.BOTTOM);
         }
@@ -492,11 +496,22 @@ public final class CommandMetro implements CommandExecutor {
             if (world == null) throw new IOException("Paper could not create " + PLOTWORLD_NAME + ".");
 
             configureWorld(world);
+            ReservedEntry spawnLot = reservedPlots.get(0);
+            int spawnX = spawnLot.slot.x + spawnLot.slot.width / 2;
+            int spawnZ = spawnLot.slot.z + spawnLot.slot.length / 2;
+            int spawnY = Math.min(PluginConfig.getBuildHeight() + 1, world.getMaxHeight() - 1);
+            world.setSpawnLocation(spawnX, spawnY, spawnZ);
             activeMarker = new File(world.getWorldFolder(), ACTIVE_MARKER);
             Files.writeString(activeMarker.toPath(),
                     "plotworld generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
+            if (forceTeleport) {
+                String message = "Plotworld: -f enabled; teleporting now while placement continues in the background.";
+                sender.sendMessage(message);
+                plugin.getLogger().info(message);
+                teleport(sender, world);
+            }
             String message = "Building " + PLOTWORLD_NAME + ": " + activePlots.size()
                     + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots, "
                     + fillerChunkQueue.size() + " separator chunks.";
