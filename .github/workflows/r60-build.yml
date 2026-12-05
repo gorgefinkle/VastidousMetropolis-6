@@ -38,6 +38,12 @@ jobs:
       - name: Compile and package
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
 
+      - name: Run context-priority runtime probe
+        run: |
+          mkdir -p target/r60-qa
+          javac --release 25 -cp target/classes -d target/r60-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r60-qa PlotworldContextPriorityProbe
+
       - name: Verify versioned JAR
         run: |
           test -s target/Metropolis_R60_DEV.jar

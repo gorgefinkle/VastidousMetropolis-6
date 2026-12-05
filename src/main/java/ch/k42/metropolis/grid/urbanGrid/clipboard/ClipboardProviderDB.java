@@ -169,6 +169,11 @@ public class ClipboardProviderDB implements ClipboardProvider {
          sortNames.put(source, displayName.toLowerCase(java.util.Locale.ROOT));
       }
 
+      if (multiConfigSources > 0) {
+         Minions.i("PlotWorld collapsed " + multiConfigSources
+                 + " multi-config schematic reference(s) to one physical-schematic entry each.");
+      }
+
       result.sort(Comparator.comparing((SchematicSource source) -> sortNames.get(source))
               .thenComparing(source -> source.originalFileName().toLowerCase(java.util.Locale.ROOT))
               .thenComparing(source -> source.schematicFile().getAbsolutePath()));
