@@ -784,8 +784,8 @@ public final class WorldLayout {
    }
 
    /** A complete district plan must not call discarded dry ground a success.
-    * Remaining ZONE cells must be owned by actual water/bank reservation
-    * or by the SAME established shore reach used by the terrain painter.
+    * Remaining ZONE or UNCLAIMED cells must be owned by actual water/bank
+    * reservation or by the SAME established shore reach used by the painter.
     * Other dry remainders become NATURAL/FOREST, but if a cell still needed
     * block or road ownership it remains an audited failure.
     * This audit intentionally marks an incomplete domain as FAILED: callers
@@ -1061,7 +1061,7 @@ public final class WorldLayout {
 
    // -------------------------------------------------------------------- using every chunk
 
-   /** Is the domain-local chunk ground left over by the carve that only the blocks can take: not water, not in the shore's reach? */
+   /** Is this owned domain-local dry remainder available to a block or its road: not water or painter-owned shore? */
    private boolean isPocket(Domain d, int x, int z) {
       if (x < 0 || z < 0 || x >= d.kind.length || z >= d.kind[0].length || !d.owned[x][z]) return false;
       int kind = d.kind[x][z];
@@ -1086,10 +1086,10 @@ public final class WorldLayout {
    /**
     * Flexible blocks leave nothing over. The carve with the widest limits tried may still close a few chunks as ground (a
     * corner of a coast too small for any block); here every one of them is re-mathed into what lies beside it. A block grows
-    * by a whole row or column over a strip of such ground along its side (up to blockSize + slack, never against another
-    * block and never up to the water, where the shore road runs), and whatever is still left beside a street (not a lane) joins
-    * that road (a street between two pieces of countryside of one kind dissolves into them, see PlanRegions). The ground
-    * beside the water that is the shore's own (the water mask) is not touched.
+    * by a whole row or column over a strip of dry ZONE/UNCLAIMED cells along its side (up to blockSize + slack,
+    * never across another domain, another block, a lane, or the water), and whatever is still left beside a street
+    * (not a lane) joins that road (a street between two pieces of countryside of one kind dissolves into them,
+    * see PlanRegions). The ground owned by the water's shore is not touched.
     */
    private void absorbPockets(Domain d) {
       final int W = d.kind.length, H = d.kind[0].length;
@@ -1195,8 +1195,8 @@ public final class WorldLayout {
          };
 
          boolean valid = true;
-         // Every cell added to the enlarged block must be dry ZONE. True
-         // water and the painter-owned shore are never absorbed into a block.
+         // Every cell added to the enlarged block must be owned dry ZONE or
+         // UNCLAIMED ground. True water and painter-owned shore are never absorbed.
          if (side == 0 || side == 2) {
             int fromZ = side == 0 ? next.minZ : block.maxZ + 1;
             int toZ = side == 0 ? block.minZ - 1 : next.maxZ;
