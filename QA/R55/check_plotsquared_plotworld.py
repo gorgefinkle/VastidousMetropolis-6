@@ -60,7 +60,8 @@ must("BukkitAugmentedGenerator.get(world)" in bridge
      and "verifyAugmentedChunk(" in bridge
      and "validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE" in bridge
      and "verifyOuterBoundaryWrappers(" in bridge
-     and "east != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB" in bridge
+     and "west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB" in bridge
+     and "north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB" in bridge
      and "PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea)" in command,
      "the real PlotSquared augmented generator must be installed, repair pre-generated spawn chunks, paint the configured floor, and retain outer smooth-stone wrappers before schematic placement")
 must("removeInternalRoads(" in bridge
