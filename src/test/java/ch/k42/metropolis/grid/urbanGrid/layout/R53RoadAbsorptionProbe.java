@@ -288,7 +288,7 @@ public final class R53RoadAbsorptionProbe {
             }
             if (block.minX == -35 && block.maxX == -30
                     && block.minZ == -197 && block.maxZ == -190) {
-                printBlockSouthEdge(domain, water, block);
+                printBlockSouthEdge(domain, WorldLayouts.waterFor(seed), block);
             }
             if (zOverlap && eastGap >= 0 && eastGap <= 3) {
                 System.out.println("  east-face offsets from block edge:");
@@ -320,6 +320,8 @@ public final class R53RoadAbsorptionProbe {
             }
             System.out.println(row);
         }
+        HighwayNetwork.Snapshot edgeHighways = HighwayNetworks.forSeed(4199295574049237295L)
+                .snapshot(d.minX - 5, d.minZ - 5, d.maxX + 5, d.maxZ + 5);
         int z=block.maxZ;
         for(int x=block.minX-1;x<=block.maxX+4;x++) {
             long k=((long)x<<32)^(z&0xffffffffL);
@@ -334,7 +336,7 @@ public final class R53RoadAbsorptionProbe {
                     +" rural="+d.ruralBoundaryRoads.contains(k)
                     +" provisional="+d.provisionalRecoveredFrameRoads.contains(k)
                     +" shore="+shore+" highway="+(x>=block.maxX+1&&x<=block.maxX+2
-                       ? HighwayNetwork.pieceFor(HighwayNetworks.forSeed(4199295574049237295L),x,z):null));
+                       ? HighwayNetwork.pieceFor(edgeHighways,x,z):null));
         }
     }
 
