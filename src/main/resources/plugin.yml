@@ -5,7 +5,8 @@ load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
 description: Metropolis (1927) — PlotSquared-backed schematic plotworld
-depend: [PlotSquared, WorldEdit]\nsoftdepend: [LodServerSupport, ResourcePackManager]
+depend: [PlotSquared, WorldEdit]
+softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
 prefix: Metropolis
