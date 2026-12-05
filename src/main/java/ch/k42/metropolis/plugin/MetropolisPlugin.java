@@ -82,11 +82,17 @@ public class MetropolisPlugin extends JavaPlugin {
    }
 
    public ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
-      // PlotSquared creates and reloads the schematic workspace through this
-      // registered generator name. Its PARTIAL area then augments these base
-      // chunks with PlotSquared's native grid/floor/road/outline generator.
+      // Only the exact, current PlotWorld name may use the R59 selective
+      // substrate mask. The old R52/R55 names are quarantined from the normal
+      // Metropolis city generator and retain their legacy full-substrate
+      // behavior, so a stale PlotSquared world can never start generating a
+      // city or consume a mask belonging to a different layout.
       if (ch.k42.metropolis.commands.CommandMetro.PLOTWORLD_NAME.equals(worldName)) {
          return new ch.k42.metropolis.commands.PlotworldChunkGenerator(this);
+      }
+      if ("plotworld".equalsIgnoreCase(worldName)
+              || "plotworld-r55".equalsIgnoreCase(worldName)) {
+         return new ch.k42.metropolis.commands.PlotworldChunkGenerator(this, false);
       }
       MetropolisGenerator generator = new MetropolisGenerator(this, worldName, this.clipboardProvider);
       this.generators.add(generator);
@@ -94,6 +100,11 @@ public class MetropolisPlugin extends JavaPlugin {
    }
 
    public void onDisable() {
+      // PlotSquared persists PARTIAL-area definitions in worlds.yml. Retire
+      // only Metropolis-owned area entries before PlotSquared itself disables;
+      // keep the registered area and all world/block data untouched while the
+      // current server session is running.
+      ch.k42.metropolis.commands.PlotSquaredPlotworld.removeMetropolisAutoloadConfigurations(this);
       CommandMetropolisLandmark.saveOnShutdown(this);
       BranchGrowthDrain.shutdownNow();
       SchematicOverflowDrain.shutdownNow();
@@ -171,6 +182,11 @@ public class MetropolisPlugin extends JavaPlugin {
       SchematicOverflowDrain.resume();
       this.loadJsonConfigs();
       this.loadPluginConfig();
+      // Migrate persisted Metro PlotSquared areas from R52/R55/R57/R58. The
+      // migration removes only Metro's worlds.yml autoload entries, never
+      // world folders, chunks, or unrelated PlotSquared areas.
+      ch.k42.metropolis.commands.PlotSquaredPlotworld.removeMetropolisAutoloadConfigurations(this);
+      ch.k42.metropolis.commands.PlotSquaredPlotworld.warnAboutPlotWorldNameCollision(this);
       ResourcePackContribution.install(this);
       this.municipalSignPlacer = new MunicipalSignPlacer(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
