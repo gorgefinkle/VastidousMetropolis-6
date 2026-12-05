@@ -40,16 +40,16 @@ jobs:
         run: |
           mkdir -p package
           cp target/Metropolis_Plotworld_Progress_DEV.jar package/Metropolis_Plotworld_Progress_DEV.jar
-          cp Metropolis_R52_2_Chunk_Aligned_Filled_Plots_SOURCE.zip package/
+          cp Metropolis_Plotworld_Progress_SOURCE.zip package/
           (cd package && zip -q ../Metropolis_Plotworld_Progress_PACKAGE.zip ./*)
-          unzip -t Metropolis_R52_2_Chunk_Aligned_Filled_Plots_PACKAGE.zip
+          unzip -t Metropolis_Plotworld_Progress_PACKAGE.zip
       - name: Upload plotworld progress candidate
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R52_2_Chunk_Aligned_Filled_Plots
+          name: Metropolis_Plotworld_Progress
           path: |
-            package/Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV.jar
-            Metropolis_R52_2_Chunk_Aligned_Filled_Plots_SOURCE.zip
-            Metropolis_R52_2_Chunk_Aligned_Filled_Plots_PACKAGE.zip
+            package/Metropolis_Plotworld_Progress_DEV.jar
+            Metropolis_Plotworld_Progress_SOURCE.zip
+            Metropolis_Plotworld_Progress_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
