@@ -4,6 +4,7 @@ import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.minions.Cartesian2D;
 import org.bukkit.Chunk;
+import org.bukkit.World;
 
 /** Reserved inland shore cell of a port. Only the anchor paints it, before constructing anything. */
 public final class OceanPortInlandParcel extends OceanParcel {
@@ -19,9 +20,11 @@ public final class OceanPortInlandParcel extends OceanParcel {
     }
 
     void carveForPort(MetropolisGenerator generator) {
-        if (!carved) {
-            carved = true;
-            super.carveChunk(generator);
-        }
+        if (carved) return;
+        World world = generator.getWorld();
+        if (world == null) return;
+        Chunk chunk = world.getChunkAt(this.chunkX, this.chunkZ);
+        carved = true;
+        super.carveChunk(generator, chunk);
     }
 }
