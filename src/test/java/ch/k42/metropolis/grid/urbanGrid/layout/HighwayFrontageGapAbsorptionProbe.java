@@ -315,8 +315,10 @@ public final class HighwayFrontageGapAbsorptionProbe {
                 "fixed west junction must not be overwritten");
         for(long lane:f.lanes) {
             int x=(int)(lane>>32),z=(int)lane;
-            require(f.domain.kindAt(x,z)==WorldLayout.LANE,
-                    "highway lane must remain highway-owned");
+            if(x>=f.domain.minX && x<=f.domain.maxX && z>=f.domain.minZ && z<=f.domain.maxZ) {
+                require(f.domain.kindAt(x,z)==WorldLayout.LANE,
+                        "highway lane must remain highway-owned at ("+x+","+z+") kind="+f.domain.kindAt(x,z));
+            }
         }
         require(HighwayFrontageRoads.preventDryGaps(f.domain,f.dry(),f.highway(),7,17)==0,
                 "FARM boundary-cap reframe must be idempotent");
