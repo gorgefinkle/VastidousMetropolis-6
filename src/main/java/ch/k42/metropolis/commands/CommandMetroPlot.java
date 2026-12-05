@@ -5,6 +5,12 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.minions.Nimmersatt;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import ch.k42.metropolis.plugin.PluginConfig;
+import com.plotsquared.core.PlotSquared;
+import com.plotsquared.core.database.DBFunc;
+import com.plotsquared.core.plot.Plot;
+import com.plotsquared.core.plot.PlotArea;
+import com.plotsquared.core.plot.PlotId;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -159,56 +165,86 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return;
         }
         if (!new java.io.File(player.getWorld().getWorldFolder(), ".metropolis-plotworld-complete").isFile()) {
-            player.sendMessage("The plotworld catalogue is not marked complete yet; plot selection is disabled until it finishes.");
+            player.sendMessage("The PlotSquared plotworld is not marked complete yet; plot selection is disabled until generation finishes.");
             return;
         }
 
         try {
-            PlotworldPlotIndex.Plot plot = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
-            if (plot != null) {
-                if (plot.unclaimed) {
-                    BlockVector3 min = BlockVector3.at(plot.minX, plot.minY, plot.minZ);
-                    BlockVector3 max = BlockVector3.at(plot.minX + plot.width - 1,
-                            plot.minY + plot.height - 1, plot.minZ + plot.length - 1);
-                    SelectedPlot selectedPlot = SelectedPlot.created(player.getWorld(), min, max);
-                    setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
-                    this.selected.put(player.getUniqueId(), selectedPlot);
-                    player.sendMessage("Selected reserved future-build plot '" + plot.sourceName + "' ("
-                            + plot.width + "×" + plot.length + " blocks, full build height).");
-                    player.sendMessage("Build inside the selected bounds, then use /metroplot save <name> to save it as an unincorporated schematic.");
-                    return;
-                }
-                SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), plot);
+            PlotworldPlotIndex.Plot asset = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
+            if (asset != null && !asset.unclaimed) {
+                SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), asset);
                 setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
                 this.selected.put(player.getUniqueId(), selectedPlot);
-                player.sendMessage("Selected original schematic plot '" + plot.sourceName + "' ("
-                        + plot.width + "×" + plot.height + "×" + plot.length + " blocks).");
+                player.sendMessage("Selected original schematic plot '" + asset.sourceName + "' ("
+                        + asset.width + "×" + asset.height + "×" + asset.length + " blocks).");
                 player.sendMessage("Use /metroplot save to save under the original schematic name, or /metroplot save <name> for a renamed copy.");
                 return;
             }
         } catch (IOException failure) {
-            player.sendMessage("Could not read the plot index: " + failure.getMessage());
+            player.sendMessage("Could not read the schematic index: " + failure.getMessage());
             return;
         }
 
-        // An unindexed plot is selected with the player's existing WorldEdit cuboid.
-        // This is the supported route for new plots that are not in the catalogue.
+        // Every vacant lot is a native PlotSquared base plot (or merged group).
+        // There is no separate Metro reserve-lot table or manually selected
+        // block rectangle: resolve the cell directly from PlotSquared.
         try {
-            Region region = currentWorldEditSelection(player);
-            if (!(region instanceof CuboidRegion)) {
-                player.sendMessage("No original plot is under you. Make a WorldEdit cuboid selection around the new plot, then run /metroplot select.");
+            PlotArea area = PlotSquared.get().getPlotAreaManager()
+                    .getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID);
+            if (area == null) {
+                player.sendMessage("PlotSquared has not registered the finite Metropolis plot area. Check the PlotSquared startup log.");
                 return;
             }
-            validateRegion(player.getWorld(), region);
-            SelectedPlot selectedPlot = SelectedPlot.created(player.getWorld(),
-                    region.getMinimumPoint(), region.getMaximumPoint());
+            PlotId standingId = area.getPlotManager().getPlotId(
+                    player.getLocation().getBlockX(),
+                    player.getLocation().getBlockY(),
+                    player.getLocation().getBlockZ());
+            if (standingId == null) {
+                player.sendMessage("You are standing on a PlotSquared road, not a plot. Stand on a grass plot floor to select it.");
+                return;
+            }
+            Plot standing = area.getPlotAbs(standingId);
+            if (standing == null) {
+                player.sendMessage("PlotSquared could not resolve the plot cell under you.");
+                return;
+            }
+            Plot base = standing.getBasePlot(false);
+            if (base == null) base = standing;
+            UUID owner = base.getOwner();
+            if (DBFunc.SERVER.equals(owner)) {
+                player.sendMessage("That PlotSquared plot is reserved for a Metropolis schematic. Stand inside the schematic footprint to select the original asset instead.");
+                return;
+            }
+            if (owner != null && !owner.equals(player.getUniqueId())) {
+                player.sendMessage("That PlotSquared plot is already claimed by another player.");
+                return;
+            }
+
+            Set<CuboidRegion> regions = base.getRegions();
+            if (regions.size() != 1) {
+                player.sendMessage("This PlotSquared merge is not one rectangle. Select a rectangular merged plot before saving it as a schematic.");
+                return;
+            }
+            CuboidRegion plotRegion = regions.iterator().next();
+            int minY = Math.min(PluginConfig.getBuildHeight() + 1, player.getWorld().getMaxHeight() - 2);
+            int maxY = player.getWorld().getMaxHeight() - 2;
+            BlockVector3 min = BlockVector3.at(plotRegion.getMinimumPoint().x(), minY,
+                    plotRegion.getMinimumPoint().z());
+            BlockVector3 max = BlockVector3.at(plotRegion.getMaximumPoint().x(), maxY,
+                    plotRegion.getMaximumPoint().z());
+            SelectedPlot selectedPlot = SelectedPlot.plotSquared(player.getWorld(), min, max, base.getId());
+            validateRegion(player.getWorld(), new CuboidRegion(min, max));
+            setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
             this.selected.put(player.getUniqueId(), selectedPlot);
-            player.sendMessage("Selected a new unincorporated plot ("
-                    + region.getWidth() + "×" + region.getHeight() + "×" + region.getLength() + " blocks).");
-            player.sendMessage("Save it with /metroplot save <name>; a new plot must have a name.");
+
+            player.sendMessage("Selected PlotSquared plot " + base.getId() + " ("
+                    + plotRegion.getWidth() + "×" + plotRegion.getLength() + " blocks; "
+                    + (base.isMerged() ? "merged" : "single cell") + ").");
+            player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
+            player.sendMessage("Build inside the selected region, place cutout marker slabs on its edge, then use /metroplot save <name>.");
         } catch (Exception failure) {
-            player.sendMessage("No plot was selected. Stand inside an original catalogue plot, or make a WorldEdit cuboid selection first. "
-                    + failure.getMessage());
+            player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
+            plugin.getLogger().warning("PlotSquared selection failed for " + player.getName() + ": " + failure);
         }
     }
 
@@ -1250,11 +1286,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         final String sourceName;
         final String schematicFileName;
         final String cacheConfigPath;
+        final PlotId plotId;
         String savedName;
         CutoutScan cutoutScan;
 
         private SelectedPlot(UUID worldId, BlockVector3 min, BlockVector3 max, boolean original,
-                             String sourceName, String schematicFileName, String cacheConfigPath) {
+                             String sourceName, String schematicFileName, String cacheConfigPath,
+                             PlotId plotId) {
             this.worldId = worldId;
             this.min = min;
             this.max = max;
@@ -1262,6 +1300,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             this.sourceName = sourceName;
             this.schematicFileName = schematicFileName;
             this.cacheConfigPath = cacheConfigPath;
+            this.plotId = plotId;
             this.savedName = null;
         }
 
@@ -1270,11 +1309,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             BlockVector3 max = BlockVector3.at(plot.minX + plot.width - 1,
                     plot.minY + plot.height - 1, plot.minZ + plot.length - 1);
             return new SelectedPlot(world.getUID(), min, max, true, plot.sourceName,
-                    plot.schematicFileName, plot.cacheConfigPath);
+                    plot.schematicFileName, plot.cacheConfigPath, null);
         }
 
         static SelectedPlot created(World world, BlockVector3 min, BlockVector3 max) {
-            return new SelectedPlot(world.getUID(), min, max, false, null, null, null);
+            return new SelectedPlot(world.getUID(), min, max, false, null, null, null, null);
+        }
+
+        static SelectedPlot plotSquared(World world, BlockVector3 min, BlockVector3 max, PlotId plotId) {
+            return new SelectedPlot(world.getUID(), min, max, false, null, null, null, plotId);
         }
     }
 
