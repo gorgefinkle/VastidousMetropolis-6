@@ -400,14 +400,9 @@ final class PlotSquaredPlotworld {
         if (world == null) return true;
         PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
         if (area == null) return true;
-        PlotId min = area.getMin();
-        PlotId max = area.getMax();
-        for (int x = min.getX(); x <= max.getX(); x++) {
-            for (int z = min.getY(); z <= max.getY(); z++) {
-                Plot plot = area.getPlotAbs(PlotId.of(x, z));
-                if (plot != null && plot.hasOwner() && !DBFunc.SERVER.equals(plot.getOwnerAbs())) {
-                    return true;
-                }
+        for (Plot plot : area.getPlots()) {
+            if (plot.hasOwner() && !DBFunc.SERVER.equals(plot.getOwnerAbs())) {
+                return true;
             }
         }
         return false;
