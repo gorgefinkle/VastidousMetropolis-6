@@ -162,10 +162,12 @@ must("Material.GRASS_BLOCK" in plotworld_generator
      and "Material.WHITE_CONCRETE" not in plotworld_generator
      and "Material.DIRT" in plotworld_generator
      and "Material.STONE" in plotworld_generator
-     and "new CavePopulator(world.getSeed())" in plotworld_generator
-     and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
-     and "new BedrockFloorPopulator(" in plotworld_generator,
-     "plotworld must generate grass plot pads and stone-brick streets during chunk generation, with dirt/stone strata and normal cave/ore/bedrock populators")
+     and "getDefaultPopulators(World world)" in plotworld_generator
+     and "return List.of();" in plotworld_generator
+     and "new CavePopulator" not in plotworld_generator
+     and "new OrePopulator" not in plotworld_generator
+     and "new BedrockFloorPopulator" not in plotworld_generator,
+     "plotworld must generate grass pads, stone-brick streets and its own solid bedrock/dirt/stone substrate without terrain populators")
 must("buildSurfaceLookup(layout)" in plotworld_generator
      and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator
