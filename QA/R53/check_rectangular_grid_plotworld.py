@@ -203,6 +203,9 @@ must("Math.multiplyExact(chunks, 16)" in plot_command
      and "hasOneChunkStreetClearance" in plot_command
      and "SchematicPlotLayout.GAP_BLOCKS" in plot_command,
      "claim resizing must use whole chunks and preserve the universal 16-block street")
+must("hasPlacedBlocksAboveFloor" in plot_command
+     and "Resize must happen before building" in plot_command,
+     "claim resize must refuse to overwrite any claim with existing construction");
 must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
      "resized claim dimensions must be atomically persisted")
 must("Material.GRASS_BLOCK" in plot_command and "Material.SMOOTH_STONE_SLAB" in plot_command,
