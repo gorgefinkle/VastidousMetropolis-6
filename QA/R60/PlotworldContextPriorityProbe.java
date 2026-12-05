@@ -1,5 +1,6 @@
 import ch.k42.metropolis.commands.PlotworldContextPriority;
 import ch.k42.metropolis.commands.PlotworldCatalogPolicy;
+import ch.k42.metropolis.commands.SchematicPlotLayout;
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.List;
