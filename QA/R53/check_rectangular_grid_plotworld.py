@@ -32,7 +32,7 @@ must("findPlacement(occupied, rowWidth, searchDepth" in layout
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
-must("Math.sqrt((double) paddedArea)" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
+must("Math.sqrt((double) paddedArea)" in layout and "shiftX" in layout and "shiftZ" in layout,
      "plot catalogue must be compacted and centered around both X and Z axes")
 must("new SchematicPlotLayout().pack(requests)" in command,
      "catalogue generator must use centered 2D packing")
@@ -51,21 +51,21 @@ must("processFillerChunk()" in command and "fillerChunkQueue" in command,
 must("processReservedPlot()" in command and "appendUnclaimed(" in command,
      "future-build lots must be physically outlined and indexed")
 
-# The exact requested floor: stone brick top at Metropolis buildHeight, dirt below, stone substrate.
-must("PluginConfig.getBuildHeight()" in generator and "Material.STONE_BRICKS" in generator,
-     "work floor must be stone brick at configured buildHeight")
+# Unused plot surfaces are grass; separator/street columns are painted separately as stone bricks.
+must("PluginConfig.getBuildHeight()" in generator and "Material.GRASS_BLOCK" in generator,
+     "unused plot floor must be grass at configured buildHeight")
 must("Material.DIRT" in generator and "Material.STONE" in generator,
      "work floor must have Metropolis-style dirt and stone strata below")
-must("Material.GRASS_BLOCK" not in generator and "Material.PODZOL" not in generator,
-     "the workspace must not grow a grass/soil surface")
+must("Material.GRASS_BLOCK" in generator,
+     "unclaimed future-build plots must start with grass surfaces")
 must("new CavePopulator(world.getSeed())" in generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
      and "new BedrockFloorPopulator(" in generator,
      "underground ground population must reuse Metropolis cave, ore and bedrock populators")
 
 # Separator floor is smooth stone; plot wrapper is lower smooth-stone slab above the floor.
-must("Material.SMOOTH_STONE" in command and "Material.SMOOTH_STONE_SLAB" in command,
-     "separator and plot border materials must be smooth stone")
+must("Material.STONE_BRICKS" in command and "Material.SMOOTH_STONE_SLAB" in command,
+     "streets must be stone bricks and plot borders must retain smooth-stone slabs")
 must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
      "plot border slab must be lower half")
 must("borderY = PluginConfig.getBuildHeight() + 1" in command,
@@ -192,3 +192,20 @@ must("still scanning cache folders" in command and "runTaskTimer(plugin" in comm
      "slow source inventory must emit recurring progress while it is running")
 
 print("PASS R53: rectangular blank-grid allocations, BUILD/FILLER separation, catalogue order, floor-relative schematic elevation, one-chunk spacing, future plots, stable world name and async progress")
+
+
+# Claim enlargement is limited to whole 16-block chunk increments and may not
+# reduce the street clearance against any other indexed plot.
+plot_index = read("src/main/java/ch/k42/metropolis/commands/PlotworldPlotIndex.java")
+must("resize <north|south|east|west> <chunks>" in plot_command,
+     "plot editing command must expose chunk-count claim resizing")
+must("Math.multiplyExact(chunks, 16)" in plot_command
+     and "hasOneChunkStreetClearance" in plot_command
+     and "SchematicPlotLayout.GAP_BLOCKS" in plot_command,
+     "claim resizing must use whole chunks and preserve the universal 16-block street")
+must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
+     "resized claim dimensions must be atomically persisted")
+must("Material.GRASS_BLOCK" in plot_command and "Material.SMOOTH_STONE_SLAB" in plot_command,
+     "resized unused claim must be repainted grass with its border restored")
+must("setType(Material.STONE_BRICKS, false)" in command,
+     "all non-plot separator/street surfaces must be stone bricks")
