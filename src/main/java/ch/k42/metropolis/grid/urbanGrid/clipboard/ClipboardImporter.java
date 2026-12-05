@@ -650,5 +650,32 @@ public class ClipboardImporter {
       }
 
       if (Files.exists(backup)) deleteDirectory(backup.toFile());
+      removeLegacyTimestampedImportFolders(doneRoot);
+   }
+
+   
+   /**
+    * Remove only the legacy archive names created by the old importer
+    * (import-<millisecond timestamp>). The canonical done/Import directory
+    * has already been published successfully before this cleanup runs.
+    */
+   private static void removeLegacyTimestampedImportFolders(Path doneRoot) {
+      try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(doneRoot)) {
+         for (Path entry : entries) {
+            String name = entry.getFileName().toString();
+            if (!Files.isDirectory(entry) || !name.matches("(?i)^Import-[0-9]+$")) {
+               continue;
+            }
+            try {
+               deleteDirectory(entry.toFile());
+               Minions.i("Removed legacy timestamped completed-import folder: " + entry);
+            } catch (IOException failure) {
+               Minions.w("Could not remove legacy timestamped import folder %s: %s",
+                       entry, failure.toString());
+            }
+         }
+      } catch (IOException failure) {
+         Minions.w("Could not inspect done/ for legacy timestamped import folders: %s", failure.toString());
+      }
    }
 }
