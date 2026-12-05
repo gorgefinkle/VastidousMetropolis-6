@@ -801,18 +801,19 @@ public final class CommandMetro implements CommandExecutor {
             try {
                 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                     try {
-                        com.sk89q.worldedit.extent.clipboard.Clipboard clipboard =
+                        com.sk89q.worldedit.extent.clipboard.Clipboard cachedClipboard =
                                 FileClipboard.getCachedSchematic(entry.file);
-                        if (clipboard == null) {
+                        if (cachedClipboard == null) {
                             ClipboardFormat format = ClipboardFormats.findByFile(entry.file);
                             if (format == null) {
                                 throw new IOException("Unrecognised schematic format: " + entry.file.getName());
                             }
                             try (ClipboardReader reader = format.getReader(new FileInputStream(entry.file))) {
-                                clipboard = reader.read();
+                                cachedClipboard = reader.read();
                             }
-                            FileClipboard.cacheSchematic(entry.file, clipboard);
+                            FileClipboard.cacheSchematic(entry.file, cachedClipboard);
                         }
+                        final com.sk89q.worldedit.extent.clipboard.Clipboard clipboard = cachedClipboard;
                         Region region = clipboard.getRegion();
                         if (region.getWidth() != entry.width || region.getHeight() != entry.height
                                 || region.getLength() != entry.length) {
