@@ -428,14 +428,10 @@ public final class WorldLayout {
       // zoning-time road/parcel contract on every seed, never paint cleanup.
       DoubleFrontageRoads.preventWithPlan(d, this.baseMax + this.blockSlack,
               (wx,wz) -> plannedFixedBoundaryRoadAt(wx,wz), this);
-      // A full countryside/urban rectangle face must not retain an ordinary
-      // frontage street parallel to a completed two-lane highway. The optimizer
-      // may absorb either one redundant street row or (when a complete dry
-      // ZONE strip separates it from the highway) that street plus the strip.
-      // In both cases the highway is immutable and the whole end-connected face
-      // is validated before ownership changes.
-      HighwayFrontageRoads.prevent(d, this.network.snapshot(d.minX - 5, d.minZ - 5,
-              d.maxX + 5, d.maxZ + 5), this.baseMax + this.blockSlack, this.zone);
+      // Preserve the original R53 one-row redundant-frontage optimizer and
+      // its placement in the zoning lifecycle unchanged.
+      HighwayFrontageRoads.prevent(d, this.network.snapshot(d.minX - 2, d.minZ - 2,
+              d.maxX + 2, d.maxZ + 2), this.baseMax + this.blockSlack);
       // A valid urban frontage street must survive countryside dissolution
       // everywhere, not only where the zoning-time boundary repair ran.
       UrbanRuralBoundaryRoads.protectExistingUrbanFrontage(d);
@@ -449,6 +445,14 @@ public final class WorldLayout {
       // represented by a ContextType.FOREST block. Protect its already
       // committed mixed-boundary pieces and reciprocal street corners.
       RuralBoundaryLinks.protect(d,this.zone);
+      // Only after every urban/rural boundary contribution is committed and
+      // protected may a dry ZONE strip be reclaimed into an adjacent district.
+      // This second pass is narrower than the legacy frontage optimizer: it
+      // absorbs only a same-domain, dry ZONE row next to an ordinary street
+      // when a complete, connected two-lane highway is the outer frontage.
+      HighwayFrontageRoads.preventDryGaps(d, this.zone,
+              this.network.snapshot(d.minX - 5, d.minZ - 5, d.maxX + 5, d.maxZ + 5),
+              this.baseMax + this.blockSlack);
       // Commit omitted DRY corners only while the zoning plan still owns
       // rectangle/road layout. DryRemainderOwnership must never claim an
       // otherwise complete accepted wrapper corner as natural woodland.
