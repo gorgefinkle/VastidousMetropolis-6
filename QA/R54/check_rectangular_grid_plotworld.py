@@ -109,7 +109,7 @@ must("minGridChunkX = plan.minChunkX" in command
 
 # Each test uses a fresh server tree, so keep the world identifier stable.
 must('PLOTWORLD_NAME = "plotworld-r54"' in command,
-     "workspace world must use the stable name plotworld")
+     "R54 workspace must use an isolated fresh world name")
 
 # v4 adds explicitly indexable unclaimed plots while keeping v3 read compatibility.
 must('"v4"' in index and '"v3"' in index and '"UNCLAIMED"' in index,
@@ -170,7 +170,7 @@ must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
      "completed plotworld must spawn inside a reserved empty lot")
 must(finish_body.index("Files.writeString") < finish_body.index("teleport(sender, world)"),
      "teleport must occur only after the completed-world marker is written")
-must('PLOTWORLD_NAME = "plotworld"' in command,
+must('PLOTWORLD_NAME = "plotworld-r54"' in command,
      "plotworld name must remain stable across fresh test trees")
 must('!"-f".equalsIgnoreCase(args[1])' in command and "args.length == 2" in command,
      "plotworld command must accept only the optional -f force-teleport flag")
