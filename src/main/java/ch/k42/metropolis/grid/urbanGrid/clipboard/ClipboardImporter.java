@@ -178,6 +178,27 @@ public class ClipboardImporter {
    }
 
    /**
+    * Measures the street-level anchor on the original, pre-rotation schematic.
+    * This value belongs to the asset, not to any directional cache variant.
+    */
+   private int estimateGroundLevelY(Clipboard clipboard) {
+      Region region = clipboard.getRegion();
+      BlockVector3 min = region.getMinimumPoint();
+      int height = region.getHeight();
+      if (height - 2 < 0) {
+         return 1;
+      }
+
+      for (int y = height - 2; y >= 0; y--) {
+         if (!ClipboardBlocks.isAirOrGroundCover(
+                 clipboard.getBlock(min.add(0, y, 0)).getBlockType())) {
+            return y + 1;
+         }
+      }
+      return 1;
+   }
+
+   /**
     * Deletes the target file before saving, if it happens to already
     * exist. The cache folder itself already gets wiped and recreated
     * fresh at the top of rotateAndCacheSchematic(), so under normal
@@ -200,7 +221,7 @@ public class ClipboardImporter {
     * Bump this when what a cache folder CONTAINS changes (the rotation code, the
     * file format, the naming), and every existing cache is rebuilt once.
     */
-   private static final String CACHE_VERSION = "26.2-1";
+   private static final String CACHE_VERSION = "26.2-2";
 
    /**
     * True if {@code cacheFolder} already holds a complete, current import of this
@@ -303,6 +324,13 @@ public class ClipboardImporter {
          File westMirroredFile = new File(cacheFolder, "WEST_M.schem");
 
          Clipboard original = this.loadClipboard(format, schematicFile);
+         // Establish the asset's vertical anchor from the pristine, unrotated
+         // source clipboard exactly once. Every cached rotation and mirrored
+         // variant shares this SchematicConfig value; rotation must never
+         // influence the ground-level estimate.
+         if (config.getGroundLevelY() == 0) {
+            config.setGroundLevelY(this.estimateGroundLevelY(original));
+         }
 
          // rotateY(-90), NOT +90. This was the actual bug behind the whole
          // "flipped/facing wrong way" investigation -- it had nothing to
