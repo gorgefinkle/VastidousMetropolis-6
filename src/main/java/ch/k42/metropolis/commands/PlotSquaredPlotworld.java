@@ -224,7 +224,6 @@ final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
         }
         ensureAugmentedGenerator(world);
-        ensureAugmentedGenerator(world);
         validateArea(area, plan);
         return new AreaHandle(world, area, plan);
     }
@@ -274,6 +273,7 @@ final class PlotSquaredPlotworld {
         if (area == null) {
             throw new IOException("The existing world has no registered PlotSquared area to resume.");
         }
+        ensureAugmentedGenerator(world);
         validateArea(area, plan);
         return new AreaHandle(world, area, plan);
     }
