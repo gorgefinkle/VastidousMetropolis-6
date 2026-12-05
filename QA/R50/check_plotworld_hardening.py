@@ -69,6 +69,7 @@ assert plugin_version in {
     "0.1.69-R52-Placement-Fix",
     "0.1.70-R52-ChunkAligned-FilledPlots",
     "0.1.71-R52-Plotworld-Progress",
+    "0.1.72-R52-LiveForceTeleport",
 }
 expected_final_name = (
     "Metropolis_R50_Plotworld_Hardening_DEV"
@@ -81,6 +82,8 @@ expected_final_name = (
     if plugin_version.startswith("0.1.69-R52")
     else "Metropolis_R52_2_Chunk_Aligned_Filled_Plots_DEV"
     if plugin_version.startswith("0.1.70-R52")
+    else "Metropolis_Plotworld_LiveForceTeleport_DEV"
+    if plugin_version.startswith("0.1.72-R52")
     else "Metropolis_Plotworld_Progress_DEV"
 )
 assert f"<finalName>{expected_final_name}</finalName>" in pom
