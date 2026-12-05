@@ -38,6 +38,34 @@ public final class CutoutMarkerLayout {
         }
     }
 
+    public record BlockPosition(int x, int z) {
+    }
+
+    /**
+     * Expand one saved CONFIG cutout span into the exact edge blocks it
+     * represents in the unrotated source schematic. These are the same
+     * local-side coordinate conventions used by ClipboardParcel.applyCutout.
+     */
+    public static List<BlockPosition> blocks(Side side, int plotX, int plotZ,
+                                             int width, int depth, int startPoint, int length) {
+        if (side == null) throw new IllegalArgumentException("side is required");
+        if (width < 1 || depth < 1) throw new IllegalArgumentException("plot dimensions must be positive");
+        int edgeLength = (side == Side.EAST || side == Side.WEST) ? depth : width;
+        if (startPoint < 1 || length < 1 || startPoint + length - 1 > edgeLength) {
+            throw new IllegalArgumentException("cutout span is outside its schematic edge");
+        }
+        List<BlockPosition> result = new ArrayList<>(length);
+        for (int i = 0; i < length; i++) {
+            switch (side) {
+                case NORTH -> result.add(new BlockPosition(plotX + width - startPoint - i, plotZ - 1));
+                case EAST -> result.add(new BlockPosition(plotX + width, plotZ + depth - startPoint - i));
+                case SOUTH -> result.add(new BlockPosition(plotX + startPoint - 1 + i, plotZ + depth));
+                case WEST -> result.add(new BlockPosition(plotX - 1, plotZ + startPoint - 1 + i));
+            }
+        }
+        return List.copyOf(result);
+    }
+
     /**
      * @param extent edge length in blocks
      * @param markerIndices zero-based indices from the low-coordinate end of the edge
