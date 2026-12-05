@@ -50,9 +50,9 @@ public final class SchematicPlotLayout {
     }
 
     /**
-     * Packs populated builds first, then places empty-lot templates in the
-     * remaining cells. Coordinates are calculated in chunk units throughout;
-     * centering is also performed in whole chunks, never half-block offsets.
+     * Packs populated schematics into district/category groups, then places
+     * unclaimed templates in their own final group. Coordinates are calculated
+     * in chunk units throughout; centering is also performed in whole chunks.
      */
     public List<Slot> pack(List<Request> requests) {
         if (requests == null || requests.isEmpty()) {
