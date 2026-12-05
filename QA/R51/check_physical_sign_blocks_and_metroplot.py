@@ -216,9 +216,10 @@ must('@SerializedName(value = "Clear", alternate = {"clear"})' in schematic_conf
      and "public boolean isClear()" in schematic_config,
      "SchematicConfig must expose the documented Clear boolean")
 must('root.addProperty("Clear", add)' in metroplot
-     and 'root.addProperty("Clear", input.clear)' in metroplot
+     and "boolean existingClear = " in metroplot
+     and 'root.addProperty("Clear", input.clear || existingClear)' in metroplot
      and 'applyClearTag(player, plot, add)' in metroplot,
-     "metroplot tag add/remove must write Clear true/false and new configs must persist it")
+     "metroplot tag add/remove must write Clear true/false and new-config completion must preserve an existing partial-sidecar Clear flag")
 must("beginNewConfigWizard(player, plot, null, true)" in metroplot
      and "input.clear = clear" in metroplot,
      "tag add Clear on a new plot must run the config wizard and retain the tag")
