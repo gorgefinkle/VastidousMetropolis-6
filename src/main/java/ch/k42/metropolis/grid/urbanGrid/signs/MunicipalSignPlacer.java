@@ -260,7 +260,38 @@ public final class MunicipalSignPlacer implements Listener {
         return null;
     }
 
+    /**
+     * Creates a tagged item for manual preview or placement. "street" is accepted
+     * as an alias for the ordinary ROAD sign; "highway" selects the highway model.
+     * The returned item has the same PDC ownership and model metadata as a sign
+     * recovered from the world, so placing it creates a fully managed sign block.
+     */
+    public ItemStack createPreviewItem(String requestedKind) {
+        String normalized = requestedKind == null ? "road" : requestedKind.trim().toLowerCase(Locale.ROOT);
+        SignKind kind = switch (normalized) {
+            case "road", "street" -> SignKind.ROAD;
+            case "highway" -> SignKind.HIGHWAY;
+            default -> throw new IllegalArgumentException("Unknown sign type '" + requestedKind + "' (use road or highway).");
+        };
+        return createCustomItem(kind);
+    }
+
     private ItemStack createCustomItem(Sign sign, SignKind kind) {
+        ItemStack result = createCustomItem(kind);
+        ItemMeta meta = result.getItemMeta();
+        if (meta == null) return result;
+        PersistentDataContainer itemData = meta.getPersistentDataContainer();
+        for (int i = 0; i < 4; i++) {
+            itemData.set(this.frontLineKeys[i], PersistentDataType.STRING,
+                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.FRONT).line(i)));
+            itemData.set(this.backLineKeys[i], PersistentDataType.STRING,
+                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.BACK).line(i)));
+        }
+        result.setItemMeta(meta);
+        return result;
+    }
+
+    private ItemStack createCustomItem(SignKind kind) {
         ItemStack result = new ItemStack(kind.item);
         ItemMeta meta = result.getItemMeta();
         if (meta == null) return result;
@@ -269,12 +300,6 @@ public final class MunicipalSignPlacer implements Listener {
         PersistentDataContainer itemData = meta.getPersistentDataContainer();
         itemData.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
         itemData.set(this.kindKey, PersistentDataType.STRING, kind.id);
-        for (int i = 0; i < 4; i++) {
-            itemData.set(this.frontLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.FRONT).line(i)));
-            itemData.set(this.backLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.BACK).line(i)));
-        }
         result.setItemMeta(meta);
         return result;
     }
