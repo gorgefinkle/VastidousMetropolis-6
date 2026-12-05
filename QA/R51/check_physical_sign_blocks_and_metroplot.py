@@ -36,8 +36,12 @@ must(plugin_version == version and version in {
          "0.1.72-R52-LiveForceTeleport",
          "0.1.73-R53-GridRectangles",
          "0.1.74-GridRectangles-Iteration-2",
+         "R53",
      }, "R52 Maven and plugin.yml versions must match a recognized version")
 expected_final_name = (
+    "Metropolis_R53_DEV"
+    if version == "R53"
+    else
     "Metropolis_R52_Chunked_Plotworld_DEV"
     if version == "0.1.68-R52-Chunked-Plotworld"
     else "Metropolis_R52_1_Plotworld_Placement_Fix_DEV"
