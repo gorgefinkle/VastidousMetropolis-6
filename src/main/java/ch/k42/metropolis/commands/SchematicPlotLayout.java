@@ -29,6 +29,8 @@ public final class SchematicPlotLayout {
     public static final int GROUP_GAP_CHUNKS = 3;
     /** Smaller local separator between variant-family clusters within a column. */
     public static final int VARIANT_GROUP_GAP_CHUNKS = 1;
+    /** Complete one-chunk street/ground margin around the rectangular plan. */
+    public static final int WORLD_MARGIN_CHUNKS = 1;
     public static final int MAX_ROW_WIDTH_BLOCKS = 512;
 
     private int x = BORDER_CHUNK_BLOCKS;
@@ -55,7 +57,17 @@ public final class SchematicPlotLayout {
      * clusters, and each cluster receives bespoke chunk-aligned plots sized
      * to the exact source schematics. Unclaimed templates form a final column.
      */
+    /** Compatibility view for small callers that only need plot placements. */
     public List<Slot> pack(List<Request> requests) {
+        return plan(requests).slots;
+    }
+
+    /**
+     * Produces a complete rectangular world plan first: the side-by-side
+     * major columns, all of their family clusters, and a one-chunk outer
+     * municipal margin. Bespoke asset plots are returned inside those bounds.
+     */
+    public Plan plan(List<Request> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new IllegalArgumentException("At least one plot request is required");
         }
@@ -157,7 +169,13 @@ public final class SchematicPlotLayout {
                     request.width, request.height, request.length,
                     request, request.unclaimed));
         }
-        return List.copyOf(result);
+        int minChunkX = Math.subtractExact(shiftChunksX, WORLD_MARGIN_CHUNKS);
+        int minChunkZ = Math.subtractExact(shiftChunksZ, WORLD_MARGIN_CHUNKS);
+        int maxChunkX = Math.addExact(Math.addExact(shiftChunksX, worldWidthChunks - 1),
+                WORLD_MARGIN_CHUNKS);
+        int maxChunkZ = Math.addExact(Math.addExact(shiftChunksZ, worldDepthChunks - 1),
+                WORLD_MARGIN_CHUNKS);
+        return new Plan(result, minChunkX, maxChunkX, minChunkZ, maxChunkZ);
     }
 
     /**
@@ -399,6 +417,43 @@ public final class SchematicPlotLayout {
             this.chunkZ = chunkZ;
             this.allocationWidth = allocationWidth;
             this.allocationLength = allocationLength;
+        }
+    }
+
+    /** Immutable full rectangular plotworld, including its outer street margin. */
+    public static final class Plan {
+        public final List<Slot> slots;
+        public final int minChunkX;
+        public final int maxChunkX;
+        public final int minChunkZ;
+        public final int maxChunkZ;
+
+        private Plan(List<Slot> slots, int minChunkX, int maxChunkX,
+                     int minChunkZ, int maxChunkZ) {
+            if (slots == null || slots.isEmpty()) {
+                throw new IllegalArgumentException("A plotworld plan must contain at least one slot");
+            }
+            if (minChunkX > maxChunkX || minChunkZ > maxChunkZ) {
+                throw new IllegalArgumentException("Invalid rectangular plotworld bounds");
+            }
+            this.slots = List.copyOf(slots);
+            this.minChunkX = minChunkX;
+            this.maxChunkX = maxChunkX;
+            this.minChunkZ = minChunkZ;
+            this.maxChunkZ = maxChunkZ;
+        }
+
+        public int widthChunks() {
+            return Math.addExact(Math.subtractExact(maxChunkX, minChunkX), 1);
+        }
+
+        public int depthChunks() {
+            return Math.addExact(Math.subtractExact(maxChunkZ, minChunkZ), 1);
+        }
+
+        public boolean containsChunk(int chunkX, int chunkZ) {
+            return chunkX >= minChunkX && chunkX <= maxChunkX
+                    && chunkZ >= minChunkZ && chunkZ <= maxChunkZ;
         }
     }
 
