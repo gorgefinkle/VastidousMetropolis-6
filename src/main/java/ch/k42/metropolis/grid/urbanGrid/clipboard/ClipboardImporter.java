@@ -286,7 +286,19 @@ public class ClipboardImporter {
               ? new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem",
                              "NORTH_M.schem", "EAST_M.schem", "SOUTH_M.schem", "WEST_M.schem"}
               : new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem"};
-      if (isCacheCurrent(cacheFolder, configPath, expected)) {
+
+      // The CONFIG value may still be unset on a later boot even when the
+      // directional cache is current. Measure from the original source before
+      // taking that fast path, never from a cached rotation.
+      boolean cacheCurrent = isCacheCurrent(cacheFolder, configPath, expected);
+      Clipboard original = null;
+      if (config.getGroundLevelY() == 0 || !cacheCurrent) {
+         original = this.loadClipboard(format, schematicFile);
+         if (config.getGroundLevelY() == 0) {
+            config.setGroundLevelY(this.estimateGroundLevelY(original));
+         }
+      }
+      if (cacheCurrent) {
          Minions.d("Cache for '%s' is up to date, skipping it.", schematicFile.getName());
          return true;
       }
@@ -323,15 +335,7 @@ public class ClipboardImporter {
          File southMirroredFile = new File(cacheFolder, "SOUTH_M.schem");
          File westMirroredFile = new File(cacheFolder, "WEST_M.schem");
 
-         Clipboard original = this.loadClipboard(format, schematicFile);
-         // Establish the asset's vertical anchor from the pristine, unrotated
-         // source clipboard exactly once. Every cached rotation and mirrored
-         // variant shares this SchematicConfig value; rotation must never
-         // influence the ground-level estimate.
-         if (config.getGroundLevelY() == 0) {
-            config.setGroundLevelY(this.estimateGroundLevelY(original));
-         }
-
+         // Reuse the pristine source clipboard loaded above for the cache rebuild.
          // rotateY(-90), NOT +90. This was the actual bug behind the whole
          // "flipped/facing wrong way" investigation -- it had nothing to
          // do with the mirror axis at all. A 180-degree turn lands at the
