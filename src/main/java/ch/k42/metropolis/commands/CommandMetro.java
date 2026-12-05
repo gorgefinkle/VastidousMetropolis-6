@@ -56,7 +56,7 @@ import net.kyori.adventure.text.Component;
 
 /** Root for /metro subcommands. The claim workflow is intentionally separate. */
 public final class CommandMetro implements CommandExecutor {
-    public static final String PLOTWORLD_NAME = "plotworld-r54";
+    public static final String PLOTWORLD_NAME = "plotworld-r55";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
     // Deterministic asset order, fixed-size paste atoms, time-bounded tick batches.
@@ -291,7 +291,6 @@ public final class CommandMetro implements CommandExecutor {
         private final Set<UUID> forceTeleportPlayers;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
-        private final List<ReservedEntry> reservedPlots = new ArrayList<>();
         private int minGridChunkX = Integer.MAX_VALUE;
         private int maxGridChunkX = Integer.MIN_VALUE;
         private int minGridChunkZ = Integer.MAX_VALUE;
@@ -305,13 +304,12 @@ public final class CommandMetro implements CommandExecutor {
         private boolean preflightPending;
         private boolean currentClipboardLoadPending;
         private int activeIndex;
-        private int reservedIndex;
-
         private int reservedCount;
         private int processedSlices;
         private boolean layoutPending;
         private long lastProgressReportNanos;
         private World world;
+        private PlotSquaredPlotworld.AreaHandle plotArea;
         private File activeMarker;
         private boolean worldReady;
         private boolean gridReady;
@@ -325,16 +323,12 @@ public final class CommandMetro implements CommandExecutor {
         private List<Long> currentBorderChunks;
         private int currentBorderIndex;
 
-        private ReservedEntry currentReserved;
-        private final Slab lowerBorderSlab;
         private final Slab cutoutMarkerSlab;
 
         private PlotworldBuild(CommandSender sender, List<File> files, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
             this.files = new ArrayList<>(files);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
-            this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
-            this.lowerBorderSlab.setType(Slab.Type.BOTTOM);
             this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.POLISHED_BLACKSTONE_BRICK_SLAB);
             this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
         }
@@ -397,11 +391,6 @@ public final class CommandMetro implements CommandExecutor {
                         processActivePlot();
                         atomsThisTick++;
                         if (currentClipboardLoadPending) break;
-                        continue;
-                    }
-                    if (reservedIndex < reservedPlots.size()) {
-                        processReservedPlot();
-                        atomsThisTick++;
                         continue;
                     }
                     finish();
