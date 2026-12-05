@@ -1,0 +1,55 @@
+name: Metropolis R53 — Negotiated Rectangular Plot Grid
+
+on:
+  push:
+    branches:
+      - fix/r53-absorption-and-plotworld-packing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Maven clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: R47 schematic plotworld source audit
+        run: python3 QA/R47/check_schematic_plotworld.py
+      - name: R50 plotworld hardening source audit
+        run: python3 QA/R50/check_plotworld_hardening.py
+      - name: R51 physical sign and plot-editing source audit
+        run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
+      - name: R53 negotiated rectangular-grid plotworld audit
+        run: python3 QA/R53/check_rectangular_grid_plotworld.py
+      - name: R53 schematic grid and elevation probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+      - name: Assemble versioned source archive
+        run: |
+          zip -qr Metropolis_Plotworld_GridRectangles_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+      - name: Assemble exact two-file development package
+        run: |
+          mkdir -p package
+          cp target/Metropolis_Plotworld_GridRectangles_DEV.jar package/Metropolis_Plotworld_GridRectangles_DEV.jar
+          cp Metropolis_Plotworld_GridRectangles_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_Plotworld_GridRectangles_PACKAGE.zip ./*)
+          unzip -t Metropolis_Plotworld_GridRectangles_PACKAGE.zip
+      - name: Upload R53 rectangular-grid candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_Plotworld_GridRectangles_R53
+          path: |
+            target/Metropolis_Plotworld_GridRectangles_DEV.jar
+            Metropolis_Plotworld_GridRectangles_SOURCE.zip
+            Metropolis_Plotworld_GridRectangles_PACKAGE.zip
+          if-no-files-found: error
+          retention-days: 14
