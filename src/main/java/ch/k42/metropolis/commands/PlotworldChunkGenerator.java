@@ -21,14 +21,15 @@ import org.bukkit.generator.WorldInfo;
 /**
  * Flat municipal work-ground for the schematic catalogue.
  *
- * The immutable packed layout is supplied before the world is created. Each
- * surface column is assigned its final material during chunk generation:
- * reserved plots are green concrete with white centre cross-stripes, while
- * all streets/separators are stone bricks. No later floor repaint is needed.
+ * The complete rectangular plan is supplied before the world is created.
+ * The rectangular municipal ground is generated in full before any schematic
+ * is pasted. Asset plots and future-build plots receive grass; every street,
+ * group buffer and other unused part of the rectangular ground receives stone
+ * bricks. No later floor repaint is needed.
  *
  * Underground caves, ore veins and bedrock use Metropolis's normal populators.
- * Plot borders are not part of the generator: the catalogue placement queue
- * stamps their lower resin-brick slabs one block above the floor.
+ * Resin-brick plot outlines and configured dark cutout markers are stamped
+ * only after the whole ground phase has completed.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -57,6 +58,11 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     public PlotworldChunkGenerator(MetropolisPlugin plugin, List<SchematicPlotLayout.Slot> layout) {
         this.plugin = plugin;
         this.surfaceByChunk = buildSurfaceLookup(layout);
+    }
+
+    /** Preferred path: consume the same explicit full-grid plan as the build queue. */
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) {
+        this(plugin, plan == null ? List.of() : plan.slots);
     }
 
     /**
