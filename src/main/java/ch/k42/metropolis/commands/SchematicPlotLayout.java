@@ -109,9 +109,9 @@ public final class SchematicPlotLayout {
         // PlotSquared's base cell #1 starts at block 0 when the road offsets
         // are -8. IDs are 1-based and the area is finite at [1..width]x[1..depth].
         int minChunkX = Math.floorDiv(-1, 16);
-        int maxChunkX = Math.floorDiv(Math.multiplyExact(width, PLOT_PERIOD_BLOCKS), 16);
+        int maxChunkX = Math.floorDiv(Math.multiplyExact(width, PLOT_PERIOD_BLOCKS) - PLOT_WIDTH_BLOCKS, 16);
         int minChunkZ = Math.floorDiv(-1, 16);
-        int maxChunkZ = Math.floorDiv(Math.multiplyExact(depth, PLOT_PERIOD_BLOCKS), 16);
+        int maxChunkZ = Math.floorDiv(Math.multiplyExact(depth, PLOT_PERIOD_BLOCKS) - PLOT_WIDTH_BLOCKS, 16);
         return new Plan(slots, width, depth, usedCells, Math.toIntExact(totalGridCells - usedCells),
                 minChunkX, maxChunkX, minChunkZ, maxChunkZ);
     }
