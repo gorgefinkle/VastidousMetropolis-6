@@ -151,7 +151,12 @@ final class PlotSquaredPlotworld {
         }
     }
 
-    static AreaHandle create(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) throws IOException {
+    /**
+     * R57 is a fresh-build iteration: it never attaches to or resumes an old
+     * PlotWorld. The operator starts each test with a clean world directory and
+     * no already-registered PlotSquared area. Nothing is deleted automatically.
+     */
+    static void ensureFreshTargetAvailable() throws IOException {
         Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
         if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
             throw new IOException("PlotSquared 7.6.1 is required and must be enabled before Metropolis.");
@@ -159,19 +164,28 @@ final class PlotSquaredPlotworld {
         if (!Bukkit.getPluginManager().isPluginEnabled("WorldEdit")) {
             throw new IOException("WorldEdit is required by PlotSquared and Metropolis.");
         }
+        if (Bukkit.getWorld(CommandMetro.PLOTWORLD_NAME) != null) {
+            throw new IOException("PlotWorld is already loaded. This iteration requires a fresh PlotWorld; stop the server and clear its previous test world and PlotSquared plot data first.");
+        }
+        File worldFolder = new File(Bukkit.getWorldContainer(), CommandMetro.PLOTWORLD_NAME);
+        if (worldFolder.exists()) {
+            throw new IOException("A PlotWorld folder already exists. This iteration requires a fresh PlotWorld; stop the server and clear its previous test world and PlotSquared plot data first.");
+        }
+        PlotArea registered = PlotSquared.get().getPlotAreaManager()
+                .getPlotArea(CommandMetro.PLOTWORLD_NAME, AREA_ID);
+        if (registered != null) {
+            throw new IOException("PlotSquared already has a registered PlotWorld area. Clear the previous test world's PlotSquared data before starting a fresh iteration.");
+        }
+    }
+
+    static AreaHandle create(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) throws IOException {
+        ensureFreshTargetAvailable();
 
         PlotSquared ps = PlotSquared.get();
-        PlotArea area = ps.getPlotAreaManager().getPlotArea(CommandMetro.PLOTWORLD_NAME, AREA_ID);
-        World world = Bukkit.getWorld(CommandMetro.PLOTWORLD_NAME);
+        PlotArea area = null;
+        World world = null;
 
-        if (area == null) {
-            File worldFolder = new File(Bukkit.getWorldContainer(), CommandMetro.PLOTWORLD_NAME);
-            if (world != null || worldFolder.exists()) {
-                // Never retrofit PlotSquared over an unrelated or partial older
-                // Metro world. That could change existing block/claim geometry.
-                throw new IOException("A plotworld folder already exists but its PlotSquared area is missing. It was left untouched; migrate or rename it before creating the Metropolis PlotSquared world.");
-            }
-
+        {
             PlotSquared.platform().setupUtils().updateGenerators(true);
             IndependentPlotGenerator defaultGenerator = PlotSquared.platform().defaultGenerator();
             PlotArea model = defaultGenerator.getNewPlotArea(
@@ -226,56 +240,6 @@ final class PlotSquaredPlotworld {
         if (world == null) world = Bukkit.getWorld(CommandMetro.PLOTWORLD_NAME);
         if (world == null || area == null) {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
-        }
-        ensureAugmentedGenerator(world);
-        validateArea(area, plan);
-        return new AreaHandle(world, area, plan);
-    }
-
-    /**
-     * Reattach an existing Metropolis plotworld after a restart. PlotSquared reads the
-     * persisted PARTIAL area from its worlds configuration; this verifies that
-     * it really reloaded the area instead of letting Metro open a P2-free copy.
-     */
-    static AreaHandle attachExisting(MetropolisPlugin plugin, World world) throws IOException {
-        Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
-        if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
-            throw new IOException("PlotSquared 7.6.1 is required to open the saved Metropolis plotworld.");
-        }
-        if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
-            throw new IOException("The supplied world is not a Metropolis PlotSquared plotworld.");
-        }
-        PlotSquared ps = PlotSquared.get();
-        PlotArea area = ps.getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
-        if (area == null) {
-            ps.loadWorld(world.getName(), null);
-            area = ps.getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
-        }
-        if (area == null) {
-            throw new IOException("PlotSquared did not reload the saved finite PARTIAL area. The world was not opened as a generic Metro world.");
-        }
-        ensureAugmentedGenerator(world);
-        validateArea(area, null);
-        return new AreaHandle(world, area);
-    }
-
-    /**
-     * Resume a Metropolis bootstrap that stopped before it began generating chunks.
-     * The existing PlotSquared area and any already-persisted server plot
-     * records are retained; reservation and merge setup is idempotent.
-     */
-    static AreaHandle resumeExisting(MetropolisPlugin plugin, World world,
-                                     SchematicPlotLayout.Plan plan) throws IOException {
-        Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
-        if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) {
-            throw new IOException("PlotSquared 7.6.1 is required to resume the saved Metropolis plotworld.");
-        }
-        if (world == null || !CommandMetro.PLOTWORLD_NAME.equals(world.getName())) {
-            throw new IOException("The supplied world is not a Metropolis PlotSquared plotworld.");
-        }
-        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
-        if (area == null) {
-            throw new IOException("The existing world has no registered PlotSquared area to resume.");
         }
         ensureAugmentedGenerator(world);
         validateArea(area, plan);
@@ -408,17 +372,6 @@ final class PlotSquaredPlotworld {
      * strong signal that this incomplete world has become user data and must
      * be left untouched by automatic recovery.
      */
-    static boolean hasPlayerOwnedPlots(World world) {
-        if (world == null) return true;
-        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
-        if (area == null) return true;
-        for (Plot plot : area.getPlots()) {
-            if (plot.hasOwner() && !DBFunc.SERVER.equals(plot.getOwnerAbs())) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /**
      * Verify both outer faces of PlotSquared's final base plot after all
