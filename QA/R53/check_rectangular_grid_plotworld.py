@@ -212,3 +212,7 @@ must("Material.GRASS_BLOCK" in plot_command and "Material.SMOOTH_STONE_SLAB" in 
      "resized unused claim must be repainted grass with its border restored")
 must("setType(Material.STONE_BRICKS, false)" in command,
      "all non-plot separator/street surfaces must be stone bricks")
+must("opening the saved partial world" in command
+     and "schematic placement was not restarted" in command
+     and "do not delete the folder" in command,
+     "players must be able to return to an incomplete plotworld without deleting or restarting it")
