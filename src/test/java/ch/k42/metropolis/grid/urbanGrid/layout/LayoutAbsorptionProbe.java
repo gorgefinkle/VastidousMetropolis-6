@@ -21,7 +21,11 @@ public final class LayoutAbsorptionProbe {
         WorldLayout.Domain domain = domain(0, 0, 20, 12);
         WorldLayout.Rect block = new WorldLayout.Rect(2, 3, 8, 7); // 7x5
         fill(domain, block, WorldLayout.BLOCK);
-        fill(domain, new WorldLayout.Rect(9, 3, 10, 7), WorldLayout.ZONE); // 2x5
+        // Mixed remainder: four cells were never assigned by the carve,
+        // while the other six were explicitly closed as dry ZONE.
+        fill(domain, new WorldLayout.Rect(9, 3, 9, 6), WorldLayout.UNCLAIMED);
+        domain.kind[9 - domain.minX][7 - domain.minZ] = (byte) WorldLayout.ZONE;
+        fill(domain, new WorldLayout.Rect(10, 3, 10, 7), WorldLayout.ZONE);
         fill(domain, new WorldLayout.Rect(11, 3, 11, 7), WorldLayout.STREET);
 
         WorldLayout.Rect grown = WorldLayout.growAcrossDryPocket(domain, block, 1, 17, null);
@@ -29,7 +33,7 @@ public final class LayoutAbsorptionProbe {
         require(grown.minX == 2 && grown.maxX == 10 && grown.minZ == 3 && grown.maxZ == 7,
                 "7x5 plus 2x5 must become one legal 9x5 rectangle");
         require(grown.width() == 9 && grown.depth() == 5, "the absorbed shape must remain rectangular");
-        require(domain.kindAt(9, 3) == WorldLayout.ZONE,
+        require(domain.kindAt(9, 3) == WorldLayout.UNCLAIMED,
                 "a proposed growth is transactional; the probe itself must not mutate the domain");
     }
 
@@ -105,8 +109,12 @@ public final class LayoutAbsorptionProbe {
 
     private static void testDryRemaindersBecomeForestButWaterRemainsShore() {
         WorldLayout.Domain domain = domain(0, 0, 12, 8);
+        fill(domain, new WorldLayout.Rect(0, 0, 12, 8), WorldLayout.STREET);
         fill(domain, new WorldLayout.Rect(3, 1, 9, 5), WorldLayout.BLOCK);
-        fill(domain, new WorldLayout.Rect(1, 1, 2, 5), WorldLayout.ZONE); // dry 2x5, touches city
+        // Four unclaimed + six ZONE cells form the mixed dry 2x5 remainder.
+        fill(domain, new WorldLayout.Rect(1, 1, 1, 4), WorldLayout.UNCLAIMED);
+        domain.kind[1][5] = (byte) WorldLayout.ZONE;
+        fill(domain, new WorldLayout.Rect(2, 1, 2, 5), WorldLayout.ZONE);
         domain.kind[10][0] = (byte) WorldLayout.ZONE; // actual shore/water cell
         WorldLayout.Mask water = (x, z) -> x == 10 && z == 0;
         PlannedShoreOwnership.Prepared noAdditionalBank = new PlannedShoreOwnership.Prepared(
