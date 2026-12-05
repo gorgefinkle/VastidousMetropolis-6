@@ -1,0 +1,91 @@
+name: Metropolis R57 — PlotSquared-backed plotworld
+
+on:
+  push:
+    branches:
+      - feature/r57-plotsquared-plotworld
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metropolis-r56-plotsquared-provided-dependency
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Metropolis
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Resolve the standalone PlotSquared 7.6.1 API dependency
+        run: |
+          mvn --batch-mode --no-transfer-progress dependency:tree \
+            -Dincludes=com.intellectualsites.plotsquared:plotsquared-bukkit,com.intellectualsites.plotsquared:plotsquared-core
+          grep -q '<artifactId>plotsquared-bukkit</artifactId>' pom.xml
+          grep -q '<version>${plotsquared.version}</version>' pom.xml
+          grep -q '<plotsquared.version>7.6.1</plotsquared.version>' pom.xml
+          grep -q '<scope>provided</scope>' pom.xml
+
+      - name: Compile and verify Metropolis against PlotSquared 7.6.1
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Verify PlotSquared is not bundled into Metropolis
+        run: |
+          set -euo pipefail
+          test -s target/Metropolis_R57_DEV.jar
+          if jar tf target/Metropolis_R57_DEV.jar | grep -q '^com/plotsquared/'; then
+            echo "PlotSquared classes were incorrectly bundled into Metropolis."
+            exit 1
+          fi
+          unzip -p target/Metropolis_R57_DEV.jar plugin.yml | grep -Eq '^depend:.*PlotSquared'
+          unzip -p target/Metropolis_R57_DEV.jar plugin.yml | grep -Eq '^depend:.*WorldEdit'
+
+      - name: R57 PlotSquared integration source audit
+        run: python3 QA/R57/check_plotsquared_plotworld.py
+
+      - name: PlotSquared cell-layout regression
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+
+      - name: Cutout indicator coordinate regression
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.GridRectanglesIteration2Probe
+
+      - name: Multi-chunk absorption and forest fallback regression
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.LayoutAbsorptionProbe
+
+      - name: Create the versioned Metropolis source archive
+        run: |
+          git archive --format=zip --output=Metropolis_R57_SOURCE.zip HEAD
+          test -s Metropolis_R57_SOURCE.zip
+
+      - name: Create the Metropolis-only plugin package
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          cp target/Metropolis_R57_DEV.jar package/
+          test "$(find package -maxdepth 1 -type f -name '*.jar' | wc -l)" -eq 1
+          (cd package && zip -q ../Metropolis_R57_PACKAGE.zip Metropolis_R57_DEV.jar)
+          test "$(unzip -Z1 Metropolis_R57_PACKAGE.zip | grep -Ec '[.]jar$')" -eq 1
+          unzip -t Metropolis_R57_PACKAGE.zip
+
+      - name: Upload Metropolis package and separate source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R57_DELIVERABLES
+          path: |
+            Metropolis_R57_PACKAGE.zip
+            Metropolis_R57_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 14
