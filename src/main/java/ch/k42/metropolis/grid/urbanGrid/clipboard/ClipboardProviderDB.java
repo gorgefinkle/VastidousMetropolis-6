@@ -16,7 +16,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.NoSuchAlgorithmException;
 import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -239,14 +238,6 @@ public class ClipboardProviderDB implements ClipboardProvider {
          if (binding != null) return binding;
       }
       return null;
-   }
-
-   private static String sourceContentHash(File schematic) {
-      try {
-         return Minions.getMD5Checksum(schematic);
-      } catch (IOException | NoSuchAlgorithmException failure) {
-         throw new IllegalStateException("Could not fingerprint original schematic " + schematic, failure);
-      }
    }
 
    private record ConfigBinding(File file, SchematicConfig config) { }
