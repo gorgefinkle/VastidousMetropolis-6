@@ -82,6 +82,12 @@ public class MetropolisPlugin extends JavaPlugin {
    }
 
    public ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
+      // PlotSquared creates and reloads the schematic workspace through this
+      // registered generator name. Its PARTIAL area then augments these base
+      // chunks with PlotSquared's native grid/floor/road/outline generator.
+      if (ch.k42.metropolis.commands.CommandMetro.PLOTWORLD_NAME.equals(worldName)) {
+         return new ch.k42.metropolis.commands.PlotworldChunkGenerator(this);
+      }
       MetropolisGenerator generator = new MetropolisGenerator(this, worldName, this.clipboardProvider);
       this.generators.add(generator);
       return generator;
