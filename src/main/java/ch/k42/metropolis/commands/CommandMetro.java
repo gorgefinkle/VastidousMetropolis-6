@@ -679,7 +679,7 @@ public final class CommandMetro implements CommandExecutor {
                     + gridTotalChunks + " chunks in the finite PlotSquared area.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("PlotSquared generates the grass floors, stone-brick roads, resin-brick borders, plot geometry, and claim system. Metro only pastes schematics and adds their authored cutout indicators.");
+            sender.sendMessage("PlotSquared generates the green-concrete mix floors, stone-brick roads, smooth-stone slab wrappers, plot geometry, and claim system. Resin-brick slabs are reserved for authored cutout indicators.");
             sender.sendMessage("The complete PlotSquared area is generated before schematic pastes. Vacant plots are normal claimable PlotSquared plots.");
             sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }
@@ -955,8 +955,8 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Overlay a distinct dark slab on every authored CONFIG cutout span.
-         * The normal resin-brick outline remains everywhere else. Ordinary
+         * Overlay a resin-brick slab on every authored CONFIG cutout span.
+         * PlotSquared supplies the smooth-stone perimeter wrapper everywhere else. Ordinary
          * cutouts map to the source NORTH/front edge; LANDMARK configs may
          * additionally define fixed NORTH/EAST/SOUTH/WEST spans.
          */
