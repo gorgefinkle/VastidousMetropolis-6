@@ -122,6 +122,8 @@ public final class SchematicPlotLayoutProbe {
             SchematicPlotLayout.Slot left = packed.get(i);
             require(left.width > 0 && left.length > 0,
                     "block-space plot origins retain positive rectangular footprints");
+            require(Math.floorMod(left.x, 16) == 0 && Math.floorMod(left.z, 16) == 0,
+                    "every packed schematic origin must be aligned to the 16-block chunk grid");
             if (left.unclaimed) emptyCount++;
             minX = Math.min(minX, left.x - 1);
             maxX = Math.max(maxX, left.x + left.width);
@@ -224,6 +226,8 @@ public final class SchematicPlotLayoutProbe {
                 SchematicPlotLayout.Slot a = slots.get(i);
                 require(a.width > 0 && a.length > 0,
                         "stress plot origins remain valid block-space coordinates");
+                require(Math.floorMod(a.x, 16) == 0 && Math.floorMod(a.z, 16) == 0,
+                        "stress schematic origins must remain chunk aligned, seed=" + seed);
                 for (int j = i + 1; j < slots.size(); j++) {
                     SchematicPlotLayout.Slot b = slots.get(j);
                     boolean clearX = (long) a.x + a.width + 18L <= b.x
