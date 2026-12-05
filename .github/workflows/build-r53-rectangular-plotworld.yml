@@ -33,6 +33,8 @@ jobs:
         run: python3 QA/R53/check_rectangular_grid_plotworld.py
       - name: R53 schematic grid and elevation probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+      - name: R53 multi-chunk absorption and forest fallback probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.LayoutAbsorptionProbe
       - name: Assemble versioned source archive
         run: |
           zip -qr Metropolis_Plotworld_GridRectangles_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
