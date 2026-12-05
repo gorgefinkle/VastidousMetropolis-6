@@ -44,6 +44,21 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
+        this(plugin, true);
+    }
+
+    /**
+     * Legacy R52/R55 worlds keep their original full-substrate behavior. They
+     * must never use an R58/R59 mask, because that mask describes a different
+     * finite grid and different asset reservations.
+     */
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, boolean selectiveSubstrate) {
+        if (!selectiveSubstrate) {
+            this.terrainMask = null;
+            this.invalidTerrainMask = false;
+            return;
+        }
+
         PlotworldTerrainMask loaded = null;
         boolean invalid = false;
         File maskFile = new File(plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME);
@@ -51,10 +66,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             loaded = PlotworldTerrainMask.load(maskFile);
             if (loaded == null) {
                 // Compatibility for an older PlotWorld created before R58.
-                // Every new R58 build writes the mask before PlotSquared can
-                // ask Paper to create its first chunk.
                 plugin.getLogger().warning("PlotWorld terrain mask is absent; using legacy full-substrate generation. "
-                        + "A new R58 plotworld build will write the selective mask before world creation.");
+                        + "A new R59 plotworld build writes the selective mask before world creation.");
             } else {
                 plugin.getLogger().info("Loaded PlotWorld terrain mask for "
                         + loaded.widthPlots() + "x" + loaded.depthPlots()
