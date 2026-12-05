@@ -1,0 +1,74 @@
+# Build validation for R61's one-entry-per-schematic PlotWorld catalog.
+name: R61 Java 25 build
+
+on:
+  push:
+    branches:
+      - feature/r61-plotworld-multiconfig-source-pairs
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R61/**"
+      - ".github/workflows/r61-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run PlotWorld source-selection audit
+        run: python3 QA/R61/check_plotworld_context_dedup.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run context-priority runtime probe
+        run: |
+          mkdir -p target/r61-qa
+          javac --release 25 -cp target/classes -d target/r61-qa QA/R61/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r61-qa PlotworldContextPriorityProbe
+
+      - name: Verify versioned JAR
+        run: |
+          test -s target/Metropolis_R61_DEV.jar
+          jar tf target/Metropolis_R61_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldContextPriority.class'
+          jar tf target/Metropolis_R61_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldCatalogPolicy.class'
+          jar tf target/Metropolis_R61_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf target/Metropolis_R61_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf target/Metropolis_R61_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SchematicSource.class'
+
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R61_Source/ HEAD -o target/Metropolis_R61_Source.zip
+          test -s target/Metropolis_R61_Source.zip
+          unzip -t target/Metropolis_R61_Source.zip
+
+      - name: Upload R61 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R61_DEV
+          path: target/Metropolis_R61_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R61 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R61_Source
+          path: target/Metropolis_R61_Source.zip
+          if-no-files-found: error
