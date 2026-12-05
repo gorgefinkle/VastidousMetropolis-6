@@ -632,11 +632,14 @@ public final class PlotSquaredPlotworld {
         }
         int floorY = classic.PLOT_HEIGHT;
         Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
+        Material roadFloor = handle.world.getBlockAt(24, floorY, 8).getType();
         Material internalWall = handle.world.getBlockAt(16, classic.WALL_HEIGHT + 1, 8).getType();
-        boolean validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE;
-        if (!validFloor || internalWall != Material.SMOOTH_STONE_SLAB) {
-            throw new IOException("PlotSquared's augmented generator did not paint the configured grid in chunk 0,0 "
-                    + "(plot floor=" + plotFloor + ", wall=" + internalWall + "). "
+        boolean validPlotFloor = plotFloor == Material.GRASS_BLOCK;
+        boolean validRoadFloor = roadFloor == Material.GREEN_CONCRETE || roadFloor == Material.LIME_CONCRETE;
+        if (!validPlotFloor || !validRoadFloor || internalWall != Material.SMOOTH_STONE_SLAB) {
+            throw new IOException("PlotSquared's augmented generator did not paint the configured grass-plot / concrete-road grid "
+                    + "in chunks 0,0 and 1,0 (plot floor=" + plotFloor + ", road floor=" + roadFloor
+                    + ", wall=" + internalWall + "). "
                     + "The substrate-only world was not accepted and schematic placement will not begin.");
         }
     }
@@ -645,7 +648,7 @@ public final class PlotSquaredPlotworld {
     /**
      * Verify the R58 substrate contract before placement begins:
      * - an ordinary spawn plot has real dirt over stone;
-     * - a road has no substrate underneath its stone-brick surface;
+     * - a road has no substrate underneath its green/lime concrete surface;
      * - a schematic-reserved plot cell has no substrate beneath its P2 floor.
      *
      * Samples are taken from prepared chunks, before internal asset roads are
@@ -665,7 +668,7 @@ public final class PlotSquaredPlotworld {
         Material spawnFloor = handle.world.getBlockAt(spawnX, floorY, spawnZ).getType();
         Material spawnDirt = handle.world.getBlockAt(spawnX, floorY - 1, spawnZ).getType();
         Material spawnStone = handle.world.getBlockAt(spawnX, floorY - 4, spawnZ).getType();
-        if ((spawnFloor != Material.GREEN_CONCRETE && spawnFloor != Material.LIME_CONCRETE)
+        if (spawnFloor != Material.GRASS_BLOCK
                 || spawnDirt != Material.DIRT || spawnStone != Material.STONE) {
             throw new IOException("An ordinary claimable spawn plot does not have its expected P2 floor and real 3D substrate "
                     + "(floor=" + spawnFloor + ", below=" + spawnDirt + ", deeper=" + spawnStone + ").");
@@ -675,8 +678,7 @@ public final class PlotSquaredPlotworld {
         int reservedZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
         Material reservedFloor = handle.world.getBlockAt(reservedX, floorY, reservedZ).getType();
         Material reservedBelow = handle.world.getBlockAt(reservedX, floorY - 1, reservedZ).getType();
-        if ((reservedFloor != Material.GREEN_CONCRETE && reservedFloor != Material.LIME_CONCRETE)
-                || !reservedBelow.isAir()) {
+        if (reservedFloor != Material.GRASS_BLOCK || !reservedBelow.isAir()) {
             throw new IOException("A schematic-reserved plot cell unexpectedly contains substrate or lost its P2 floor "
                     + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
         }
@@ -684,8 +686,9 @@ public final class PlotSquaredPlotworld {
         int roadX = (reservedSlot.plotX - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
         Material roadFloor = handle.world.getBlockAt(roadX, floorY, reservedZ).getType();
         Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, reservedZ).getType();
-        if (roadFloor != Material.STONE_BRICKS || !roadBelow.isAir()) {
-            throw new IOException("A PlotSquared road unexpectedly contains substrate or lost its stone-brick surface "
+        if ((roadFloor != Material.GREEN_CONCRETE && roadFloor != Material.LIME_CONCRETE)
+                || !roadBelow.isAir()) {
+            throw new IOException("A PlotSquared road unexpectedly contains substrate or lost its green/lime concrete surface "
                     + "(road=" + roadFloor + ", below=" + roadBelow + ").");
         }
     }
@@ -757,11 +760,11 @@ public final class PlotSquaredPlotworld {
         area.PLOT_BEDROCK = true;
         area.PLACE_TOP_BLOCK = true;
         area.MAIN_BLOCK = new BlockBucket("minecraft:stone");
-        // Each P2 plot floor is a deterministic-per-column 50/50 mix of
-        // the two green concretes. Streets remain stone brick; perimeter
-        // wrappers are smooth-stone slabs. Resin is reserved for cutout cues.
-        area.TOP_BLOCK = new BlockBucket("50%minecraft:green_concrete,50%minecraft:lime_concrete");
-        area.ROAD_BLOCK = new BlockBucket("minecraft:stone_bricks");
+        // Ordinary plot floors remain grass. The two green concretes belong
+        // to the striped road surface and replace the former stone-brick road.
+        // Perimeter wrappers remain smooth-stone slabs; resin is reserved for cutout cues.
+        area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
+        area.ROAD_BLOCK = new BlockBucket("50%minecraft:green_concrete,50%minecraft:lime_concrete");
         area.WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
