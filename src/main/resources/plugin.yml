@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R61
+version: R62
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R61 PlotSquared workspace with one entry per schematic variant
+description: Metropolis (1927) — R62 PlotSquared workspace and municipal sign preview command
 depend: [PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
@@ -58,6 +58,10 @@ commands:
   port:
     description: Finds planned ocean ports by type
     usage: /port [type] [count] [tp] [debug]
+    permission: metropolis.command
+  metrosign:
+    description: Give a tagged Metropolis road or highway sign for preview and placement
+    usage: /metrosign [road|highway] [player]
     permission: metropolis.command
   repopulate:
     description: runs the Metropolis populate pass again on the chunks around you, to repair bare stone streets, missing buildings or boats
