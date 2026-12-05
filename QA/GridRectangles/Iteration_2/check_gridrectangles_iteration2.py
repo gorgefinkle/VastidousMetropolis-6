@@ -39,7 +39,8 @@ must("buildSurfaceLookup(layout)" in generator
      and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
      "generator must precompute final surface masks from all plot slots")
 must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
-     and "surfaceMaterial == Material.GRASS_BLOCK" in generator
+     and "material == 1" in generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
      and "Material.GREEN_CONCRETE" not in generator
      and "Material.WHITE_CONCRETE" not in generator,
      "plot footprints must get grass and non-plot street cells stone bricks during chunk generation")

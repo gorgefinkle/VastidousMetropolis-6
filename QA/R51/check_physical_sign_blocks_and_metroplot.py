@@ -147,7 +147,8 @@ must("new PlotworldChunkGenerator(plugin, slots)" in plot_command
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
 must("Material.GRASS_BLOCK" in plotworld_generator
      and "Material.STONE_BRICKS" in plotworld_generator
-     and "surfaceMaterial == Material.GRASS_BLOCK" in plotworld_generator
+     and "material == 1" in plotworld_generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in plotworld_generator
      and "Material.GREEN_CONCRETE" not in plotworld_generator
      and "Material.WHITE_CONCRETE" not in plotworld_generator
      and "Material.DIRT" in plotworld_generator

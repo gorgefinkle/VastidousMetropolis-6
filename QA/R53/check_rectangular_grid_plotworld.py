@@ -56,7 +56,8 @@ must("processReservedPlot()" in command and "appendUnclaimed(" in command,
 must("buildSurfaceLookup(layout)" in generator and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
      "plot/street materials must be resolved from all slot footprints before chunk generation")
 must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generator
-     and "surfaceMaterial == Material.GRASS_BLOCK" in generator
+     and "material == 1" in generator
+     and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
      and "Material.GREEN_CONCRETE" not in generator
      and "Material.WHITE_CONCRETE" not in generator,
      "plot footprints must be grass and street cells stone brick from the moment each chunk is generated")
