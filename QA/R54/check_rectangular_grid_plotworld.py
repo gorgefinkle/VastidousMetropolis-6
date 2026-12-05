@@ -55,8 +55,9 @@ must("buildChunkSlices(" in command and "pasteSlice(" in command
      "schematic placement must be sliced to individual destination chunks")
 must("currentSliceIndex++" in command and "currentSlices.size()" in command,
      "the plotworld must process one bounded clipboard slice at a time")
-must("processGridChunk()" in command and "plotworldGridChunkQueue" in command,
-     "the entire rectangular ground must be generated through a bounded chunk queue")
+must("processGridChunk()" in command and "gridTotalChunks" in command
+     and "prepareCompleteGridGeneration()" in command,
+     "the entire rectangular ground must be generated through a streaming chunk cursor")
 must("processReservedPlot()" in command and "appendUnclaimed(" in command,
      "future-build lots must be physically outlined and indexed")
 
@@ -79,7 +80,7 @@ grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
 grid_body = command[grid_start:grid_end]
 must(".setType(" not in grid_body and ".setBlock(" not in grid_body,
      "full-grid pass must not repaint ground after chunk generation")
-must(command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+must(command.index("if (gridProcessedChunks < plotworldGridChunkQueue.size())")
      < command.index("if (activeIndex < activePlots.size())"),
      "every full-grid chunk must be generated before any bespoke schematic is pasted")
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command
@@ -104,7 +105,7 @@ must("minGridChunkX = plan.minChunkX" in command
      and "maxGridChunkX = plan.maxChunkX" in command
      and "minGridChunkZ = plan.minChunkZ" in command
      and "maxGridChunkZ = plan.maxChunkZ" in command
-     and "buildCompleteGridChunkQueue()" in command,
+     and "prepareCompleteGridGeneration()" in command,
      "the build queue must use the explicit complete rectangular plan bounds, not infer a street remainder from individual plots")
 
 # Each test uses a fresh server tree, so keep the world identifier stable.
