@@ -330,6 +330,12 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             if (hasPlacedBlocksAboveFloor(world, selection.min, selection.max)) {
                 throw new IOException("Resize must happen before building; blocks already exist above this plot's grass floor.");
             }
+            // A resize claims the entire pre-existing empty merge for its
+            // player before joining adjacent P2 cells. This is a real P2 claim,
+            // persisted by PlotSquared, not a Metro sidecar permission.
+            for (Plot cell : connected) {
+                if (!cell.hasOwner()) cell.setOwner(player.getUniqueId());
+            }
 
             for (int step = 0; step < cells; step++) {
                 int edgeX = switch (direction) {
