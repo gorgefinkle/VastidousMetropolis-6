@@ -494,7 +494,8 @@ public class ClipboardImporter {
                  + "Convert them (WorldEdit: //schem load, then //schem save sponge) or the city will have no buildings.", legacyFiles);
       }
       if (length == 0) {
-         Minions.w("No .schem files found under plugins/Metropolis/import: nothing will be built from schematics.");
+         Minions.w("No .schem files found under plugins/Metropolis/import: the completed done/Import snapshot was left unchanged.");
+         return;
       }
 
       for (int i = 0; i < length; i++) {
@@ -532,9 +533,10 @@ public class ClipboardImporter {
       }
 
       try {
-         moveDirectoryToDirectory(new File("plugins/Metropolis/import"), new File("plugins/Metropolis/done"));
+         copyDirectoryToCanonicalCompletedImport(schematicsFolder);
+         Minions.i("Copied the finished import to plugins/Metropolis/done/Import. The active import/ source remains untouched; no timestamped folders are created.");
       } catch (IOException e) {
-         Minions.w("Could not move plugins/Metropolis/import to plugins/Metropolis/done (%s). This is harmless: unchanged schematics are skipped on the next start. On Windows it usually means something (antivirus, Explorer, an indexer) has a file in that folder open.", e.toString());
+         Minions.w("Could not replace plugins/Metropolis/done/Import with the completed import (%s). The previous completed snapshot was preserved where possible.", e.toString());
       }
    }
 
@@ -562,20 +564,91 @@ public class ClipboardImporter {
    }
 
    /**
-    * Moves `source` INTO `destinationParent` (creating it if needed) --
-    * what FileUtils.moveDirectoryToDirectory(src, dest, true) did. Like it,
-    * fails with an IOException if the destination already exists.
+    * Publish one completed source snapshot at plugins/Metropolis/done/Import.
+    *
+    * Copy into a fixed staging directory first, then replace the prior
+    * canonical snapshot only after the copy has completed. The source import/
+    * folder is deliberately retained. The two fixed staging/backup names are
+    * outside done/, so done/ never accumulates timestamped or alternate
+    * completed-import folders.
     */
-   private static void moveDirectoryToDirectory(File source, File destinationParent) throws IOException {
-      Files.createDirectories(destinationParent.toPath());
-      Path target = destinationParent.toPath().resolve(source.getName());
-      if (Files.exists(target)) {
-         // A "done/import" from an earlier run is still there. Failing here
-         // (as commons-io did) left the import folder in place, and the plugin
-         // then re-imported every schematic on EVERY start -- over two minutes
-         // each time. Keep the old one under a different name instead.
-         target = destinationParent.toPath().resolve(source.getName() + "-" + System.currentTimeMillis());
+   private static void copyDirectoryToCanonicalCompletedImport(File source) throws IOException {
+      if (source == null || !source.isDirectory()) {
+         throw new IOException("The active plugins/Metropolis/import folder is missing.");
       }
-      Files.move(source.toPath(), target);
+
+      Path pluginRoot = Path.of("plugins/Metropolis");
+      Path doneRoot = pluginRoot.resolve("done");
+      Path destination = doneRoot.resolve("Import");
+      Path staging = pluginRoot.resolve(".done-import-staging");
+      Path backup = pluginRoot.resolve(".done-import-previous");
+
+      Files.createDirectories(doneRoot);
+
+      // Recover a prior interrupted replacement before starting a new one.
+      if (!Files.exists(destination) && Files.exists(backup)) {
+         Files.move(backup, destination);
+      } else if (Files.exists(backup)) {
+         deleteDirectory(backup.toFile());
+      }
+      if (Files.exists(staging)) deleteDirectory(staging.toFile());
+
+      Path sourcePath = source.toPath();
+      Files.walkFileTree(sourcePath, new SimpleFileVisitor<Path>() {
+         @Override
+         public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+            Path relative = sourcePath.relativize(directory);
+            Files.createDirectories(staging.resolve(relative));
+            return FileVisitResult.CONTINUE;
+         }
+
+         @Override
+         public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+            Path relative = sourcePath.relativize(file);
+            Path target = staging.resolve(relative);
+            Path parent = target.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Files.copy(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+            return FileVisitResult.CONTINUE;
+         }
+      });
+
+      // Verify the staged copy has the same relative file inventory before
+      // exposing it as the completed snapshot.
+      long sourceFiles;
+      long stagedFiles;
+      try (var sourceWalk = Files.walk(sourcePath);
+           var stagedWalk = Files.walk(staging)) {
+         sourceFiles = sourceWalk.filter(Files::isRegularFile).count();
+         stagedFiles = stagedWalk.filter(Files::isRegularFile).count();
+      }
+      if (sourceFiles != stagedFiles || sourceFiles == 0L) {
+         deleteDirectory(staging.toFile());
+         throw new IOException("The completed import copy is incomplete: source files="
+                 + sourceFiles + ", copied files=" + stagedFiles);
+      }
+
+      if (Files.exists(backup)) deleteDirectory(backup.toFile());
+      boolean movedOldSnapshot = false;
+      if (Files.exists(destination)) {
+         Files.move(destination, backup);
+         movedOldSnapshot = true;
+      }
+
+      try {
+         Files.move(staging, destination);
+      } catch (IOException publishFailure) {
+         if (movedOldSnapshot && !Files.exists(destination) && Files.exists(backup)) {
+            try {
+               Files.move(backup, destination);
+            } catch (IOException restoreFailure) {
+               publishFailure.addSuppressed(restoreFailure);
+            }
+         }
+         throw publishFailure;
+      }
+
+      if (Files.exists(backup)) deleteDirectory(backup.toFile());
    }
 }
