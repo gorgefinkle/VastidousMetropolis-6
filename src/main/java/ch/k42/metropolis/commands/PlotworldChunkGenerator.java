@@ -25,7 +25,7 @@ import org.bukkit.generator.WorldInfo;
  *
  * Underground caves, ore veins and bedrock use Metropolis's normal populators.
  * Plot borders are not part of the generator: the catalogue placement queue
- * stamps their lower smooth-stone slabs one block above the floor.
+ * stamps their lower resin-brick slabs one block above the floor.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
