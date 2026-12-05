@@ -174,7 +174,7 @@ must("ultimateFallbackForest" in urban_grid and "ContextType.FOREST" in urban_gr
      and "TerrainFallbackParcel" not in urban_grid[urban_grid.index("private void placeGroundFallback"):urban_grid.index("private boolean touchesLane", urban_grid.index("private void placeGroundFallback"))],
      "last-resort unowned dry ground must receive a FOREST parcel, not a filler fallback or null")
 must("fillWidth = Math.max" in layout and "Math.sqrt((double) combinedArea)" in layout
-     and "findPlacement(occupied, rowWidth, activeMaxZ" in layout,
+     and "expandedPacker.place(allocationWidth, allocationLength)" in layout,
      "empty lots must fill internal vacancies before using a compact two-dimensional expansion")
 must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in command,
      "the reserved-lot pool must be large enough to fill free areas without cycling only the largest sizes")
