@@ -146,8 +146,8 @@ must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
      and "pasteSlice(" in plot_command
      and "currentSliceIndex++" in plot_command,
      "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
-must("processGridChunk()" in plot_command and "plotworldGridChunkQueue" in plot_command
-     and "buildCompleteGridChunkQueue()" in plot_command,
+must("processGridChunk()" in plot_command and "gridTotalChunks" in plot_command
+     and "prepareCompleteGridGeneration()" in plot_command,
      "the complete rectangular municipal ground must be generated through the bounded queue before schematic placement")
 must("new PlotworldChunkGenerator(plugin, plan)" in plot_command
      and "new SchematicPlotLayout().plan(requests)" in plot_command
@@ -175,7 +175,7 @@ grid_start = plot_command.index("private void processGridChunk()")
 grid_end = plot_command.index("private List<int[]> reservationShapes()", grid_start)
 must(".setType(" not in plot_command[grid_start:grid_end]
      and ".setBlock(" not in plot_command[grid_start:grid_end]
-     and plot_command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+     and plot_command.index("if (gridProcessedChunks < gridTotalChunks)")
          < plot_command.index("if (activeIndex < activePlots.size())"),
      "the full ground queue must not repaint and must finish before asset pastes")
 must(".metropolis-plot-index-v3.tsv" in plot_index
