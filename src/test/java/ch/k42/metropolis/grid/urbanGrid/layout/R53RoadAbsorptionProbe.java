@@ -286,6 +286,10 @@ public final class R53RoadAbsorptionProbe {
                             + " laneB=" + pb + "/" + ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(pb));
                 }
             }
+            if (block.minX == -35 && block.maxX == -30
+                    && block.minZ == -197 && block.maxZ == -190) {
+                printBlockSouthEdge(domain, water, block);
+            }
             if (zOverlap && eastGap >= 0 && eastGap <= 3) {
                 System.out.println("  east-face offsets from block edge:");
                 for (int dist = 1; dist <= 4; dist++) {
@@ -297,6 +301,40 @@ public final class R53RoadAbsorptionProbe {
                     System.out.println(line);
                 }
             }
+        }
+    }
+
+
+    private static void printBlockSouthEdge(WorldLayout.Domain d, WaterField water, WorldLayout.Rect block) {
+        System.out.println("BLOCK_EDGE_DETAIL rect=" + block + " context=" + d.contexts.get(block)
+                + " domainMaxZ=" + d.maxZ);
+        int x0 = block.minX - 2, x1 = block.maxX + 5;
+        int z0 = block.maxZ - 2, z1 = block.maxZ + 2;
+        for (int z = z0; z <= z1; z++) {
+            StringBuilder row = new StringBuilder("  z=").append(z).append(" ");
+            for (int x = x0; x <= x1; x++) {
+                int k=d.kindAt(x,z);
+                boolean owned=x>=d.minX&&x<=d.maxX&&z>=d.minZ&&z<=d.maxZ
+                        && d.owned[x-d.minX][z-d.minZ];
+                row.append(kindGlyph(k)).append(owned ? 'o' : '-').append(' ');
+            }
+            System.out.println(row);
+        }
+        int z=block.maxZ;
+        for(int x=block.minX-1;x<=block.maxX+4;x++) {
+            long k=((long)x<<32)^(z&0xffffffffL);
+            int kind=d.kindAt(x,z);
+            int ix=x-d.minX, iz=z-d.minZ;
+            boolean fixed=ix>=0&&ix<d.kind.length&&iz>=0&&iz<d.kind[0].length
+                    && d.fixedRoadBeforeCarve!=null&&d.fixedRoadBeforeCarve[ix][iz];
+            boolean shore=ix>=0&&ix<d.kind.length&&iz>=0&&iz<d.kind[0].length
+                    && d.shoreRoad!=null&&d.shoreRoad[ix][iz];
+            System.out.println("  EDGE_CELL x="+x+" z="+z+" kind="+kind+" water="+water.at(x,z)
+                    +" fixed="+fixed+" urban="+d.urbanBoundaryRoads.contains(k)
+                    +" rural="+d.ruralBoundaryRoads.contains(k)
+                    +" provisional="+d.provisionalRecoveredFrameRoads.contains(k)
+                    +" shore="+shore+" highway="+(x>=block.maxX+1&&x<=block.maxX+2
+                       ? HighwayNetwork.pieceFor(HighwayNetworks.forSeed(4199295574049237295L),x,z):null));
         }
     }
 
