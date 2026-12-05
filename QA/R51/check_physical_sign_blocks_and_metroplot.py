@@ -136,24 +136,25 @@ must("ForwardExtentCopy copy = new ForwardExtentCopy" in plot_command
      and "pasteSlice(" in plot_command
      and "currentSliceIndex++" in plot_command,
      "plotworld must use bounded one-chunk clipboard slices, not whole-schematic pastes")
-must("processFillerChunk()" in plot_command and "Material.SMOOTH_STONE" in plot_command
+must("processFillerChunk()" in plot_command and "Material.STONE_BRICKS" in plot_command
      and "registerFloorFootprint(slot)" in plot_command,
-     "unoccupied separator/common floor columns must be filled with smooth stone through a chunk queue")
+     "unoccupied separator/common floor columns must be filled with stone bricks through a chunk queue")
 must("new PlotworldChunkGenerator(plugin)" in plot_command
      and "PluginConfig.getBuildHeight() + 2 - groundLevel" in plot_command,
      "plotworld must use the configured Metropolis ground height and its normal underground generator")
 plotworld_generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-must("Material.STONE_BRICKS" in plotworld_generator
+must("Material.GRASS_BLOCK" in plotworld_generator
      and "Material.DIRT" in plotworld_generator
      and "Material.STONE" in plotworld_generator
      and "new CavePopulator(world.getSeed())" in plotworld_generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in plotworld_generator
      and "new BedrockFloorPopulator(" in plotworld_generator,
-     "plotworld must have a stone-brick work floor, dirt/stone strata and Metropolis cave/ore/bedrock populators")
-must("Material.GRASS_BLOCK" not in plotworld_generator
+     "plotworld must have grass plot pads, dirt/stone strata and Metropolis cave/ore/bedrock populators")
+must("Material.STONE_BRICKS" not in plotworld_generator
+     and "Material.GRASS_BLOCK" in plotworld_generator
      and "ForestGenerator" not in plotworld_generator
      and "WildDecor" not in plotworld_generator,
-     "plotworld must not add a grass surface or wilderness vegetation")
+     "plotworld generator provides grass pads only; street cells are painted separately without wilderness vegetation")
 must(".metropolis-plot-index-v3.tsv" in plot_index
      and "schematicFileName" in plot_index and "cacheConfigPath" in plot_index
      and '"v4"' in plot_index and '"UNCLAIMED"' in plot_index
