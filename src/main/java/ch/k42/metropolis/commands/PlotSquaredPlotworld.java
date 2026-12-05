@@ -3,6 +3,8 @@ package ch.k42.metropolis.commands;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import ch.k42.metropolis.plugin.PluginConfig;
 import com.plotsquared.core.PlotSquared;
+import com.plotsquared.bukkit.generator.BukkitPlotGenerator;
+import org.bukkit.generator.ChunkGenerator;
 import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.generator.ClassicPlotWorld;
 import com.plotsquared.core.generator.IndependentPlotGenerator;
@@ -44,6 +46,18 @@ final class PlotSquaredPlotworld {
     static final int ROAD_OFFSET = -8; // P2's first plot floor begins at block 0
 
     private PlotSquaredPlotworld() { }
+
+    /**
+     * PlotSquared wraps the Bukkit generator supplied by Metropolis in a
+     * BukkitPlotGenerator during world initialization. Treat that wrapper as
+     * our generator only when its underlying platform generator is the R55
+     * substrate provider; a generic P2 generator must never be mistaken for it.
+     */
+    static boolean isMetropolisPlotworldGenerator(ChunkGenerator generator) {
+        if (generator instanceof PlotworldChunkGenerator) return true;
+        return generator instanceof BukkitPlotGenerator wrapper
+                && wrapper.getPlatformGenerator() instanceof PlotworldChunkGenerator;
+    }
 
     static AreaHandle create(MetropolisPlugin plugin, SchematicPlotLayout.Plan plan) throws IOException {
         Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
