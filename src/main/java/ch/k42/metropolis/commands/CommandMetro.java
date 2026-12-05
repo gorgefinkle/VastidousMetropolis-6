@@ -106,7 +106,7 @@ public final class CommandMetro implements CommandExecutor {
             return;
         }
         pendingForceTeleportPlayers.add(player.getUniqueId());
-        player.sendMessage("Plotworld: -f request queued. You will be teleported as soon as the plotworld and safe spawn are ready; placement can continue afterward.");
+        player.sendMessage("Plotworld: -f request queued. You will be teleported when the schematic footprints and safe-spawn plot are prepared; the remaining grid generates on demand.");
     }
 
     private void startPlotworld(CommandSender sender, boolean forceTeleport) {
@@ -246,13 +246,8 @@ public final class CommandMetro implements CommandExecutor {
         private final Set<UUID> forceTeleportPlayers;
         private final List<PlotEntry> prepared = new ArrayList<>();
         private final List<PlotEntry> activePlots = new ArrayList<>();
-        private int minGridChunkX = Integer.MAX_VALUE;
-        private int maxGridChunkX = Integer.MIN_VALUE;
-        private int minGridChunkZ = Integer.MAX_VALUE;
-        private int maxGridChunkZ = Integer.MIN_VALUE;
-        private int nextGridChunkX;
-        private int nextGridChunkZ;
-        private long gridProcessedChunks;
+        private List<Long> requiredPreparationChunks = List.of();
+        private int preparationChunkIndex;
         private long gridTotalChunks;
 
         private volatile int prepareIndex;
@@ -293,7 +288,7 @@ public final class CommandMetro implements CommandExecutor {
         private void requestForceTeleport(Player player) {
             forceTeleportPlayers.add(player.getUniqueId());
             if (gridReady && world != null) {
-                player.sendMessage("Plotworld: -f accepted; teleporting now while PlotSquared grid and asset placement continue.");
+                player.sendMessage("Plotworld: -f accepted; teleporting now while schematic placement continues and remaining chunks generate on demand.");
                 teleport(player, world);
                 forceTeleportPlayers.remove(player.getUniqueId());
             } else {
@@ -307,7 +302,7 @@ public final class CommandMetro implements CommandExecutor {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null) continue;
                 if (player.getWorld() != world) {
-                    player.sendMessage("Plotworld: teleporting now while schematic placement continues.");
+                    player.sendMessage("Plotworld: asset footprints and safe spawn are ready; teleporting while schematic placement continues.");
                     teleport(player, world);
                 }
                 forceTeleportPlayers.remove(playerId);
@@ -337,9 +332,10 @@ public final class CommandMetro implements CommandExecutor {
                 int atomsThisTick = 0;
                 while (atomsThisTick < MAX_PLOTWORLD_ATOMS_PER_TICK
                         && (atomsThisTick == 0 || System.nanoTime() < deadline)) {
-                    // Generate the complete PlotSquared area before any schematic
-                    // is pasted into its merged asset plots.
-                    if (gridProcessedChunks < gridTotalChunks) {
+                    // The complete PlotSquared grid and asset merges already
+                    // exist. Prepare only chunks needed for asset placement,
+                    // full floor margins, the safe spawn and integrity checks.
+                    if (preparationChunkIndex < requiredPreparationChunks.size()) {
                         processGridChunk();
                         atomsThisTick++;
                         continue;
@@ -395,9 +391,10 @@ public final class CommandMetro implements CommandExecutor {
                 } else {
                     stage = "preparing layout";
                 }
-            } else if (gridProcessedChunks < gridTotalChunks) {
-                stage = "generating complete rectangular plotworld ground "
-                        + gridProcessedChunks + "/" + gridTotalChunks;
+            } else if (preparationChunkIndex < requiredPreparationChunks.size()) {
+                stage = "preparing schematic/spawn support chunks "
+                        + preparationChunkIndex + "/" + requiredPreparationChunks.size()
+                        + " (" + gridTotalChunks + " finite-area chunks total; ordinary plots and roads remain on-demand)";
             } else if (mergeCleanupIndex < activePlots.size()) {
                 stage = "removing PlotSquared road strips inside merged asset plots "
                         + mergeCleanupIndex + "/" + activePlots.size();
@@ -566,12 +563,8 @@ public final class CommandMetro implements CommandExecutor {
             world = plotArea.world;
             if (world == null) throw new IOException("PlotSquared created no Bukkit world.");
 
-            minGridChunkX = plotArea.minChunkX;
-            maxGridChunkX = plotArea.maxChunkX;
-            minGridChunkZ = plotArea.minChunkZ;
-            maxGridChunkZ = plotArea.maxChunkZ;
             reservedCount = plan.unclaimedPlotCells;
-            prepareCompleteGridGeneration();
+            prepareRequiredPreparationChunks();
 
             configureWorld(world);
             world.setSpawnLocation(plotArea.spawnLocation(PluginConfig.getBuildHeight()));
@@ -584,35 +577,45 @@ public final class CommandMetro implements CommandExecutor {
 
             String message = "Building " + PLOTWORLD_NAME + " with PlotSquared 7.6.1: "
                     + plan.widthPlots + "×" + plan.depthPlots + " base plots; "
-                    + activePlots.size() + " server-reserved schematic plots; "
+                    + activePlots.size() + " server-reserved schematic footprints; "
                     + reservedCount + " ordinary claimable plots; "
-                    + gridTotalChunks + " chunks in the finite PlotSquared area.";
+                    + gridTotalChunks + " chunks in the finite PlotSquared area; "
+                    + requiredPreparationChunks.size() + " asset/spawn/support chunks will be prepared up front.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("PlotSquared generates the green-concrete mix floors, stone-brick roads, smooth-stone slab wrappers, plot geometry, and claim system. Resin-brick slabs are reserved for authored cutout indicators.");
-            sender.sendMessage("The complete PlotSquared area is generated before schematic pastes. Vacant plots are normal claimable PlotSquared plots.");
+            sender.sendMessage("PlotSquared retains the 50:50 green/lime plot-floor mix, stone-brick roads, smooth-stone slab outer wrappers, plot geometry, persistent merges and claims. Resin-brick slabs remain exclusive to authored cutout indicators.");
+            sender.sendMessage("The complete PlotSquared grid and all asset merges are registered before generation. Only schematic footprints, their full floor margins, the spawn plot and boundary-verification chunks are prepared now; ordinary plots and roads generate normally on demand.");
             sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }
 
-        private void prepareCompleteGridGeneration() {
-            if (minGridChunkX > maxGridChunkX || minGridChunkZ > maxGridChunkZ) {
-                throw new IllegalStateException("The rectangular plotworld grid has invalid chunk bounds.");
-            }
-            long width = (long) maxGridChunkX - minGridChunkX + 1L;
-            long depth = (long) maxGridChunkZ - minGridChunkZ + 1L;
+        /**
+         * Count the complete finite PlotSquared rectangle for diagnostics, but
+         * queue only chunks needed for the asset workspace and safe spawn.
+         * Plot registration and all asset merging are complete before this
+         * method runs. All other ordinary plots and roads stay on-demand.
+         */
+        private void prepareRequiredPreparationChunks() throws IOException {
+            long width = (long) plotArea.maxChunkX - plotArea.minChunkX + 1L;
+            long depth = (long) plotArea.maxChunkZ - plotArea.minChunkZ + 1L;
             if (width < 1L || depth < 1L) {
-                throw new IllegalStateException("The rectangular plotworld grid dimensions are invalid.");
+                throw new IOException("The finite PlotSquared area has invalid chunk bounds.");
             }
             gridTotalChunks = Math.multiplyExact(width, depth);
-            gridProcessedChunks = 0L;
-            nextGridChunkX = minGridChunkX;
-            nextGridChunkZ = minGridChunkZ;
+            List<SchematicPlotLayout.Slot> slots = activePlots.stream()
+                    .map(entry -> entry.slot)
+                    .toList();
+            requiredPreparationChunks = PlotSquaredPlotworld.requiredPreparationChunks(plotArea, slots);
+            if (requiredPreparationChunks.isEmpty()) {
+                throw new IOException("PlotSquared returned no chunks for the asset and spawn preparation queue.");
+            }
+            preparationChunkIndex = 0;
         }
 
-        /** Generate one coordinate in the PlotSquared finite area; its populator supplies plot surfaces. */
+        /** Generate one required asset/spawn/support chunk; all other chunks stay on-demand. */
         private void processGridChunk() throws IOException {
-            int chunkX = nextGridChunkX;
-            int chunkZ = nextGridChunkZ;
+            long key = requiredPreparationChunks.get(preparationChunkIndex);
+            int chunkX = (int) (key >> 32);
+            int chunkZ = (int) key;
             boolean chunkAlreadyGenerated = world.isChunkGenerated(chunkX, chunkZ);
             org.bukkit.Chunk generatedChunk = world.getChunkAt(chunkX, chunkZ);
             if (chunkAlreadyGenerated) {
@@ -621,8 +624,7 @@ public final class CommandMetro implements CommandExecutor {
                 PlotSquaredPlotworld.augmentPreviouslyGeneratedChunk(plotArea, generatedChunk);
             }
             // Chunk 0,0 contains the centre of PlotSquared's first base plot.
-            // Inspect its floor and boundary after normal Bukkit population;
-            // if the P2 hook did not run, stop before a single asset is pasted.
+            // Verify the native P2 pattern before any schematic paste.
             if (!plotSquaredGenerationVerified && chunkX == 0 && chunkZ == 0) {
                 PlotSquaredPlotworld.verifyAugmentedChunk(plotArea);
                 plotSquaredGenerationVerified = true;
@@ -630,23 +632,18 @@ public final class CommandMetro implements CommandExecutor {
                 sender.sendMessage(verified);
                 plugin.getLogger().info(verified);
             }
-            gridProcessedChunks++;
+            preparationChunkIndex++;
 
-            if (nextGridChunkX < maxGridChunkX) {
-                nextGridChunkX++;
-            } else {
-                nextGridChunkX = minGridChunkX;
-                if (nextGridChunkZ < maxGridChunkZ) nextGridChunkZ++;
-            }
-
-            if (gridProcessedChunks % 128L == 0L || gridProcessedChunks == gridTotalChunks) {
-                String progress = "Complete plotworld ground generated: "
-                        + gridProcessedChunks + "/" + gridTotalChunks + " chunks.";
+            if (preparationChunkIndex % 128 == 0
+                    || preparationChunkIndex == requiredPreparationChunks.size()) {
+                String progress = "PlotSquared asset/spawn support chunks prepared: "
+                        + preparationChunkIndex + "/" + requiredPreparationChunks.size()
+                        + " (ordinary plot and road chunks remain on-demand).";
                 sender.sendMessage(progress);
                 plugin.getLogger().info(progress);
             }
-            if (gridProcessedChunks == gridTotalChunks) {
-                String ready = "PlotSquared base grid generated. Removing internal roads from merged asset footprints before placement.";
+            if (preparationChunkIndex == requiredPreparationChunks.size()) {
+                String ready = "All required schematic footprints, full floor margins, spawn and boundary-verification chunks are generated. Removing internal roads from merged asset footprints.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
             }
@@ -665,7 +662,7 @@ public final class CommandMetro implements CommandExecutor {
             if (!gridReady && mergeCleanupIndex == activePlots.size()) {
                 PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea);
                 gridReady = true;
-                String ready = "PlotSquared grid, merged asset floors and outer smooth-stone wrappers are verified. Beginning schematic placement.";
+                String ready = "PlotSquared asset footprints, full floor margins, safe spawn and outer smooth-stone wrappers are verified. Beginning schematic placement; remaining claimable plots and roads generate on demand.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
                 teleportForceRequestedPlayers();
