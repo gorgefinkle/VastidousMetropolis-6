@@ -22,15 +22,18 @@ layout_probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayou
 pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 
-must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
-     and "thenComparingInt(r -> r.catalogueOrder)" in layout,
-     "layout ordering must be type, primary context, then original catalogue iteration")
+must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
+     and "thenComparingInt(r -> r.catalogueOrder)" in layout
+     and "variantFamilyKey(request)" in layout,
+     "layout ordering must group BUILD by district, cluster CONFIG variants, and preserve catalogue order")
 must("List<List<Request>> groups" in layout
-     and "groupOffsetZ = Math.addExact(groupOffsetZ, usedDepth)" in layout,
-     "each type/context family must be packed in its own separate contiguous physical band")
-must("assertContextBands(packed, activeCount" in layout_probe
-     and "assertContextBands(slots, expected.size()" in layout_probe,
-     "layout probes must verify physical context-band separation, not only sorted request order")
+     and "GROUP_GAP_CHUNKS = 3" in layout
+     and "VARIANT_GROUP_GAP_CHUNKS = 1" in layout,
+     "district/category groups and their variant families must occupy separate chunk-aligned bands")
+must("assertMajorGroupBands(packed, activeCount" in layout_probe
+     and "assertMajorGroupBands(slots, expected.size()" in layout_probe
+     and "assertVariantFamiliesContiguous" in layout_probe,
+     "layout probes must verify major group buffers and contiguous CONFIG variant families")
 must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
      and "OCEAN boats stay together" in layout_probe,
      "layout probe must catch ocean assets interspersed through ordinary BUILD assets")
@@ -114,4 +117,4 @@ must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_
 must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
      "JAR name must retain the R53 release number")
 
-print("PASS GridRectangles Iteration 2: context grouping, deterministic iteration order, one-time grass/stone floor assignment, edge-slab cutout extraction and CONFIG preservation")
+print("PASS GridRectangles Iteration 2: district/category group buffers, CONFIG variant clustering, deterministic ordering, one-time grass/stone floors and edge-slab cutout extraction")
