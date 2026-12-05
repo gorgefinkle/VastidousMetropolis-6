@@ -118,6 +118,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
     public static void main(String[] args) {
         for (int side = 0; side < 4; side++) testEverySide(side);
         testOriginalSingleRowFrontageStillWorks();
+        testValidHighwayBendAlongFrontageIsAccepted();
         testWetGapIsRejected();
         testProtectedFrontageIsRejected();
         testBrokenHighwayIsRejected();
@@ -185,6 +186,41 @@ public final class HighwayFrontageGapAbsorptionProbe {
             require(f.domain.kindAt(f.block.maxX + 2,z) == WorldLayout.LANE
                             && f.domain.kindAt(f.block.maxX + 3,z) == WorldLayout.LANE,
                     "legacy direct frontage highway must remain two lanes");
+        }
+    }
+
+    private static void testValidHighwayBendAlongFrontageIsAccepted() {
+        Fixture f = new Fixture(3);
+        int outerX = f.block.maxX + 3;
+        int innerX = f.block.maxX + 4;
+        int bendZ = f.block.minZ - 1;
+
+        // Construct a real 2x2 HighwayNetwork bend at the north end:
+        // outer turn (outerX,bendZ), inner turn (innerX,bendZ+1),
+        // with the two associated straight cells.
+        f.addLane(innerX + 1, bendZ);
+        f.addLane(innerX + 1, f.block.minZ);
+
+        int[] outer = HighwayNetwork.bendInfo(f.highway(), outerX, bendZ);
+        int[] straight = HighwayNetwork.bendInfo(f.highway(), outerX, f.block.minZ);
+        int[] inner = HighwayNetwork.bendInfo(f.highway(), innerX, f.block.minZ);
+        require(outer != null && outer[0] == HighwayNetwork.BEND_OUTER,
+                "test fixture must contain a recognized outer highway bend");
+        require(straight != null && straight[0] == HighwayNetwork.BEND_STRAIGHT,
+                "test fixture must contain the recognized bend's straight");
+        require(inner != null && inner[0] == HighwayNetwork.BEND_INNER,
+                "test fixture must contain the recognized inner highway bend");
+
+        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        require(changed == FACE_LENGTH * 2,
+                "a complete two-lane bend at the end of the frontage must not strand the dry gap");
+        require(f.domain.blocks.get(0).width() == 8 && f.domain.blocks.get(0).depth() == FACE_LENGTH,
+                "curved highway frontage must still produce a legal rectangle");
+        for (long lane : f.laneCells) {
+            int x = (int) (lane >> 32);
+            int z = (int) lane;
+            require(f.domain.kindAt(x,z) == WorldLayout.LANE,
+                    "the bend's highway cells must remain highway-owned");
         }
     }
 
