@@ -136,7 +136,14 @@ public final class CommandMetro implements CommandExecutor {
                     existing = Bukkit.createWorld(saved);
                 }
                 if (existing != null) {
-                    sender.sendMessage("The plotworld already exists. Existing edits were preserved.");
+                    try {
+                        PlotSquaredPlotworld.attachExisting(plugin, existing);
+                    } catch (Exception attachFailure) {
+                        sender.sendMessage("The saved world could not be reopened as its original PlotSquared area: " + attachFailure.getMessage());
+                        plugin.getLogger().severe("Could not reattach saved PlotSquared plotworld: " + attachFailure);
+                        return;
+                    }
+                    sender.sendMessage("The PlotSquared plotworld already exists. Existing edits, merged plots and claims were preserved.");
                     teleport(sender, existing);
                 } else {
                     sender.sendMessage("The saved plotworld exists, but Paper could not load it. Check the server log.");
@@ -158,9 +165,16 @@ public final class CommandMetro implements CommandExecutor {
                     existing = Bukkit.createWorld(partial);
                 }
                 if (existing != null) {
+                    try {
+                        PlotSquaredPlotworld.attachExisting(plugin, existing);
+                    } catch (Exception attachFailure) {
+                        sender.sendMessage("The partial world was preserved but PlotSquared could not reattach its saved area: " + attachFailure.getMessage());
+                        plugin.getLogger().severe("Could not reattach partial PlotSquared plotworld: " + attachFailure);
+                        return;
+                    }
                     boolean interrupted = new File(worldFolder, ACTIVE_MARKER).isFile();
-                    sender.sendMessage("The plotworld is incomplete" + (interrupted ? " (an in-progress marker remains)" : " (no completion marker exists)")
-                            + ". Existing edits were preserved. Opening the saved partial world; nothing was deleted and schematic placement was not restarted.");
+                    sender.sendMessage("The PlotSquared plotworld is incomplete" + (interrupted ? " (an in-progress marker remains)" : " (no completion marker exists)")
+                            + ". Existing edits and PlotSquared claims were preserved. Nothing was deleted and schematic placement was not restarted.");
                     teleport(sender, existing);
                 } else {
                     sender.sendMessage("The partial plotworld folder was preserved, but Paper could not load it. Check the server log; do not delete the folder.");
