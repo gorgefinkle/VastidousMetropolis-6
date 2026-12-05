@@ -40,16 +40,16 @@ jobs:
         run: |
           mkdir -p package
           cp target/Metropolis_Plotworld_LiveForceTeleport_DEV.jar package/Metropolis_Plotworld_LiveForceTeleport_DEV.jar
-          cp Metropolis_Plotworld_Progress_SOURCE.zip package/
+          cp Metropolis_Plotworld_LiveForceTeleport_SOURCE.zip package/
           (cd package && zip -q ../Metropolis_Plotworld_LiveForceTeleport_PACKAGE.zip ./*)
-          unzip -t Metropolis_Plotworld_Progress_PACKAGE.zip
+          unzip -t Metropolis_Plotworld_LiveForceTeleport_PACKAGE.zip
       - name: Upload live force-teleport plotworld candidate
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_Plotworld_Progress
+          name: Metropolis_Plotworld_LiveForceTeleport
           path: |
-            package/Metropolis_Plotworld_Progress_DEV.jar
-            Metropolis_Plotworld_Progress_SOURCE.zip
-            Metropolis_Plotworld_Progress_PACKAGE.zip
+            package/Metropolis_Plotworld_LiveForceTeleport_DEV.jar
+            Metropolis_Plotworld_LiveForceTeleport_SOURCE.zip
+            Metropolis_Plotworld_LiveForceTeleport_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14
