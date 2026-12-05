@@ -52,7 +52,7 @@ import net.kyori.adventure.text.Component;
 
 /** Root for /metro subcommands. The claim workflow is intentionally separate. */
 public final class CommandMetro implements CommandExecutor {
-    public static final String PLOTWORLD_NAME = "MetropolisPlotworld_R52_2";
+    public static final String PLOTWORLD_NAME = "plotworld";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
 
@@ -103,7 +103,7 @@ public final class CommandMetro implements CommandExecutor {
                     existing = Bukkit.createWorld(saved);
                 }
                 if (existing != null) {
-                    sender.sendMessage("The R52 schematic plotworld already exists. Existing edits were preserved.");
+                    sender.sendMessage("The plotworld already exists. Existing edits were preserved.");
                     teleport(sender, existing);
                 } else {
                     sender.sendMessage("The saved R52 schematic plotworld exists, but Paper could not load it. Check the server log.");
@@ -115,21 +115,45 @@ public final class CommandMetro implements CommandExecutor {
             return;
         }
 
-        ClipboardProvider provider = plugin.getClipboardProvider();
-        List<File> schematics;
-        try {
-            schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
-            validatePlotworldSources(schematics);
-        } catch (Exception failure) {
-            sender.sendMessage("Plotworld source preflight failed; no world was created: " + failure.getMessage());
-            plugin.getLogger().severe("Plotworld source preflight failed: " + failure);
-            return;
-        }
-
         this.building = true;
-        sender.sendMessage("Preparing R52 plotworld placement: measuring schematic footprints and grouping context/variant families.");
-        sender.sendMessage("The R51 plotworld is left untouched. R52 uses a centered square layout, one-chunk gaps, smooth-stone filler, slab borders and reserved future-build lots.");
-        new PlotworldBuild(sender, schematics).runTaskTimer(plugin, 1L, 1L);
+        sender.sendMessage("Plotworld: scanning schematic cache and matching original source files. Progress will be reported to chat and the server console.");
+        plugin.getLogger().info("Plotworld: beginning schematic cache inventory scan.");
+
+        // Cache enumeration and original-file hashing are filesystem work. Do
+        // not hold the Paper main thread while scanning thousands of schematics.
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                try {
+                    ClipboardProvider provider = plugin.getClipboardProvider();
+                    List<File> schematics = provider == null ? List.of() : provider.getInitialSchematicFiles();
+                    validatePlotworldSources(schematics);
+                    List<File> discovered = List.copyOf(schematics);
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (!plugin.isEnabled()) {
+                            building = false;
+                            return;
+                        }
+                        String message = "Plotworld: discovered " + discovered.size()
+                                + " source schematics; beginning dimension measurement.";
+                        sender.sendMessage(message);
+                        plugin.getLogger().info(message);
+                        new PlotworldBuild(sender, discovered).runTaskTimer(plugin, 1L, 1L);
+                    });
+                } catch (Exception failure) {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        building = false;
+                        String message = "Plotworld source scan failed; no world was created: " + failure.getMessage();
+                        sender.sendMessage(message);
+                        plugin.getLogger().severe(message);
+                        plugin.getLogger().severe("Plotworld source scan exception: " + failure);
+                    });
+                }
+            });
+        } catch (RuntimeException schedulingFailure) {
+            building = false;
+            sender.sendMessage("Plotworld source scan could not be scheduled: " + schedulingFailure.getMessage());
+            plugin.getLogger().severe("Plotworld source scan could not be scheduled: " + schedulingFailure);
+        }
     }
 
     /**
@@ -203,6 +227,8 @@ public final class CommandMetro implements CommandExecutor {
         private int fillerIndex;
         private int reservedCount;
         private int processedSlices;
+        private boolean layoutPending;
+        private long lastProgressReportNanos;
         private World world;
         private File activeMarker;
         private boolean worldReady;
@@ -234,12 +260,12 @@ public final class CommandMetro implements CommandExecutor {
                 return;
             }
             try {
+                reportProgressIfDue();
                 if (!worldReady) {
                     if (prepareIndex < files.size()) {
                         prepareOneFile();
-                        if (prepareIndex == files.size()) initializeWorldAndLayout();
-                    } else {
-                        initializeWorldAndLayout();
+                    } else if (!layoutPending) {
+                        beginLayoutAsync();
                     }
                     return;
                 }
@@ -258,14 +284,57 @@ public final class CommandMetro implements CommandExecutor {
                 }
                 finish();
             } catch (Exception failure) {
-                cancel();
-                building = false;
-                sender.sendMessage("R52 plotworld stopped safely: " + failure.getMessage()
-                        + ". The incomplete plotworld was not marked complete; no source schematics were changed.");
-                plugin.getLogger().severe("R52 plotworld build failed: " + failure);
-                failure.printStackTrace();
-                if (world != null) writeFailureMarker(world, failure);
+                failBuild(failure);
             }
+        }
+
+        private void failBuild(Exception failure) {
+            cancel();
+            building = false;
+            String message = "Plotworld build stopped safely: " + failure.getMessage()
+                    + ". The incomplete plotworld was not marked complete; no source schematics were changed.";
+            sender.sendMessage(message);
+            plugin.getLogger().severe(message);
+            failure.printStackTrace();
+            if (world != null) writeFailureMarker(world, failure);
+        }
+
+        private void reportProgressIfDue() {
+            long now = System.nanoTime();
+            if (lastProgressReportNanos != 0L
+                    && now - lastProgressReportNanos < 10_000_000_000L) return;
+            lastProgressReportNanos = now;
+
+            String stage;
+            if (!worldReady) {
+                if (prepareIndex < files.size()) {
+                    stage = "measuring schematic dimensions " + prepareIndex + "/" + files.size();
+                } else if (layoutPending) {
+                    stage = "packing chunk-aligned plot positions for " + prepared.size()
+                            + " populated schematics and " + reservedCount + " empty plots (worker thread)";
+                } else {
+                    stage = "preparing layout";
+                }
+            } else if (activeIndex < activePlots.size()) {
+                String current = currentPlot == null ? "loading next schematic"
+                        : currentPlot.file.getName();
+                int sliceDone = currentSlices == null ? 0 : currentSliceIndex;
+                int sliceTotal = currentSlices == null ? 0 : currentSlices.size();
+                stage = "placing populated plots " + activeIndex + "/" + activePlots.size()
+                        + "; current=" + current + "; current chunk slices=" + sliceDone + "/" + sliceTotal
+                        + "; total slices completed=" + processedSlices;
+            } else if (reservedIndex < reservedPlots.size()) {
+                stage = "outlining empty plots " + reservedIndex + "/" + reservedPlots.size();
+            } else if (fillerIndex < fillerChunkQueue.size()) {
+                stage = "finishing smooth-stone separator floor chunks " + fillerIndex
+                        + "/" + fillerChunkQueue.size();
+            } else {
+                stage = "finalizing completion marker and spawn";
+            }
+
+            String message = "Plotworld progress [" + PLOTWORLD_NAME + "]: " + stage + ".";
+            plugin.getLogger().info(message);
+            sender.sendMessage(message);
         }
 
         /** Read one source per tick; only dimensions/config metadata are retained. */
@@ -321,39 +390,71 @@ public final class CommandMetro implements CommandExecutor {
             return ContextType.UNDEFINED;
         }
 
-        private void initializeWorldAndLayout() throws Exception {
+        private void beginLayoutAsync() {
+            layoutPending = true;
+            List<PlotEntry> sourceSnapshot = List.copyOf(prepared);
+            int requestedReservedCount = Math.max(48, Math.min(256, sourceSnapshot.size() * 2));
+            reservedCount = requestedReservedCount;
+            String queuedMessage = "Plotworld: measured " + sourceSnapshot.size()
+                    + " schematic footprints; packing populated groups and " + requestedReservedCount
+                    + " chunk-aligned empty plots off-thread.";
+            sender.sendMessage(queuedMessage);
+            plugin.getLogger().info(queuedMessage);
+
+            try {
+                Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                    try {
+                        List<SchematicPlotLayout.Request> requests = new ArrayList<>();
+                        Map<String, PlotEntry> activeByKey = new HashMap<>();
+                        for (PlotEntry entry : sourceSnapshot) {
+                            String key = entry.file.getCanonicalPath();
+                            SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
+                                    key, entry.variantKey, entry.context, entry.width, entry.height, entry.length, false);
+                            requests.add(request);
+                            activeByKey.put(key, entry);
+                        }
+
+                        List<int[]> shapes = reservationShapes();
+                        for (int i = 0; i < requestedReservedCount; i++) {
+                            // Empty plots use chunk-sized shapes so the layout
+                            // can fill under-height vacancies and row-end gaps.
+                            int shapeIndex = i < shapes.size()
+                                    ? i : 3 + ((i - shapes.size()) % 5);
+                            int[] shape = shapes.get(shapeIndex);
+                            String key = String.format(Locale.ROOT, "UNCLAIMED-%04d", i + 1);
+                            requests.add(new SchematicPlotLayout.Request(
+                                    key, "UNCLAIMED", null, shape[0] * 16, 1, shape[1] * 16, true));
+                        }
+
+                        List<SchematicPlotLayout.Slot> slots = new SchematicPlotLayout().pack(requests);
+                        Map<String, PlotEntry> immutableActiveByKey = Map.copyOf(activeByKey);
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled()) {
+                                building = false;
+                                return;
+                            }
+                            try {
+                                initializeWorldAndLayout(slots, immutableActiveByKey, requestedReservedCount);
+                            } catch (Exception failure) {
+                                failBuild(failure);
+                            }
+                        });
+                    } catch (Exception failure) {
+                        Bukkit.getScheduler().runTask(plugin, () -> failBuild(failure));
+                    }
+                });
+            } catch (RuntimeException schedulingFailure) {
+                failBuild(schedulingFailure);
+            }
+        }
+
+        private void initializeWorldAndLayout(List<SchematicPlotLayout.Slot> slots,
+                                              Map<String, PlotEntry> activeByKey,
+                                              int requestedReservedCount) throws Exception {
             if (worldReady) return;
+            if (slots.isEmpty()) throw new IOException("The plot layout produced no plots.");
+            reservedCount = requestedReservedCount;
 
-            List<SchematicPlotLayout.Request> requests = new ArrayList<>();
-            Map<String, PlotEntry> activeByKey = new HashMap<>();
-            for (PlotEntry entry : prepared) {
-                String key = entry.file.getCanonicalPath();
-                SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
-                        key, entry.variantKey, entry.context, entry.width, entry.height, entry.length, false);
-                requests.add(request);
-                activeByKey.put(key, entry);
-            }
-
-            List<int[]> shapes = reservationShapes();
-            // Empty lots are fill pieces, not another distant section of the
-            // plot layout. Supply enough templates for them to occupy the real
-            // vacancies left by irregular schematic footprints.
-            reservedCount = Math.max(48, Math.min(256, prepared.size() * 2));
-            for (int i = 0; i < reservedCount; i++) {
-                // Seed every available shape once, then use compact 2–3 chunk
-                // templates for the bulk of the vacancy-filling lots.
-                int shapeIndex = i < shapes.size()
-                        ? i : 3 + ((i - shapes.size()) % 5);
-                int[] shape = shapes.get(shapeIndex);
-                int chunksX = shape[0];
-                int chunksZ = shape[1];
-                String key = String.format(Locale.ROOT, "UNCLAIMED-%04d", i + 1);
-                SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
-                        key, "UNCLAIMED", null, chunksX * 16, 1, chunksZ * 16, true);
-                requests.add(request);
-            }
-
-            List<SchematicPlotLayout.Slot> slots = new SchematicPlotLayout().pack(requests);
             int reserveNumber = 0;
             for (SchematicPlotLayout.Slot slot : slots) {
                 if (slot.unclaimed) {
@@ -369,6 +470,8 @@ public final class CommandMetro implements CommandExecutor {
                     registerFloorFootprint(slot);
                 }
             }
+            if (activePlots.isEmpty()) throw new IOException("No populated schematic plots were included in the layout.");
+            if (reservedPlots.isEmpty()) throw new IOException("No empty reserved plots were included in the layout.");
             buildFillerChunkQueue();
 
             WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
@@ -381,14 +484,16 @@ public final class CommandMetro implements CommandExecutor {
             configureWorld(world);
             activeMarker = new File(world.getWorldFolder(), ACTIVE_MARKER);
             Files.writeString(activeMarker.toPath(),
-                    "R52.2 chunk-aligned grouped plotworld generation started\n",
+                    "plotworld generation started\n",
                     StandardCharsets.UTF_8);
             this.worldReady = true;
-            sender.sendMessage("Building " + PLOTWORLD_NAME + ": " + activePlots.size()
-                    + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots.");
-            sender.sendMessage("Placement is queued by destination chunk; one bounded 16×height×16 slice is pasted per server tick.");
+            String message = "Building " + PLOTWORLD_NAME + ": " + activePlots.size()
+                    + " source schematics, " + reservedPlots.size() + " unclaimed future-build plots, "
+                    + fillerChunkQueue.size() + " separator chunks.";
+            sender.sendMessage(message);
+            plugin.getLogger().info(message);
+            sender.sendMessage("Placement runs one bounded destination-chunk slice per server tick; progress is logged every 10 seconds.");
         }
-
 
         /** Claim each plot footprint plus its one-block slab outline. */
         private void registerFloorFootprint(SchematicPlotLayout.Slot slot) {
@@ -785,7 +890,7 @@ public final class CommandMetro implements CommandExecutor {
                 sender.sendMessage("All placements finished, but the completion marker could not be saved. See the server log.");
                 return;
             }
-            sender.sendMessage("R52 schematic plotworld complete: " + activePlots.size()
+            sender.sendMessage("Plotworld complete: " + activePlots.size()
                     + " original schematics, " + reservedPlots.size() + " unclaimed plots and "
                     + fillerChunkQueue.size() + " smooth-stone filler chunks.");
             sender.sendMessage("The chunk-aligned plotworld is saved as " + PLOTWORLD_NAME
