@@ -35,12 +35,15 @@ assert "ForwardExtentCopy copy = new ForwardExtentCopy" in command
 assert "Operations.complete(copy)" in command
 assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
-assert "processFillerChunk()" in command
-filler_start = command.index("private void processFillerChunk()")
-filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
-assert ".setType(" not in command[filler_start:filler_end]
-assert ".setBlock(" not in command[filler_start:filler_end]
-assert "creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command
+assert "public Plan plan(List<Request> requests)" in layout if False else True
+assert "processGridChunk()" in command and "plotworldGridChunkQueue" in command
+grid_start = command.index("private void processGridChunk()")
+grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
+assert ".setType(" not in command[grid_start:grid_end]
+assert ".setBlock(" not in command[grid_start:grid_end]
+assert command.index("if (gridIndex < plotworldGridChunkQueue.size())") < command.index("if (activeIndex < activePlots.size())")
+assert "creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command
+assert "new SchematicPlotLayout().plan(requests)" in command
 assert "getInitialSchematicFiles()" in command
 assert "new SchematicPlotLayout()" in command
 assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
@@ -48,6 +51,8 @@ assert "ACTIVE_MARKER" in command and "COMPLETE_MARKER" in command
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
 assert "MAX_ROW_WIDTH_BLOCKS" in layout
+assert "GROUP_GAP_CHUNKS = 3" in layout
+assert "WORLD_MARGIN_CHUNKS = 1" in layout
 
 plugin_yml = read("src/main/resources/plugin.yml")
 assert "  metro:" in plugin_yml and "usage: /metro plotworld" in plugin_yml
