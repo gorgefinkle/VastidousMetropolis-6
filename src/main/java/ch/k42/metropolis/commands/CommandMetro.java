@@ -643,7 +643,8 @@ public final class CommandMetro implements CommandExecutor {
                 plugin.getLogger().info(progress);
             }
             if (preparationChunkIndex == requiredPreparationChunks.size()) {
-                String ready = "All required schematic footprints, full floor margins, spawn and boundary-verification chunks are generated. Removing internal roads from merged asset footprints.";
+                PlotSquaredPlotworld.verifySelectiveSubstrate(plotArea, activePlots.get(0).slot);
+                String ready = "All required schematic footprints, full floor margins, spawn and boundary-verification chunks are generated. Ordinary-plot dirt/stone, road clearance and asset-footprint clearance checks passed. Removing internal roads from merged asset footprints.";
                 sender.sendMessage(ready);
                 plugin.getLogger().info(ready);
             }
