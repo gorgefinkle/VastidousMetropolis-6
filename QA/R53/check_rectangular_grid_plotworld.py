@@ -20,8 +20,9 @@ pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 
 # Chunk-aligned packing with individual plot clearances and wider major-group buffers.
-must("public List<Slot> pack(List<Request> requests)" in layout,
-     "plot catalogue must use the 2D packing API")
+must("public Plan plan(List<Request> requests)" in layout
+     and "public List<Slot> pack(List<Request> requests)" in layout,
+     "plot catalogue must create a complete rectangular Plan before exposing individual asset slots")
 must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
 must("typeOrder(r.schematicType)" in layout and "groupContextOrder" in layout
@@ -35,11 +36,13 @@ must("allocationChunks(" in layout and "findPlacement(" in layout
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
-must("Math.sqrt((double) groupArea)" in layout and "Math.sqrt((double) emptyArea)" in layout
+must("Math.sqrt((double) area)" in layout and "worldWidthChunks" in layout
+     and "worldDepthChunks" in layout and "WORLD_MARGIN_CHUNKS = 1" in layout
      and "shiftChunksX" in layout and "shiftChunksZ" in layout,
-     "each group must be compactly packed and the complete plotworld centered on both axes")
-must("new SchematicPlotLayout().pack(requests)" in command,
-     "catalogue generator must use centered 2D packing")
+     "all side-by-side district/category columns must be measured into one complete rectangular grid with an outer chunk margin")
+must("new SchematicPlotLayout().plan(requests)" in command
+     and "initializeWorldAndLayout(plan" in command,
+     "catalogue generator must establish the complete world plan before creating and populating it")
 must("reservationShapes()" in command and "requestedReservedCount = Math.max(48" in command,
      "future-build areas must be reserved in multiple footprint sizes")
 
@@ -50,8 +53,8 @@ must("buildChunkSlices(" in command and "pasteSlice(" in command
      "schematic placement must be sliced to individual destination chunks")
 must("currentSliceIndex++" in command and "currentSlices.size()" in command,
      "the plotworld must process one bounded clipboard slice at a time")
-must("processFillerChunk()" in command and "fillerChunkQueue" in command,
-     "filler floor work must also be processed through a bounded chunk queue")
+must("processGridChunk()" in command and "plotworldGridChunkQueue" in command,
+     "the entire rectangular ground must be generated through a bounded chunk queue")
 must("processReservedPlot()" in command and "appendUnclaimed(" in command,
      "future-build lots must be physically outlined and indexed")
 
@@ -64,16 +67,19 @@ must("Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in generato
      and "Material.GREEN_CONCRETE" not in generator
      and "Material.WHITE_CONCRETE" not in generator,
      "plot footprints must be grass and street cells stone brick from the moment each chunk is generated")
-must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
-     "the chunk generator must receive the complete layout before world chunks are generated")
-must("private void processFillerChunk()" in command
+must("creator.generator(new PlotworldChunkGenerator(plugin, plan))" in command,
+     "the chunk generator must receive the complete world plan before any asset placement")
+must("private void processGridChunk()" in command
      and "world.getChunkAt(chunkX, chunkZ)" in command,
-     "street queue may load chunks but must not repaint their final floor")
-filler_start = command.index("private void processFillerChunk()")
-filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
-filler_body = command[filler_start:filler_end]
-must(".setType(" not in filler_body and ".setBlock(" not in filler_body,
-     "filler pass must not change any floor blocks after chunk generation")
+     "full-grid phase may generate chunks but must not repaint their final floor")
+grid_start = command.index("private void processGridChunk()")
+grid_end = command.index("private List<int[]> reservationShapes()", grid_start)
+grid_body = command[grid_start:grid_end]
+must(".setType(" not in grid_body and ".setBlock(" not in grid_body,
+     "full-grid pass must not repaint ground after chunk generation")
+must(command.index("if (gridIndex < plotworldGridChunkQueue.size())")
+     < command.index("if (activeIndex < activePlots.size())"),
+     "every full-grid chunk must be generated before any bespoke schematic is pasted")
 must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command
      and "WHITE_CONCRETE" not in generator and "GREEN_CONCRETE" not in generator,
      "the floor must stay grass on plots; no centre stripe or post-build material pass is permitted")
@@ -92,8 +98,12 @@ must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
      "plot border slab must be lower half")
 must("borderY = PluginConfig.getBuildHeight() + 1" in command,
      "plot border slabs must be exactly one block above buildHeight")
-must("retained[(x - baseX) * 16 + (z - baseZ)] = true" in command,
-     "filler pass must protect each active/reserved plot footprint from repainting")
+must("minGridChunkX = plan.minChunkX" in command
+     and "maxGridChunkX = plan.maxChunkX" in command
+     and "minGridChunkZ = plan.minChunkZ" in command
+     and "maxGridChunkZ = plan.maxChunkZ" in command
+     and "buildCompleteGridChunkQueue()" in command,
+     "the build queue must use the explicit complete rectangular plan bounds, not infer a street remainder from individual plots")
 
 # Each test uses a fresh server tree, so keep the world identifier stable.
 must('PLOTWORLD_NAME = "plotworld"' in command,
@@ -168,9 +178,9 @@ must('usage: /metro plotworld [-f]' in plugin_yml,
 # true vacancies before the layout expands.
 must("allocationChunks(" in layout and "shiftChunksX" in layout and "shiftChunksZ" in layout,
      "plot positions and clearance must remain in exact chunk-grid units")
-must("emptyTemplates.sort" in layout and "emptyGroupOffsetZ" in layout
-     and "findPlacement(emptyOccupied" in layout,
-     "empty lots must be packed together in their own final physical group")
+must("emptyTemplates.sort" in layout and "columns.add(planColumn(emptyTemplates, true))" in layout
+     and "return new Plan(result, minChunkX, maxChunkX, minChunkZ, maxChunkZ)" in layout,
+     "unclaimed plots must occupy a distinct final column inside the same explicit rectangular plan")
 must("int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
 
@@ -191,9 +201,10 @@ must("FileClipboard.getCachedSchematic(file)" in command
 must("PASTE_ATOM_HEIGHT = 16" in command
      and "for (int yOffset = 0; yOffset < height; yOffset += PASTE_ATOM_HEIGHT)" in command,
      "large schematics must be split into deterministic 16-block-high paste atoms")
-must("hasUnretainedFloorColumn(cx, cz)" in command
-     and "private boolean[] retainedFloorMask(int chunkX, int chunkZ)" in command,
-     "the street queue must omit chunks whose entire floor is already claimed")
+must("for (int cz = minGridChunkZ; cz <= maxGridChunkZ; cz++)" in command
+     and "for (int cx = minGridChunkX; cx <= maxGridChunkX; cx++)" in command
+     and "plotworldGridChunkQueue.add(chunkKey(cx, cz))" in command,
+     "the grid queue must cover every chunk in the entire rectangular plan, even chunks occupied by plots")
 must("byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator
      and "material == 1" in generator
      and "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator,
@@ -229,8 +240,8 @@ must("sourceSnapshot.size() * 2" in command and "i % shapes.size()" not in comma
 # Startup inventory and pure layout packing must not block the Paper main thread.
 must("runTaskAsynchronously(plugin, () ->" in command,
      "schematic inventory and layout packing must run off-thread")
-must("beginLayoutAsync()" in command and "new SchematicPlotLayout().pack(requests)" in command,
-     "layout must be packed asynchronously before the world is created")
+must("beginLayoutAsync()" in command and "new SchematicPlotLayout().plan(requests)" in command,
+     "the full municipal grid and bespoke asset plots must be planned asynchronously before the world is created")
 must("Plotworld progress [" in command and "lastProgressReportNanos" in command,
      "plotworld must report live stage progress at a regular interval")
 must("plugin.getLogger().info(message)" in command,
@@ -238,7 +249,7 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS GridRectangles Iteration 2: district/category bands, CONFIG variant clusters, chunk alignment, grass/stone floors, separated future lots and async progress")
+print("PASS GridRectangles Iteration 2: full rectangular grid first, side-by-side district/category columns, bespoke asset plots, grass/stone floors and async progress")
 
 
 # Claim enlargement is limited to whole 16-block chunk increments and may not
