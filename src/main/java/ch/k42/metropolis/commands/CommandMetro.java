@@ -234,16 +234,6 @@ public final class CommandMetro implements CommandExecutor {
         world.getChunkAt(0, 0);
     }
 
-    private static boolean hasStoredRegionChunks(File worldFolder) {
-        File regionFolder = new File(worldFolder, "region");
-        File[] regionFiles = regionFolder.listFiles((directory, name) -> name.endsWith(".mca"));
-        if (regionFiles == null) return false;
-        for (File regionFile : regionFiles) {
-            if (regionFile.isFile() && regionFile.length() > 0L) return true;
-        }
-        return false;
-    }
-
     private static void teleport(CommandSender sender, World world) {
         if (sender instanceof Player player && player.getWorld() != world) {
             player.teleport(world.getSpawnLocation());
