@@ -4,6 +4,7 @@ import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.minions.Cartesian2D;
 import org.bukkit.Chunk;
+import org.bukkit.World;
 
 /**
  * A chunk covered by a multi-chunk boat but not its anchor. It is still an
@@ -26,9 +27,14 @@ public class OceanBoatTailParcel extends OceanParcel {
 
     /** Carves this chunk once, on behalf of the anchor. */
     void carveForBoat(MetropolisGenerator generator) {
-        if (!this.carved) {
-            this.carved = true;
-            carveChunk(generator);
-        }
+        if (this.carved) return;
+        World world = generator.getWorld();
+        if (world == null) return;
+        // A boat tail is carved before its own normal population callback.
+        // Load its chunk once here so every column can use the chunk-local
+        // heightmap instead of triggering synchronous world-level chunk lookups.
+        Chunk chunk = world.getChunkAt(this.chunkX, this.chunkZ);
+        this.carved = true;
+        carveChunk(generator, chunk);
     }
 }
