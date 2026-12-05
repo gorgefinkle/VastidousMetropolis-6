@@ -62,6 +62,13 @@ must("CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.NORTH" in plot
 must('config.add(key, result)' in plot and '"cutoutN"' in plot
      and '"cutoutE"' in plot and '"cutoutS"' in plot and '"cutoutW"' in plot,
      "save must write the four rotation-aware cutout arrays to CONFIG.json")
+must('addCutoutField(config, "cutouts", scan.north)' in plot
+     and "if (landmark)" in plot
+     and "isLandmarkCutoutConfig(savedConfig)" in plot,
+     "ordinary schematics must use the legacy NORTH/front cutouts field; per-side arrays are landmark-only")
+must("Only LANDMARK schematics can author cutouts on all four sides" in plot
+     and 'input.contexts.contains("LANDMARK")' in plot,
+     "ordinary schematics must reject non-front marker runs and new LANDMARKs may retain all four sides")
 must("clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState())" in plot,
      "authoring markers must be removed from the exported schematic clipboard")
 must("writeJsonAtomically(configDestination, savedConfig)" in plot,

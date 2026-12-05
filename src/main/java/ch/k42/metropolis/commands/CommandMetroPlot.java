@@ -603,14 +603,20 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 JsonArray names = new JsonArray();
                 names.add(destination.getFileName().toString());
                 savedConfig.add("schematics", names);
-                if (cutouts.hasMarkers()) applyCutoutScan(savedConfig, cutouts);
+                if (cutouts.hasMarkers()) {
+                    applyCutoutScan(savedConfig, cutouts, isLandmarkCutoutConfig(savedConfig));
+                }
             } else if (cutouts.hasMarkers()) {
                 savedConfig = new JsonObject();
                 savedConfig.addProperty("buildName", safeName);
                 JsonArray names = new JsonArray();
                 names.add(destination.getFileName().toString());
                 savedConfig.add("schematics", names);
-                applyCutoutScan(savedConfig, cutouts);
+                // Metadata is chosen by the tag wizard after save. Retain all
+                // four detected sides provisionally; finishNewConfig() will
+                // write the correct schema once it knows whether this is a
+                // normal build (front-only cutouts) or a LANDMARK.
+                applyCutoutScan(savedConfig, cutouts, true);
             }
 
             ClipboardFormat format = ClipboardFormats.findByFile(destination.toFile());
@@ -720,18 +726,51 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         return world.getBlockAt(x, y, z).getType() == CUTOUT_MARKER_MATERIAL;
     }
 
-    /** Store all detected faces in the canonical, rotation-aware CONFIG fields. */
-    private static void applyCutoutScan(JsonObject config, CutoutScan scan) {
+    /**
+     * Normal schematics use the legacy single-side "cutouts" array for the
+     * source NORTH/front side. The four fixed-side arrays are reserved for
+     * LANDMARK configs, which are guaranteed to have roads around each side.
+     */
+    private static void applyCutoutScan(JsonObject config, CutoutScan scan,
+                                        boolean landmark) throws IOException {
         if (scan == null || !scan.hasMarkers()) return;
+
+        if (!landmark && (!scan.east.isEmpty() || !scan.south.isEmpty() || !scan.west.isEmpty())) {
+            throw new IOException("Only LANDMARK schematics can author cutouts on all four sides. "
+                    + "For an ordinary build, place cutout marker slabs on its NORTH/front edge only.");
+        }
+
         for (String key : List.of("cutouts", "cutoutN", "cutoutE", "cutoutS", "cutoutW")) {
             config.remove(key);
         }
-        addCutoutField(config, "cutoutN", scan.north);
-        addCutoutField(config, "cutoutE", scan.east);
-        addCutoutField(config, "cutoutS", scan.south);
-        addCutoutField(config, "cutoutW", scan.west);
+        if (landmark) {
+            addCutoutField(config, "cutoutN", scan.north);
+            addCutoutField(config, "cutoutE", scan.east);
+            addCutoutField(config, "cutoutS", scan.south);
+            addCutoutField(config, "cutoutW", scan.west);
+        } else {
+            addCutoutField(config, "cutouts", scan.north);
+        }
     }
 
+    private static boolean isLandmarkCutoutConfig(JsonObject config) {
+        JsonElement explicit = config.get("landmark");
+        if (explicit != null && explicit.isJsonPrimitive()) {
+            try {
+                if (explicit.getAsBoolean()) return true;
+            } catch (RuntimeException ignored) {
+                // A malformed optional flag does not override the context.
+            }
+        }
+        JsonElement contexts = config.get("context");
+        if (contexts == null || !contexts.isJsonArray()) return false;
+        for (JsonElement context : contexts.getAsJsonArray()) {
+            if (context.isJsonPrimitive() && "LANDMARK".equalsIgnoreCase(context.getAsString())) {
+                return true;
+            }
+        }
+        return false;
+    }
     private static void addCutoutField(JsonObject config, String key,
                                        List<CutoutMarkerLayout.Span> spans) {
         if (spans.isEmpty()) return;
@@ -1002,7 +1041,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (!root.has("rotate")) root.addProperty("rotate", true);
         if (!root.has("roadFacing")) root.addProperty("roadFacing", true);
         if (input.plot.cutoutScan != null && input.plot.cutoutScan.hasMarkers()) {
-            applyCutoutScan(root, input.plot.cutoutScan);
+            boolean landmarkCutouts = input.contexts.contains("LANDMARK") || isLandmarkCutoutConfig(root);
+            applyCutoutScan(root, input.plot.cutoutScan, landmarkCutouts);
         }
         writeJsonAtomically(config, root);
 

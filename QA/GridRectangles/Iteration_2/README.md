@@ -24,7 +24,7 @@ The later street chunk queue only causes required chunks to generate. It does no
 
 ## Cutout authoring
 
-Place polished blackstone brick slabs on the bottom edge row of the selected plot. Each contiguous run along an edge represents one cutout span. Keep markers at least one block away from corners.
+Place polished blackstone brick slabs on the bottom edge row of the selected plot. Each contiguous run represents one cutout span. Ordinary schematics may mark only the NORTH/front edge and save that span as `cutouts`; a `LANDMARK` schematic may mark all four edges and saves `cutoutN/E/S/W`. Keep markers at least one block away from corners.
 
 When /metroplot save runs, it reads the north/east/south/west marker runs and converts them into cutoutN, cutoutE, cutoutS and cutoutW CONFIG entries; removes marker blocks from the saved schematic; writes a matching JSON sidecar beside the unincorporated schematic; and preserves original import/cache files.
 
