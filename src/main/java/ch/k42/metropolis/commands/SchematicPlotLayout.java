@@ -9,13 +9,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Chunk-grid plot layout. Populated schematics are packed first, in context
- * and CONFIG-family order. Their origins are always chunk aligned. Empty
- * reserved plots are then fitted into unused spaces without moving populated
- * plots. Every allocation includes its outline and at least one chunk of clear
- * separation from the next allocation.
+ * Negotiated plotworld grid. The layout starts as a blank lattice of 16x16
+ * block cells. BUILD schematics claim rectangular groups of those cells in
+ * source catalogue order; FILLER and other schematic types follow in separate
+ * groups. Each claim reserves its outline and clear separation, while genuine
+ * vacancies remain available to later rectangles and empty future plots.
  *
- * The legacy next() shelf API remains for older isolated layout probes.
+ * The legacy next() shelf API remains only for isolated compatibility probes.
  */
 public final class SchematicPlotLayout {
     public static final int GAP_BLOCKS = 16;
