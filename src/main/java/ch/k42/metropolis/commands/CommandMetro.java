@@ -322,7 +322,7 @@ public final class CommandMetro implements CommandExecutor {
             this.sender = sender;
             this.files = new ArrayList<>(files);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
-            this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.SMOOTH_STONE_SLAB);
+            this.lowerBorderSlab = (Slab) Bukkit.createBlockData(Material.RESIN_BRICK_SLAB);
             this.lowerBorderSlab.setType(Slab.Type.BOTTOM);
         }
 
