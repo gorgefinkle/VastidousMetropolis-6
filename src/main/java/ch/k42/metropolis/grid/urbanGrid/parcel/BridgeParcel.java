@@ -205,7 +205,7 @@ public class BridgeParcel extends StreetParcel {
                // An ocean-owned TILE remains ocean-owned: selecting an
                // ordinary-river carver by raw per-column coast distance
                // would disagree with its neighbour's planned painter.
-               OceanParcel.carveColumn(world, ocean, this.grid, rand, baseX + lx, baseZ + lz);
+               OceanParcel.carveColumn(world, chunk, ocean, this.grid, rand, baseX + lx, baseZ + lz);
             } else {
                RiverParcel.carveColumnWithCreeks(world, river, this.grid, rand, baseX + lx, baseZ + lz);
             }
