@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.72-R52-LiveForceTeleport</version>
+    <version>0.1.73-R53-GridRectangles</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (plotworld: chunk-aligned plots with live progress and late force teleport)</name>
-    <description>Plotworld uses chunk-aligned grouped populated schematics, vacancy-filling empty plots, off-thread inventory and layout work, and 10-second progress reports and force teleport requests accepted during an active build.</description>
+    <name>Metropolis for Paper 26.2 (plotworld: negotiated rectangular grid plots)</name>
+    <description>Plotworld uses a blank chunk-cell grid, rectangular BUILD/FILLER allocations in catalogue order, open future plots, off-thread inventory and layout work, and live progress.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_Plotworld_LiveForceTeleport_DEV</finalName>
+        <finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
