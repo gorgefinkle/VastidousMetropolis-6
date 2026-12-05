@@ -23,6 +23,7 @@ import ch.k42.metropolis.minions.Minions;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanFloorSafety;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanSeabed;
 import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.TreeType;
@@ -161,12 +162,16 @@ public class OceanParcel extends Parcel {
         int baseX = this.chunkX << 4;
         int baseZ = this.chunkZ << 4;
         WaterField waterField = this.grid.planWater();
+        // Capture the owning chunk's heightmap once. World#getHighestBlockYAt can
+        // synchronously resolve chunks and re-enter population when called for
+        // every column of a boat/bridge carve.
+        ChunkSnapshot heightmap = chunk.getChunkSnapshot();
 
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
                 int x = baseX + lx;
                 int z = baseZ + lz;
-                carveColumn(world, chunk, ocean, this.grid, rand, x, z);
+                carveColumn(world, chunk, heightmap, ocean, this.grid, rand, x, z);
                 // Ocean owns its merged river-mouth water too; the shared
                 // hydrology sample decides whether this exact column is wet.
                 WaterwayBiomePainter.paintOpenWaterColumn(world, waterField, x, z);
@@ -311,13 +316,13 @@ public class OceanParcel extends Parcel {
      */
     public static void carveColumn(World world, OceanProvider ocean, GridRandom rand, int blockX, int blockZ) {
         Chunk chunk = world.getChunkAt(Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
-        carveColumn(world, chunk, ocean, null, rand, blockX, blockZ);
+        carveColumn(world, chunk, chunk.getChunkSnapshot(), ocean, null, rand, blockX, blockZ);
     }
 
     /** Compatibility overload; internal generation paths pass their loaded chunk directly. */
     public static void carveColumn(World world, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
         Chunk chunk = world.getChunkAt(Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
-        carveColumn(world, chunk, ocean, grid, rand, blockX, blockZ);
+        carveColumn(world, chunk, chunk.getChunkSnapshot(), ocean, grid, rand, blockX, blockZ);
     }
 
     /**
@@ -332,7 +337,12 @@ public class OceanParcel extends Parcel {
      * coast's beach flow into each other with no seam. With grid == null (BridgeParcel's columns) it is the plain beach.
      */
     public static void carveColumn(World world, Chunk chunk, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
-        if (chunk == null || chunk.getX() != Math.floorDiv(blockX, 16)
+        carveColumn(world, chunk, chunk.getChunkSnapshot(), ocean, grid, rand, blockX, blockZ);
+    }
+
+    /** Internal batch path reuses one pre-carve heightmap snapshot for all 256 columns. */
+    public static void carveColumn(World world, Chunk chunk, ChunkSnapshot heightmap, OceanProvider ocean, UrbanGrid grid, GridRandom rand, int blockX, int blockZ) {
+        if (chunk == null || heightmap == null || chunk.getX() != Math.floorDiv(blockX, 16)
                 || chunk.getZ() != Math.floorDiv(blockZ, 16)) {
             throw new IllegalArgumentException("Ocean column must be carved through its already-loaded owning chunk.");
         }
@@ -358,7 +368,7 @@ public class OceanParcel extends Parcel {
             double shoreRamp = Math.min(4.0, bankMarginBlock > 0 ? bankMarginBlock : 4.0);
             double shoreT = shoreRamp <= 0 ? 1.0 : Math.min(1.0, distanceInside / shoreRamp);
             int depth = Math.max(1, sample.columnDepth);
-            int currentTop = chunk.getHighestBlockYAt(blockX & 15, blockZ & 15);
+            int currentTop = heightmap.getHighestBlockYAt(blockX & 15, blockZ & 15);
             paintWater(world, rand, blockX, blockZ, waterY, buildHeight, shoreT, depth, currentTop);
             // R30ea parity: detail the actual submerged floor after the water column
             // has been carved.  Restore the original integration point rather than
@@ -382,7 +392,7 @@ public class OceanParcel extends Parcel {
             double targetY = beachTargetY(ocean, grid, blockX, blockZ, waterY, buildHeight, rampBlock);
             RiverParcel.paintBank(world, rand, blockX, blockZ, waterY, buildHeight, bankT, targetY, -distanceInside);
         } else {
-            paintLand(world, chunk, blockX, blockZ, buildHeight);
+            paintLand(world, heightmap, blockX, blockZ, buildHeight);
         }
     }
 
@@ -528,8 +538,8 @@ public class OceanParcel extends Parcel {
     }
 
     /** Flat, deterministic dry land pinned to buildHeight -- the "beyond the beach" case, same role as RiverParcel.paintLand(). */
-    private static void paintLand(World world, Chunk chunk, int x, int z, int buildHeight) {
-        int currentTop = chunk.getHighestBlockYAt(x & 15, z & 15);
+    private static void paintLand(World world, ChunkSnapshot heightmap, int x, int z, int buildHeight) {
+        int currentTop = heightmap.getHighestBlockYAt(x & 15, z & 15);
         clearAboveKeepingTrees(world, x, z, buildHeight + 1, Math.max(currentTop, buildHeight + 1));
         world.getBlockAt(x, buildHeight, z).setType(Material.GRASS_BLOCK, false);
         for (int y = buildHeight - 1; y >= Math.max(1, buildHeight - 3); y--) {
