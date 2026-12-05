@@ -46,7 +46,7 @@ import java.util.Random;
  * each source schematic onto PlotSquared plot IDs and pastes into the region
  * returned by PlotSquared.
  */
-final class PlotSquaredPlotworld {
+public final class PlotSquaredPlotworld {
     static final String AREA_ID = "metropolis_assets";
     static final int PLOT_BLOCKS = 16;
     static final int ROAD_BLOCKS = 16;
@@ -66,7 +66,7 @@ final class PlotSquaredPlotworld {
      * This migration covers legacy R52/R55 names as well as the generic
      * PlotWorld entry written by R57/R58.
      */
-    static void removeMetropolisAutoloadConfigurations(MetropolisPlugin plugin) {
+    public static void removeMetropolisAutoloadConfigurations(MetropolisPlugin plugin) {
         Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
         if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) return;
 
@@ -115,6 +115,34 @@ final class PlotSquaredPlotworld {
             plugin.getLogger().severe("Could not retire Metropolis-owned PlotSquared autoload entries: "
                     + failure.getMessage());
             plugin.getLogger().severe("Existing plotworld folders were left untouched.");
+        }
+    }
+
+    /**
+     * Report loaded worlds that collide with PlotWorld under Windows'
+     * case-insensitive directory semantics. Never unload or delete them here.
+     */
+    public static void warnAboutPlotWorldNameCollision(MetropolisPlugin plugin) {
+        for (World loaded : Bukkit.getWorlds()) {
+            if (CommandMetro.PLOTWORLD_NAME.equalsIgnoreCase(loaded.getName())
+                    && !CommandMetro.PLOTWORLD_NAME.equals(loaded.getName())) {
+                plugin.getLogger().severe("A loaded world named '" + loaded.getName()
+                        + "' collides with the requested '" + CommandMetro.PLOTWORLD_NAME
+                        + "' name on case-insensitive filesystems. Metropolis will not rename, unload, "
+                        + "or delete that world; move its folder or change server.properties level-name "
+                        + "before running /metro plotworld.");
+            }
+        }
+
+        File worldContainer = Bukkit.getWorldContainer();
+        File[] folders = worldContainer.listFiles(File::isDirectory);
+        if (folders == null) return;
+        for (File folder : folders) {
+            if (CommandMetro.PLOTWORLD_NAME.equalsIgnoreCase(folder.getName())
+                    && !CommandMetro.PLOTWORLD_NAME.equals(folder.getName())) {
+                plugin.getLogger().severe("World folder '" + folder.getName()
+                        + "' case-insensitively collides with PlotWorld. Metropolis will not alter it.");
+            }
         }
     }
 
