@@ -20,6 +20,7 @@ final class DryRemainderOwnership {
         Result result = new Result();
         for (int i = 0; i < domain.kind.length; i++) {
             for (int j = 0; j < domain.kind[i].length; j++) {
+                if (!domain.owned[i][j]) continue;
                 if (domain.kind[i][j] != WorldLayout.ZONE && domain.kind[i][j] != WorldLayout.UNCLAIMED) continue;
                 int x = domain.minX + i, z = domain.minZ + j;
                 // Actual water and the renderer's own bank/shore remain ZONE.
