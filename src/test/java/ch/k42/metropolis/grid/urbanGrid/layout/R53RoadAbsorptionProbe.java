@@ -1,6 +1,10 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.plugin.PluginConfig;
+import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.grid.urbanGrid.context.ContextConfig;
+import ch.k42.metropolis.grid.urbanGrid.context.ContextProviderSimplex;
+import ch.k42.metropolis.grid.urbanGrid.context.DistrictContextAssigner;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
@@ -58,6 +62,21 @@ public final class R53RoadAbsorptionProbe {
         WorldLayout layout = WorldLayouts.forSeed(seed);
         if (layout == null) throw new IllegalStateException("WorldLayout is disabled by the loaded config");
         WaterField water = WorldLayouts.waterFor(seed);
+
+        // Match UrbanGrid.prepareWorldPlan(): use the production Simplex
+        // provider and neighbor-aware district assigner, with ContextConfig's
+        // built-in defaults. A server-specific contexts.json is not in this
+        // repository, so the report explicitly identifies the fallback used.
+        ContextConfig contextConfig = new ContextConfig();
+        MetropolisGenerator generator = generatorWithSeed(seed);
+        ContextProviderSimplex simplex = new ContextProviderSimplex(generator, contextConfig);
+        DistrictContextAssigner assigner = simplex.getDistrictAssigner();
+        if (assigner != null && assigner.isUsable()) {
+            layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
+                DistrictContextAssigner.TierLookup none = (x, z) -> -1;
+                return assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, none, null).contexts;
+            });
+        }
         WorldLayout.Domain domain = layout.domainAt(centerX, centerZ);
 
         System.out.println("R53_ROAD_ABSORPTION_PROBE");
@@ -73,7 +92,10 @@ public final class R53RoadAbsorptionProbe {
         System.out.println("water=real WaterField river=" + ch.k42.metropolis.grid.urbanGrid.river.RiverConfig.isRiverEnabled()
                 + " ocean=" + ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig.isOceanEnabled()
                 + " lattice=" + water.lattice());
-        System.out.println("runtime-planner-limitations=No real ContextProviderSimplex, schematic-backed LandmarkPlanner, or live creek/hydrology source installed");
+        System.out.println("zoning=production ContextProviderSimplex + DistrictContextAssigner; ContextConfig=built-in defaults"
+                + " neighborRulesEnabled=" + PluginConfig.isDistrictNeighborRulesEnabled()
+                + " assignerUsable=" + (assigner != null && assigner.isUsable()));
+        System.out.println("runtime-planner-limitations=server custom contexts.json, schematic-backed LandmarkPlanner, and live creek/hydrology source are unavailable");
         System.out.println("domain=id:" + domain.id + " bounds=[" + domain.minX + ".." + domain.maxX
                 + "," + domain.minZ + ".." + domain.maxZ + "] superCells=" + domain.superCells
                 + " solved=" + domain.solved + " attempts=" + domain.attempts
@@ -155,6 +177,28 @@ public final class R53RoadAbsorptionProbe {
         System.out.println("PROBE_COMPLETE (diagnostic exit is successful even when the baseline planner reports a failure)");
     }
 
+
+    /**
+     * The production context providers need only MetropolisGenerator.getWorldSeed().
+     * Allocate that provider holder without invoking the Paper plugin constructor,
+     * then set its real seed field. No zoning behavior is mocked or substituted.
+     */
+    private static MetropolisGenerator generatorWithSeed(long seed) {
+        try {
+            Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+            java.lang.reflect.Field unsafeField = unsafeClass.getDeclaredField("theUnsafe");
+            unsafeField.setAccessible(true);
+            Object unsafe = unsafeField.get(null);
+            Object generator = unsafeClass.getMethod("allocateInstance", Class.class)
+                    .invoke(unsafe, MetropolisGenerator.class);
+            java.lang.reflect.Field seedField = MetropolisGenerator.class.getDeclaredField("worldSeed");
+            seedField.setAccessible(true);
+            seedField.set(generator, Long.valueOf(seed));
+            return (MetropolisGenerator) generator;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to initialize production seed-only generator holder", e);
+        }
+    }
 
     /**
      * PluginConfig emits its ordinary load summary through Bukkit's logger.
