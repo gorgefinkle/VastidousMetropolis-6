@@ -41,7 +41,7 @@ assert "buildChunkSlices(" in command and "pasteSlice(" in command
 assert "DecayProvider" not in command
 assert "MetropolisGenerator" not in command
 generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
-assert "Material.BEDROCK" in generator and "Material.STONE_BRICKS" in generator
+assert "Material.BEDROCK" in generator and "Material.GRASS_BLOCK" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
 assert "new CavePopulator(world.getSeed())" in generator
 assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
@@ -49,7 +49,7 @@ assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "extends ChunkGenerator" in generator
 assert "VanillaWilderness" not in generator
-assert "no grass block" in generator.lower()
+assert "Material.GRASS_BLOCK" in generator and "Material.STONE_BRICKS" in command
 
 layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 assert "GAP_BLOCKS = 16" in layout
