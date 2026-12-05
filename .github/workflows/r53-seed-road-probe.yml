@@ -35,3 +35,12 @@ jobs:
             ch.k42.metropolis.grid.urbanGrid.layout.R10ParallelRoadPocketRegression
           java -cp "target/test-classes:target/classes:$(cat target/test-classpath.txt)" \
             ch.k42.metropolis.grid.urbanGrid.layout.UrbanRuralBoundaryRoadProbe
+      - name: Package the R53 candidate JAR
+        run: mvn -B -DskipTests package
+      - name: Upload the R53 candidate JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis-R53-RoadAbsorption-Candidate
+          path: target/Metropolis_Plotworld_GridRectangles_DEV.jar
+          if-no-files-found: error
+          retention-days: 14
