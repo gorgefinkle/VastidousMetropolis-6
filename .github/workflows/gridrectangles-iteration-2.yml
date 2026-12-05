@@ -1,5 +1,4 @@
-name: Metropolis R53 — Negotiated Rectangular Plot Grid
-# R53 exact 16-block streets, grass claim pads, chunk-only claim resizing, and safe partial-world return (audited with resize street halo)
+name: Metropolis — GridRectangles Iteration 2
 
 on:
   push:
@@ -31,29 +30,33 @@ jobs:
         run: python3 QA/R50/check_plotworld_hardening.py
       - name: R51 physical sign and plot-editing source audit
         run: python3 QA/R51/check_physical_sign_blocks_and_metroplot.py
-      - name: R53 negotiated rectangular-grid plotworld audit
+      - name: Legacy plotworld geometry and recovery audit
         run: python3 QA/R53/check_rectangular_grid_plotworld.py
-      - name: R53 schematic grid and elevation probe
+      - name: GridRectangles Iteration 2 source audit
+        run: python3 QA/GridRectangles/Iteration_2/check_gridrectangles_iteration2.py
+      - name: GridRectangles layout ordering and geometry probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-      - name: R53 multi-chunk absorption and forest fallback probe
+      - name: GridRectangles cutout marker coordinate probe
+        run: java -cp target/test-classes:target/classes ch.k42.metropolis.commands.GridRectanglesIteration2Probe
+      - name: Multi-chunk absorption and forest fallback probe
         run: java -cp target/test-classes:target/classes ch.k42.metropolis.grid.urbanGrid.layout.LayoutAbsorptionProbe
       - name: Assemble versioned source archive
         run: |
-          zip -qr Metropolis_Plotworld_GridRectangles_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
+          zip -qr Metropolis_Plotworld_GridRectangles_Iteration_2_SOURCE.zip pom.xml src QA .github README_*.md compile_summary.txt .gitattributes .gitignore
       - name: Assemble exact two-file development package
         run: |
           mkdir -p package
-          cp target/Metropolis_Plotworld_GridRectangles_DEV.jar package/Metropolis_Plotworld_GridRectangles_DEV.jar
-          cp Metropolis_Plotworld_GridRectangles_SOURCE.zip package/
-          (cd package && zip -q ../Metropolis_Plotworld_GridRectangles_PACKAGE.zip ./*)
-          unzip -t Metropolis_Plotworld_GridRectangles_PACKAGE.zip
-      - name: Upload R53 rectangular-grid candidate
+          cp target/Metropolis_Plotworld_GridRectangles_Iteration_2_DEV.jar package/
+          cp Metropolis_Plotworld_GridRectangles_Iteration_2_SOURCE.zip package/
+          (cd package && zip -q ../Metropolis_Plotworld_GridRectangles_Iteration_2_PACKAGE.zip ./*)
+          unzip -t Metropolis_Plotworld_GridRectangles_Iteration_2_PACKAGE.zip
+      - name: Upload GridRectangles Iteration 2
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_Plotworld_GridRectangles_R53
+          name: Metropolis_Plotworld_GridRectangles_Iteration_2
           path: |
-            target/Metropolis_Plotworld_GridRectangles_DEV.jar
-            Metropolis_Plotworld_GridRectangles_SOURCE.zip
-            Metropolis_Plotworld_GridRectangles_PACKAGE.zip
+            target/Metropolis_Plotworld_GridRectangles_Iteration_2_DEV.jar
+            Metropolis_Plotworld_GridRectangles_Iteration_2_SOURCE.zip
+            Metropolis_Plotworld_GridRectangles_Iteration_2_PACKAGE.zip
           if-no-files-found: error
           retention-days: 14

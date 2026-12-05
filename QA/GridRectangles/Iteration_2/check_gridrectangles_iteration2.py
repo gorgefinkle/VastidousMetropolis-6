@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Source audit for GridRectangles Iteration 2."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def must(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+layout = read("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
+generator = read("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+plot = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
+marker_layout = read("src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java")
+marker_probe = read("src/test/java/ch/k42/metropolis/commands/GridRectanglesIteration2Probe.java")
+layout_probe = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java")
+pom = read("pom.xml")
+plugin_yml = read("src/main/resources/plugin.yml")
+
+must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
+     and "thenComparingInt(r -> r.catalogueOrder)" in layout,
+     "layout ordering must be type, primary context, then original catalogue iteration")
+must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
+     and "OCEAN boats stay together" in layout_probe,
+     "layout probe must catch ocean assets interspersed through ordinary BUILD assets")
+
+must("buildSurfaceLookup(layout)" in generator
+     and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
+     "generator must precompute final surface masks from all plot slots")
+must("default -> Material.STONE_BRICKS" in generator
+     and "Material.GREEN_CONCRETE" in generator
+     and "Material.WHITE_CONCRETE" in generator,
+     "street, plot and centre-stripe surfaces must be final during generation")
+must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
+     "complete plot layout must be supplied to the generator before world creation")
+filler_start = command.index("private void processFillerChunk()")
+filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
+filler = command[filler_start:filler_end]
+must("world.getChunkAt(chunkX, chunkZ)" in filler
+     and ".setType(" not in filler and ".setBlock(" not in filler,
+     "later street queue may generate chunks but may not repaint floor blocks")
+must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
+     "centre stripes must not be applied in a later painting stage")
+must("Material.GREEN_CONCRETE" in plot and "Material.WHITE_CONCRETE" in plot,
+     "resizing a claim must restore the same green floor and white centre cross")
+
+must("CUTOUT_MARKER_MATERIAL = Material.POLISHED_BLACKSTONE_BRICK_SLAB" in plot,
+     "cutout marker must use a half-slab distinct from the resin plot outline")
+must("scanCutoutMarkers(player.getWorld(), plot)" in plot
+     and "private static CutoutScan scanCutoutMarkers" in plot,
+     "saving must scan all four plot edges for cutout markers")
+must("CutoutMarkerLayout.spans(CutoutMarkerLayout.Side.NORTH" in plot
+     and "CutoutMarkerLayout.Side.EAST" in plot
+     and "CutoutMarkerLayout.Side.SOUTH" in plot
+     and "CutoutMarkerLayout.Side.WEST" in plot,
+     "edge marker runs must be converted separately for all four faces")
+must('config.add(key, result)' in plot and '"cutoutN"' in plot
+     and '"cutoutE"' in plot and '"cutoutS"' in plot and '"cutoutW"' in plot,
+     "save must write the four rotation-aware cutout arrays to CONFIG.json")
+must("clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState())" in plot,
+     "authoring markers must be removed from the exported schematic clipboard")
+must("writeJsonAtomically(configDestination, savedConfig)" in plot,
+     "matching CONFIG.json must be written beside the unincorporated schematic")
+must("plot.savedName == null" in plot
+     and "syncMatchingCacheConfigs(plot.cacheConfigPath, configPath, root)" in plot,
+     "editing a saved copy must update its own sidecar rather than mutate the original live cache")
+must("Files.isRegularFile(config) ? readJsonObject(config) : new JsonObject()" in plot,
+     "metadata wizard must complete a marker-only partial config without discarding cutouts")
+
+must("extent - highIndex" in marker_layout and "lowIndex + 1" in marker_layout,
+     "NORTH/EAST and SOUTH/WEST marker spans must match ClipboardParcel's edge origins")
+for token in ("NORTH", "EAST", "SOUTH", "WEST", "duplicate collapse", "bounds validation"):
+    must(token in marker_probe, f"cutout marker probe missing {token}")
+
+version = "0.1.74-GridRectangles-Iteration-2"
+must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_yml,
+     "Maven and plugin versions must both identify GridRectangles Iteration 2")
+must("<finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>" in pom,
+     "JAR name must retain the iteration number")
+
+print("PASS GridRectangles Iteration 2: context grouping, deterministic iteration order, one-time green/white/stone floor assignment, edge-slab cutout extraction and CONFIG preservation")

@@ -69,8 +69,14 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("At least one populated schematic is required");
         }
 
+        // Keep the broad schematic role first, but keep separate land-use
+        // families together within that role. In particular, OCEAN boats and
+        // yachts must not be interspersed through ordinary BUILD assets.
+        // catalogueOrder is retained as the stable iteration order inside
+        // each type/context group; no random placement or re-numbering occurs.
         active.sort(Comparator
                 .comparingInt((Request r) -> typeOrder(r.schematicType))
+                .thenComparingInt(r -> contextOrder(r.context))
                 .thenComparingInt(r -> r.catalogueOrder));
 
         long paddedArea = 0L;
@@ -202,6 +208,14 @@ public final class SchematicPlotLayout {
         if (type == SchematicType.ROAD) return 2;
         if (type == SchematicType.HIGHWAY) return 3;
         return type == null ? Integer.MAX_VALUE : 4 + type.ordinal();
+    }
+
+    private static int contextOrder(ContextType context) {
+        if (context == null || context == ContextType.UNDEFINED
+                || context == ContextType.DENSERESIDENTIAL_PRIMARY) {
+            return Integer.MAX_VALUE;
+        }
+        return context.ordinal();
     }
 
     private static String safe(String value) {

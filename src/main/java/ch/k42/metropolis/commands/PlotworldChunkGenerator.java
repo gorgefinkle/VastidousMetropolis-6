@@ -5,7 +5,9 @@ import ch.k42.metropolis.generator.populators.CavePopulator;
 import ch.k42.metropolis.generator.populators.OrePopulator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,9 +21,10 @@ import org.bukkit.generator.WorldInfo;
 /**
  * Flat municipal work-ground for the schematic catalogue.
  *
- * Unused plot pads start as GREEN_CONCRETE with three layers of DIRT below them.
- * Their plot centres are marked by white-concrete cross-stripes; the plotworld
- * build queue paints every unclaimed street/separator column with STONE_BRICKS.
+ * The immutable packed layout is supplied before the world is created. Each
+ * surface column is assigned its final material during chunk generation:
+ * reserved plots are green concrete with white centre cross-stripes, while
+ * all streets/separators are stone bricks. No later floor repaint is needed.
  *
  * Underground caves, ore veins and bedrock use Metropolis's normal populators.
  * Plot borders are not part of the generator: the catalogue placement queue
@@ -41,13 +44,52 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     };
 
     private final MetropolisPlugin plugin;
+    private final Map<Long, byte[]> surfaceByChunk;
 
     public PlotworldChunkGenerator() {
-        this(null);
+        this(null, List.of());
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
+        this(plugin, List.of());
+    }
+
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, List<SchematicPlotLayout.Slot> layout) {
         this.plugin = plugin;
+        this.surfaceByChunk = buildSurfaceLookup(layout);
+    }
+
+    /**
+     * Precompute one 256-cell surface mask per occupied chunk. Generation
+     * then performs one map lookup per chunk instead of scanning every plot
+     * for every block, and the floor is never rewritten after generation.
+     *
+     * 0 = street stone brick, 1 = green plot concrete, 2 = white centre stripe.
+     */
+    private static Map<Long, byte[]> buildSurfaceLookup(List<SchematicPlotLayout.Slot> layout) {
+        Map<Long, byte[]> result = new HashMap<>();
+        if (layout == null || layout.isEmpty()) return result;
+        for (SchematicPlotLayout.Slot slot : layout) {
+            int centerX = slot.x + slot.width / 2;
+            int centerZ = slot.z + slot.length / 2;
+            for (int x = slot.x; x < slot.x + slot.width; x++) {
+                int chunkX = Math.floorDiv(x, 16);
+                int localX = Math.floorMod(x, 16);
+                for (int z = slot.z; z < slot.z + slot.length; z++) {
+                    int chunkZ = Math.floorDiv(z, 16);
+                    int localZ = Math.floorMod(z, 16);
+                    long key = chunkKey(chunkX, chunkZ);
+                    byte[] cells = result.computeIfAbsent(key, ignored -> new byte[256]);
+                    cells[localX * 16 + localZ] = (byte) (slot.unclaimed
+                            && (x == centerX || z == centerZ) ? 2 : 1);
+                }
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
     }
 
     @Override
@@ -97,10 +139,14 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // Green concrete is the default floor for future-build plots.
-                // The reserved-plot queue overlays a one-block white centre cross.
-                // The bounded filler queue replaces every street/separator column.
-                data.setBlock(x, buildHeight, z, Material.GREEN_CONCRETE);
+                byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ));
+                byte material = surface == null ? 0 : surface[x * 16 + z];
+                Material surfaceMaterial = switch (material) {
+                    case 1 -> Material.GREEN_CONCRETE;
+                    case 2 -> Material.WHITE_CONCRETE;
+                    default -> Material.STONE_BRICKS;
+                };
+                data.setBlock(x, buildHeight, z, surfaceMaterial);
             }
         }
     }

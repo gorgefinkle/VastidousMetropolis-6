@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>0.1.73-R53-GridRectangles</version>
+    <version>0.1.74-GridRectangles-Iteration-2</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (plotworld: negotiated rectangular grid plots)</name>
-    <description>Plotworld uses a blank chunk-cell grid, rectangular BUILD/FILLER allocations in catalogue order, open future plots, off-thread inventory and layout work, and live progress.</description>
+    <name>Metropolis for Paper 26.2 (GridRectangles Iteration 2)</name>
+    <description>GridRectangles Iteration 2 groups assets by schematic type and primary context, assigns final green/white/stone floor blocks during chunk generation, and extracts edge-slab cutout markers on save.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -60,7 +60,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>
+        <finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

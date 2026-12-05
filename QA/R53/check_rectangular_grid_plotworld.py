@@ -24,8 +24,9 @@ must("public List<Slot> pack(List<Request> requests)" in layout,
      "plot catalogue must use the 2D packing API")
 must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
-must("typeOrder(r.schematicType)" in layout and "r.catalogueOrder" in layout,
-     "schematics must be grouped by actual SchematicType while preserving source catalogue order")
+must("typeOrder(r.schematicType)" in layout and "contextOrder(r.context)" in layout
+     and "r.catalogueOrder" in layout,
+     "schematics must be grouped by type and primary context, preserving source catalogue iteration inside each group")
 must("allocationExtent(" in layout and "class MaxRectsPacker" in layout
      and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "all plots must use exact block-space rectangles with a single 16-block street clearance")
@@ -51,24 +52,35 @@ must("processFillerChunk()" in command and "fillerChunkQueue" in command,
 must("processReservedPlot()" in command and "appendUnclaimed(" in command,
      "future-build lots must be physically outlined and indexed")
 
-# Unused plot surfaces are grass; separator/street columns are painted separately as stone bricks.
-must("PluginConfig.getBuildHeight()" in generator and "Material.GRASS_BLOCK" in generator,
-     "unused plot floor must be grass at configured buildHeight")
-must("Material.DIRT" in generator and "Material.STONE" in generator,
-     "work floor must have Metropolis-style dirt and stone strata below")
-must("Material.GRASS_BLOCK" in generator,
-     "unclaimed future-build plots must start with grass surfaces")
+# Every chunk receives its final surface from the complete layout during generation.
+must("buildSurfaceLookup(layout)" in generator and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
+     "plot/street materials must be resolved from all slot footprints before chunk generation")
+must("Material.GREEN_CONCRETE" in generator and "Material.WHITE_CONCRETE" in generator
+     and "Material.STONE_BRICKS" in generator,
+     "unused plots must be green with white centre stripes and street cells must be stone brick")
+must("creator.generator(new PlotworldChunkGenerator(plugin, slots))" in command,
+     "the chunk generator must receive the complete layout before world chunks are generated")
+must("private void processFillerChunk()" in command
+     and "world.getChunkAt(chunkX, chunkZ)" in command,
+     "street queue may load chunks but must not repaint their final floor")
+filler_start = command.index("private void processFillerChunk()")
+filler_end = command.index("private List<int[]> reservationShapes()", filler_start)
+filler_body = command[filler_start:filler_end]
+must(".setType(" not in filler_body and ".setBlock(" not in filler_body,
+     "filler pass must not change any floor blocks after chunk generation")
+must("currentStripeChunks" not in command and "paintCenterStripeChunk" not in command,
+     "white stripes must be generated as final surface blocks, not painted later")
 must("new CavePopulator(world.getSeed())" in generator
      and "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
      and "new BedrockFloorPopulator(" in generator,
      "underground ground population must reuse Metropolis cave, ore and bedrock populators")
 
-# Street floor remains stone brick; the dynamically sized plot wrapper uses bottom-half resin-brick slabs.
-must("Material.STONE_BRICKS" in command and "Material.RESIN_BRICK_SLAB" in command
+# Street separators and plot outlines keep distinct final materials.
+must("Material.STONE_BRICKS" in generator and "Material.RESIN_BRICK_SLAB" in command
      and "Material.RESIN_BRICK_SLAB" in plot_command
      and "Material.SMOOTH_STONE_SLAB" not in command
      and "Material.SMOOTH_STONE_SLAB" not in plot_command,
-     "streets must remain stone bricks and both initial/resized plot outlines must use resin-brick slabs")
+     "streets must be stone bricks and both initial/resized plot outlines must use resin-brick slabs")
 must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
      "plot border slab must be lower half")
 must("borderY = PluginConfig.getBuildHeight() + 1" in command,
@@ -90,10 +102,10 @@ must("16_000_000L /" in command,
 
 version = re.search(r"<version>([^<]+)</version>", pom).group(1)
 plugin_version = re.search(r"^version: (.+)$", plugin_yml, re.MULTILINE).group(1).strip()
-must(version == "0.1.73-R53-GridRectangles" and plugin_version == version,
-     "R52 Maven and plugin versions must match")
-must("<finalName>Metropolis_Plotworld_GridRectangles_DEV</finalName>" in pom,
-     "R53 JAR must use the versioned development name")
+must(version == "0.1.74-GridRectangles-Iteration-2" and plugin_version == version,
+     "Maven and plugin versions must match the GridRectangles iteration")
+must("<finalName>Metropolis_Plotworld_GridRectangles_Iteration_2_DEV</finalName>" in pom,
+     "GridRectangles Iteration 2 JAR must use the iteration-numbered development name")
 
 # Probe covers chunk-grid alignment, context/family adjacency, exact gap
 # constraints and placement of empty lots into leftover populated-row space.
@@ -173,8 +185,9 @@ must("PASTE_ATOM_HEIGHT = 16" in command
 must("hasUnretainedFloorColumn(cx, cz)" in command
      and "private boolean[] retainedFloorMask(int chunkX, int chunkZ)" in command,
      "the street queue must omit chunks whose entire floor is already claimed")
-must("data.setBlock(x, buildHeight, z, Material.GRASS_BLOCK)" in generator,
-     "unused plot floor must be grass at configured Metropolis buildHeight")
+must("byte[] surface = surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator
+     and "default -> Material.STONE_BRICKS" in generator,
+     "generator must stamp final surface types once from a per-chunk mask")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryRemainderOwnership.java")
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
@@ -215,7 +228,7 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS R53: exact block-space allocations, BUILD/FILLER separation, catalogue order, grass claims, stone-brick streets, one-chunk spacing, future plots, stable world name and async progress")
+print("PASS GridRectangles Iteration 2: type/context groups, stable catalogue iteration, final green/white pad surfaces, stone-brick streets, spacing, future plots and async progress")
 
 
 # Claim enlargement is limited to whole 16-block chunk increments and may not
@@ -232,13 +245,15 @@ must("hasPlacedBlocksAboveFloor" in plot_command
      "claim resize must refuse to overwrite any claim with existing construction");
 must("replaceAll(world, updatedIndex)" in plot_command and "static void replaceAll" in plot_index,
      "resized claim dimensions must be atomically persisted")
-must("Material.GRASS_BLOCK" in plot_command and "Material.RESIN_BRICK_SLAB" in plot_command,
-     "resized unused claim must be repainted grass with its resin-brick border restored")
+must("Material.GREEN_CONCRETE" in plot_command and "Material.WHITE_CONCRETE" in plot_command
+     and "Material.RESIN_BRICK_SLAB" in plot_command,
+     "resized unused claims must use green concrete, white centre stripes and the resin-brick border")
 must("isWithinRoadHalo" in plot_command and "belongsToAnotherPlot" in plot_command
      and "Material.STONE_BRICKS" in plot_command,
      "claim resize must paint the 16-block stone-brick street without overwriting neighboring plots")
-must("setType(Material.STONE_BRICKS, false)" in command,
-     "all non-plot separator/street surfaces must be stone bricks")
+must("default -> Material.STONE_BRICKS" in generator
+     and ".setType(Material.STONE_BRICKS, false)" not in command,
+     "street surfaces must be generated as stone brick, not painted after builds")
 must("Opening the saved partial world" in command
      and "schematic placement was not restarted" in command
      and "nothing was deleted" in command,

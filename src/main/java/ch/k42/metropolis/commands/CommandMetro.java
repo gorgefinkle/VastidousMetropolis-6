@@ -319,8 +319,6 @@ public final class CommandMetro implements CommandExecutor {
         private int currentBottomY;
         private List<ChunkSlice> currentSlices;
         private int currentSliceIndex;
-        private List<Long> currentStripeChunks;
-        private int currentStripeIndex;
         private List<Long> currentBorderChunks;
         private int currentBorderIndex;
 
@@ -624,7 +622,7 @@ public final class CommandMetro implements CommandExecutor {
             WorldCreator creator = new WorldCreator(PLOTWORLD_NAME);
             creator.environment(World.Environment.NORMAL);
             creator.generateStructures(false);
-            creator.generator(new PlotworldChunkGenerator(plugin));
+            creator.generator(new PlotworldChunkGenerator(plugin, slots));
             world = Bukkit.createWorld(creator);
             if (world == null) throw new IOException("Paper could not create " + PLOTWORLD_NAME + ".");
 
@@ -645,7 +643,7 @@ public final class CommandMetro implements CommandExecutor {
                     + fillerChunkQueue.size() + " separator chunks.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("Unused plot floors use green concrete with one-block white centre cross-stripes; streets remain stone bricks.");
+            sender.sendMessage("Plot floors are assigned once when chunks generate: unused lots get green concrete with white centre cross-stripes; street gaps get stone bricks.");
             sender.sendMessage("Placement uses fixed 16-block-high paste atoms, batched within a 4 ms server-tick budget; file decoding runs off-thread and progress is logged every 10 seconds.");
         }
 
@@ -674,8 +672,9 @@ public final class CommandMetro implements CommandExecutor {
 
         /**
          * Queue only chunks that contain at least one street/separator column.
-         * Fully claimed chunks need no filler pass and are never loaded just
-         * to discover that all 256 floor columns should be retained.
+         * The generator has already been given the complete footprint layout,
+         * so each queued chunk is born with its final street/pad materials.
+         * This queue only ensures the rectangular street network is generated.
          */
         private void buildFillerChunkQueue() {
             if (minFootprintChunkX == Integer.MAX_VALUE) return;
@@ -721,22 +720,12 @@ public final class CommandMetro implements CommandExecutor {
             long key = fillerChunkQueue.get(fillerIndex++);
             int chunkX = (int) (key >> 32);
             int chunkZ = (int) key;
+            // No floor writes happen here. Chunk generation has already
+            // assigned the final block type from the immutable plot layout.
             world.getChunkAt(chunkX, chunkZ);
-
-            boolean[] retained = retainedFloorMask(chunkX, chunkZ);
-            int y = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
-            int baseX = chunkX << 4;
-            int baseZ = chunkZ << 4;
-            for (int x = 0; x < 16; x++) {
-                for (int z = 0; z < 16; z++) {
-                    if (!retained[x * 16 + z]) {
-                        world.getBlockAt(baseX + x, y, baseZ + z).setType(Material.STONE_BRICKS, false);
-                    }
-                }
-            }
             if (fillerIndex % 128 == 0 || fillerIndex == fillerChunkQueue.size()) {
-                sender.sendMessage("Plotworld street floor: " + fillerIndex + "/" + fillerChunkQueue.size()
-                        + " non-plot chunks painted stone bricks.");
+                sender.sendMessage("Plotworld street chunks generated with their final stone-brick floor: "
+                        + fillerIndex + "/" + fillerChunkQueue.size() + ".");
             }
         }
 
@@ -932,49 +921,6 @@ public final class CommandMetro implements CommandExecutor {
             }
         }
 
-        /**
-         * Return only the chunks touched by the two one-block centre stripes.
-         * The world generator supplies the green-concrete base; this bounded
-         * queue writes the white markings without repainting whole plot floors.
-         */
-        private List<Long> centerStripeChunks(SchematicPlotLayout.Slot slot) {
-            LinkedHashSet<Long> unique = new LinkedHashSet<>();
-            int centerX = slot.x + slot.width / 2;
-            int centerZ = slot.z + slot.length / 2;
-            for (int z = slot.z; z < slot.z + slot.length; z++) {
-                unique.add(chunkKey(Math.floorDiv(centerX, 16), Math.floorDiv(z, 16)));
-            }
-            for (int x = slot.x; x < slot.x + slot.width; x++) {
-                unique.add(chunkKey(Math.floorDiv(x, 16), Math.floorDiv(centerZ, 16)));
-            }
-            List<Long> result = new ArrayList<>(unique);
-            result.sort(Comparator.comparingInt((Long k) -> (int) (k >> 32))
-                    .thenComparingInt(k -> (int) (long) k));
-            return result;
-        }
-
-        private void paintCenterStripeChunk(SchematicPlotLayout.Slot slot, int chunkX, int chunkZ) {
-            world.getChunkAt(chunkX, chunkZ);
-            int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
-            int centerX = slot.x + slot.width / 2;
-            int centerZ = slot.z + slot.length / 2;
-
-            if (Math.floorDiv(centerX, 16) == chunkX) {
-                for (int z = slot.z; z < slot.z + slot.length; z++) {
-                    if (Math.floorDiv(z, 16) == chunkZ) {
-                        world.getBlockAt(centerX, floorY, z).setType(Material.WHITE_CONCRETE, false);
-                    }
-                }
-            }
-            if (Math.floorDiv(centerZ, 16) == chunkZ) {
-                for (int x = slot.x; x < slot.x + slot.width; x++) {
-                    if (Math.floorDiv(x, 16) == chunkX) {
-                        world.getBlockAt(x, floorY, centerZ).setType(Material.WHITE_CONCRETE, false);
-                    }
-                }
-            }
-        }
-
         private List<Long> borderChunks(SchematicPlotLayout.Slot slot) {
             LinkedHashSet<Long> unique = new LinkedHashSet<>();
             int minX = slot.x - 1;
@@ -1056,16 +1002,6 @@ public final class CommandMetro implements CommandExecutor {
 
         private void processReservedPlot() throws Exception {
             currentReserved = reservedPlots.get(reservedIndex);
-            if (currentStripeChunks == null) {
-                currentStripeChunks = centerStripeChunks(currentReserved.slot);
-                currentStripeIndex = 0;
-            }
-            if (currentStripeIndex < currentStripeChunks.size()) {
-                long key = currentStripeChunks.get(currentStripeIndex++);
-                paintCenterStripeChunk(currentReserved.slot, (int) (key >> 32), (int) key);
-                return;
-            }
-
             if (currentBorderChunks == null) {
                 currentBorderChunks = borderChunks(currentReserved.slot);
                 currentBorderIndex = 0;
@@ -1088,8 +1024,6 @@ public final class CommandMetro implements CommandExecutor {
                             + " CHUNKS", currentReserved.slot.width, 1, currentReserved.slot.length, true);
             reservedIndex++;
             currentReserved = null;
-            currentStripeChunks = null;
-            currentStripeIndex = 0;
             currentBorderChunks = null;
             currentBorderIndex = 0;
             if (reservedIndex == reservedPlots.size()) {

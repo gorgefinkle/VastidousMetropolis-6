@@ -75,9 +75,9 @@ public final class SchematicPlotLayoutProbe {
         }
         require(overflowRejected, "legacy coordinate overflow is rejected");
 
-        // Populated source order is retained, while FILLER is always kept
-        // after every BUILD schematic. Context and CONFIG hash must not
-        // scramble the actual source catalogue.
+        // Populated assets are grouped by schematic type, then primary
+        // context. The original catalogue iteration order is retained inside
+        // every group, and all FILLER assets remain after BUILD assets.
         List<SchematicPlotLayout.Request> requests = List.of(
                 new SchematicPlotLayout.Request("filler-b", "family-b", ContextType.RESIDENTIAL,
                         SchematicType.FILLER, 16, 20, 16, false, 3),
@@ -90,12 +90,15 @@ public final class SchematicPlotLayoutProbe {
                         SchematicType.FILLER, 16, 20, 16, false, 4),
                 new SchematicPlotLayout.Request("build-c", "family-c", ContextType.PARK,
                         SchematicType.BUILD, 96, 30, 64, false, 1),
+                new SchematicPlotLayout.Request("build-ocean-boat", "family-ocean", ContextType.OCEAN,
+                        SchematicType.BUILD, 80, 24, 40, false, 5),
                 new SchematicPlotLayout.Request("open-large", "family-empty", null, 128, 1, 128, true));
         List<SchematicPlotLayout.Slot> packed = new SchematicPlotLayout().pack(requests);
         require(packed.size() == requests.size(), "each populated plot and empty-lot template receives a slot");
 
         int activeCount = (int) requests.stream().filter(r -> !r.unclaimed).count();
-        String[] expectedOrder = {"build-a", "build-c", "build-b", "filler-b", "filler-a"};
+        String[] expectedOrder = {"build-b", "build-a", "build-c", "build-ocean-boat",
+                "filler-b", "filler-a"};
         for (int i = 0; i < activeCount; i++) {
             SchematicPlotLayout.Slot slot = packed.get(i);
             require(!slot.unclaimed, "all populated plots are placed before empty plots");
@@ -103,8 +106,11 @@ public final class SchematicPlotLayoutProbe {
                     "BUILD catalogue order comes first, followed by FILLER catalogue order");
         }
         require(packed.get(0).request.schematicType == SchematicType.BUILD
-                && packed.get(3).request.schematicType == SchematicType.FILLER,
+                && packed.get(4).request.schematicType == SchematicType.FILLER,
                 "FILLER schematics form a separate group after BUILD");
+        require(packed.get(3).request.context == ContextType.OCEAN
+                        && packed.get(3).request.stableKey.equals("build-ocean-boat"),
+                "OCEAN boats stay together after the urban BUILD context groups");
 
         int emptyCount = 0;
         int minX = Integer.MAX_VALUE;
@@ -158,8 +164,8 @@ public final class SchematicPlotLayoutProbe {
                 "vacancy-filled empty lots retain valid block-space footprints");
 
         testNegotiatedGridStress();
-        System.out.println("PASS R53: exact block-space rectangles, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
-        System.out.println("PASS R53: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
+        System.out.println("PASS GridRectangles Iteration 2: exact rectangles, type/context grouping, stable iteration order, one-chunk gaps and empty-lot vacancy fill");
+        System.out.println("PASS GridRectangles Iteration 2: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
 
@@ -199,6 +205,7 @@ public final class SchematicPlotLayoutProbe {
                     .comparingInt((SchematicPlotLayout.Request r) -> r.schematicType == SchematicType.BUILD ? 0
                             : r.schematicType == SchematicType.FILLER ? 1
                             : r.schematicType == SchematicType.ROAD ? 2 : 3)
+                    .thenComparingInt(r -> contextOrder(r.context))
                     .thenComparingInt(r -> r.catalogueOrder));
 
             List<SchematicPlotLayout.Slot> slots = new SchematicPlotLayout().pack(requests);
@@ -226,6 +233,14 @@ public final class SchematicPlotLayoutProbe {
                 }
             }
         }
+    }
+
+    private static int contextOrder(ContextType context) {
+        if (context == null || context == ContextType.UNDEFINED
+                || context == ContextType.DENSERESIDENTIAL_PRIMARY) {
+            return Integer.MAX_VALUE;
+        }
+        return context.ordinal();
     }
 
     private static void require(boolean condition, String message) {
