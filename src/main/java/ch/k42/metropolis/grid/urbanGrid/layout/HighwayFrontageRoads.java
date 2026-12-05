@@ -57,20 +57,7 @@ final class HighwayFrontageRoads {
    }
 
 
-   /**
-    * Preserve the R53 one-row frontage repair unchanged, then handle the
-    * separate case where a complete dry ZONE row lies between that street
-    * and a two-lane highway. This overload is called only during planning,
-    * while district rectangles and ownership are still mutable.
-    */
-   static int prevent(WorldLayout.Domain d, HighwayNetwork.Mask highway, int maximum,
-                      WorldLayout.Mask water) {
-      int changed = prevent(d, highway, maximum);
-      changed += preventDryGaps(d, water, highway, maximum);
-      return changed;
-   }
-
-   private static int preventDryGaps(WorldLayout.Domain d, WorldLayout.Mask water,
+   static int preventDryGaps(WorldLayout.Domain d, WorldLayout.Mask water,
                                      HighwayNetwork.Mask highway, int maximum) {
       int changed = 0;
       List<WorldLayout.Rect> original = new ArrayList<>(d.blocks);
