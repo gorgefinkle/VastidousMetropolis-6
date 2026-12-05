@@ -48,8 +48,11 @@ assert "Material.GREEN_CONCRETE" not in generator and "Material.WHITE_CONCRETE" 
 assert "? Material.GRASS_BLOCK : Material.STONE_BRICKS" in generator
 assert "buildSurfaceLookup(layout)" in generator
 assert "Material.DIRT" in generator and "Material.STONE" in generator
-assert "new CavePopulator(world.getSeed())" in generator
-assert "new OrePopulator(world, plugin.getPopulatorConfig().getOres())" in generator
+assert "getDefaultPopulators(World world)" in generator
+assert "return List.of();" in generator
+assert "new CavePopulator" not in generator
+assert "new OrePopulator" not in generator
+assert "new BedrockFloorPopulator" not in generator
 assert "getDefaultPopulators(World world)" in generator
 assert "return false;" in generator
 assert "extends ChunkGenerator" in generator
