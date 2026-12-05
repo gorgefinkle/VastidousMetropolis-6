@@ -4,16 +4,18 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Exact block-space plot layout.
+ * Negotiated plotworld grid. The layout starts as a blank lattice of 16x16
+ * block cells. BUILD schematics claim rectangular groups of those cells in
+ * source catalogue order; FILLER and other schematic types follow in separate
+ * groups. Each claim reserves its outline and clear separation, while genuine
+ * vacancies remain available to later rectangles and empty future plots.
  *
- * Every claim reserves its own one-block outline plus exactly one 16-block
- * street clearance on each side. Plot origins are deliberately not rounded
- * to chunk boundaries: doing so added up to another chunk of unwanted street
- * after the clearance had already been reserved. Schematic placement itself
- * is chunk-sliced, so arbitrary block origins are safe.
+ * The legacy next() shelf API remains only for isolated compatibility probes.
  */
 public final class SchematicPlotLayout {
     public static final int GAP_BLOCKS = 16;
@@ -26,11 +28,10 @@ public final class SchematicPlotLayout {
     private int z = BORDER_CHUNK_BLOCKS;
     private int rowDepth;
 
-    /** Legacy shelf API retained for compatibility probes. */
+    /** Legacy deterministic shelf placement retained for existing probes. */
     public Slot next(int width, int height, int length) {
         validateDimensions(width, height, length);
-        if (x > BORDER_CHUNK_BLOCKS
-                && (long) x + width > BORDER_CHUNK_BLOCKS + MAX_ROW_WIDTH_BLOCKS) {
+        if (x > BORDER_CHUNK_BLOCKS && (long) x + width > BORDER_CHUNK_BLOCKS + MAX_ROW_WIDTH_BLOCKS) {
             z = Math.addExact(z, Math.addExact(rowDepth, GAP_BLOCKS));
             x = BORDER_CHUNK_BLOCKS;
             rowDepth = 0;
@@ -42,15 +43,9 @@ public final class SchematicPlotLayout {
     }
 
     /**
-     * Pack plots into a compact rectangular field. Allocation rectangles are
-     * measured in blocks, not rounded chunk counts:
-     *
-     *   allocation = schematic footprint + 1-block outline on both sides
-     *                + 16-block street on the outside
-     *
-     * Therefore two neighboring outline edges have exactly 16 clear blocks
-     * between them when their allocation rectangles touch. Larger gaps occur
-     * only where the geometry of dissimilar rectangles leaves genuine space.
+     * Packs populated builds first, then places empty-lot templates in the
+     * remaining cells. Coordinates are calculated in chunk units throughout;
+     * centering is also performed in whole chunks, never half-block offsets.
      */
     public List<Slot> pack(List<Request> requests) {
         if (requests == null || requests.isEmpty()) {
@@ -69,11 +64,11 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("At least one populated schematic is required");
         }
 
-        // Keep the broad schematic role first, but keep separate land-use
-        // families together within that role. In particular, OCEAN boats and
-        // yachts must not be interspersed through ordinary BUILD assets.
-        // catalogueOrder is retained as the stable iteration order inside
-        // each type/context group; no random placement or re-numbering occurs.
+        // Keep the source catalogue order inside each schematic-type group.
+        // CONFIG variant keys are content hashes, not display-order keys;
+        // sorting by them scrambled the catalogue and interleaved FILLER with
+        // BUILD. Build schematics always claim grid rectangles first, then
+        // filler/road/highway pools, with source order preserved within each.
         active.sort(Comparator
                 .comparingInt((Request r) -> typeOrder(r.schematicType))
                 .thenComparingInt(r -> contextOrder(r.context))
@@ -82,162 +77,127 @@ public final class SchematicPlotLayout {
         long paddedArea = 0L;
         int widestActive = 1;
         for (Request request : active) {
-            int allocationWidth = allocationExtent(request.width);
-            int allocationLength = allocationExtent(request.length);
+            int allocationWidth = allocationChunks(request.width);
+            int allocationLength = allocationChunks(request.length);
             widestActive = Math.max(widestActive, allocationWidth);
             paddedArea = Math.addExact(paddedArea,
                     Math.multiplyExact((long) allocationWidth, allocationLength));
         }
 
-        /*
-         * Keep every type/context family in its own rectangular band. A
-         * single global MaxRects instance can fill a small vacancy left by
-         * an earlier family with a later boat/build, which puts that asset
-         * physically between unrelated groups even when the input list is
-         * sorted. Each family is now packed independently, then its whole
-         * used rectangle is moved as one contiguous band along Z.
-         *
-         * The allocation already contains the outline and the 16-block
-         * road-clearance allowance, so adjacent group bands still retain the
-         * same exact 16-block clear street between their outer outlines.
-         */
-        List<List<Request>> groups = new ArrayList<>();
-        List<Request> currentGroup = null;
-        int currentTypeOrder = Integer.MIN_VALUE;
-        int currentContextOrder = Integer.MIN_VALUE;
-        for (Request request : active) {
-            int typeKey = typeOrder(request.schematicType);
-            int contextKey = contextOrder(request.context);
-            if (currentGroup == null || typeKey != currentTypeOrder || contextKey != currentContextOrder) {
-                currentGroup = new ArrayList<>();
-                groups.add(currentGroup);
-                currentTypeOrder = typeKey;
-                currentContextOrder = contextKey;
-            }
-            currentGroup.add(request);
-        }
+        int rowWidth = Math.max(widestActive,
+                Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
 
         List<Placement> placements = new ArrayList<>(requests.size());
         int maxX = 0;
-        int groupOffsetZ = 0;
-        for (List<Request> group : groups) {
-            long groupArea = 0L;
-            long groupHeight = 0L;
-            int groupWidest = 1;
-            for (Request request : group) {
-                int allocationWidth = allocationExtent(request.width);
-                int allocationLength = allocationExtent(request.length);
-                groupWidest = Math.max(groupWidest, allocationWidth);
-                groupArea = Math.addExact(groupArea,
-                        Math.multiplyExact((long) allocationWidth, allocationLength));
-                groupHeight = Math.addExact(groupHeight, allocationLength);
-            }
+        int maxZ = 0;
 
-            int groupWidth = Math.max(groupWidest,
-                    Math.toIntExact((long) Math.ceil(Math.sqrt((double) groupArea) * 1.15)));
-            int safeGroupHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, groupHeight));
-            MaxRectsPacker groupPacker = new MaxRectsPacker(groupWidth, Math.max(1, safeGroupHeight));
-            int usedGroupDepth = 0;
-
-            for (Request request : group) {
-                int allocationWidth = allocationExtent(request.width);
-                int allocationLength = allocationExtent(request.length);
-                int[] position = groupPacker.place(allocationWidth, allocationLength);
-                if (position == null) {
-                    throw new IllegalStateException("Could not allocate rectangular plot for "
-                            + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
-                }
-                placements.add(new Placement(request, position[0],
-                        Math.addExact(groupOffsetZ, position[1]),
-                        allocationWidth, allocationLength));
-                maxX = Math.max(maxX, position[0] + allocationWidth);
-                usedGroupDepth = Math.max(usedGroupDepth, position[1] + allocationLength);
+        // Begin with a blank, chunk-aligned cell grid. Each schematic negotiates
+        // a rectangular group of cells large enough for its footprint, outline
+        // and required clearance. The first fitting rectangle is claimed in
+        // row-major order; later plots can use genuine vacancies left beneath
+        // shorter earlier allocations instead of inheriting a shelf's full
+        // row depth. This is the same stable-grid / merged-rectangle model
+        // used by established plotworlds, without permitting non-rectangular
+        // building allocations.
+        Set<Long> occupied = new HashSet<>();
+        for (Request request : active) {
+            int allocationWidth = allocationChunks(request.width);
+            int allocationLength = allocationChunks(request.length);
+            int searchDepth = Math.addExact(maxZ, allocationLength);
+            int[] position = findPlacement(occupied, rowWidth, searchDepth,
+                    allocationWidth, allocationLength);
+            if (position == null) {
+                throw new IllegalStateException("Could not allocate rectangular plot cells for "
+                        + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
             }
-            groupOffsetZ = Math.addExact(groupOffsetZ, usedGroupDepth);
+            Placement placement = new Placement(request, position[0], position[1],
+                    allocationWidth, allocationLength);
+            placements.add(placement);
+            occupy(occupied, placement.chunkX, placement.chunkZ,
+                    placement.allocationWidth, placement.allocationLength);
+            maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+            maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
         }
+        int activeMaxZ = maxZ;
 
-        int rowWidth = Math.max(widestActive,
-                Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
-        int activeMaxX = maxX;
-        int activeMaxZ = groupOffsetZ;
-        // Reserved-plot vacancy/expansion stages update the overall maximum
-        // extent after all populated type/context bands have been placed.
-        int maxZ = activeMaxZ;
-
+        // Keepout cells represent the schematic footprint, its one-block
+        // outline, and the required inter-plot chunk. Empty plots may occupy
+        // genuine holes, but never any active plot's keepout.
         emptyTemplates.sort(Comparator
                 .comparingLong((Request r) ->
-                        (long) allocationExtent(r.width) * allocationExtent(r.length)).reversed()
+                        (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
                 .thenComparing(r -> safe(r.stableKey)));
 
-        // First fit empty future-build plots into real vacancies in the
-        // populated footprint. This does not widen any street clearance.
-        MaxRectsPacker vacancyPacker = new MaxRectsPacker(
-                Math.max(1, activeMaxX), Math.max(1, activeMaxZ));
-        for (Placement placement : placements) {
-            vacancyPacker.placeAt(placement.x, placement.z,
-                    placement.allocationWidth, placement.allocationLength);
-        }
-
+        // First exhaust the active layout's true vacancies. This catches
+        // under-height rectangles beside short schematics and partial row ends
+        // before creating any additional reserved-lot area.
         List<Request> remainingTemplates = new ArrayList<>();
         for (Request template : emptyTemplates) {
-            int allocationWidth = allocationExtent(template.width);
-            int allocationLength = allocationExtent(template.length);
-            int[] position = vacancyPacker.place(allocationWidth, allocationLength);
+            int allocationWidth = allocationChunks(template.width);
+            int allocationLength = allocationChunks(template.length);
+            int[] position = findPlacement(occupied, rowWidth, activeMaxZ,
+                    allocationWidth, allocationLength);
             if (position == null) {
                 remainingTemplates.add(template);
                 continue;
             }
-            placements.add(new Placement(template, position[0], position[1],
-                    allocationWidth, allocationLength));
-            maxX = Math.max(maxX, position[0] + allocationWidth);
-            maxZ = Math.max(maxZ, position[1] + allocationLength);
+            Placement placement = new Placement(template, position[0], position[1],
+                    allocationWidth, allocationLength);
+            placements.add(placement);
+            occupy(occupied, placement.chunkX, placement.chunkZ,
+                    placement.allocationWidth, placement.allocationLength);
+            maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+            maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
         }
 
-        // Expand only for the future-build plots that did not fit in genuine
-        // vacancies. Rebuild the free-rectangle map with all existing claims
-        // fixed in place, then append the remaining claims.
+        // Only templates that cannot fit inside the populated footprint take
+        // part in the expansion calculation. The resulting fill area is
+        // near-square, so empty plots form a compact district rather than one
+        // long strip. Existing populated coordinates are never changed.
+        int fillWidth = rowWidth;
+        int maxTemplateLength = 1;
+        int widestTemplate = 1;
+        long combinedArea = paddedArea;
+        for (Request template : remainingTemplates) {
+            int allocationWidth = allocationChunks(template.width);
+            int allocationLength = allocationChunks(template.length);
+            combinedArea = Math.addExact(combinedArea,
+                    Math.multiplyExact((long) allocationWidth, allocationLength));
+            widestTemplate = Math.max(widestTemplate, allocationWidth);
+            maxTemplateLength = Math.max(maxTemplateLength, allocationLength);
+        }
         if (!remainingTemplates.isEmpty()) {
-            long combinedArea = paddedArea;
-            int widestTemplate = 1;
-            long remainingHeight = 0L;
-            for (Request template : remainingTemplates) {
-                int w = allocationExtent(template.width);
-                int h = allocationExtent(template.length);
-                widestTemplate = Math.max(widestTemplate, w);
-                combinedArea = Math.addExact(combinedArea, Math.multiplyExact((long) w, h));
-                remainingHeight = Math.addExact(remainingHeight, h);
-            }
-            int fillWidth = Math.max(Math.max(rowWidth, widestTemplate),
+            fillWidth = Math.max(Math.max(rowWidth, widestTemplate),
                     Math.toIntExact((long) Math.ceil(Math.sqrt((double) combinedArea) * 1.10)));
-            long totalHeight = Math.addExact((long) activeMaxZ, remainingHeight);
-            int fillHeight = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, totalHeight));
-            MaxRectsPacker expandedPacker = new MaxRectsPacker(fillWidth, Math.max(1, fillHeight));
-            for (Placement placement : placements) {
-                expandedPacker.placeAt(placement.x, placement.z,
-                        placement.allocationWidth, placement.allocationLength);
-            }
+            long searchDepthLong = (long) maxZ
+                    + (long) (remainingTemplates.size() + 1) * (maxTemplateLength + 1L);
+            int searchDepth = Math.toIntExact(Math.min(Integer.MAX_VALUE - 1L, searchDepthLong));
             for (Request template : remainingTemplates) {
-                int allocationWidth = allocationExtent(template.width);
-                int allocationLength = allocationExtent(template.length);
-                int[] position = expandedPacker.place(allocationWidth, allocationLength);
-                if (position == null) {
-                    throw new IllegalStateException("Could not allocate reserved future plot "
-                            + template.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
-                }
-                placements.add(new Placement(template, position[0], position[1],
-                        allocationWidth, allocationLength));
-                maxX = Math.max(maxX, position[0] + allocationWidth);
-                maxZ = Math.max(maxZ, position[1] + allocationLength);
+                int allocationWidth = allocationChunks(template.width);
+                int allocationLength = allocationChunks(template.length);
+                int[] position = findPlacement(occupied, fillWidth, searchDepth,
+                        allocationWidth, allocationLength);
+                if (position == null) continue;
+
+                Placement placement = new Placement(template, position[0], position[1],
+                        allocationWidth, allocationLength);
+                placements.add(placement);
+                occupy(occupied, placement.chunkX, placement.chunkZ,
+                        placement.allocationWidth, placement.allocationLength);
+                maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+                maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
             }
         }
 
-        int shiftX = -(maxX / 2);
-        int shiftZ = -(maxZ / 2);
+        // Center in integer chunk units. Multiplication by 16 happens only
+        // after centering, so every returned plot origin remains chunk aligned.
+        int shiftChunksX = -(maxX / 2);
+        int shiftChunksZ = -(maxZ / 2);
         List<Slot> result = new ArrayList<>(placements.size());
         for (Placement placement : placements) {
+            int blockX = Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16);
+            int blockZ = Math.multiplyExact(Math.addExact(placement.chunkZ, shiftChunksZ), 16);
             Request request = placement.request;
-            int blockX = Math.addExact(Math.addExact(placement.x, BORDER_BLOCKS), shiftX);
-            int blockZ = Math.addExact(Math.addExact(placement.z, BORDER_BLOCKS), shiftZ);
             result.add(new Slot(blockX, blockZ,
                     request.width, request.height, request.length,
                     request, request.unclaimed));
@@ -245,9 +205,46 @@ public final class SchematicPlotLayout {
         return List.copyOf(result);
     }
 
-    /** One-block plot outline on both sides plus one 16-block street. */
-    private static int allocationExtent(int dimension) {
-        return Math.addExact(dimension, Math.addExact(2 * BORDER_BLOCKS, GAP_BLOCKS));
+    /**
+     * Round a plot's extent plus its two one-block outline edges and a
+     * 16-block clear gap to whole chunks. Rounding outward is intentional:
+     * alignment takes priority over squeezing a plot between chunk boundaries.
+     */
+    private static int allocationChunks(int dimension) {
+        return Math.toIntExact(((long) dimension + 2L * BORDER_BLOCKS + GAP_BLOCKS + 15L) / 16L);
+    }
+
+    private static int[] findPlacement(Set<Long> occupied, int width, int depth,
+                                       int allocationWidth, int allocationLength) {
+        if (allocationWidth > width || allocationLength > depth) return null;
+        for (int chunkZ = 0; chunkZ <= depth - allocationLength; chunkZ++) {
+            for (int chunkX = 0; chunkX <= width - allocationWidth; chunkX++) {
+                if (occupied.contains(cellKey(chunkX, chunkZ))) continue;
+                boolean clear = true;
+                for (int dx = 0; dx < allocationWidth && clear; dx++) {
+                    for (int dz = 0; dz < allocationLength; dz++) {
+                        if (occupied.contains(cellKey(chunkX + dx, chunkZ + dz))) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if (clear) return new int[]{chunkX, chunkZ};
+            }
+        }
+        return null;
+    }
+
+    private static void occupy(Set<Long> occupied, int x, int z, int width, int length) {
+        for (int dx = 0; dx < width; dx++) {
+            for (int dz = 0; dz < length; dz++) {
+                occupied.add(cellKey(x + dx, z + dz));
+            }
+        }
+    }
+
+    private static long cellKey(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
     private static int typeOrder(SchematicType type) {
@@ -276,133 +273,6 @@ public final class SchematicPlotLayout {
         }
     }
 
-    private static final class MaxRectsPacker {
-        private final int width;
-        private final int height;
-        private final List<FreeRect> free = new ArrayList<>();
-
-        MaxRectsPacker(int width, int height) {
-            if (width < 1 || height < 1) throw new IllegalArgumentException("Invalid packing bounds");
-            this.width = width;
-            this.height = height;
-            free.add(new FreeRect(0, 0, width, height));
-        }
-
-        int[] place(int rectWidth, int rectHeight) {
-            FreeRect best = null;
-            int bestShort = Integer.MAX_VALUE;
-            int bestLong = Integer.MAX_VALUE;
-            for (FreeRect candidate : free) {
-                if (rectWidth > candidate.width || rectHeight > candidate.height) continue;
-                int leftoverX = candidate.width - rectWidth;
-                int leftoverZ = candidate.height - rectHeight;
-                int shortSide = Math.min(leftoverX, leftoverZ);
-                int longSide = Math.max(leftoverX, leftoverZ);
-                // Bottom-left placement preserves row-local vacancies
-                // under shorter plots for later empty-lot templates. Fit
-                // scores only break ties at the same lower-left position.
-                if (best == null || candidate.z < best.z
-                        || candidate.z == best.z && candidate.x < best.x
-                        || candidate.z == best.z && candidate.x == best.x && shortSide < bestShort
-                        || candidate.z == best.z && candidate.x == best.x
-                                && shortSide == bestShort && longSide < bestLong) {
-                    best = candidate;
-                    bestShort = shortSide;
-                    bestLong = longSide;
-                }
-            }
-            if (best == null) return null;
-            int x = best.x;
-            int z = best.z;
-            placeAt(x, z, rectWidth, rectHeight);
-            return new int[]{x, z};
-        }
-
-        void placeAt(int x, int z, int rectWidth, int rectHeight) {
-            if (x < 0 || z < 0 || rectWidth < 1 || rectHeight < 1
-                    || (long) x + rectWidth > width || (long) z + rectHeight > height) {
-                throw new IllegalArgumentException("Placed rectangle is outside packing bounds");
-            }
-            FreeRect used = new FreeRect(x, z, rectWidth, rectHeight);
-            List<FreeRect> split = new ArrayList<>(free.size() + 4);
-            for (FreeRect candidate : free) {
-                if (!candidate.intersects(used)) {
-                    split.add(candidate);
-                    continue;
-                }
-                if (used.x < candidate.right() && used.right() > candidate.x) {
-                    if (used.z > candidate.z && used.z < candidate.bottom()) {
-                        split.add(new FreeRect(candidate.x, candidate.z,
-                                candidate.width, used.z - candidate.z));
-                    }
-                    if (used.bottom() < candidate.bottom()) {
-                        split.add(new FreeRect(candidate.x, used.bottom(),
-                                candidate.width, candidate.bottom() - used.bottom()));
-                    }
-                }
-                if (used.z < candidate.bottom() && used.bottom() > candidate.z) {
-                    if (used.x > candidate.x && used.x < candidate.right()) {
-                        split.add(new FreeRect(candidate.x, candidate.z,
-                                used.x - candidate.x, candidate.height));
-                    }
-                    if (used.right() < candidate.right()) {
-                        split.add(new FreeRect(used.right(), candidate.z,
-                                candidate.right() - used.right(), candidate.height));
-                    }
-                }
-            }
-            free.clear();
-            free.addAll(split);
-            pruneContained();
-        }
-
-        private void pruneContained() {
-            boolean[] remove = new boolean[free.size()];
-            for (int i = 0; i < free.size(); i++) {
-                if (remove[i]) continue;
-                for (int j = i + 1; j < free.size(); j++) {
-                    if (remove[j]) continue;
-                    FreeRect a = free.get(i);
-                    FreeRect b = free.get(j);
-                    if (a.contains(b)) {
-                        remove[j] = true;
-                    } else if (b.contains(a)) {
-                        remove[i] = true;
-                        break;
-                    }
-                }
-            }
-            for (int i = free.size() - 1; i >= 0; i--) {
-                if (remove[i]) free.remove(i);
-            }
-        }
-    }
-
-    private static final class FreeRect {
-        final int x;
-        final int z;
-        final int width;
-        final int height;
-
-        FreeRect(int x, int z, int width, int height) {
-            this.x = x;
-            this.z = z;
-            this.width = width;
-            this.height = height;
-        }
-
-        int right() { return x + width; }
-        int bottom() { return z + height; }
-        boolean intersects(FreeRect other) {
-            return other.x < right() && other.right() > x
-                    && other.z < bottom() && other.bottom() > z;
-        }
-        boolean contains(FreeRect other) {
-            return other.x >= x && other.z >= z
-                    && other.right() <= right() && other.bottom() <= bottom();
-        }
-    }
-
     /** Metadata used only for deterministic packing; no clipboard is retained. */
     public static final class Request {
         public final String stableKey;
@@ -415,6 +285,7 @@ public final class SchematicPlotLayout {
         public final int length;
         public final boolean unclaimed;
 
+        /** Compatibility constructor for isolated probes and reserved plots. */
         public Request(String stableKey, String variantKey, ContextType context,
                        int width, int height, int length, boolean unclaimed) {
             this(stableKey, variantKey, context, SchematicType.BUILD,
@@ -439,15 +310,16 @@ public final class SchematicPlotLayout {
 
     private static final class Placement {
         final Request request;
-        final int x;
-        final int z;
+        final int chunkX;
+        final int chunkZ;
         final int allocationWidth;
         final int allocationLength;
 
-        Placement(Request request, int x, int z, int allocationWidth, int allocationLength) {
+        Placement(Request request, int chunkX, int chunkZ,
+                  int allocationWidth, int allocationLength) {
             this.request = request;
-            this.x = x;
-            this.z = z;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
             this.allocationWidth = allocationWidth;
             this.allocationLength = allocationLength;
         }
