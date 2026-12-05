@@ -1,6 +1,7 @@
 package ch.k42.metropolis.commands;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -63,15 +64,14 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("At least one populated schematic is required");
         }
 
-        // Context and CONFIG family are the primary ordering keys. Larger
-        // members go first within a family to reduce holes without splitting
-        // that family into scattered islands.
+        // Keep the source catalogue order inside each schematic-type group.
+        // CONFIG variant keys are content hashes, not display-order keys;
+        // sorting by them scrambled the catalogue and interleaved FILLER with
+        // BUILD. Build schematics always claim grid rectangles first, then
+        // filler/road/highway pools, with source order preserved within each.
         active.sort(Comparator
-                .comparingInt((Request r) -> r.context == null ? Integer.MAX_VALUE : r.context.ordinal())
-                .thenComparing(r -> safe(r.variantKey))
-                .thenComparing(Comparator.comparingLong(
-                        (Request r) -> (long) r.width * r.length).reversed())
-                .thenComparing(r -> safe(r.stableKey)));
+                .comparingInt((Request r) -> typeOrder(r.schematicType))
+                .thenComparingInt(r -> r.catalogueOrder));
 
         long paddedArea = 0L;
         int widestActive = 1;
@@ -87,42 +87,41 @@ public final class SchematicPlotLayout {
                 Math.toIntExact((long) Math.ceil(Math.sqrt((double) paddedArea) * 1.15)));
 
         List<Placement> placements = new ArrayList<>(requests.size());
-        int cursorX = 0;
-        int cursorZ = 0;
-        int rowDepth = 0;
         int maxX = 0;
         int maxZ = 0;
 
-        // Shelf-pack only the existing schematics. Each allocation is rounded
-        // up to chunk dimensions and includes the outline plus a full chunk of
-        // clearance, so each schematic's X/Z origin is exactly chunk aligned.
+        // Begin with a blank, chunk-aligned cell grid. Each schematic negotiates
+        // a rectangular group of cells large enough for its footprint, outline
+        // and required clearance. The first fitting rectangle is claimed in
+        // row-major order; later plots can use genuine vacancies left beneath
+        // shorter earlier allocations instead of inheriting a shelf's full
+        // row depth. This is the same stable-grid / merged-rectangle model
+        // used by established plotworlds, without permitting non-rectangular
+        // building allocations.
+        Set<Long> occupied = new HashSet<>();
         for (Request request : active) {
             int allocationWidth = allocationChunks(request.width);
             int allocationLength = allocationChunks(request.length);
-            if (cursorX > 0 && (long) cursorX + allocationWidth > rowWidth) {
-                cursorZ = Math.addExact(cursorZ, rowDepth);
-                cursorX = 0;
-                rowDepth = 0;
+            int searchDepth = Math.addExact(maxZ, allocationLength);
+            int[] position = findPlacement(occupied, rowWidth, searchDepth,
+                    allocationWidth, allocationLength);
+            if (position == null) {
+                throw new IllegalStateException("Could not allocate rectangular plot cells for "
+                        + request.stableKey + " (" + allocationWidth + "x" + allocationLength + ")");
             }
-
-            placements.add(new Placement(request, cursorX, cursorZ,
-                    allocationWidth, allocationLength));
-            cursorX = Math.addExact(cursorX, allocationWidth);
-            rowDepth = Math.max(rowDepth, allocationLength);
-            maxX = Math.max(maxX, cursorX);
-            maxZ = Math.max(maxZ, Math.addExact(cursorZ, allocationLength));
+            Placement placement = new Placement(request, position[0], position[1],
+                    allocationWidth, allocationLength);
+            placements.add(placement);
+            occupy(occupied, placement.chunkX, placement.chunkZ,
+                    placement.allocationWidth, placement.allocationLength);
+            maxX = Math.max(maxX, Math.addExact(placement.chunkX, allocationWidth));
+            maxZ = Math.max(maxZ, Math.addExact(placement.chunkZ, allocationLength));
         }
         int activeMaxZ = maxZ;
 
         // Keepout cells represent the schematic footprint, its one-block
         // outline, and the required inter-plot chunk. Empty plots may occupy
         // genuine holes, but never any active plot's keepout.
-        Set<Long> occupied = new HashSet<>();
-        for (Placement placement : placements) {
-            occupy(occupied, placement.chunkX, placement.chunkZ,
-                    placement.allocationWidth, placement.allocationLength);
-        }
-
         emptyTemplates.sort(Comparator
                 .comparingLong((Request r) ->
                         (long) allocationChunks(r.width) * allocationChunks(r.length)).reversed()
@@ -247,6 +246,14 @@ public final class SchematicPlotLayout {
         return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
+    private static int typeOrder(SchematicType type) {
+        if (type == SchematicType.BUILD) return 0;
+        if (type == SchematicType.FILLER) return 1;
+        if (type == SchematicType.ROAD) return 2;
+        if (type == SchematicType.HIGHWAY) return 3;
+        return type == null ? Integer.MAX_VALUE : 4 + type.ordinal();
+    }
+
     private static String safe(String value) {
         return value == null ? "" : value;
     }
@@ -262,17 +269,29 @@ public final class SchematicPlotLayout {
         public final String stableKey;
         public final String variantKey;
         public final ContextType context;
+        public final SchematicType schematicType;
+        public final int catalogueOrder;
         public final int width;
         public final int height;
         public final int length;
         public final boolean unclaimed;
 
+        /** Compatibility constructor for isolated probes and reserved plots. */
         public Request(String stableKey, String variantKey, ContextType context,
                        int width, int height, int length, boolean unclaimed) {
+            this(stableKey, variantKey, context, SchematicType.BUILD,
+                    width, height, length, unclaimed, 0);
+        }
+
+        public Request(String stableKey, String variantKey, ContextType context,
+                       SchematicType schematicType, int width, int height, int length,
+                       boolean unclaimed, int catalogueOrder) {
             validateDimensions(width, height, length);
             this.stableKey = stableKey;
             this.variantKey = variantKey;
             this.context = context;
+            this.schematicType = schematicType;
+            this.catalogueOrder = catalogueOrder;
             this.width = width;
             this.height = height;
             this.length = length;
