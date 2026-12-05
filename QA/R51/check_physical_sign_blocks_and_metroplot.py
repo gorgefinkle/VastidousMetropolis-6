@@ -51,7 +51,7 @@ expected_final_name = (
 )
 must(f"<finalName>{expected_final_name}</finalName>" in pom,
      "R52 development JAR must have the versioned filename")
-must("  metroplot:" in plugin_yml and "usage: /metroplot select | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
+must("  metroplot:" in plugin_yml and "usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT|Clear]" in plugin_yml,
      "plugin.yml must publish the requested metroplot syntax")
 must('this.getCommand("metroplot")' in plugin and "new ch.k42.metropolis.commands.CommandMetroPlot(this)" in plugin,
      "/metroplot must be registered with the plugin")
