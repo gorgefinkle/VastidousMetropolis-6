@@ -117,6 +117,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
 
     public static void main(String[] args) {
         for (int side = 0; side < 4; side++) testEverySide(side);
+        testOriginalSingleRowFrontageStillWorks();
         testWetGapIsRejected();
         testProtectedFrontageIsRejected();
         testBrokenHighwayIsRejected();
@@ -160,6 +161,31 @@ public final class HighwayFrontageGapAbsorptionProbe {
         }
         require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry()) == 0,
                 "side " + side + " must be idempotent");
+    }
+
+    private static void testOriginalSingleRowFrontageStillWorks() {
+        Fixture f = new Fixture(3);
+        int x = f.block.maxX;
+        for (int z = f.block.minZ - 1; z <= f.block.maxZ + 1; z++) {
+            int gapX = x + 2;
+            int farLaneX = x + 4;
+            f.set(gapX, z, WorldLayout.LANE);
+            f.laneCells.add(key(gapX,z));
+            f.laneCells.remove(key(farLaneX,z));
+            f.set(farLaneX, z, WorldLayout.ZONE);
+        }
+        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17, f.dry());
+        require(changed == FACE_LENGTH, "legacy direct frontage must still absorb exactly one street row");
+        WorldLayout.Rect grown = f.domain.blocks.get(0);
+        require(grown.width() == 7 && grown.depth() == FACE_LENGTH,
+                "legacy direct frontage must retain its one-row expansion");
+        for (int z = f.block.minZ; z <= f.block.maxZ; z++) {
+            require(f.domain.kindAt(f.block.maxX + 1,z) == WorldLayout.BLOCK,
+                    "legacy direct frontage street must become block");
+            require(f.domain.kindAt(f.block.maxX + 2,z) == WorldLayout.LANE
+                            && f.domain.kindAt(f.block.maxX + 3,z) == WorldLayout.LANE,
+                    "legacy direct frontage highway must remain two lanes");
+        }
     }
 
     private static void testWetGapIsRejected() {
