@@ -56,6 +56,69 @@ final class PlotSquaredPlotworld {
     private PlotSquaredPlotworld() { }
 
     /**
+     * Retire only Metropolis-owned PlotSquared area entries from persistent
+     * worlds.yml. PlotSquared's setupWorld() writes PARTIAL area definitions
+     * there, and its Bukkit adapter later reloads them when those worlds load.
+     * The live PlotArea objects are deliberately left registered; only the
+     * autoload configuration is removed. No world folder, block, plot record,
+     * or unrelated PlotSquared area is deleted.
+     *
+     * This migration covers legacy R52/R55 names as well as the generic
+     * PlotWorld entry written by R57/R58.
+     */
+    static void removeMetropolisAutoloadConfigurations(MetropolisPlugin plugin) {
+        Plugin plotSquaredPlugin = Bukkit.getPluginManager().getPlugin("PlotSquared");
+        if (plotSquaredPlugin == null || !plotSquaredPlugin.isEnabled()) return;
+
+        try {
+            PlotSquared ps = PlotSquared.get();
+            var config = ps.getWorldConfiguration();
+            var worlds = config.getConfigurationSection("worlds");
+            if (worlds == null) return;
+
+            boolean changed = false;
+            for (String worldName : new ArrayList<>(worlds.getKeys(false))) {
+                String worldPath = "worlds." + worldName;
+                String areasPath = worldPath + ".areas";
+                var areas = config.getConfigurationSection(areasPath);
+                if (areas == null) continue;
+
+                int removed = 0;
+                for (String areaName : new ArrayList<>(areas.getKeys(false))) {
+                    if (areaName.startsWith(AREA_ID + "-")) {
+                        config.set(areasPath + "." + areaName, null);
+                        removed++;
+                    }
+                }
+                if (removed == 0) continue;
+
+                // Only discard the parent world section when every configured
+                // area was a Metropolis asset workspace. Preserve any other
+                // PlotSquared areas and their world settings verbatim.
+                var remainingAreas = config.getConfigurationSection(areasPath);
+                if (remainingAreas == null || remainingAreas.getKeys(false).isEmpty()) {
+                    config.set(worldPath, null);
+                }
+                changed = true;
+                plugin.getLogger().warning("Removed " + removed
+                        + " Metropolis-owned PlotSquared autoload area entr"
+                        + (removed == 1 ? "y" : "ies") + " for legacy world '"
+                        + worldName + "'. Its world folder and block data were left untouched.");
+            }
+
+            if (changed) {
+                config.save(ps.getWorldsFile());
+                plugin.getLogger().warning("Metropolis legacy PlotSquared autoload migration saved. "
+                        + "R52/R55/R57/R58 test-world folders were not deleted or renamed.");
+            }
+        } catch (Exception failure) {
+            plugin.getLogger().severe("Could not retire Metropolis-owned PlotSquared autoload entries: "
+                    + failure.getMessage());
+            plugin.getLogger().severe("Existing plotworld folders were left untouched.");
+        }
+    }
+
+    /**
      * PlotSquared wraps the Bukkit generator supplied by Metropolis in a
      * BukkitPlotGenerator during world initialization. Treat that wrapper as
      * our generator only when its underlying platform generator is the Metropolis
@@ -165,12 +228,33 @@ final class PlotSquaredPlotworld {
         if (!Bukkit.getPluginManager().isPluginEnabled("WorldEdit")) {
             throw new IOException("WorldEdit is required by PlotSquared and Metropolis.");
         }
-        if (Bukkit.getWorld(CommandMetro.PLOTWORLD_NAME) != null) {
-            throw new IOException("PlotWorld is already loaded. This iteration requires a fresh PlotWorld; stop the server and clear its previous test world and PlotSquared plot data first.");
+        for (World loaded : Bukkit.getWorlds()) {
+            if (CommandMetro.PLOTWORLD_NAME.equalsIgnoreCase(loaded.getName())) {
+                throw new IOException("PlotWorld cannot be created because the loaded world '"
+                        + loaded.getName() + "' matches its name case-insensitively. "
+                        + "On Windows, 'plotworld' and 'PlotWorld' are the same folder. "
+                        + "This is likely the old R52 plotworld; stop the server, change server.properties "
+                        + "level-name if it points to that world, and move the old folder to a backup name. "
+                        + "Metropolis will not overwrite or delete it.");
+            }
         }
-        File worldFolder = new File(Bukkit.getWorldContainer(), CommandMetro.PLOTWORLD_NAME);
+        File worldContainer = Bukkit.getWorldContainer();
+        File[] existingFolders = worldContainer.listFiles(File::isDirectory);
+        if (existingFolders != null) {
+            for (File existingFolder : existingFolders) {
+                if (CommandMetro.PLOTWORLD_NAME.equalsIgnoreCase(existingFolder.getName())) {
+                    throw new IOException("PlotWorld cannot be created because the existing folder '"
+                            + existingFolder.getName() + "' collides with the requested name. "
+                            + "Windows does not distinguish 'plotworld' from 'PlotWorld'. "
+                            + "Move the old folder to a backup location while the server is stopped; "
+                            + "Metropolis will not overwrite or delete it.");
+                }
+            }
+        }
+        File worldFolder = new File(worldContainer, CommandMetro.PLOTWORLD_NAME);
         if (worldFolder.exists()) {
-            throw new IOException("A PlotWorld folder already exists. This iteration requires a fresh PlotWorld; stop the server and clear its previous test world and PlotSquared plot data first.");
+            throw new IOException("A PlotWorld folder already exists. Stop the server and move it to a backup location "
+                    + "before starting a fresh R59 build. Existing world data will not be overwritten or deleted.");
         }
         PlotArea registered = PlotSquared.get().getPlotAreaManager()
                 .getPlotArea(CommandMetro.PLOTWORLD_NAME, AREA_ID);
