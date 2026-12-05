@@ -132,7 +132,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return matching(List.of("north", "south", "east", "west"), args[1]);
         }
         if (args.length == 3 && "resize".equalsIgnoreCase(args[0])) {
-            return matching(List.of("1", "2", "3", "4", "8", "16"), args[2]);
+            return matching(List.of("2", "4", "6", "8", "16", "32"), args[2]);
         }
         if (args.length == 2 && "tag".equalsIgnoreCase(args[0])) {
             return matching(List.of("add", "remove"), args[1]);
@@ -270,17 +270,20 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return;
         }
 
-        final int cells;
+        final int chunks;
         try {
-            cells = Integer.parseInt(rawChunks);
+            chunks = Integer.parseInt(rawChunks);
         } catch (NumberFormatException invalid) {
-            player.sendMessage("Enter a whole number from 1 to 16.");
+            player.sendMessage("Enter an even whole-number chunk increase from 2 to 32.");
             return;
         }
-        if (cells < 1 || cells > 16) {
-            player.sendMessage("The resize count must be from 1 to 16 PlotSquared grid cells.");
+        // One PlotSquared cell is 16 blocks of plot plus 16 blocks of road.
+        // Merging it consumes that road and adds a two-chunk-wide floor step.
+        if (chunks < 2 || chunks > 32 || (chunks % 2) != 0) {
+            player.sendMessage("PlotSquared expands in two-chunk steps (one 16-block plot plus its 16-block road). Use 2, 4, 6 ... 32 chunks.");
             return;
         }
+        int cells = chunks / 2;
         String direction = rawDirection.toLowerCase(Locale.ROOT);
         if (!List.of("north", "south", "east", "west").contains(direction)) {
             player.sendMessage("Choose north, south, east, or west.");
@@ -384,7 +387,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             SelectedPlot resized = SelectedPlot.plotSquared(world, min, max, updatedBase.getId());
             selected.put(player.getUniqueId(), resized);
             setWorldEditSelection(player, min, max);
-            player.sendMessage("PlotSquared claim resized by " + cells + " grid cell(s) toward " + direction + ".");
+            player.sendMessage("PlotSquared claim resized by " + chunks + " whole chunks (" + cells + " plot-grid cell(s)) toward " + direction + ".");
             player.sendMessage("The road between the old plot and added cells has been removed by PlotSquared. Its native floor and border generator now handles the enlarged claim.");
         } catch (Exception failure) {
             player.sendMessage("Could not resize the PlotSquared claim: " + failure.getMessage());
