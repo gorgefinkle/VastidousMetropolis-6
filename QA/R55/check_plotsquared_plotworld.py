@@ -62,7 +62,12 @@ must("BukkitAugmentedGenerator.get(world)" in bridge
      and "augmentPreviouslyGeneratedChunk(" in bridge
      and "verifyAugmentedChunk(" in bridge
      and "validFloor = plotFloor == Material.GREEN_CONCRETE || plotFloor == Material.LIME_CONCRETE" in bridge
+     and "getBlockAt(16, classic.WALL_HEIGHT + 1, 8)" in bridge
      and "verifyOuterBoundaryWrappers(" in bridge
+     and "getPlotBottomLocAbs(handle.area.getMin())" in bridge
+     and "getPlotTopLocAbs(handle.area.getMax())" in bridge
+     and "getBlockAt(top.getX() + 1, wallY, middleZ)" in bridge
+     and "getBlockAt(middleX, wallY, top.getZ() + 1)" in bridge
      and "west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB" in bridge
      and "north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB" in bridge
      and "PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea)" in command,
