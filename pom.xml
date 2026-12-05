@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R60</version>
+    <version>R61</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R60 context-deduplicated PlotWorld)</name>
-    <description>R60 represents each pristine schematic variant once, selecting its highest-priority source context, while retaining the lazy PlotSquared grid and cache-backed city generator.</description>
+    <name>Metropolis for Paper 26.2 (R61 catalogue and raw-schematic PlotWorld)</name>
+    <description>R61 adds fault-isolated missing-config handling, hierarchy ordering across BUILD and FILLER, depth-tier boat ordering, and raw schematic preservation in PlotWorld.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -69,7 +69,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R60_DEV</finalName>
+        <finalName>Metropolis_R61_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
