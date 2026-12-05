@@ -159,6 +159,8 @@ public final class WorldLayout {
       // can starve Paper's population watchdog.
       HighwayNetwork.Snapshot preexistingHighways;
       public int unresolvedDryCells;
+      /** Preserved across late-neighbour re-finalization after dry cells have become NATURAL. */
+      public int dryRemainderFallbackFailures;
       /** Legitimate dry natural ground and painter-owned shore after carving. */
       public int naturalRemainderCells, shoreRemainderCells;
       /** Planning-time river-scaffold reclamation (never a paint cleanup). */
@@ -767,9 +769,8 @@ public final class WorldLayout {
    /** A complete district plan must not call discarded dry ground a success.
     * Remaining ZONE cells must be owned by actual water/bank reservation
     * or by the SAME established shore reach used by the terrain painter.
-    * A separately committed planning-time dry forest remainder is NATURAL,
-    * never a ZONE that the audit quietly ignores. We do not enlarge the
-    * river mask or convert urban frontage into woodland here.
+    * Other dry remainders become NATURAL/FOREST, but if a cell still needed
+    * block or road ownership it remains an audited failure.
     * This audit intentionally marks an incomplete domain as FAILED: callers
     * must not use the Peeler's "closed means solved" result as proof of a
     * valid city layout. It does not pretend to repair the failed geometry.
@@ -962,7 +963,13 @@ public final class WorldLayout {
       DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(d, this.zone, shore);
       d.naturalRemainderCells += remainder.woodland;
       d.shoreRemainderCells = remainder.shore;
-      auditCompletedCoverage(d, shore, remainder.unresolved);
+      // The first finalization converts dry ZONE cells to NATURAL. Preserve
+      // any remaining road/block ownership failures so a later zone-context
+      // refresh cannot erase the diagnostic merely because the cells are no
+      // longer ZONE on the second pass.
+      d.dryRemainderFallbackFailures = Math.max(
+              d.dryRemainderFallbackFailures, remainder.unresolved);
+      auditCompletedCoverage(d, shore, d.dryRemainderFallbackFailures);
       auditCommittedStreetFrames(d);
    }
 
@@ -1020,6 +1027,7 @@ public final class WorldLayout {
       d.ringSkipped = 0;
       d.solved = false;
       d.unresolvedDryCells = 0;
+      d.dryRemainderFallbackFailures = 0;
       d.failNote = "";
       failedDomains = failed0;
       shoreCells = shore0;
