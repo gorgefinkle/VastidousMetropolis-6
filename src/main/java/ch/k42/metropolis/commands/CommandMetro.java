@@ -478,8 +478,8 @@ public final class CommandMetro implements CommandExecutor {
             int requestedReservedCount = Math.max(48, Math.min(256, sourceSnapshot.size() * 2));
             reservedCount = requestedReservedCount;
             String queuedMessage = "Plotworld: measured " + sourceSnapshot.size()
-                    + " schematic footprints; packing populated groups and " + requestedReservedCount
-                    + " chunk-aligned empty plots off-thread.";
+                    + " schematic footprints; allocating BUILD, FILLER and other types into a blank rectangular chunk grid, plus "
+                    + requestedReservedCount + " empty plots off-thread.";
             sender.sendMessage(queuedMessage);
             plugin.getLogger().info(queuedMessage);
 
