@@ -684,7 +684,7 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /** Generate one coordinate in the PlotSquared finite area; its populator supplies plot surfaces. */
-        private void processGridChunk() {
+        private void processGridChunk() throws IOException {
             int chunkX = nextGridChunkX;
             int chunkZ = nextGridChunkZ;
             boolean chunkAlreadyGenerated = world.isChunkGenerated(chunkX, chunkZ);
