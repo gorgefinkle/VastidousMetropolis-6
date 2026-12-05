@@ -94,14 +94,28 @@ for token in ("pack(requests)", "family-a", "chunk grid",
     must(token in probe, f"R52.2 layout probe missing {token}")
 
 
-# Never teleport into the newly created world before the placement/filler queues finish.
+# -f may be issued as a second command while the build is already active.
+handler_start = command.index("public boolean onCommand(")
+handler_end = command.index("private void startPlotworld(", handler_start)
+handler_body = command[handler_start:handler_end]
+must("if (building)" in handler_body and "requestForceTeleport(sender)" in handler_body,
+     "an in-progress /metro plotworld -f must be accepted instead of rejected as already building")
+must("private void requestForceTeleport(CommandSender requester)" in command
+     and "pendingForceTeleportPlayers.add(player.getUniqueId())" in command,
+     "late -f requests during cache discovery must be queued before PlotworldBuild exists")
+must("private void requestForceTeleport(Player player)" in command
+     and "if (worldReady && world != null)" in command,
+     "late -f requests after world readiness must teleport immediately")
+must("private void teleportForceRequestedPlayers()" in command
+     and "Bukkit.getPlayer(playerId)" in command
+     and "teleport(player, world)" in command,
+     "queued -f requests must be drained once the safe spawn is available")
 init_start = command.index("private void initializeWorldAndLayout(List")
 init_end = command.index("private void registerFloorFootprint", init_start)
 init_body = command[init_start:init_end]
-must("if (forceTeleport)" in init_body
-     and init_body.index("this.worldReady = true") < init_body.index("if (forceTeleport)")
-     and "teleport(sender, world)" in init_body,
-     "optional -f teleport must occur only after world creation and reserved-lot spawn setup")
+must("world.setSpawnLocation(spawnX, spawnY, spawnZ)" in init_body
+     and init_body.index("this.worldReady = true") < init_body.index("teleportForceRequestedPlayers()"),
+     "late -f teleport must happen only after world creation, safe reserved-lot spawn setup and active marker")
 finish_start = command.index("private void finish()")
 finish_body = command[finish_start:]
 must("ReservedEntry spawnLot = reservedPlots.get(0)" in finish_body
@@ -113,11 +127,9 @@ must('PLOTWORLD_NAME = "plotworld"' in command,
      "plotworld name must remain stable across fresh test trees")
 must('!"-f".equalsIgnoreCase(args[1])' in command and "args.length == 2" in command,
      "plotworld command must accept only the optional -f force-teleport flag")
-must("private final boolean forceTeleport;" in command
-     and "new PlotworldBuild(sender, discovered, forceTeleport)" in command,
-     "force-teleport mode must be carried into the scheduled plotworld build")
-must("if (forceTeleport)" in command and "teleport(sender, world);" in command,
-     "force-teleport mode must teleport when the plotworld is created, before placement queues finish")
+must("new PlotworldBuild(sender, discovered," in command
+     and "new LinkedHashSet<>(pendingForceTeleportPlayers)" in command,
+     "force-teleport requests made during discovery must be carried into the scheduled build")
 must('world.setSpawnLocation(spawnX, spawnY, spawnZ)' in command,
      "early teleport must use the same safe spawn inside the first reserved empty plot")
 must('usage: /metro plotworld [-f]' in plugin_yml,
