@@ -26,9 +26,9 @@ must("GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
      "plot footprints require one 16-block gap and a one-block outline")
 must("typeOrder(r.schematicType)" in layout and "r.catalogueOrder" in layout,
      "schematics must be grouped by actual SchematicType while preserving source catalogue order")
-must("findPlacement(occupied, rowWidth, searchDepth" in layout
-     and "blank, chunk-aligned cell grid" in layout,
-     "BUILD/FILLER schematics must negotiate rectangular allocations from a blank grid")
+must("allocationExtent(" in layout and "class MaxRectsPacker" in layout
+     and "GAP_BLOCKS = 16" in layout and "BORDER_BLOCKS = 1" in layout,
+     "all plots must use exact block-space rectangles with a single 16-block street clearance")
 must("SchematicType" in command and "entry.catalogueOrder" in command
      and "config.getSchematicType()" in command,
      "plot catalogue must submit real schematic type and original file order")
@@ -63,7 +63,7 @@ must("new CavePopulator(world.getSeed())" in generator
      and "new BedrockFloorPopulator(" in generator,
      "underground ground population must reuse Metropolis cave, ore and bedrock populators")
 
-# Separator floor is smooth stone; plot wrapper is lower smooth-stone slab above the floor.
+# Street floor is stone brick; plot wrapper is a lower smooth-stone slab above the floor.
 must("Material.STONE_BRICKS" in command and "Material.SMOOTH_STONE_SLAB" in command,
      "streets must be stone bricks and plot borders must retain smooth-stone slabs")
 must("lowerBorderSlab.setType(Slab.Type.BOTTOM)" in command,
@@ -141,16 +141,16 @@ must('world.setSpawnLocation(spawnX, spawnY, spawnZ)' in command,
 must('usage: /metro plotworld [-f]' in plugin_yml,
      "plugin.yml must document the optional force-teleport flag")
 
-# Every R52.2 origin is calculated in whole chunk units, and empty templates
-# are fitted after the active build coordinates have been fixed.
-must("allocationChunks(" in layout and "Math.multiplyExact(Math.addExact(placement.chunkX, shiftChunksX), 16)" in layout,
-     "plot origins must be aligned to 16-block chunk coordinates")
-must("emptyTemplates.sort" in layout and "findPlacement(occupied" in layout,
+# Every claim is packed in exact block space; empty templates are fitted into
+# true vacancies before the layout expands.
+must("allocationExtent(" in layout and "shiftX" in layout and "shiftZ" in layout,
+     "plot positions and clearance must remain in exact block-space units")
+must("emptyTemplates.sort" in layout and "vacancyPacker.place" in layout,
      "empty lots must be placed into real vacancies after populated plots")
 must("currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
-must("data.setBlock(x, buildHeight, z, Material.STONE_BRICKS)" in generator,
-     "the plot floor must remain at the configured Metropolis buildHeight")
+must("data.setBlock(x, buildHeight, z, Material.GRASS_BLOCK)" in generator,
+     "unused plot floor must be grass at configured Metropolis buildHeight")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 dry_remainder = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/DryRemainderOwnership.java")
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
@@ -191,7 +191,7 @@ must("plugin.getLogger().info(message)" in command,
 must("still scanning cache folders" in command and "runTaskTimer(plugin" in command,
      "slow source inventory must emit recurring progress while it is running")
 
-print("PASS R53: rectangular blank-grid allocations, BUILD/FILLER separation, catalogue order, floor-relative schematic elevation, one-chunk spacing, future plots, stable world name and async progress")
+print("PASS R53: exact block-space allocations, BUILD/FILLER separation, catalogue order, grass claims, stone-brick streets, one-chunk spacing, future plots, stable world name and async progress")
 
 
 # Claim enlargement is limited to whole 16-block chunk increments and may not
