@@ -116,9 +116,9 @@ public class FileClipboard implements Clipboard {
    }
 
    /**
-    * Reuse the immutable parsed asset that the normal schematic loader has
-    * already read. Plotworld metadata inspection and paste must share this
-    * exact clipboard rather than decoding a second copy of the same source.
+    * Reuse the parsed asset that the normal schematic loader has already read.
+    * Plotworld metadata inspection and paste share this exact clipboard;
+    * this plotworld path reads it without mutating its source blocks.
     */
    public static com.sk89q.worldedit.extent.clipboard.Clipboard getCachedSchematic(File file) {
       return file == null ? null : schematicCache.get(file.getAbsolutePath());
