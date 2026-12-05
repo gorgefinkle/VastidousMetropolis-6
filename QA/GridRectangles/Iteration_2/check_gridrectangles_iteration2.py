@@ -35,8 +35,8 @@ must("assertMajorGroupBands(packed, activeCount" in layout_probe
      and "assertVariantFamiliesContiguous" in layout_probe,
      "layout probes must verify major group buffers and contiguous CONFIG variant families")
 must("ContextType.OCEAN" in layout_probe and "build-ocean-boat" in layout_probe
-     and "OCEAN boats stay together" in layout_probe,
-     "layout probe must catch ocean assets interspersed through ordinary BUILD assets")
+     and "OCEAN builds remain in their own district group" in layout_probe,
+     "layout probe must keep ocean builds in their own district group")
 
 must("buildSurfaceLookup(layout)" in generator
      and "surfaceByChunk.get(chunkKey(chunkX, chunkZ))" in generator,
