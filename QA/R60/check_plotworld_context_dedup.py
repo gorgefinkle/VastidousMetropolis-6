@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Static regression guard for PlotWorld's one-schematic/one-entry rule."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+provider = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java").read_text()
+command = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text()
+priority = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldContextPriority.java").read_text()
+layout = (ROOT / "src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java").read_text()
+
+checks = {
+    "source alias table retains multiple config candidates": "Map<String, List<ConfigBinding>> configByName" in provider,
+    "alias registration no longer throws on multiple config owners": "Two original JSON configs claim the same schematic key" not in provider,
+    "source resolution gathers candidate configs": "resolveSourceConfigs(schematic, configByName)" in provider,
+    "exactly one selected config per source file": "ConfigBinding binding = choosePreferredConfig(candidates);" in provider,
+    "selected contexts are resolved by shared priority helper": "PlotworldContextPriority.preferred(config.getContext())" in command,
+    "HIGHRISE outranks MIDRISE": "case HIGHRISE -> 0;" in priority and "case MIDRISE -> 1;" in priority,
+    "MIDRISE outranks LOWRISE": "case MIDRISE -> 1;" in priority and "case LOWRISE -> 2;" in priority,
+    "LOWRISE outranks RESIDENTIAL": "case LOWRISE -> 2;" in priority and "case RESIDENTIAL, DENSERESIDENTIAL -> 3;" in priority,
+    "dense residential collapses into one residential label": "return ContextType.RESIDENTIAL;" in priority,
+    "layout uses the same context order": "PlotworldContextPriority.rank(request.context)" in layout,
+    "layout rejects duplicate physical stable keys": "if (!keys.add(request.stableKey))" in layout,
+    "duplicate source files are rejected before world creation": "The same original schematic was selected more than once" in command,
+}
+failed = [name for name, passed in checks.items() if not passed]
+for name, passed in checks.items():
+    print(f"{'PASS' if passed else 'FAIL'}: {name}")
+if failed:
+    raise SystemExit(f"{len(failed)} PlotWorld source-selection audit check(s) failed")
+print(f"PASS: all {len(checks)} PlotWorld source-selection audit checks")

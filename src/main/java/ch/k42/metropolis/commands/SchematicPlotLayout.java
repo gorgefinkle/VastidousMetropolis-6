@@ -135,11 +135,8 @@ public final class SchematicPlotLayout {
     }
 
     private static int contextOrder(Request request) {
-        ContextType context = request.context;
         if (request.schematicType != SchematicType.BUILD) return Integer.MIN_VALUE;
-        if (context == null || context == ContextType.UNDEFINED
-                || context == ContextType.DENSERESIDENTIAL_PRIMARY) return Integer.MAX_VALUE;
-        return context.ordinal();
+        return PlotworldContextPriority.rank(request.context);
     }
 
     private static int groupContextOrder(Request request) {

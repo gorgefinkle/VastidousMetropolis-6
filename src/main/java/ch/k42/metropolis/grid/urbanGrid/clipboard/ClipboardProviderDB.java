@@ -124,7 +124,12 @@ public class ClipboardProviderDB implements ClipboardProvider {
                  + sourceRoot.getAbsolutePath());
       }
 
-      Map<String, ConfigBinding> configByName = new HashMap<>();
+      // One physical schematic file is one PlotWorld entry. Several original
+      // JSON configs may legitimately reference it (for example Residential
+      // and Highrise pools); those are context memberships, not extra builds.
+      // Keep every owner in the index, then choose the highest-priority owner
+      // once per physical source below.
+      Map<String, List<ConfigBinding>> configByName = new HashMap<>();
       for (File jsonFile : listJsonFiles(sourceRoot)) {
          SchematicConfig config = SchematicConfig.fromFile(jsonFile);
          if (config == null) continue;
@@ -141,12 +146,21 @@ public class ClipboardProviderDB implements ClipboardProvider {
 
       List<SchematicSource> result = new ArrayList<>(schematics.size());
       Map<SchematicSource, String> sortNames = new HashMap<>();
+      int multiConfigSources = 0;
       for (File schematic : schematics) {
-         ConfigBinding binding = resolveSourceConfig(schematic, configByName);
-         if (binding == null) {
+         List<ConfigBinding> candidates = resolveSourceConfigs(schematic, configByName);
+         if (candidates.isEmpty()) {
             throw new IllegalStateException("No original JSON config maps to schematic '" + schematic.getName()
                     + "' in " + sourceRoot.getAbsolutePath()
                     + ". PlotWorld requires each original pre-rotation schematic and its owning config.");
+         }
+         ConfigBinding binding = choosePreferredConfig(candidates);
+         if (candidates.size() > 1) {
+            multiConfigSources++;
+            Minions.i("PlotWorld: schematic '" + schematic.getName() + "' is referenced by "
+                    + candidates.size() + " configs; represented once using highest context "
+                    + PlotworldContextPriority.preferred(binding.config.getContext()) + " from "
+                    + binding.file.getName() + ".");
          }
          SchematicSource source = new SchematicSource(schematic, binding.file);
          String displayName = binding.config.getBuildName();
@@ -212,32 +226,49 @@ public class ClipboardProviderDB implements ClipboardProvider {
       }
    }
 
-   private static void registerConfigAlias(Map<String, ConfigBinding> aliases,
+   private static void registerConfigAlias(Map<String, List<ConfigBinding>> aliases,
                                             String key, ConfigBinding binding) {
       if (key == null || key.isBlank()) return;
       String normalized = normalizeConfigKey(key);
-      ConfigBinding previous = aliases.putIfAbsent(normalized, binding);
-      if (previous != null && !previous.file.equals(binding.file)) {
-         throw new IllegalStateException("Two original JSON configs claim the same schematic key '" + key
-                 + "': " + previous.file + " and " + binding.file
-                 + ". Refusing to choose an arbitrary source config.");
+      List<ConfigBinding> matches = aliases.computeIfAbsent(normalized, ignored -> new ArrayList<>());
+      String bindingPath = normalizeConfigKey(binding.file.getAbsolutePath());
+      for (ConfigBinding existing : matches) {
+         if (bindingPath.equals(normalizeConfigKey(existing.file.getAbsolutePath()))) return;
       }
+      matches.add(binding);
    }
 
    private static String normalizeConfigKey(String key) {
       return key.trim().replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
    }
 
-   private static ConfigBinding resolveSourceConfig(File schematic,
-                                                     Map<String, ConfigBinding> aliases) {
+   private static List<ConfigBinding> resolveSourceConfigs(
+           File schematic, Map<String, List<ConfigBinding>> aliases) {
       String name = schematic.getName();
       String base = name.toLowerCase(java.util.Locale.ROOT).endsWith(".schem")
               ? name.substring(0, name.length() - ".schem".length()) : name;
-      for (String candidate : List.of(name, name + ".json", base + ".schematic", base + ".json")) {
-         ConfigBinding binding = aliases.get(normalizeConfigKey(candidate));
-         if (binding != null) return binding;
+      List<String> keys = List.of(name, name + ".json", base + ".schematic", base + ".json");
+      Map<String, ConfigBinding> unique = new HashMap<>();
+      for (String candidate : keys) {
+         List<ConfigBinding> matches = aliases.get(normalizeConfigKey(candidate));
+         if (matches == null) continue;
+         for (ConfigBinding binding : matches) {
+            unique.putIfAbsent(normalizeConfigKey(binding.file.getAbsolutePath()), binding);
+         }
       }
-      return null;
+      return unique.values().stream()
+              .sorted(Comparator.comparing(binding -> normalizeConfigKey(binding.file.getAbsolutePath())))
+              .toList();
+   }
+
+   private static ConfigBinding choosePreferredConfig(List<ConfigBinding> candidates) {
+      return candidates.stream()
+              .min(Comparator
+                      .comparingInt((ConfigBinding binding) ->
+                              PlotworldContextPriority.rank(PlotworldContextPriority.preferred(
+                                      binding.config.getContext())))
+                      .thenComparing(binding -> normalizeConfigKey(binding.file.getAbsolutePath())))
+              .orElseThrow(() -> new IllegalArgumentException("At least one source config is required"));
    }
 
    private record ConfigBinding(File file, SchematicConfig config) { }

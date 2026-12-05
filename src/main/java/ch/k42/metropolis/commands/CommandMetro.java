@@ -489,19 +489,11 @@ public final class CommandMetro implements CommandExecutor {
 
         private ContextType primaryContext(SchematicConfig config) {
             try {
-                List<ContextType> contexts = config.getContext();
-                if (contexts != null) {
-                    for (ContextType context : contexts) {
-                        if (context != null && context != ContextType.UNDEFINED
-                                && context != ContextType.DENSERESIDENTIAL_PRIMARY) {
-                            return context;
-                        }
-                    }
-                }
+                return PlotworldContextPriority.preferred(config.getContext());
             } catch (RuntimeException ignored) {
                 // Missing context metadata is kept in a final UNDEFINED family.
+                return ContextType.UNDEFINED;
             }
-            return ContextType.UNDEFINED;
         }
 
         private void beginLayoutAsync() {
