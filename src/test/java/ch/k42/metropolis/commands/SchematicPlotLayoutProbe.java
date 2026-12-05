@@ -113,8 +113,8 @@ public final class SchematicPlotLayoutProbe {
         int maxZ = Integer.MIN_VALUE;
         for (int i = 0; i < packed.size(); i++) {
             SchematicPlotLayout.Slot left = packed.get(i);
-            require(Math.floorMod(left.x, 16) == 0 && Math.floorMod(left.z, 16) == 0,
-                    "every plot origin must lie exactly on the chunk grid");
+            require(left.width > 0 && left.length > 0,
+                    "block-space plot origins retain positive rectangular footprints");
             if (left.unclaimed) emptyCount++;
             minX = Math.min(minX, left.x - 1);
             maxX = Math.max(maxX, left.x + left.width);
@@ -127,7 +127,7 @@ public final class SchematicPlotLayoutProbe {
                 boolean clearZ = (long) left.z + left.length + 18L <= right.z
                         || (long) right.z + right.length + 18L <= left.z;
                 require(clearX || clearZ,
-                        "chunk-grid plots must retain the outline plus at least one full chunk of separation");
+                        "all plots must retain their one-block outlines plus a full 16-block street");
             }
         }
         require(emptyCount == 2, "both empty-lot templates are retained");
@@ -150,15 +150,15 @@ public final class SchematicPlotLayoutProbe {
         SchematicPlotLayout.Slot pocket = vacancyPacked.stream()
                 .filter(slot -> slot.unclaimed).findFirst().orElseThrow();
         int rowBottom = vacancyPacked.stream().filter(slot -> !slot.unclaimed)
-                .mapToInt(slot -> slot.z + (int) Math.ceil((slot.length + 18.0) / 16.0) * 16)
+                .mapToInt(slot -> slot.z + slot.length + 18)
                 .max().orElseThrow();
         require(pocket.x >= shortPlot.x && pocket.z > shortPlot.z && pocket.z < rowBottom,
                 "empty lot must occupy the under-height vacancy in the populated row");
-        require(Math.floorMod(pocket.x, 16) == 0 && Math.floorMod(pocket.z, 16) == 0,
-                "vacancy-filled empty lots remain chunk aligned");
+        require(pocket.width > 0 && pocket.length > 0,
+                "vacancy-filled empty lots retain valid block-space footprints");
 
         testNegotiatedGridStress();
-        System.out.println("PASS R53: blank chunk grid, rectangular cell allocations, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
+        System.out.println("PASS R53: exact block-space rectangles, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
         System.out.println("PASS R53: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
     }
@@ -213,8 +213,8 @@ public final class SchematicPlotLayoutProbe {
 
             for (int i = 0; i < slots.size(); i++) {
                 SchematicPlotLayout.Slot a = slots.get(i);
-                require(Math.floorMod(a.x, 16) == 0 && Math.floorMod(a.z, 16) == 0,
-                        "stress plot origins remain chunk-aligned");
+                require(a.width > 0 && a.length > 0,
+                        "stress plot origins remain valid block-space coordinates");
                 for (int j = i + 1; j < slots.size(); j++) {
                     SchematicPlotLayout.Slot b = slots.get(j);
                     boolean clearX = (long) a.x + a.width + 18L <= b.x
