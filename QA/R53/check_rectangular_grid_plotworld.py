@@ -150,8 +150,25 @@ must("allocationExtent(" in layout and "shiftX" in layout and "shiftZ" in layout
      "plot positions and clearance must remain in exact block-space units")
 must("emptyTemplates.sort" in layout and "vacancyPacker.place" in layout,
      "empty lots must be placed into real vacancies after populated plots")
-must("currentBottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
+must("int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel" in command,
      "schematic ground reference must be one block above the plot floor")
+
+# The work stream is deterministic from the sorted source catalogue. It is
+# atomized vertically and drained within a bounded per-tick time budget.
+must("PLOTWORLD_TICK_BUDGET_NANOS = 4_000_000L" in command
+     and "MAX_PLOTWORLD_ATOMS_PER_TICK = 48" in command
+     and "System.nanoTime() < deadline" in command,
+     "plotworld work must batch deterministically within a bounded tick budget")
+must("private void startPreflightAsync()" in command
+     and "private PlotEntry readPlotMetadata(File file, int catalogueOrder)" in command
+     and "private void loadCurrentPlotAsync(PlotEntry entry)" in command,
+     "catalogue metadata and clipboard I/O must stay off the Paper main thread")
+must("PASTE_ATOM_HEIGHT = 16" in command
+     and "for (int yOffset = 0; yOffset < height; yOffset += PASTE_ATOM_HEIGHT)" in command,
+     "large schematics must be split into deterministic 16-block-high paste atoms")
+must("hasUnretainedFloorColumn(cx, cz)" in command
+     and "private boolean[] retainedFloorMask(int chunkX, int chunkZ)" in command,
+     "the street queue must omit chunks whose entire floor is already claimed")
 must("data.setBlock(x, buildHeight, z, Material.GRASS_BLOCK)" in generator,
      "unused plot floor must be grass at configured Metropolis buildHeight")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
