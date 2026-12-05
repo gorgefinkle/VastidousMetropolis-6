@@ -1609,6 +1609,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private int groundFallbackSuppressed = 0;
    // Shared natural owner for any creek-side ground that cannot be reclaimed.
    private ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion creekNaturalGround;
+   // Final owner for any dry ground that escapes every planned parcel.
+   private MorphomosRegion ultimateFallbackForest;
 
    private void assignCreekNaturalGround(int x, int z) {
       // Never disguise an unresolved BUILD district as wilderness. The
@@ -1757,8 +1759,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private void placeGroundFallback(int x, int z, String site) {
-      // Creek-side ground is nature, not a filler schematic, regardless of
-      // enableFillerTerrainFallback. It must never be left unassigned.
+      // Creek-side dry ground uses its existing creek-specific natural owner.
       if (!this.creekBands.isEmpty()) {
          for (CreekBand band : this.creekBands) {
             int along = band.alongZ ? z : x;
@@ -1775,21 +1776,43 @@ public class UrbanGrid extends Grid implements DistrictHost {
                }
             }
          }
+         if (this.peekParcel(x, z) == null && !this.inLotFootprint(x, z)) {
+            this.assignCreekNaturalGround(x, z);
+            return;
+         }
       }
-      if (PluginConfig.isFillerTerrainFallbackEnabled()) {
-         this.setParcel(x, z, new TerrainFallbackParcel(new Cartesian2D(x, z), ContextType.UNDEFINED, this));
-         return;
+
+      if (this.peekParcel(x, z) != null || this.inLotFootprint(x, z)
+              || this.isInsideOceanCarve(x, z)) return;
+
+      // Never disguise a failed city block or planned road as wilderness.
+      // Those are still reported by the independent district/road audits.
+      WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      if (layout != null) {
+         int plannedKind = layout.kindAt(x, z);
+         if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
+                 || plannedKind == WorldLayout.LANE) {
+            this.groundFallbackSuppressed++;
+            Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
+                    site, x, z, plannedKind);
+            return;
+         }
       }
-      // This site belongs to neither a planned block nor a street; reclaim
-      // it as wilderness when the creek influences this tile. This is NOT
-      // TerrainFallbackParcel and preserves the user's fallback=false policy.
-      if (!this.creekBands.isEmpty() && this.peekParcel(x, z) == null && !this.inLotFootprint(x,z)) {
-         this.assignCreekNaturalGround(x,z);
-         return;
+
+      // A real water/bank owner is never repainted as forest.
+      WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
+      if (water != null && water.kindAt(x, z) != WaterField.Kind.NONE) return;
+
+      // The ultimate fallback is explicitly FOREST. The fillerTerrainFallback
+      // toggle controls schematic/district filler behaviour, not ownership of
+      // otherwise dry, genuinely unclaimed ground.
+      if (this.ultimateFallbackForest == null) {
+         this.ultimateFallbackForest = new MorphomosRegion(
+                 (this.root.X * 31) ^ this.root.Y ^ 0x53f0, ContextType.FOREST);
       }
-      this.groundFallbackSuppressed++;
-      Minions.w("TERRAIN FALLBACK SUPPRESSED site=%s chunk=(%d,%d) existingParcel=%s -- generator.enableFillerTerrainFallback is off",
-              site, x, z, this.peekParcel(x, z) == null ? "none" : this.peekParcel(x, z).getClass().getSimpleName());
+      this.ultimateFallbackForest.addRect(x, z, x, z);
+      this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x, z),
+              ContextType.FOREST, this, this.ultimateFallbackForest));
    }
 
    /** Is a highway lane directly beside this cell? */
