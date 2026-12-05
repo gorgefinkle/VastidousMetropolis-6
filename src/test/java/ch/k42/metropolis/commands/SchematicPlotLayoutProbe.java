@@ -4,6 +4,9 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Comparator;
+import java.util.Collections;
+import java.util.Random;
 
 public final class SchematicPlotLayoutProbe {
     public static void main(String[] args) {
@@ -154,8 +157,75 @@ public final class SchematicPlotLayoutProbe {
         require(Math.floorMod(pocket.x, 16) == 0 && Math.floorMod(pocket.z, 16) == 0,
                 "vacancy-filled empty lots remain chunk aligned");
 
+        testNegotiatedGridStress();
         System.out.println("PASS R53: blank chunk grid, rectangular cell allocations, BUILD/FILLER grouping, catalogue order, one-chunk clearances and empty-lot vacancy fill");
+        System.out.println("PASS R53: deterministic randomized rectangular-grid stress (5 seeds × 96 schematic templates)");
         System.out.println("PASS legacy plot shelf probe (" + legacy.size() + " plots)");
+    }
+
+    private static void testNegotiatedGridStress() {
+        for (int seed = 0; seed < 5; seed++) {
+            Random random = new Random(0x53A11L + seed);
+            List<SchematicPlotLayout.Request> requests = new ArrayList<>();
+            List<SchematicPlotLayout.Request> expected = new ArrayList<>();
+            for (int i = 0; i < 96; i++) {
+                SchematicType type = i < 64 ? SchematicType.BUILD
+                        : i < 84 ? SchematicType.FILLER
+                        : i < 91 ? SchematicType.ROAD : SchematicType.HIGHWAY;
+                int width = 1 + random.nextInt(480);
+                int length = 1 + random.nextInt(480);
+                int height = 1 + random.nextInt(96);
+                ContextType context = ContextType.values()[random.nextInt(ContextType.values().length)];
+                SchematicPlotLayout.Request request = new SchematicPlotLayout.Request(
+                        "stress-" + seed + "-" + i,
+                        "md5-family-" + random.nextInt(12),
+                        context, type, width, height, length, false, i);
+                requests.add(request);
+                expected.add(request);
+            }
+            for (int i = 0; i < 12; i++) {
+                int widthChunks = 1 + random.nextInt(5);
+                int lengthChunks = 1 + random.nextInt(5);
+                requests.add(new SchematicPlotLayout.Request(
+                        "stress-open-" + seed + "-" + i, "OPEN", null,
+                        widthChunks * 16, 1, lengthChunks * 16, true));
+            }
+
+            // Deliberately scramble the incoming list. The explicit type/order
+            // fields, not the cache hash or collection insertion accident,
+            // must determine catalogue placement.
+            Collections.shuffle(requests, random);
+            expected.sort(Comparator
+                    .comparingInt((SchematicPlotLayout.Request r) -> r.schematicType == SchematicType.BUILD ? 0
+                            : r.schematicType == SchematicType.FILLER ? 1
+                            : r.schematicType == SchematicType.ROAD ? 2 : 3)
+                    .thenComparingInt(r -> r.catalogueOrder));
+
+            List<SchematicPlotLayout.Slot> slots = new SchematicPlotLayout().pack(requests);
+            require(slots.size() == requests.size(), "every stress schematic and reserved plot receives a slot");
+            for (int i = 0; i < expected.size(); i++) {
+                require(slots.get(i).request == expected.get(i),
+                        "stress catalogue group/order is stable despite scrambled input, seed=" + seed + " index=" + i);
+            }
+            for (int i = expected.size(); i < slots.size(); i++) {
+                require(slots.get(i).unclaimed, "all stress future-build plots follow every populated schematic");
+            }
+
+            for (int i = 0; i < slots.size(); i++) {
+                SchematicPlotLayout.Slot a = slots.get(i);
+                require(Math.floorMod(a.x, 16) == 0 && Math.floorMod(a.z, 16) == 0,
+                        "stress plot origins remain chunk-aligned");
+                for (int j = i + 1; j < slots.size(); j++) {
+                    SchematicPlotLayout.Slot b = slots.get(j);
+                    boolean clearX = (long) a.x + a.width + 18L <= b.x
+                            || (long) b.x + b.width + 18L <= a.x;
+                    boolean clearZ = (long) a.z + a.length + 18L <= b.z
+                            || (long) b.z + b.length + 18L <= a.z;
+                    require(clearX || clearZ,
+                            "randomized plot rectangles overlap or violate the one-chunk-plus-outline clearance");
+                }
+            }
+        }
     }
 
     private static void require(boolean condition, String message) {
