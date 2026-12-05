@@ -39,9 +39,22 @@ jobs:
           jar tf target/Metropolis_R58_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
           jar tf target/Metropolis_R58_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
 
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R58_Source/ HEAD -o target/Metropolis_R58_Source.zip
+          test -s target/Metropolis_R58_Source.zip
+          unzip -t target/Metropolis_R58_Source.zip
+
       - name: Upload R58 JAR
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_R58_DEV
           path: target/Metropolis_R58_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R58 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R58_Source
+          path: target/Metropolis_R58_Source.zip
           if-no-files-found: error
