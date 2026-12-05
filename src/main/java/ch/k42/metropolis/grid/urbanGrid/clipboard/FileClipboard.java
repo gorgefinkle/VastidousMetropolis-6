@@ -155,9 +155,6 @@ public class FileClipboard implements Clipboard {
       this.blockCount = region.getWidth() * region.getHeight() * region.getLength();
       this.groupId = groupId;
       this.mirrored = mirrored;
-      if (config.getGroundLevelY() == 0) {
-         config.setGroundLevelY(this.estimateStreetLevel());
-      }
       deferredSources.put(this.file.getAbsolutePath(), this);
    }
 
@@ -645,25 +642,6 @@ public class FileClipboard implements Clipboard {
               PluginConfig.getVerticalLootDelineation()
       );
       return bias.selectLootLevel(worldY, min, max, weights, random);
-   }
-
-   private int estimateStreetLevel() {
-      com.sk89q.worldedit.extent.clipboard.Clipboard clipboard = this.loadClipboard();
-      Region region = clipboard.getRegion();
-      BlockVector3 min = region.getMinimumPoint();
-      int height = region.getHeight();
-      if (height - 2 < 0) {
-         return 1;
-      }
-
-      for (int y = height - 2; y >= 0; y--) {
-         BlockType type = clipboard.getBlock(min.add(0, y, 0)).getBlockType();
-         if (!ClipboardBlocks.isAirOrGroundCover(type)) {
-            return y + 1;
-         }
-      }
-
-      return 1;
    }
 
    @Override
