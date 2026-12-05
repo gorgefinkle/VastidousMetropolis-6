@@ -118,10 +118,10 @@ must("extent - highIndex" in marker_layout and "lowIndex + 1" in marker_layout,
 for token in ("NORTH", "EAST", "SOUTH", "WEST", "duplicate collapse", "bounds validation"):
     must(token in marker_probe, f"cutout marker probe missing {token}")
 
-version = "R53"
+version = "R54"
 must(f"<version>{version}</version>" in pom and f"version: {version}" in plugin_yml,
      "Maven and plugin versions must both identify R53")
-must("<finalName>Metropolis_R53_DEV</finalName>" in pom,
+must("<finalName>Metropolis_R54_DEV</finalName>" in pom,
      "JAR name must retain the R53 release number")
 
-print("PASS GridRectangles Iteration 2: complete grid first, side-by-side district/category columns, bespoke plots, CONFIG variant clusters, one-time floors and edge-slab cutouts")
+print("PASS R54: complete grid first, side-by-side district/category columns, bespoke plots, CONFIG variant clusters, one-time floors and edge-slab cutouts")
