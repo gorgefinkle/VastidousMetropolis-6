@@ -25,8 +25,8 @@ import java.util.Set;
  * doors toward the road, with a silage bunker, silos, a machine shed and yard.
  * Some farmsteads also receive a small family farmhouse with an optional
  * earth-sheltered root cellar. Rare cells can contain one of three concealed
- * survival bunkers or a derelict monumental silo with a hollow rocket remnant;
- * those complete footprints are reserved before field rectangles are planned. Some cells also get a NURSERY
+ * survival bunkers; those complete footprints are reserved before field
+ * rectangles are planned. Some cells also get a NURSERY
  * in a free corner (glasshouses, polytunnels, a potting shed; see FarmGreenhouse),
  * and some fields are overgrown ORCHARDS.
  * generator.farm.modernBarnPercent, greenhousePercent, orchardShare,
@@ -366,9 +366,9 @@ final class FarmLayout {
       }
    }
 
-   // Legacy abandoned missile-silo generation was removed in R69. No
-   // FarmAbandonedSilo feature may be selected until a newly designed
-   // replacement is explicitly added to this planner.
+   // Abandoned missile-silo generation is intentionally absent. A future
+   // silo-like landmark must be a separately designed feature, not a revival
+   // of the retired rocket-remnant structure.
 
    private void planFields(Random r, int[][] gy, boolean[][] used) {
       int maxDim = 10 + r.nextInt(7);                // fields of up to 10..16 chunks (160..256 blocks) across, so they differ in size
