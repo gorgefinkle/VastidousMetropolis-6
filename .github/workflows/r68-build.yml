@@ -3,7 +3,7 @@ name: R68 Java 25 build and CraftEngine municipal-sign regression
 on:
   push:
     branches:
-      - feature/r68-craftengine-municipal-signs
+      - feature/r68-plotworld-cutout-marker-guard
   workflow_dispatch:
   pull_request:
     branches:
@@ -14,6 +14,7 @@ on:
       - "QA/R60/**"
       - "QA/R64/**"
       - "QA/R65/**"
+      - "QA/R67/**"
       - "QA/R68/**"
       - ".github/workflows/r68-build.yml"
 
@@ -44,8 +45,11 @@ jobs:
       - name: Run R65 Windows deferred-queue audit
         run: python3 QA/R65/check_windows_deferred_queue.py
 
+      - name: Run R67 CraftEngine municipal-sign audit
+        run: python3 QA/R67/check_craftengine_municipal_signs.py
+
       - name: Run R68 PlotWorld cutout-marker audit
-        run: python3 QA/R68/check_craftengine_municipal_signs.py
+        run: python3 QA/R68/check_plotworld_cutout_markers.py
 
       - name: Compile and package
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
