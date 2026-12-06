@@ -142,7 +142,12 @@ public final class BoundedRiverSites {
         this.seed=seed;this.westEast=westEast;this.northSouth=northSouth;
         this.clipboards=clipboards;this.rules=rules;
     }
-    private static long key(int x,int z){return ((long)x<<32)^((long)z&0xffffffffL);}
+    static long key(int x,int z){
+        // Long.hashCode(packedCoordinates) reduces to x ^ z, creating large diagonal
+        // collision chains during square spatial scans. mix() is a reversible 64-bit
+        // permutation, so map identity stays one-to-one while bucket hashes spread.
+        return mix(((long)x<<32)^((long)z&0xffffffffL));
+    }
     private static <V> Map<Long,V> lru(){return new LinkedHashMap<Long,V>(256,0.75f,true){
         @Override protected boolean removeEldestEntry(Map.Entry<Long,V> entry){return size()>CACHE_LIMIT;}
     };}
@@ -385,7 +390,7 @@ public final class BoundedRiverSites {
     }
 
     public synchronized List<Site> sitesCovering(int tx,int tz){
-        long k=key(tx,tz);if(tiles.containsKey(k))return tiles.get(k);
+        long k=key(tx,tz);List<Site> cached=tiles.get(k);if(cached!=null)return cached;
         List<Site> list=new ArrayList<>();int reach=reachTiles();
         for(int dx=-reach;dx<=reach;dx++)for(int dz=-reach;dz<=reach;dz++){
             Site site=acceptedSite(tx+dx,tz+dz);
