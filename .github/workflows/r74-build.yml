@@ -1,0 +1,144 @@
+name: R74 exact one-chunk PlotWorld and hierarchical context clusters
+
+on:
+  push:
+    branches:
+      - feature/r74-metropolis-hotfix
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      # R74 is staged as a source patch so this workflow can atomically apply
+      # the reviewed changes to the isolated candidate branch, then commit the
+      # actual buildable source tree back to that branch. Main is never touched.
+      - name: Apply R74 source changes to candidate branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_B64_DIR="patches/r74-patch-parts"
+          if [[ -d "$PATCH_B64_DIR" ]]; then
+            PATCH="${RUNNER_TEMP}/R74-one-chunk-plotworld.patch"
+            cat "$PATCH_B64_DIR"/part-*.b64 | base64 --decode | gzip --decompress > "$PATCH"
+            git apply --check "$PATCH"
+            git apply "$PATCH"
+            rm -rf "$PATCH_B64_DIR" "$PATCH"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "R74: use exact one-chunk plot cells and hierarchical context clusters"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Run R74 PlotWorld geometry, cluster and protection audit
+        run: python3 QA/R74/check_r74_plotworld_clusters.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run deterministic layout, topology, context, cutout and permission probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r74-qa
+          javac --release 25 -cp target/classes -d target/r74-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r74-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r74-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r74-qa QA/R74/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r74-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          python3 QA/R74/check_r74_runtime_safety.py
+
+      - name: Verify versioned JAR, zero-road PlotSquared geometry and municipal signs
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R74_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldStoneDepth.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotWorldEditProtection.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R74'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r74-install
+          cp target/Metropolis_R74_DEV.jar target/r74-install/
+          (cd target/r74-install && zip -q ../Metropolis_R74_DEV_Install.zip Metropolis_R74_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R74_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R74_DEV_Install.zip
+
+      - name: Create full versioned source ZIP
+        run: |
+          git archive --format=zip --prefix=Metropolis_R74_Source/ HEAD -o target/Metropolis_R74_Source.zip
+          test -s target/Metropolis_R74_Source.zip
+          unzip -t target/Metropolis_R74_Source.zip
+
+      - name: Upload R74 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R74_DEV
+          path: target/Metropolis_R74_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R74 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R74_DEV_Install
+          path: target/Metropolis_R74_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R74 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R74_Source
+          path: target/Metropolis_R74_Source.zip
+          if-no-files-found: error
