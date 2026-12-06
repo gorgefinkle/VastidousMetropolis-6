@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Deterministic two-dimensional MaxRects packing in PlotSquared base-cell
+ * Deterministic two-dimensional guillotine rectangle packing in PlotSquared base-cell
  * coordinates. Every schematic keeps its exact chunk-multiple dimensions;
  * its reserved P2 rectangle adds only the one 16-block floor margin on each
  * side needed to separate it from neighbouring assets.
