@@ -48,6 +48,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.World;
+import org.bukkit.WorldCreator;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -136,12 +137,32 @@ public final class CommandMetro implements CommandExecutor {
         }
         if (world == null) {
             File folder = new File(Bukkit.getWorldContainer(), PLOTWORLD_NAME);
-            if (!folder.isDirectory()) {
-                sender.sendMessage("PlotWorld has not been created yet. Run /metro plotworld create first.");
-            } else {
-                sender.sendMessage("PlotWorld exists on disk but is not loaded. It was not recreated or modified; check that PlotSquared loaded its saved area at startup.");
+            if (!folder.isDirectory() || !hasCompletedWorkspaceMarker(folder)) {
+                sender.sendMessage("PlotWorld has not been created and completed yet. Run /metro plotworld create first.");
+                return;
             }
-            return;
+            File topology = new File(plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME);
+            if (!topology.isFile()) {
+                sender.sendMessage("PlotWorld exists, but its saved topology mask is missing. Metropolis will not load it with a replacement generator.");
+                plugin.getLogger().severe("Cannot load completed PlotWorld: missing topology mask " + topology);
+                return;
+            }
+
+            try {
+                // Load the already-completed world from its existing folder.
+                // The completion marker and topology mask are mandatory, so
+                // this path cannot silently create a blank replacement world.
+                world = Bukkit.createWorld(new WorldCreator(PLOTWORLD_NAME)
+                        .generator(new PlotworldChunkGenerator(plugin)));
+            } catch (RuntimeException loadFailure) {
+                sender.sendMessage("PlotWorld could not be loaded safely: " + loadFailure.getMessage());
+                plugin.getLogger().severe("Could not load existing completed PlotWorld: " + loadFailure);
+                return;
+            }
+            if (world == null) {
+                sender.sendMessage("PlotWorld exists on disk but Paper could not load it. No world data was changed.");
+                return;
+            }
         }
 
         File worldFolder = world.getWorldFolder();
