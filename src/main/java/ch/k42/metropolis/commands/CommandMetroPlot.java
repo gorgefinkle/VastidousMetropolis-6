@@ -683,7 +683,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("Enter a whole-number chunk increase from 1 to 32.");
             return;
         }
-        // R73 uses one 16x16 PlotSquared cell per physical chunk. There is no
+        // R74 uses one 16x16 PlotSquared cell per physical chunk. There is no
         // hidden road chunk inside a merged claim, so every requested chunk
         // corresponds to exactly one added PlotSquared cell.
         if (chunks < 1 || chunks > 32) {
@@ -841,7 +841,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
         if (!inner.hasOwner()) inner.setOwner(player.getUniqueId());
         if (!added.hasOwner()) added.setOwner(player.getUniqueId());
-        // R73 has no native road strip between adjacent one-chunk cells.
+        // R74 has no native road strip between adjacent one-chunk cells.
         // Merge the P2 claim metadata without asking HybridGen to remove a road.
         PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, false);
     }
