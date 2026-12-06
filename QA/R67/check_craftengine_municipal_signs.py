@@ -36,7 +36,7 @@ require("type: axis" in SIGNS and "axis=x:" in SIGNS and "axis=z:" in SIGNS, "X/
 require("minecraft:lime_concrete" in SIGNS and "minecraft:yellow_concrete" in SIGNS, "road/highway render materials missing")
 require("minecraft:iron_block" in SIGNS, "sign frame material missing")
 require("default:loot_table/self" in SIGNS, "custom blocks are missing self-drop loot")
-require("resources/metropolis_signs" in CONTRIBUTION, "CraftEngine pack is not installed into its resources directory")
+require('.resolve("resources").resolve("metropolis_signs")' in CONTRIBUTION, "CraftEngine pack is not installed into its resources directory")
 require('"ce reload all"' in CONTRIBUTION, "CraftEngine resource pack reload is not requested")
 require("createPreviewItem(kind, target)" in COMMAND, "/metrosign is not giving a CraftEngine block item")
 require("PLACEMENT_TOKEN" not in PLACER and "Material.BARRIER" not in PLACER, "legacy barrier placement token remains")
