@@ -1,0 +1,95 @@
+name: R64 Java 25 build
+
+on:
+  push:
+    branches:
+      - feature/r64-optimized-plotworld-topology
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R60/**"
+      - "QA/R64/**"
+      - ".github/workflows/r64-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run PlotWorld source-selection audit
+        run: python3 QA/R60/check_plotworld_context_dedup.py
+
+      - name: Run R64 direct-generation and MegaMall audit
+        run: python3 QA/R64/check_plotworld_direct_generation.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run PlotWorld layout runtime probe
+        run: |
+          mkdir -p target/r64-qa
+          javac --release 25 -cp target/classes -d target/r64-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r64-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r64-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r64-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+
+      - name: Verify versioned JAR
+        run: |
+          test -s target/Metropolis_R64_DEV.jar
+          jar tf target/Metropolis_R64_DEV.jar | grep -q 'ch/k42/metropolis/commands/CommandMetro.class'
+          jar tf target/Metropolis_R64_DEV.jar | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf target/Metropolis_R64_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotSquaredPlotworld.class'
+          jar tf target/Metropolis_R64_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf target/Metropolis_R64_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          unzip -p target/Metropolis_R64_DEV.jar plugin.yml | grep -q 'version: R64'
+
+      - name: Create one-JAR install ZIP
+        run: |
+          mkdir -p target/r64-install
+          cp target/Metropolis_R64_DEV.jar target/r64-install/
+          (cd target/r64-install && zip -q ../Metropolis_R64_DEV_Install.zip Metropolis_R64_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R64_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R64_DEV_Install.zip
+
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R64_Source/ HEAD -o target/Metropolis_R64_Source.zip
+          test -s target/Metropolis_R64_Source.zip
+          unzip -t target/Metropolis_R64_Source.zip
+
+      - name: Upload R64 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R64_DEV
+          path: target/Metropolis_R64_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R64 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R64_DEV_Install
+          path: target/Metropolis_R64_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R64 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R64_Source
+          path: target/Metropolis_R64_Source.zip
+          if-no-files-found: error
