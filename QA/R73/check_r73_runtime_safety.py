@@ -10,6 +10,7 @@ def require(condition, message):
         raise SystemExit("FAIL R73 runtime-safety audit: " + message)
 
 generator = source("src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java")
+stone_policy = source("src/main/java/ch/k42/metropolis/commands/PlotworldStoneDepth.java")
 layout = source("src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java")
 mask = source("src/main/java/ch/k42/metropolis/commands/PlotworldTerrainMask.java")
 plotworld = source("src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java")
@@ -18,7 +19,9 @@ policy = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/Spawne
 ocean = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanParcel.java")
 cleanup = source("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.java")
 
-require("STONE_DEPTH = 32" in generator, "PlotWorld stone depth must remain capped at 32")
+require("MAX_DEPTH = 32" in stone_policy, "PlotWorld stone depth must remain capped at 32")
+require("PlotworldStoneDepth.effectiveStoneDepth(floorY, minY)" in generator,
+        "generator must use the pure bounded depth policy")
 require("effectiveStoneDepth(floorY, minY)" in generator, "generator must use the bounded depth calculation")
 require("static boolean isWaterSlot(Request request)" in layout, "one canonical boat/water slot predicate must exist")
 require("SchematicPlotLayout.isWaterSlot(slot.request)" in mask, "terrain mask must use the canonical water predicate")
