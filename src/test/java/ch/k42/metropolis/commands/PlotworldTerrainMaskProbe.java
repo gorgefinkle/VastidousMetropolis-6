@@ -33,8 +33,7 @@ public final class PlotworldTerrainMaskProbe {
                     "all explicit concrete chunks survive persistence");
             int expectedWaterCells = 0;
             for (SchematicPlotLayout.Slot slot : plan.slots) {
-                if (slot.request.context == ContextType.OCEAN
-                        && slot.request.schematicType == SchematicType.BUILD) {
+                if (SchematicPlotLayout.isWaterSlot(slot.request)) {
                     expectedWaterCells += slot.plotWidth * slot.plotLength;
                 }
             }
@@ -47,8 +46,7 @@ public final class PlotworldTerrainMaskProbe {
                         require(loaded.isReservedCell(x, z), "schematic footprint chunk is reserved as an asset");
                         require(!loaded.isSeparatorCell(x, z), "asset chunk cannot also be a concrete separator");
                         require(!loaded.isOrdinaryPlotChunk(x, z), "asset chunk cannot be mistaken for a claimable plot");
-                        boolean boatCell = slot.request.context == ContextType.OCEAN
-                                && slot.request.schematicType == SchematicType.BUILD;
+                        boolean boatCell = SchematicPlotLayout.isWaterSlot(slot.request);
                         require(loaded.isWaterCell(x, z) == boatCell,
                                 "only boat asset cells receive water substrate");
                     }
