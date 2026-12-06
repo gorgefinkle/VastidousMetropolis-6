@@ -71,7 +71,7 @@ jobs:
           jar tf target/Metropolis_R67_DEV.jar | grep -q 'ch/k42/metropolis/plugin/CraftEngineContribution.class'
           jar tf target/Metropolis_R67_DEV.jar | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
           unzip -p target/Metropolis_R67_DEV.jar plugin.yml | grep -q 'version: R67'
-          unzip -p target/Metropolis_R67_DEV.jar plugin.yml | grep -q 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          unzip -p target/Metropolis_R67_DEV.jar plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
           if jar tf target/Metropolis_R67_DEV.jar | grep -q '^net/momirealms/craftengine/'; then
             echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
             exit 1
