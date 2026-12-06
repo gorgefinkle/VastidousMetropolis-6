@@ -62,13 +62,13 @@ must("private static final int STONE_DEPTH = 200" in generator
      and "floorY - 3" in generator
      and "Material.DIRT" in generator,
      "ordinary claimable plots must use 3 dirt layers and up to 200 stone layers")
-if revision == "R69":
+if revision in {"R69", "R70"}:
     must("NON_PLOT_SURFACE = Material.GRAY_CONCRETE" in generator
          and "Material.LIGHT_GRAY_CONCRETE" not in generator
          and "stripe(" not in generator,
-         "R69 non-plot ground must be one uniform gray-concrete surface")
+         f"{revision} non-plot ground must be one uniform gray-concrete surface")
     must('area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete")' in plotsquared,
-         "PlotSquared's native road surface must match R69's uniform gray concrete")
+         f"PlotSquared's native road surface must match {revision}'s uniform gray concrete")
 else:
     must("Material.GRAY_CONCRETE" in generator
          and "Material.LIGHT_GRAY_CONCRETE" in generator,
@@ -77,7 +77,13 @@ if revision == "R69":
     must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
          and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in plotsquared
          and "Material.RESIN_BRICK_SLAB" in generator,
-         "R69 unclaimed borders must remain sandstone while schematic wraps use resin brick slabs")
+         "R69 legacy border material contract must remain internally consistent")
+elif revision == "R70":
+    must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
+         and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared
+         and "Material.RESIN_BRICK_SLAB" in generator
+         and "topology.isReservedCell(cellX, cellZ)" in generator,
+         "R70 must keep sandstone for unclaimed, smooth stone for ordinary claimed plots, and resin only for schematic borders")
 else:
     must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
          and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared,
@@ -96,6 +102,9 @@ must("SourceOccupancyAudit" in metro,
 if revision == "R69":
     print("PASS R69 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
           "grass/3 dirt/200 stone, uniform concrete roads, sandstone/resin borders, cutout lifecycle, MegaMall occupancy diagnostics")
+elif revision == "R70":
+    print("PASS R70 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
+          "grass/3 dirt/200 stone, uniform concrete roads, sandstone/smooth-stone/resin border roles, cutout lifecycle, MegaMall occupancy diagnostics")
 else:
     print("PASS R64 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
           "grass/3 dirt/200 stone, grey roads, sandstone/smooth-stone borders, raw-stone cutouts, MegaMall occupancy diagnostics")
