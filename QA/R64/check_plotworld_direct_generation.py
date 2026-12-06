@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -19,10 +20,15 @@ mask = read("src/main/java/ch/k42/metropolis/commands/PlotworldTerrainMask.java"
 plot_editor = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
 plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 
-# Revision identity.
-must("<version>R64</version>" in pom and "<finalName>Metropolis_R64_DEV</finalName>" in pom,
-     "Maven must identify R64 and produce the R64 jar name")
-must("version: R64" in plugin_yml, "plugin.yml must identify R64")
+# Revision identity. This baseline audit is intentionally reusable by
+# follow-on revisions that retain the R64 PlotWorld implementation.
+version_match = re.search(r"<version>(R\\d+)</version>", pom)
+must(version_match is not None, "Maven project version must use the Rxx revision format")
+revision = version_match.group(1)
+must(f"<finalName>Metropolis_{revision}_DEV</finalName>" in pom,
+     f"Maven must produce the jar name for {revision}")
+must(f"version: {revision}" in plugin_yml,
+     f"plugin.yml must identify {revision}")
 
 # Schematic-first, full finite-grid plan.
 must("readPlotMetadata" in metro and "SchematicPlotLayout().plan(requests)" in metro,
