@@ -100,6 +100,24 @@ public final class SchematicPlotLayoutProbe {
                     "boundary dimension " + slot.width + " receives the minimal containing merge");
         }
 
+        require(SchematicPlotLayout.anchorOffset(16, true, false) == 0,
+                "a west/north neighbour keeps the schematic flush to the low edge");
+        require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
+                "an east/south neighbour keeps the schematic flush to the high edge");
+        require(SchematicPlotLayout.anchorOffset(32, false, false) == 16,
+                "unconstrained 32-block remainder is split evenly in whole chunks");
+        require(SchematicPlotLayout.anchorOffset(0, false, false) == 0,
+                "an exact-fit merged plot has no synthetic offset");
+        require(SchematicPlotLayout.anchorOffset(16, true, true) == 0,
+                "two-sided adjacency resolves deterministically without moving the source");
+        boolean invalidAnchorRejected = false;
+        try {
+            SchematicPlotLayout.anchorOffset(17, false, false);
+        } catch (IllegalArgumentException expected) {
+            invalidAnchorRejected = true;
+        }
+        require(invalidAnchorRejected, "non-chunk-aligned P2 anchor remainder is rejected");
+
         boolean duplicateRejected = false;
         try {
             planner.plan(List.of(request("duplicate", "a", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 0),
