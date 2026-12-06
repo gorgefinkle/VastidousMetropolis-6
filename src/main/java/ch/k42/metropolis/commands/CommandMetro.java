@@ -800,9 +800,15 @@ public final class CommandMetro implements CommandExecutor {
                 pasteSlice(currentSlices.get(currentSliceIndex++));
                 processedSlices++;
                 if (processedSlices % 128 == 0) {
-                    sender.sendMessage("Plotworld placement queue: " + processedSlices + " fixed-size paste atoms completed.");
+                    sender.sendMessage("Plotworld placement queue: " + processedSlices
+                            + " paste atoms applied and read-back verified.");
                 }
                 return;
+            }
+            if (currentPlot.verifiedSlices != currentSlices.size()) {
+                throw new IOException("PlotWorld cannot accept " + currentPlot.file.getName()
+                        + ": verified " + currentPlot.verifiedSlices + "/" + currentSlices.size()
+                        + " chunk-height atoms.");
             }
             if (currentBorderChunks == null) {
                 currentBorderChunks = borderChunks(currentPlot.slot);
@@ -1079,23 +1085,73 @@ public final class CommandMetro implements CommandExecutor {
             return new SourceOccupancyAudit(nonAirBlocks, List.copyOf(emptyColumns), summary);
         }
 
+        /**
+         * Paste one chunk-local 16-high atom, flush it, then compare every
+         * source block state with the destination world. A planned atom and a
+         * successful WorldEdit operation are not proof that every block made
+         * it into the chunk.
+         *
+         * This is intentionally generic: every schematic, not just MegaMall,
+         * gets the same read-back verification. A failed comparison retries
+         * the entire atom once; a second mismatch aborts the build and keeps
+         * the world marked incomplete rather than accepting a smoothstone cap.
+         */
         private void pasteSlice(ChunkSlice slice) throws Exception {
-            // The destination chunk is fully generated before its bounded
-            // schematic slice is applied. No operation spans another chunk.
             world.getChunkAt(slice.chunkX, slice.chunkZ);
             CuboidRegion sourceRegion = new CuboidRegion(slice.sourceMin, slice.sourceMax);
-            try (EditSession session = WorldEdit.getInstance().newEditSession(BukkitAdapter.adapt(world))) {
-                session.setSideEffectApplier(SideEffectSet.none()
-                        .with(SideEffect.LIGHTING, SideEffect.State.ON)
-                        .with(SideEffect.NETWORK, SideEffect.State.ON));
-                session.setTrackingHistory(false);
-                session.setReorderMode(EditSession.ReorderMode.NONE);
-                ForwardExtentCopy copy = new ForwardExtentCopy(
-                        currentClipboard, sourceRegion, slice.sourceMin, session, slice.destinationMin);
-                copy.setCopyingEntities(false);
-                copy.setCopyingBiomes(false);
-                Operations.complete(copy);
+
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                try (EditSession session = WorldEdit.getInstance().newEditSession(BukkitAdapter.adapt(world))) {
+                    session.setSideEffectApplier(SideEffectSet.none()
+                            .with(SideEffect.LIGHTING, SideEffect.State.ON)
+                            .with(SideEffect.NETWORK, SideEffect.State.ON));
+                    session.setTrackingHistory(false);
+                    session.setReorderMode(EditSession.ReorderMode.NONE);
+                    ForwardExtentCopy copy = new ForwardExtentCopy(
+                            currentClipboard, sourceRegion, slice.sourceMin, session, slice.destinationMin);
+                    copy.setCopyingEntities(false);
+                    copy.setCopyingBiomes(false);
+                    Operations.complete(copy);
+                }
+
+                String mismatch = firstSliceMismatch(slice);
+                if (mismatch == null) {
+                    currentPlot.verifiedSlices++;
+                    return;
+                }
+                if (attempt == 1) {
+                    plugin.getLogger().warning("PlotWorld atom read-back mismatch; retrying once: "
+                            + currentPlot.file.getName() + " " + mismatch);
+                } else {
+                    throw new IOException("PlotWorld schematic atom still differs from its source after retry: "
+                            + currentPlot.file.getName() + " " + mismatch);
+                }
             }
+        }
+
+        /** Returns the first source/destination state mismatch in one atom. */
+        private String firstSliceMismatch(ChunkSlice slice) {
+            var destination = BukkitAdapter.adapt(world);
+            for (int y = slice.sourceMin.y(); y <= slice.sourceMax.y(); y++) {
+                for (int x = slice.sourceMin.x(); x <= slice.sourceMax.x(); x++) {
+                    for (int z = slice.sourceMin.z(); z <= slice.sourceMax.z(); z++) {
+                        BlockVector3 sourcePosition = BlockVector3.at(x, y, z);
+                        BlockVector3 destinationPosition = BlockVector3.at(
+                                slice.destinationMin.x() + x - slice.sourceMin.x(),
+                                slice.destinationMin.y() + y - slice.sourceMin.y(),
+                                slice.destinationMin.z() + z - slice.sourceMin.z());
+                        var expected = currentClipboard.getBlock(sourcePosition);
+                        var actual = destination.getBlock(destinationPosition);
+                        if (!expected.equals(actual)) {
+                            return "source[" + x + "," + y + "," + z + "] -> destination["
+                                    + destinationPosition.x() + "," + destinationPosition.y() + ","
+                                    + destinationPosition.z() + "] expected=" + expected
+                                    + " actual=" + actual;
+                        }
+                    }
+                }
+            }
+            return null;
         }
 
         private List<Long> borderChunks(SchematicPlotLayout.Slot slot) {
@@ -1257,6 +1313,7 @@ public final class CommandMetro implements CommandExecutor {
         final String depthTier;
         SchematicPlotLayout.Slot slot;
         SourceOccupancyAudit sourceOccupancyAudit;
+        int verifiedSlices;
 
         PlotEntry(File file, SchematicConfig config, File configFile,
                   String catalogueKey, String stableKey, String originalFileName,
