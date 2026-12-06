@@ -109,7 +109,7 @@ public final class PlotWorldEditProtection implements Listener {
         }
         if (area == null || area.getRegion() == null) return false;
         PlotworldTerrainMask currentTopology = loadTopologyIfAvailable();
-        // R73 cannot safely distinguish a server-owned schematic from a
+        // R74 cannot safely distinguish a server-owned schematic from a
         // concrete separator without the persisted role mask. Fail closed
         // rather than letting an operator accidentally bypass an unknown road.
         if (currentTopology == null) return false;
@@ -136,10 +136,10 @@ public final class PlotWorldEditProtection implements Listener {
                         plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME));
                 topology = current;
                 if (current == null) {
-                    plugin.getLogger().severe("[PLOTWORLD-EDIT] R73 topology mask is missing; PlotWorld editing is disabled fail-closed.");
+                    plugin.getLogger().severe("[PLOTWORLD-EDIT] R74 topology mask is missing; PlotWorld editing is disabled fail-closed.");
                 }
             } catch (java.io.IOException failure) {
-                plugin.getLogger().severe("[PLOTWORLD-EDIT] Could not load the R73 topology mask; PlotWorld editing is disabled fail-closed: "
+                plugin.getLogger().severe("[PLOTWORLD-EDIT] Could not load the R74 topology mask; PlotWorld editing is disabled fail-closed: "
                         + failure.getMessage());
             }
             return topology;
