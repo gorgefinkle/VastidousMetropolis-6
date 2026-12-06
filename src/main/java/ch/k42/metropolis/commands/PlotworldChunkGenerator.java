@@ -248,12 +248,15 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     private static void drawVerticalWall(ChunkData data, int floorY, int localX, Material material) {
-        data.setBlock(localX, floorY + 1, 1, material);
-        data.setRegion(localX, floorY + 1, 2, localX + 1, floorY + 2, 15, material);
+        // This road chunk is between two plot chunks along X. The complete
+        // wall segment spans all 16 blocks of the adjacent plot chunk along Z.
+        data.setRegion(localX, floorY + 1, 0, localX + 1, floorY + 2, 16, material);
     }
 
     private static void drawHorizontalWall(ChunkData data, int floorY, int localZ, Material material) {
-        data.setRegion(1, floorY + 1, localZ, 15, floorY + 2, localZ + 1, material);
+        // This road chunk is between two plot chunks along Z. The complete
+        // wall segment spans all 16 blocks of the adjacent plot chunk along X.
+        data.setRegion(0, floorY + 1, localZ, 16, floorY + 2, localZ + 1, material);
     }
 
     /**
