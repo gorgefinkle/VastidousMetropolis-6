@@ -62,7 +62,7 @@ must("private static final int STONE_DEPTH = 200" in generator
      and "floorY - 3" in generator
      and "Material.DIRT" in generator,
      "ordinary claimable plots must use 3 dirt layers and up to 200 stone layers")
-if revision in {"R69", "R70"}:
+if revision in {"R69", "R70", "R71"}:
     must("NON_PLOT_SURFACE = Material.GRAY_CONCRETE" in generator
          and "Material.LIGHT_GRAY_CONCRETE" not in generator
          and "stripe(" not in generator,
@@ -78,7 +78,7 @@ if revision == "R69":
          and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in plotsquared
          and "Material.RESIN_BRICK_SLAB" in generator,
          "R69 legacy border material contract must remain internally consistent")
-elif revision == "R70":
+elif revision in {"R70", "R71"}:
     must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
          and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared
          and "Material.RESIN_BRICK_SLAB" in generator
@@ -88,8 +88,15 @@ else:
     must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
          and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared,
          "unclaimed borders must be sandstone slabs and claimed/reserved borders smooth-stone slabs")
-must("Material.STONE_SLAB" in plot_editor and "onClaimBorderCutoutToggle" in plot_editor,
-     "raw stone slabs must be the interactive cutout marker on an owned claimed plot boundary")
+if revision == "R71":
+    must("Material.CRIMSON_SLAB" in plot_editor
+         and "Material.BIRCH_SLAB" in plot_editor
+         and "Material.WARPED_SLAB" in plot_editor
+         and "onClaimBorderCutoutToggle" in plot_editor,
+         "R71 cutout markers must reuse the same outer border slabs with START/MIDDLE/END colours")
+else:
+    must("Material.STONE_SLAB" in plot_editor and "onClaimBorderCutoutToggle" in plot_editor,
+         "raw stone slabs must be the interactive cutout marker on an owned claimed plot boundary")
 
 # MegaMall source-content audit. Empty source chunk columns are diagnostic,
 # never silently reclassified as successful populated sections.
@@ -102,8 +109,8 @@ must("SourceOccupancyAudit" in metro,
 if revision == "R69":
     print("PASS R69 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
           "grass/3 dirt/200 stone, uniform concrete roads, sandstone/resin borders, cutout lifecycle, MegaMall occupancy diagnostics")
-elif revision == "R70":
-    print("PASS R70 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
+elif revision in {"R70", "R71"}:
+    print(f"PASS {revision} direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
           "grass/3 dirt/200 stone, uniform concrete roads, sandstone/smooth-stone/resin border roles, cutout lifecycle, MegaMall occupancy diagnostics")
 else:
     print("PASS R64 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
