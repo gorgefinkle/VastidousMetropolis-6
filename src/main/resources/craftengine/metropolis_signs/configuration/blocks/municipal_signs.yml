@@ -32,10 +32,7 @@ blocks:
         place: minecraft:block.metal.place
         step: minecraft:block.metal.step
     loot:
-      template: default:loot_table/basic
-      arguments:
-        item: metropolis:road_sign
-        count: 1
+      template: default:loot_table/self
     states:
       properties:
         axis:
@@ -304,10 +301,7 @@ blocks:
         place: minecraft:block.metal.place
         step: minecraft:block.metal.step
     loot:
-      template: default:loot_table/basic
-      arguments:
-        item: metropolis:highway_sign
-        count: 1
+      template: default:loot_table/self
     states:
       properties:
         axis:
