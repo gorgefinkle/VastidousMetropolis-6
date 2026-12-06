@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Runtime regression probe for a rectangular 2x5-cell MegaMall reservation.
+ * Runtime regression probe for a rectangular 2x5-cell MegaMall-style reservation using R69's minimum merge dimensions.
  * It verifies that every internal east/south street and its crossings are
  * encoded before any world chunk is generated.
  */
@@ -15,13 +15,13 @@ public final class PlotworldTopologyProbe {
     public static void main(String[] args) throws IOException {
         SchematicPlotLayout.Request megaMall = new SchematicPlotLayout.Request(
                 "megamallcut.schem", "MegaMall", ContextType.FARM,
-                SchematicType.BUILD, 16, 40, 112, false, 0);
+                SchematicType.BUILD, 32, 40, 144, false, 0);
         SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(List.of(megaMall));
 
         require(plan.slots.size() == 1, "one MegaMall source must get one asset slot");
         SchematicPlotLayout.Slot slot = plan.slots.get(0);
         require(slot.plotWidth == 2 && slot.plotLength == 5,
-                "the fixture must produce a 2x5 base-cell asset rectangle");
+                "the exact-fit fixture must produce a 2x5 base-cell asset rectangle");
 
         PlotworldTerrainMask mask = PlotworldTerrainMask.fromPlan(plan);
         for (int z = 0; z < 5; z++) {
