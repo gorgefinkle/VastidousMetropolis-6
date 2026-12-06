@@ -16,6 +16,9 @@ P2 = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java
 CUTOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java").read_text(encoding="utf-8")
 METRO = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text(encoding="utf-8")
 SIGN_PLACER = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(encoding="utf-8")
+SIGN_COMMAND = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java").read_text(encoding="utf-8")
+MAIN = (ROOT / "src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java").read_text(encoding="utf-8")
+CONTRIBUTION = (ROOT / "src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java").read_text(encoding="utf-8")
 FARM_LAYOUT = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmLayout.java").read_text(encoding="utf-8")
 ROAD_ITEM_MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json").read_text(encoding="utf-8"))
 HIGHWAY_ITEM_MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json").read_text(encoding="utf-8"))
@@ -185,6 +188,33 @@ for retired_path in (
 ):
     require(not (ROOT / retired_path).exists(),
             f"retired missile-silo source/design must not ship: {retired_path}")
+require("depend: [CraftEngine, PlotSquared, WorldEdit]" in PLUGIN,
+        "CraftEngine/PlotSquared/WorldEdit runtime dependency contract is incomplete")
+require("CraftEngineContribution.install(this);" in MAIN
+        and '.resolve("resources").resolve("metropolis_signs")' in CONTRIBUTION
+        and '"ce reload all"' in CONTRIBUTION,
+        "CraftEngine municipal-sign resources are not installed and reloaded")
+require("CraftEngineBlocks.place(" in SIGN_PLACER and "CraftEngineItems.byId(" in SIGN_PLACER
+        and "CustomBlockBreakEvent" in SIGN_PLACER and "CustomBlockPlaceEvent" in SIGN_PLACER,
+        "physical CraftEngine sign blocks/items are not connected to placement and mining")
+require("createPreviewItem(kind, target)" in SIGN_COMMAND,
+        "/metrosign must give the CraftEngine block item, not a dye or display token")
+for item_id, model_path in (
+    ("metropolis:road_sign", "metropolis:item/road_sign"),
+    ("metropolis:highway_sign", "metropolis:item/highway_sign"),
+):
+    item_start = SIGNS.index(f"  {item_id}:")
+    item_end = SIGNS.find("\\n  metropolis:", item_start + 1)
+    if item_end < 0:
+        item_end = SIGNS.find("\\nblocks:", item_start)
+    item_section = SIGNS[item_start:item_end]
+    require("material: paper" in item_section and f"model: {model_path}" in item_section,
+            f"{item_id} does not bind its actual Blockbench geometry to the held item")
+    require("type: block_item" in item_section,
+            f"{item_id} is not a placeable CraftEngine block item")
+require("type: axis" in SIGNS and "axis=x:" in SIGNS and "axis=z:" in SIGNS,
+        "the physical sign must preserve its two supported horizontal orientations")
+
 require("LABEL_FACE_OFFSET = 0.035d" in SIGN_PLACER,
         "lettering is not positioned on the single 1/16-block-thick faceplate")
 require("List<TextDisplay> created = new ArrayList<>(2)" in SIGN_PLACER
