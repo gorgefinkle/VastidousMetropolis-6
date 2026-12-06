@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R69</version>
+    <version>R70</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R69 compact PlotWorld packing, uniform concrete ground and exact municipal sign geometry)</name>
-    <description>R69 builds on R67, retaining CraftEngine municipal signs and preventing malformed visual cutout markers from aborting verified PlotWorld schematic placement.</description>
+    <name>Metropolis for Paper 26.2 (R70 single-road PlotWorld walkway and exact municipal sign geometry)</name>
+    <description>R70 preserves exact schematic dimensions and uses only the native 16-block PlotSquared road as the walkway between merged schematic plots.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

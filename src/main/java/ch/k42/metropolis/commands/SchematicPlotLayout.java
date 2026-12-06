@@ -11,17 +11,14 @@ import java.util.Set;
 
 /**
  * Deterministic two-dimensional guillotine rectangle packing in PlotSquared base-cell
- * coordinates. Every schematic keeps its exact chunk-multiple dimensions.
- * The allocator reserves one additional PlotSquared cell to the east and
- * south of each asset; that cell is the single claimable plot-floor separator
- * before the next native 16-block road interval.
+ * coordinates. Every schematic keeps its exact source dimensions. The minimum
+ * containing merged PlotSquared footprint is allocated; the native 16-block
+ * PlotSquared road is the only walkway between separate schematic plots.
  */
 public final class SchematicPlotLayout {
     public static final int PLOT_WIDTH_BLOCKS = 16;
     public static final int ROAD_WIDTH_BLOCKS = 16;
     public static final int PLOT_PERIOD_BLOCKS = PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS;
-    public static final int FLOOR_MARGIN_BLOCKS = 16;
-
     public Plan plan(List<Request> input) {
         if (input == null || input.isEmpty()) {
             throw new IllegalArgumentException("A PlotSquared plotworld needs at least one schematic asset");
@@ -52,16 +49,11 @@ public final class SchematicPlotLayout {
             int cellsX = requiredCells(request.width);
             int cellsZ = requiredCells(request.length);
             sizes.add(new int[]{cellsX, cellsZ});
-            // Keep one complete vacant PlotSquared floor cell beyond every
-            // asset's allocation envelope. The road remains the native 16-block
-            // interval; this adds exactly one ordinary 16-block plot-floor
-            // separator between neighbouring schematic footprints.
-            int reserveX = Math.addExact(cellsX, 1);
-            int reserveZ = Math.addExact(cellsZ, 1);
-            totalCells = Math.addExact(totalCells,
-                    Math.multiplyExact((long) reserveX, reserveZ));
-            largestWidth = Math.max(largestWidth, reserveX);
-            largestDepth = Math.max(largestDepth, reserveZ);
+            // No vacant P2 plot cell is inserted around an asset. Separate
+            // merged schematic plots are divided only by the native 16-block road.
+            totalCells = Math.addExact(totalCells, Math.multiplyExact((long) cellsX, cellsZ));
+            largestWidth = Math.max(largestWidth, cellsX);
+            largestDepth = Math.max(largestDepth, cellsZ);
         }
 
         // A near-square finite footprint keeps spare cells useful as normal
@@ -126,8 +118,8 @@ public final class SchematicPlotLayout {
             Request request = requests.get(i);
             int cellsX = sizes.get(i)[0];
             int cellsZ = sizes.get(i)[1];
-            int reserveX = Math.addExact(cellsX, 1);
-            int reserveZ = Math.addExact(cellsZ, 1);
+            int reserveX = cellsX;
+            int reserveZ = cellsZ;
             Candidate best = null;
             for (FreeRect rectangle : free) {
                 if (reserveX > rectangle.width || reserveZ > rectangle.depth) continue;
@@ -157,10 +149,10 @@ public final class SchematicPlotLayout {
         boolean differentGroup = false;
         String group = groupingKey(request);
         for (Placement other : placed) {
-            boolean overlapZ = z < other.z + other.reservedDepth && z + depth + 1 > other.z;
-            boolean overlapX = x < other.x + other.reservedWidth && x + width + 1 > other.x;
-            boolean touches = (overlapZ && (x == other.x + other.reservedWidth || x + width + 1 == other.x))
-                    || (overlapX && (z == other.z + other.reservedDepth || z + depth + 1 == other.z));
+            boolean overlapZ = z < other.z + other.reservedDepth && z + depth > other.z;
+            boolean overlapX = x < other.x + other.reservedWidth && x + width > other.x;
+            boolean touches = (overlapZ && (x == other.x + other.reservedWidth || x + width == other.x))
+                    || (overlapX && (z == other.z + other.reservedDepth || z + depth == other.z));
             if (!touches) continue;
             if (group.equals(groupingKey(other.request))) sameGroup = true;
             else differentGroup = true;
@@ -207,31 +199,26 @@ public final class SchematicPlotLayout {
 
     private static int requiredCells(int dimension) {
         if (dimension < 1) throw new IllegalArgumentException("Schematic dimensions must be positive");
-        if (dimension % 16 != 0) {
-            throw new IllegalArgumentException("PlotWorld schematic dimension must be an exact 16-block chunk multiple: " + dimension);
-        }
         // A merged run of n PlotSquared cells spans 16 + 32*(n-1)
-        // blocks. Choose the smallest run that contains the untouched source
-        // schematic; separators are allocated between assets, not as padding
-        // on every outside edge.
-        long cells = 1L + (((long) dimension - PLOT_WIDTH_BLOCKS
+        // blocks. Preserve the source schematic dimensions exactly and round
+        // only the containing P2 region to its smallest possible size.
+        long cells = 1L + Math.max(0L, ((long) dimension - PLOT_WIDTH_BLOCKS
                 + PLOT_PERIOD_BLOCKS - 1L) / PLOT_PERIOD_BLOCKS);
         return Math.toIntExact(cells);
     }
 
     /**
-     * Select the 16-block-aligned schematic offset inside its merged P2 plot.
-     * A lower-coordinate neighbour (west/north) means the spare blocks belong
-     * on the high side; an upper-coordinate neighbour means they belong low.
-     * With no neighbour, split any complete 32-block remainder evenly.
+     * Place the untouched source schematic within its smallest containing P2
+     * region. Keep any fit remainder on the side away from a directly adjacent
+     * asset. No artificial per-asset chunk or floor margin is introduced.
      */
     static int anchorOffset(int freeBlocks, boolean lowerNeighbor, boolean upperNeighbor) {
-        if (freeBlocks < 0 || freeBlocks % 16 != 0) {
-            throw new IllegalArgumentException("P2 schematic remainder must be a non-negative 16-block multiple");
+        if (freeBlocks < 0) {
+            throw new IllegalArgumentException("P2 schematic remainder must be non-negative");
         }
         if (lowerNeighbor) return 0;
         if (upperNeighbor) return freeBlocks;
-        return Math.floorDiv(freeBlocks, 32) * 16;
+        return Math.floorDiv(freeBlocks, 2);
     }
 
     private static int typeOrder(Request request) {

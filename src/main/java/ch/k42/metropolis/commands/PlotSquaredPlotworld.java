@@ -476,8 +476,8 @@ public final class PlotSquaredPlotworld {
 
     /**
      * Only chunks needed to construct the schematic workspace are forced
-     * during the initial build: every merged asset footprint (including its
-     * full floor margins and internal road strips), the safe-spawn plot, the
+     * during the initial build: each merged asset footprint and the outer
+     * border within the native P2 walkway, the safe-spawn plot, the
      * central PlotSquared generator verification, and four outer-wrapper
      * verification points. Other finite-area chunks remain normal,
      * claimable PlotSquared chunks and generate on demand.
@@ -503,8 +503,8 @@ public final class PlotSquaredPlotworld {
             addBlockRectangle(chunks, slot.plotMinX - 1, slot.plotMinZ - 1,
                     Math.addExact(slot.plotWidthBlocks, 2),
                     Math.addExact(slot.plotLengthBlocks, 2));
-            // Cutout indicators and paste bounds sit inside the reserved 16-
-            // block floor margins. Ensure their perimeter is also covered.
+            // Cutout indicators sit on the actual outer plot-border row;
+            // ensure that border and the source paste perimeter are covered.
             addBlockRectangle(chunks, slot.x - 1, slot.z - 1,
                     slot.width + 2, slot.length + 2);
         }
@@ -935,11 +935,10 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + " (plot=" + regionWidth + "x" + regionLength
                         + ", schematic=" + slot.request.width + "x" + slot.request.length + ").");
             }
-            // Preserve source clipboard dimensions exactly. The guillotine
-            // allocator places each reserved separator cell east/south of its
-            // asset. Keep any rounding remainder on the side away from an
-            // adjacent asset, so the shared gap stays exactly one P2 floor cell.
-            // Every offset remains a whole 16-block chunk.
+            // Preserve source clipboard dimensions exactly. The existing
+            // 16-block P2 road is the sole walkway between merged schematic
+            // plots. Put any fit remainder away from a directly adjacent asset;
+            // never add a separate vacant P2 cell as padding.
             boolean westNeighbor = false;
             boolean eastNeighbor = false;
             boolean northNeighbor = false;
@@ -951,12 +950,12 @@ public final class PlotSquaredPlotworld {
                 boolean overlapZ = slot.plotZ < other.plotZ + other.plotLength
                         && slot.plotZ + slot.plotLength > other.plotZ;
                 if (overlapZ) {
-                    westNeighbor |= other.plotX + other.plotWidth + 1 == slot.plotX;
-                    eastNeighbor |= slot.plotX + slot.plotWidth + 1 == other.plotX;
+                    westNeighbor |= other.plotX + other.plotWidth == slot.plotX;
+                    eastNeighbor |= slot.plotX + slot.plotWidth == other.plotX;
                 }
                 if (overlapX) {
-                    northNeighbor |= other.plotZ + other.plotLength + 1 == slot.plotZ;
-                    southNeighbor |= slot.plotZ + slot.plotLength + 1 == other.plotZ;
+                    northNeighbor |= other.plotZ + other.plotLength == slot.plotZ;
+                    southNeighbor |= slot.plotZ + slot.plotLength == other.plotZ;
                 }
             }
             int marginX = SchematicPlotLayout.anchorOffset(freeX, westNeighbor, eastNeighbor);

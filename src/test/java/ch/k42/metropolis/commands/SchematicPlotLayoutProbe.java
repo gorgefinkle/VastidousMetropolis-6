@@ -66,12 +66,12 @@ public final class SchematicPlotLayoutProbe {
             SchematicPlotLayout.Slot left = plan.slots.get(i);
             for (int j = i + 1; j < plan.slots.size(); j++) {
                 SchematicPlotLayout.Slot right = plan.slots.get(j);
-                boolean clearX = left.plotX + left.plotWidth + 1 <= right.plotX
-                        || right.plotX + right.plotWidth + 1 <= left.plotX;
-                boolean clearZ = left.plotZ + left.plotLength + 1 <= right.plotZ
-                        || right.plotZ + right.plotLength + 1 <= left.plotZ;
+                boolean clearX = left.plotX + left.plotWidth <= right.plotX
+                        || right.plotX + right.plotWidth <= left.plotX;
+                boolean clearZ = left.plotZ + left.plotLength <= right.plotZ
+                        || right.plotZ + right.plotLength <= left.plotZ;
                 require(clearX || clearZ,
-                        "different schematic assets have one complete unclaimed P2 plot-floor cell between them");
+                        "different schematic P2 footprints do not overlap; the native 16-block road separates adjacent merged plots");
             }
         }
 
@@ -105,18 +105,23 @@ public final class SchematicPlotLayoutProbe {
         require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
                 "an east/south neighbour keeps the schematic flush to the high edge");
         require(SchematicPlotLayout.anchorOffset(32, false, false) == 16,
-                "unconstrained 32-block remainder is split evenly in whole chunks");
+                "unconstrained remainder is centered");
+        require(SchematicPlotLayout.anchorOffset(3, false, false) == 1,
+                "odd block remainder is centered to the nearest whole block");
+        require(SchematicPlotLayout.anchorOffset(3, true, false) == 0
+                        && SchematicPlotLayout.anchorOffset(3, false, true) == 3,
+                "fit remainder stays away from a directly adjacent schematic");
         require(SchematicPlotLayout.anchorOffset(0, false, false) == 0,
                 "an exact-fit merged plot has no synthetic offset");
         require(SchematicPlotLayout.anchorOffset(16, true, true) == 0,
                 "two-sided adjacency resolves deterministically without moving the source");
         boolean invalidAnchorRejected = false;
         try {
-            SchematicPlotLayout.anchorOffset(17, false, false);
+            SchematicPlotLayout.anchorOffset(-1, false, false);
         } catch (IllegalArgumentException expected) {
             invalidAnchorRejected = true;
         }
-        require(invalidAnchorRejected, "non-chunk-aligned P2 anchor remainder is rejected");
+        require(invalidAnchorRejected, "negative P2 anchor remainder is rejected");
 
         boolean duplicateRejected = false;
         try {
@@ -127,14 +132,33 @@ public final class SchematicPlotLayoutProbe {
         }
         require(duplicateRejected, "duplicate stable asset keys are rejected");
 
-        boolean nonChunkSizeRejected = false;
-        try {
-            planner.plan(List.of(request("non-chunk", "x", ContextType.FARM,
-                    SchematicType.BUILD, 24, 8, 32, 0)));
-        } catch (IllegalArgumentException expected) {
-            nonChunkSizeRejected = expected.getMessage().contains("exact 16-block chunk multiple");
-        }
-        require(nonChunkSizeRejected, "non-16-block schematic dimensions are rejected rather than padded or resized");
+        SchematicPlotLayout.Plan oddSourcePlan = planner.plan(List.of(
+                request("237x119-source", "odd-source", ContextType.FARM,
+                        SchematicType.BUILD, 237, 8, 119, 0)));
+        SchematicPlotLayout.Slot oddSource = oddSourcePlan.slots.get(0);
+        require(oddSource.width == 237 && oddSource.length == 119,
+                "arbitrary source dimensions remain exact and unchanged");
+        require(oddSource.plotWidth == 8 && oddSource.plotLength == 5,
+                "237x119 source uses the smallest containing P2 merge (240x144)");
+        require(16 + 32 * (oddSource.plotWidth - 1) == 240
+                        && 16 + 32 * (oddSource.plotLength - 1) == 144,
+                "P2 rounds only its plot region; the source schematic itself remains unchanged");
+
+        SchematicPlotLayout.Plan walkwayPlan = planner.plan(List.of(
+                request("walkway-a", "pair", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 0),
+                request("walkway-b", "pair", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 1)));
+        SchematicPlotLayout.Slot walkwayA = walkwayPlan.slots.get(0);
+        SchematicPlotLayout.Slot walkwayB = walkwayPlan.slots.get(1);
+        boolean nativeRoadOnly = (walkwayA.plotX + walkwayA.plotWidth == walkwayB.plotX
+                && walkwayA.plotZ == walkwayB.plotZ)
+                || (walkwayB.plotX + walkwayB.plotWidth == walkwayA.plotX
+                && walkwayA.plotZ == walkwayB.plotZ)
+                || (walkwayA.plotZ + walkwayA.plotLength == walkwayB.plotZ
+                && walkwayA.plotX == walkwayB.plotX)
+                || (walkwayB.plotZ + walkwayB.plotLength == walkwayA.plotZ
+                && walkwayA.plotX == walkwayB.plotX);
+        require(nativeRoadOnly,
+                "two minimum assets pack directly adjacent in P2 cell space; the native 16-block road is their only walkway");
 
         boolean oversizeRejected = false;
         try {
