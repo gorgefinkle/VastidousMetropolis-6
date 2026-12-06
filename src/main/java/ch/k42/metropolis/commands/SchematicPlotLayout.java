@@ -51,9 +51,16 @@ public final class SchematicPlotLayout {
             int cellsX = requiredCells(request.width);
             int cellsZ = requiredCells(request.length);
             sizes.add(new int[]{cellsX, cellsZ});
-            totalCells = Math.addExact(totalCells, Math.multiplyExact((long) cellsX, cellsZ));
-            largestWidth = Math.max(largestWidth, cellsX);
-            largestDepth = Math.max(largestDepth, cellsZ);
+            // Keep one complete vacant PlotSquared floor cell beyond every
+            // asset's allocation envelope. The road remains the native 16-block
+            // interval; this adds exactly one ordinary 16-block plot-floor
+            // separator between neighbouring schematic footprints.
+            int reserveX = Math.addExact(cellsX, 1);
+            int reserveZ = Math.addExact(cellsZ, 1);
+            totalCells = Math.addExact(totalCells,
+                    Math.multiplyExact((long) reserveX, reserveZ));
+            largestWidth = Math.max(largestWidth, reserveX);
+            largestDepth = Math.max(largestDepth, reserveZ);
         }
 
         // A near-square finite footprint keeps spare cells useful as normal
@@ -85,7 +92,7 @@ public final class SchematicPlotLayout {
         for (Placement placement : placements) {
             Request request = placement.request;
             usedCells = Math.addExact(usedCells, Math.multiplyExact(placement.width, placement.depth));
-            packedDepth = Math.max(packedDepth, Math.addExact(placement.z, placement.depth));
+            packedDepth = Math.max(packedDepth, Math.addExact(placement.z, placement.reservedDepth));
             slots.add(new Slot(request, placement.x + 1, placement.z + 1,
                     placement.width, placement.depth));
         }
@@ -125,7 +132,7 @@ public final class SchematicPlotLayout {
                 int remainingZ = rectangle.depth - cellsZ;
                 int shortSide = Math.min(remainingX, remainingZ);
                 long freeArea = (long) rectangle.width * rectangle.depth;
-                long waste = freeArea - (long) cellsX * cellsZ;
+                long waste = freeArea - (long) reserveX * reserveZ;
                 int affinity = adjacencyPenalty(request, rectangle.x, rectangle.z,
                         cellsX, cellsZ, placed);
                 Candidate candidate = new Candidate(rectangle, shortSide, waste, affinity);
@@ -134,7 +141,7 @@ public final class SchematicPlotLayout {
             if (best == null) return null;
 
             Placement allocation = new Placement(request, best.rectangle.x, best.rectangle.z,
-                    cellsX, cellsZ);
+                    cellsX, cellsZ, reserveX, reserveZ);
             splitFreeRectangle(free, best.rectangle, allocation);
             placed.add(allocation);
         }
@@ -147,10 +154,10 @@ public final class SchematicPlotLayout {
         boolean differentGroup = false;
         String group = groupingKey(request);
         for (Placement other : placed) {
-            boolean overlapZ = z < other.z + other.depth && z + depth > other.z;
-            boolean overlapX = x < other.x + other.width && x + width > other.x;
-            boolean touches = (overlapZ && (x == other.x + other.width || x + width == other.x))
-                    || (overlapX && (z == other.z + other.depth || z + depth == other.z));
+            boolean overlapZ = z < other.z + other.reservedDepth && z + depth + 1 > other.z;
+            boolean overlapX = x < other.x + other.reservedWidth && x + width + 1 > other.x;
+            boolean touches = (overlapZ && (x == other.x + other.reservedWidth || x + width + 1 == other.x))
+                    || (overlapX && (z == other.z + other.reservedDepth || z + depth + 1 == other.z));
             if (!touches) continue;
             if (group.equals(groupingKey(other.request))) sameGroup = true;
             else differentGroup = true;
@@ -176,22 +183,22 @@ public final class SchematicPlotLayout {
         }
 
         long splitAFirst = (long) remainingX * source.depth;
-        long splitASecond = (long) used.width * remainingZ;
-        long splitBFirst = (long) remainingX * used.depth;
+        long splitASecond = (long) used.reservedWidth * remainingZ;
+        long splitBFirst = (long) remainingX * used.reservedDepth;
         long splitBSecond = (long) source.width * remainingZ;
         long imbalanceA = Math.abs(splitAFirst - splitASecond);
         long imbalanceB = Math.abs(splitBFirst - splitBSecond);
 
         if (imbalanceA <= imbalanceB) {
             if (remainingX > 0) free.add(new FreeRect(
-                    source.x + used.width, source.z, remainingX, source.depth));
+                    source.x + used.reservedWidth, source.z, remainingX, source.depth));
             if (remainingZ > 0) free.add(new FreeRect(
-                    source.x, source.z + used.depth, used.width, remainingZ));
+                    source.x, source.z + used.reservedDepth, used.reservedWidth, remainingZ));
         } else {
             if (remainingX > 0) free.add(new FreeRect(
-                    source.x + used.width, source.z, remainingX, used.depth));
+                    source.x + used.reservedWidth, source.z, remainingX, used.reservedDepth));
             if (remainingZ > 0) free.add(new FreeRect(
-                    source.x, source.z + used.depth, source.width, remainingZ));
+                    source.x, source.z + used.reservedDepth, source.width, remainingZ));
         }
     }
 
@@ -200,8 +207,13 @@ public final class SchematicPlotLayout {
         if (dimension % 16 != 0) {
             throw new IllegalArgumentException("PlotWorld schematic dimension must be an exact 16-block chunk multiple: " + dimension);
         }
-        long cells = ((long) dimension + 48L + 31L) / PLOT_PERIOD_BLOCKS;
-        return Math.max(2, Math.toIntExact(cells));
+        // A merged run of n PlotSquared cells spans 16 + 32*(n-1)
+        // blocks. Choose the smallest run that contains the untouched source
+        // schematic; separators are allocated between assets, not as padding
+        // on every outside edge.
+        long cells = 1L + (((long) dimension - PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS - 1L)
+                / PLOT_PERIOD_BLOCKS);
+        return Math.toIntExact(cells);
     }
 
     private static int typeOrder(Request request) {
@@ -251,7 +263,8 @@ public final class SchematicPlotLayout {
     }
 
     private record FreeRect(int x, int z, int width, int depth) { }
-    private record Placement(Request request, int x, int z, int width, int depth) { }
+    private record Placement(Request request, int x, int z, int width, int depth,
+                              int reservedWidth, int reservedDepth) { }
 
     private record Candidate(FreeRect rectangle, int shortSide, long areaWaste, int affinity)
             implements Comparable<Candidate> {
