@@ -367,7 +367,8 @@ require("drawHorizontalWall(data, floorY, 0" in GENERATOR
 require("chunkAlignedRemainder" in LAYOUT and "Math.floorMod(centered, 16)" in LAYOUT,
         "schematic remainder offsets must be chunk-aligned")
 require("anchorOffset(16, false, false) == 0" in LAYOUT_PROBE
-        and "anchorOffset(16, false, true) == 16" in LAYOUT_PROBE,
+        and "anchorOffset(16, false, true) == 16" in LAYOUT_PROBE
+        and "anchorOffset(31, false, true) == 31" in LAYOUT_PROBE,
         "a 1x2 source inside a 1x3 P2 merge must be placed on two chunk columns, not three")
 
 require("if (context == ContextType.OCEAN) return -1;" in CONTEXT_PRIORITY, "OCEAN ranks ahead of every land zoning context")
