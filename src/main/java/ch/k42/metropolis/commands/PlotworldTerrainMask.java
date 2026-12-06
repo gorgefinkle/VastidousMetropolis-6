@@ -61,8 +61,7 @@ final class PlotworldTerrainMask {
                         throw new IOException("Two schematic footprints overlap at PlotSquared cell " + x + ";" + z);
                     }
                     assets.set(index);
-                    if (slot.request.context == ch.k42.metropolis.grid.urbanGrid.enums.ContextType.OCEAN
-                            && slot.request.schematicType == ch.k42.metropolis.grid.urbanGrid.enums.SchematicType.BUILD) {
+                    if (SchematicPlotLayout.isWaterSlot(slot.request)) {
                         water.set(index);
                     }
                 }
