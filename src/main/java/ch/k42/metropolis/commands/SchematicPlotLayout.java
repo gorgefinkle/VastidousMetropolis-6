@@ -388,6 +388,13 @@ public final class SchematicPlotLayout {
 
     record NeighborSides(boolean west, boolean east, boolean north, boolean south) { }
 
+    /** True only for ocean BUILD schematics whose complete reserved footprint is generated as water. */
+    static boolean isWaterSlot(Request request) {
+        return request != null
+                && request.context == ContextType.OCEAN
+                && request.schematicType == SchematicType.BUILD;
+    }
+
     static String groupingKey(Request request) {
         if (request.schematicType == SchematicType.BUILD && request.context == ContextType.OCEAN) {
             return "00:BOATS";
