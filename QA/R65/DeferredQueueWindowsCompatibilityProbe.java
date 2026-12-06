@@ -1,5 +1,6 @@
 package ch.k42.metropolis.generator;
 
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -9,16 +10,36 @@ public final class DeferredQueueWindowsCompatibilityProbe {
         Path root = Files.createTempDirectory("metropolis-deferred-queue-r65");
         try {
             Path directory = Files.createDirectory(root.resolve("3d"));
-            if (!DiskDeferredChunkQueue.isWindowsDirectoryForceUnsupported(directory, "Windows 11")) {
-                throw new AssertionError("Windows directory-handle denial must be classified as unsupported directory fsync");
+
+            // Simulate the exact FileChannel.open(directory) denial reported by
+            // the Windows server, even though CI itself runs on Linux.
+            DiskDeferredChunkQueue.forceDirectory(directory, "Windows 11", path -> {
+                throw new AccessDeniedException(path.toString());
+            });
+
+            boolean linuxDenied = false;
+            try {
+                DiskDeferredChunkQueue.forceDirectory(directory, "Linux", path -> {
+                    throw new AccessDeniedException(path.toString());
+                });
+            } catch (AccessDeniedException expected) {
+                linuxDenied = true;
             }
-            if (DiskDeferredChunkQueue.isWindowsDirectoryForceUnsupported(directory, "Linux")) {
-                throw new AssertionError("Linux directory fsync errors must not be ignored");
+            if (!linuxDenied) {
+                throw new AssertionError("Linux directory fsync errors must remain visible");
             }
 
             Path regularFile = Files.createFile(root.resolve("marker.job"));
-            if (DiskDeferredChunkQueue.isWindowsDirectoryForceUnsupported(regularFile, "Windows 11")) {
-                throw new AssertionError("A file AccessDeniedException must never be treated as unsupported directory fsync");
+            boolean fileDenied = false;
+            try {
+                DiskDeferredChunkQueue.forceDirectory(regularFile, "Windows 11", path -> {
+                    throw new AccessDeniedException(path.toString());
+                });
+            } catch (AccessDeniedException expected) {
+                fileDenied = true;
+            }
+            if (!fileDenied) {
+                throw new AssertionError("File-level AccessDeniedException must never be hidden");
             }
 
             Path spool = root.resolve("spool");
@@ -40,7 +61,7 @@ public final class DeferredQueueWindowsCompatibilityProbe {
                     throw new AssertionError("Acknowledged job reappeared after queue recovery");
                 }
             }
-            System.out.println("DeferredQueueWindowsCompatibilityProbe PASS: Windows directory fsync is best-effort; file access failures remain fatal; enqueue/poll/complete/recovery lifecycle succeeds");
+            System.out.println("DeferredQueueWindowsCompatibilityProbe PASS: simulated Windows directory denial is best-effort; Linux and file access failures propagate; enqueue/poll/complete/recovery succeeds");
         } finally {
             try (var walk = Files.walk(root)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
