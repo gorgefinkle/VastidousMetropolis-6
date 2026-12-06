@@ -30,7 +30,7 @@ require("CraftEngineBlocks.place(" in PLACER, "schematic markers are not convert
 require("CraftEngineItems.byId(" in PLACER, "player item creation is not backed by CraftEngine")
 require("CustomBlockBreakEvent" in PLACER and "CustomBlockPlaceEvent" in PLACER, "CraftEngine placement/mining event hooks missing")
 require("METRO_SIGN_ROAD_V1" in PLACER and "METRO_SIGN_HIGHWAY_V1" in PLACER, "schematic build flags missing")
-require("properties.putString(\"axis\"" in PLACER, "converted blocks do not store a directional axis state")
+require("getProperty(\"axis\")" in PLACER and "Direction.Axis.X" in PLACER and "Direction.Axis.Z" in PLACER, "converted blocks do not store a directional axis state")
 require("block_display" in SIGNS and "transparent: true" in SIGNS, "CraftEngine display renderer or transparent carrier missing")
 require("type: axis" in SIGNS and "axis=x:" in SIGNS and "axis=z:" in SIGNS, "X/Z-only directional states missing")
 require("minecraft:lime_concrete" in SIGNS and "minecraft:yellow_concrete" in SIGNS, "road/highway render materials missing")

@@ -18,8 +18,10 @@ import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import net.momirealms.craftengine.bukkit.api.event.CustomBlockBreakEvent;
 import net.momirealms.craftengine.bukkit.api.event.CustomBlockPlaceEvent;
+import net.momirealms.craftengine.core.block.ImmutableBlockState;
+import net.momirealms.craftengine.core.block.property.Property;
+import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.sparrow.nbt.CompoundTag;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -224,11 +226,16 @@ public final class MunicipalSignPlacer implements Listener {
             return false;
         }
 
-        CompoundTag properties = new CompoundTag();
-        properties.putString("axis", axis.propertyValue());
         boolean placed;
         try {
-            placed = CraftEngineBlocks.place(markerBlock.getLocation(), Key.of(kind.blockId), properties, false, false);
+            var definition = CraftEngineBlocks.byId(Key.of(kind.blockId));
+            if (definition == null) throw new IllegalStateException("CraftEngine block not loaded: " + kind.blockId);
+            ImmutableBlockState defaultState = definition.defaultState();
+            Property<Direction.Axis> axisProperty = defaultState.getProperty("axis");
+            if (axisProperty == null) throw new IllegalStateException("CraftEngine block is missing its axis property: " + kind.blockId);
+            Direction.Axis axisValue = axis == MunicipalSignAxis.Axis.X ? Direction.Axis.X : Direction.Axis.Z;
+            ImmutableBlockState directionalState = defaultState.with(axisProperty, axisValue);
+            placed = CraftEngineBlocks.place(markerBlock.getLocation(), directionalState, false, false);
         } catch (RuntimeException failure) {
             placed = false;
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] CraftEngine placement threw at "
