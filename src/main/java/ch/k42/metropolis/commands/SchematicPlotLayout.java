@@ -11,9 +11,10 @@ import java.util.Set;
 
 /**
  * Deterministic two-dimensional guillotine rectangle packing in PlotSquared base-cell
- * coordinates. Every schematic keeps its exact chunk-multiple dimensions;
- * its reserved P2 rectangle adds only the one 16-block floor margin on each
- * side needed to separate it from neighbouring assets.
+ * coordinates. Every schematic keeps its exact chunk-multiple dimensions.
+ * The allocator reserves one additional PlotSquared cell to the east and
+ * south of each asset; that cell is the single claimable plot-floor separator
+ * before the next native 16-block road interval.
  */
 public final class SchematicPlotLayout {
     public static final int PLOT_WIDTH_BLOCKS = 16;
@@ -213,8 +214,8 @@ public final class SchematicPlotLayout {
         // blocks. Choose the smallest run that contains the untouched source
         // schematic; separators are allocated between assets, not as padding
         // on every outside edge.
-        long cells = 1L + (((long) dimension - PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS - 1L)
-                / PLOT_PERIOD_BLOCKS);
+        long cells = 1L + (((long) dimension - PLOT_WIDTH_BLOCKS
+                + PLOT_PERIOD_BLOCKS - 1L) / PLOT_PERIOD_BLOCKS);
         return Math.toIntExact(cells);
     }
 
