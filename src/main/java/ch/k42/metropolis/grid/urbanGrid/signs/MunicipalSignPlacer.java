@@ -2,129 +2,254 @@ package ch.k42.metropolis.grid.urbanGrid.signs;
 
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
+import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
+import net.momirealms.craftengine.bukkit.api.event.CustomBlockBreakEvent;
+import net.momirealms.craftengine.bukkit.api.event.CustomBlockPlaceEvent;
+import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.sparrow.nbt.CompoundTag;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.Sign;
-import org.bukkit.block.data.BlockData;
-import org.bukkit.block.data.Directional;
-import org.bukkit.block.data.Waterlogged;
 import org.bukkit.block.sign.Side;
 import org.bukkit.block.sign.SignSide;
-import org.bukkit.entity.Item;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockDropItemEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
- * Replaces only explicitly marked wall-sign blocks authored in Metropolis schematics.
+ * Converts schematic-only flag signs into CraftEngine directional custom blocks.
  *
- * The marker is the first line on the FRONT of the source wall sign:
+ * The schematic flag is the first line on the FRONT side of a wall sign:
  *   METRO_SIGN_ROAD_V1
  *   METRO_SIGN_HIGHWAY_V1
  *
- * ROAD and HIGHWAY become native wall-sign blocks using two reserved vanilla sign
- * materials. Their sign block entities retain native text editing, facing, break and
- * placement behavior. No posts, chains, display entities or procedural sign placement
- * are created here.
+ * The flag block is replaced in-place by a CraftEngine block. Players receive a
+ * CraftEngine block item, never a vanilla sign item or a display-entity token.
+ * CraftEngine owns the block's placement, mining, and default drop mechanics;
+ * this class only carries the per-placement label and renders that label on
+ * both faces of the board.
  */
 public final class MunicipalSignPlacer implements Listener {
     private static final String ROAD_MARKER = "METRO_SIGN_ROAD_V1";
     private static final String HIGHWAY_MARKER = "METRO_SIGN_HIGHWAY_V1";
-    private static final String OWNER_VALUE = "metropolis-physical-sign-block-v1";
+    private static final String ITEM_OWNER_VALUE = "metropolis-craftengine-municipal-sign-item-v1";
+    private static final String LABEL_OWNER_VALUE = "metropolis-craftengine-municipal-sign-label-v1";
 
-    // These two wall-sign materials are dedicated Metropolis block carriers:
-    // crimson = ROAD, warped = HIGHWAY. Other sign materials remain ordinary signs.
-    private static final Material ROAD_WALL_SIGN = Material.CRIMSON_WALL_SIGN;
-    private static final Material HIGHWAY_WALL_SIGN = Material.WARPED_WALL_SIGN;
-    private static final Material ROAD_SIGN_ITEM = Material.CRIMSON_SIGN;
-    private static final Material HIGHWAY_SIGN_ITEM = Material.WARPED_SIGN;
+    private static final String ROAD_BLOCK_ID = "metropolis:road_sign_block";
+    private static final String HIGHWAY_BLOCK_ID = "metropolis:highway_sign_block";
+    private static final String ROAD_ITEM_ID = "metropolis:road_sign";
+    private static final String HIGHWAY_ITEM_ID = "metropolis:highway_sign";
+
+    private static final float TEXT_SCALE = 0.50f;
+    private static final int TEXT_LINE_WIDTH = 96;
+    private static final double LABEL_FACE_OFFSET = 0.18d;
 
     private final MetropolisPlugin plugin;
-    private final NamespacedKey ownerKey;
-    private final NamespacedKey kindKey;
-    private final NamespacedKey frontLineKeys[] = new NamespacedKey[4];
-    private final NamespacedKey backLineKeys[] = new NamespacedKey[4];
-    private final NamespacedKey roadItemModel;
-    private final NamespacedKey highwayItemModel;
+    private final NamespacedKey itemOwnerKey;
+    private final NamespacedKey itemFrontTextKey;
+    private final NamespacedKey itemBackTextKey;
+    private final NamespacedKey labelOwnerKey;
+    private final NamespacedKey labelAssemblyKey;
+    private final NamespacedKey labelBlockXKey;
+    private final NamespacedKey labelBlockYKey;
+    private final NamespacedKey labelBlockZKey;
+    private final NamespacedKey labelFrontTextKey;
+    private final NamespacedKey labelBackTextKey;
+
+    private final Map<String, PendingChunk> pendingChunks = new LinkedHashMap<>();
+    private boolean ready;
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
-        this.ownerKey = new NamespacedKey(plugin, "municipal_sign_block_owner");
-        this.kindKey = new NamespacedKey(plugin, "municipal_sign_block_type");
-        this.roadItemModel = new NamespacedKey(plugin, "road_sign");
-        this.highwayItemModel = new NamespacedKey(plugin, "highway_sign");
-        for (int i = 0; i < 4; i++) {
-            this.frontLineKeys[i] = new NamespacedKey(plugin, "municipal_sign_front_" + i);
-            this.backLineKeys[i] = new NamespacedKey(plugin, "municipal_sign_back_" + i);
-        }
+        this.itemOwnerKey = new NamespacedKey(plugin, "municipal_sign_item_owner");
+        this.itemFrontTextKey = new NamespacedKey(plugin, "municipal_sign_item_front_text");
+        this.itemBackTextKey = new NamespacedKey(plugin, "municipal_sign_item_back_text");
+        this.labelOwnerKey = new NamespacedKey(plugin, "municipal_sign_label_owner");
+        this.labelAssemblyKey = new NamespacedKey(plugin, "municipal_sign_label_assembly");
+        this.labelBlockXKey = new NamespacedKey(plugin, "municipal_sign_label_block_x");
+        this.labelBlockYKey = new NamespacedKey(plugin, "municipal_sign_label_block_y");
+        this.labelBlockZKey = new NamespacedKey(plugin, "municipal_sign_label_block_z");
+        this.labelFrontTextKey = new NamespacedKey(plugin, "municipal_sign_label_front_text");
+        this.labelBackTextKey = new NamespacedKey(plugin, "municipal_sign_label_back_text");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-
+        refreshCraftEngineDefinitions(false);
+        plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine directional blocks; axis X/Z only; schematic flags are temporary.");
     }
 
-    /** Called at the end of Metropolis chunk population; never places a new sign. */
+    public boolean isReady() {
+        return this.ready;
+    }
+
+    private void refreshCraftEngineDefinitions(boolean report) {
+        boolean loaded;
+        try {
+            loaded = CraftEngineBlocks.byId(Key.of(ROAD_BLOCK_ID)) != null
+                    && CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID)) != null
+                    && CraftEngineItems.byId(ROAD_ITEM_ID) != null
+                    && CraftEngineItems.byId(HIGHWAY_ITEM_ID) != null;
+        } catch (RuntimeException unavailableDuringReload) {
+            loaded = false;
+        }
+        boolean wasReady = this.ready;
+        this.ready = loaded;
+        if (report && loaded && !wasReady) {
+            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine road/highway block and item definitions are ready.");
+            processPendingChunks();
+        } else if (report && !loaded) {
+            this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reloaded without the Metropolis sign definitions. Check plugins/CraftEngine/resources/metropolis_signs and the CraftEngine reload log.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCraftEngineReload(CraftEngineReloadEvent event) {
+        refreshCraftEngineDefinitions(true);
+    }
+
+    /** Called after normal and post-population passes. Only explicit marker signs are converted. */
     public int populate(Chunk chunk, UrbanGrid ignoredGrid) {
+        if (chunk == null || !this.plugin.isEnabled()) return 0;
+        if (!this.ready) {
+            queueChunk(chunk);
+            return 0;
+        }
         return replaceMarkedSignBlocks(chunk);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onExistingChunkLoad(ChunkLoadEvent event) {
-        if (event.isNewChunk() || this.plugin.generatorForWorld(event.getWorld()) == null) return;
-        scheduleChunkScan(event.getChunk(), 1L);
+    public void onMetropolisChunkLoad(ChunkLoadEvent event) {
+        if (this.plugin.generatorForWorld(event.getWorld()) == null) return;
+        if (!this.ready) {
+            queueChunk(event.getChunk());
+            return;
+        }
+        scheduleChunkScan(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ());
     }
 
-    private void scheduleChunkScan(Chunk chunk, long delay) {
-        var world = chunk.getWorld();
-        int chunkX = chunk.getX();
-        int chunkZ = chunk.getZ();
+    private void queueChunk(Chunk chunk) {
+        String key = chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
+        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ()));
+    }
+
+    private void processPendingChunks() {
+        if (!this.ready || this.pendingChunks.isEmpty()) return;
+        List<PendingChunk> pending = new ArrayList<>(this.pendingChunks.values());
+        this.pendingChunks.clear();
+        for (PendingChunk chunk : pending) {
+            if (chunk.world().isChunkLoaded(chunk.chunkX(), chunk.chunkZ())) {
+                scheduleChunkScan(chunk.world(), chunk.chunkX(), chunk.chunkZ());
+            }
+        }
+    }
+
+    private void scheduleChunkScan(World world, int chunkX, int chunkZ) {
         Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
-            if (!this.plugin.isEnabled() || !world.isChunkLoaded(chunkX, chunkZ)) return;
-            this.replaceMarkedSignBlocks(world.getChunkAt(chunkX, chunkZ));
-        }, delay);
+            if (!this.plugin.isEnabled() || !this.ready || !world.isChunkLoaded(chunkX, chunkZ)) return;
+            Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+            replaceMarkedSignBlocks(chunk);
+            purgeOrphanLabels(chunk);
+        }, 1L);
     }
 
     private int replaceMarkedSignBlocks(Chunk chunk) {
-        if (chunk == null || !this.plugin.isEnabled()) return 0;
-        int replaced = 0;
-        int minY = chunk.getWorld().getMinHeight();
-        int maxY = chunk.getWorld().getMaxHeight();
+        if (chunk == null || !this.plugin.isEnabled() || !this.ready) return 0;
+        int converted = 0;
+        World world = chunk.getWorld();
         for (int localX = 0; localX < 16; localX++) {
             for (int localZ = 0; localZ < 16; localZ++) {
-                for (int y = minY; y < maxY; y++) {
-                    Block block = chunk.getBlock(localX, y, localZ);
-                    if (!isWallSign(block.getType())) continue;
-                    if (!(block.getState() instanceof Sign sign)) continue;
-                    PersistentDataContainer data = sign.getPersistentDataContainer();
-                    if (OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) continue;
+                for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++) {
+                    Block markerBlock = chunk.getBlock(localX, y, localZ);
+                    if (!isWallSign(markerBlock.getType()) || !(markerBlock.getState() instanceof Sign marker)) continue;
 
-                    SignKind kind = markerKind(sign);
-                    if (kind != null && this.replaceMarker(block, sign, kind)) replaced++;
+                    SignKind kind = markerKind(marker);
+                    if (kind == null) continue;
+
+                    MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromFacing(signFacing(markerBlock.getBlockData()));
+                    String front = readSide(marker.getSide(Side.FRONT), true);
+                    String back = readSide(marker.getSide(Side.BACK), false);
+                    if (front.isBlank()) front = kind.defaultText;
+                    if (back.isBlank()) back = front;
+
+                    if (replaceMarker(markerBlock, kind, axis, front, back)) converted++;
                 }
             }
         }
-        if (replaced > 0) {
-            this.plugin.getLogger().info("[MUNICIPAL-SIGN-BLOCKS] replaced " + replaced
-                    + " marked ROAD/HIGHWAY sign block(s) in chunk "
+        if (converted > 0) {
+            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] converted " + converted
+                    + " CraftEngine ROAD/HIGHWAY sign block(s) in chunk "
                     + chunk.getX() + "," + chunk.getZ());
         }
-        return replaced;
+        return converted;
+    }
+
+    private boolean replaceMarker(Block markerBlock, SignKind kind, MunicipalSignAxis.Axis axis,
+                                  String front, String back) {
+        String assembly = assemblyId(markerBlock);
+        List<TextDisplay> labels = spawnLabelDisplays(markerBlock.getLocation(), kind, axis, front, back, assembly);
+        if (labels.size() != 2) {
+            for (TextDisplay label : labels) label.remove();
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] could not create text labels; marker retained at "
+                    + locationString(markerBlock));
+            return false;
+        }
+
+        CompoundTag properties = new CompoundTag();
+        properties.putString("axis", axis.propertyValue());
+        boolean placed;
+        try {
+            placed = CraftEngineBlocks.place(markerBlock.getLocation(), Key.of(kind.blockId), properties, false, false);
+        } catch (RuntimeException failure) {
+            placed = false;
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] CraftEngine placement threw at "
+                    + locationString(markerBlock) + ": " + failure.getMessage());
+        }
+        if (!placed) {
+            for (TextDisplay label : labels) label.remove();
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] CraftEngine refused marked sign conversion; marker retained at "
+                    + locationString(markerBlock));
+            return false;
+        }
+        return true;
     }
 
     private static boolean isWallSign(Material material) {
         return material.name().endsWith("_WALL_SIGN");
+    }
+
+    private static BlockFace signFacing(org.bukkit.block.data.BlockData data) {
+        if (data instanceof org.bukkit.block.data.Directional directional) return directional.getFacing();
+        return BlockFace.SOUTH;
     }
 
     private static SignKind markerKind(Sign sign) {
@@ -137,189 +262,290 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-    private boolean replaceMarker(Block block, Sign originalSign, SignKind kind) {
-        BlockData originalData = block.getBlockData();
-        if (!(originalData instanceof Directional originalFacing)) return false;
-
-        BlockData replacementData = kind.wallSign.createBlockData();
-        if (!(replacementData instanceof Directional replacementFacing)) return false;
-        replacementFacing.setFacing(originalFacing.getFacing());
-        if (originalData instanceof Waterlogged originalWater
-                && replacementData instanceof Waterlogged replacementWater) {
-            replacementWater.setWaterlogged(originalWater.isWaterlogged());
+    private static String readSide(SignSide side, boolean skipMarkerLine) {
+        int first = skipMarkerLine ? 1 : 0;
+        List<String> lines = new ArrayList<>(3);
+        for (int i = first; i < 4; i++) {
+            String line = PlainTextComponentSerializer.plainText().serialize(side.line(i))
+                    .replace('\r', ' ').replace('\n', ' ').trim();
+            lines.add(line);
         }
-
-        // Preserve the exact block coordinate and wall-facing orientation.
-        block.setBlockData(replacementData, false);
-        if (!(block.getState() instanceof Sign replacementSign)) {
-            this.plugin.getLogger().warning("Could not create replacement sign block at "
-                    + block.getWorld().getName() + " " + block.getX() + "," + block.getY() + "," + block.getZ());
-            return false;
-        }
-
-        copySide(originalSign.getSide(Side.FRONT), replacementSign.getSide(Side.FRONT), true);
-        copySide(originalSign.getSide(Side.BACK), replacementSign.getSide(Side.BACK), false);
-        replacementSign.setWaxed(originalSign.isWaxed());
-
-        PersistentDataContainer data = replacementSign.getPersistentDataContainer();
-        data.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
-        data.set(this.kindKey, PersistentDataType.STRING, kind.id);
-        saveSignText(data, replacementSign);
-        if (!replacementSign.update(true, false)) {
-            this.plugin.getLogger().warning("Replacement sign block state failed to persist at "
-                    + block.getWorld().getName() + " " + block.getX() + "," + block.getY() + "," + block.getZ());
-            return false;
-        }
-        return true;
+        while (!lines.isEmpty() && lines.get(0).isBlank()) lines.remove(0);
+        while (!lines.isEmpty() && lines.get(lines.size() - 1).isBlank()) lines.remove(lines.size() - 1);
+        return boundedText(String.join("\n", lines), "");
     }
 
-    private static void copySide(SignSide from, SignSide to, boolean removeMarkerLine) {
-        to.setColor(from.getColor());
-        to.setGlowingText(from.isGlowingText());
-        for (int i = 0; i < 4; i++) {
-            Component line;
-            if (removeMarkerLine) {
-                line = i == 3 ? Component.empty() : from.line(i + 1);
-            } else {
-                line = from.line(i);
+    private List<TextDisplay> spawnLabelDisplays(Location blockLocation, SignKind kind,
+                                                  MunicipalSignAxis.Axis axis, String front,
+                                                  String back, String assembly) {
+        World world = blockLocation.getWorld();
+        if (world == null) return List.of();
+        Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
+        double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
+        double normalZ = axis == MunicipalSignAxis.Axis.X ? 1.0d : 0.0d;
+        float frontYaw = axis == MunicipalSignAxis.Axis.X ? 0.0f : -90.0f;
+        float backYaw = frontYaw + 180.0f;
+        List<TextDisplay> created = new ArrayList<>(2);
+        try {
+            created.add(spawnLabel(center.clone().add(normalX * LABEL_FACE_OFFSET, 0.0d,
+                    normalZ * LABEL_FACE_OFFSET), frontYaw, front, front, back, assembly, blockLocation));
+            created.add(spawnLabel(center.clone().add(-normalX * LABEL_FACE_OFFSET, 0.0d,
+                    -normalZ * LABEL_FACE_OFFSET), backYaw, back, front, back, assembly, blockLocation));
+            return created;
+        } catch (RuntimeException failure) {
+            for (TextDisplay label : created) label.remove();
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not create display text for "
+                    + world.getName() + " " + blockLocation.getBlockX() + ","
+                    + blockLocation.getBlockY() + "," + blockLocation.getBlockZ()
+                    + ": " + failure.getMessage());
+            return List.of();
+        }
+    }
+
+    private TextDisplay spawnLabel(Location location, float yaw, String textValue, String front, String back,
+                                   String assembly, Location blockLocation) {
+        TextDisplay display = location.getWorld().spawn(location, TextDisplay.class);
+        display.text(Component.text(boundedText(textValue, "ROAD"))
+                .color(NamedTextColor.WHITE)
+                .decoration(TextDecoration.BOLD, true)
+                .decoration(TextDecoration.ITALIC, false));
+        display.setAlignment(TextDisplay.TextAlignment.CENTER);
+        display.setLineWidth(TEXT_LINE_WIDTH);
+        display.setDefaultBackground(false);
+        display.setTextOpacity((byte) 255);
+        display.setShadowed(true);
+        display.setSeeThrough(false);
+        display.setBillboard(Display.Billboard.FIXED);
+        display.setRotation(yaw, 0.0f);
+        display.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
+                new Vector3f(TEXT_SCALE, TEXT_SCALE, TEXT_SCALE), new Quaternionf()));
+        display.setPersistent(true);
+        display.setGravity(false);
+        display.setInvulnerable(true);
+        display.setSilent(true);
+        display.setViewRange(1.0f);
+
+        PersistentDataContainer data = display.getPersistentDataContainer();
+        data.set(this.labelOwnerKey, PersistentDataType.STRING, LABEL_OWNER_VALUE);
+        data.set(this.labelAssemblyKey, PersistentDataType.STRING, assembly);
+        data.set(this.labelBlockXKey, PersistentDataType.INTEGER, blockLocation.getBlockX());
+        data.set(this.labelBlockYKey, PersistentDataType.INTEGER, blockLocation.getBlockY());
+        data.set(this.labelBlockZKey, PersistentDataType.INTEGER, blockLocation.getBlockZ());
+        data.set(this.labelFrontTextKey, PersistentDataType.STRING, boundedText(front, "ROAD"));
+        data.set(this.labelBackTextKey, PersistentDataType.STRING, boundedText(back, "ROAD"));
+        return display;
+    }
+
+    private static String boundedText(String value, String fallback) {
+        String safe = value == null ? "" : value.replace('\r', ' ').trim();
+        if (safe.isBlank()) safe = fallback;
+        String[] lines = safe.split("\n", -1);
+        if (lines.length > 3) safe = String.join("\n", lines[0], lines[1], lines[2]);
+        return safe.length() > 96 ? safe.substring(0, 96) : safe;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCraftEngineBlockPlaced(CustomBlockPlaceEvent event) {
+        SignKind kind = kindFromBlockId(event.customBlock().id().toString());
+        if (kind == null) return;
+
+        ItemStack held = event.hand().name().equals("OFF_HAND")
+                ? event.getPlayer().getInventory().getItemInOffHand()
+                : event.getPlayer().getInventory().getItemInMainHand();
+        String front = null;
+        String back = null;
+        if (held != null && held.hasItemMeta()) {
+            PersistentDataContainer itemData = held.getItemMeta().getPersistentDataContainer();
+            if (ITEM_OWNER_VALUE.equals(itemData.get(this.itemOwnerKey, PersistentDataType.STRING))) {
+                front = itemData.get(this.itemFrontTextKey, PersistentDataType.STRING);
+                back = itemData.get(this.itemBackTextKey, PersistentDataType.STRING);
             }
-            to.line(i, line);
         }
-    }
+        if (front == null || front.isBlank()) front = kind.defaultText;
+        if (back == null || back.isBlank()) back = front;
 
-    private void saveSignText(PersistentDataContainer data, Sign sign) {
-        for (int i = 0; i < 4; i++) {
-            data.set(this.frontLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.FRONT).line(i)));
-            data.set(this.backLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.BACK).line(i)));
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onCustomSignPlaced(BlockPlaceEvent event) {
-        SignKind kind = kindFromItem(event.getItemInHand());
-        if (kind == null || event.getBlockPlaced().getType() != kind.wallSign) return;
-
-        Block placed = event.getBlockPlaced();
-        if (!(placed.getState() instanceof Sign sign)) return;
-        PersistentDataContainer data = sign.getPersistentDataContainer();
-        data.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
-        data.set(this.kindKey, PersistentDataType.STRING, kind.id);
-
-        ItemMeta itemMeta = event.getItemInHand().getItemMeta();
-        if (itemMeta != null) {
-            PersistentDataContainer itemData = itemMeta.getPersistentDataContainer();
-            boolean hasSavedText = itemData.has(this.frontLineKeys[0], PersistentDataType.STRING)
-                    || itemData.has(this.backLineKeys[0], PersistentDataType.STRING);
-            if (hasSavedText) restoreSignText(itemData, sign);
-        }
-        saveSignText(data, sign);
-        sign.update(true, false);
-    }
-
-    private void restoreSignText(PersistentDataContainer from, Sign to) {
-        SignSide front = to.getSide(Side.FRONT);
-        SignSide back = to.getSide(Side.BACK);
-        for (int i = 0; i < 4; i++) {
-            String frontText = from.get(this.frontLineKeys[i], PersistentDataType.STRING);
-            String backText = from.get(this.backLineKeys[i], PersistentDataType.STRING);
-            if (frontText != null) front.line(i, Component.text(frontText));
-            if (backText != null) back.line(i, Component.text(backText));
+        MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromProperties(event.blockState().getPropertiesAsString());
+        String assembly = assemblyId(event.bukkitBlock());
+        List<TextDisplay> labels = spawnLabelDisplays(event.bukkitBlock().getLocation(), kind,
+                axis, front, back, assembly);
+        if (labels.size() != 2) {
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] custom block placed without both text faces at "
+                    + locationString(event.bukkitBlock()));
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onCustomSignDropped(BlockDropItemEvent event) {
-        if (!(event.getBlockState() instanceof Sign sign)) return;
-        SignKind kind = this.kindOf(sign);
+    public void onCraftEngineBlockBroken(CustomBlockBreakEvent event) {
+        SignKind kind = kindFromBlockId(event.customBlock().id().toString());
         if (kind == null) return;
 
-        for (Item drop : new java.util.ArrayList<>(event.getItems())) drop.remove();
-        event.getItems().clear();
-        event.getBlock().getWorld().dropItemNaturally(
-                event.getBlock().getLocation().add(0.5, 0.5, 0.5), createCustomItem(sign, kind));
-    }
-
-    private SignKind kindOf(Sign sign) {
-        PersistentDataContainer data = sign.getPersistentDataContainer();
-        if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) return null;
-        String stored = data.get(this.kindKey, PersistentDataType.STRING);
-        if (SignKind.ROAD.id.equals(stored)) return SignKind.ROAD;
-        if (SignKind.HIGHWAY.id.equals(stored)) return SignKind.HIGHWAY;
-        return null;
-    }
-
-    private SignKind kindFromItem(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return null;
-        PersistentDataContainer data = item.getItemMeta().getPersistentDataContainer();
-        if (!OWNER_VALUE.equals(data.get(this.ownerKey, PersistentDataType.STRING))) return null;
-        String stored = data.get(this.kindKey, PersistentDataType.STRING);
-        if (SignKind.ROAD.id.equals(stored)) return SignKind.ROAD;
-        if (SignKind.HIGHWAY.id.equals(stored)) return SignKind.HIGHWAY;
-        return null;
-    }
-
-    /**
-     * Creates a tagged item for manual preview or placement. "street" is accepted
-     * as an alias for the ordinary ROAD sign; "highway" selects the highway model.
-     * The returned item has the same PDC ownership and model metadata as a sign
-     * recovered from the world, so placing it creates a fully managed sign block.
-     */
-    public ItemStack createPreviewItem(String requestedKind) {
-        String normalized = requestedKind == null ? "road" : requestedKind.trim().toLowerCase(Locale.ROOT);
-        SignKind kind = switch (normalized) {
-            case "road", "street" -> SignKind.ROAD;
-            case "highway" -> SignKind.HIGHWAY;
-            default -> throw new IllegalArgumentException("Unknown sign type '" + requestedKind + "' (use road or highway).");
-        };
-        return createCustomItem(kind);
-    }
-
-    private ItemStack createCustomItem(Sign sign, SignKind kind) {
-        ItemStack result = createCustomItem(kind);
-        ItemMeta meta = result.getItemMeta();
-        if (meta == null) return result;
-        PersistentDataContainer itemData = meta.getPersistentDataContainer();
-        for (int i = 0; i < 4; i++) {
-            itemData.set(this.frontLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.FRONT).line(i)));
-            itemData.set(this.backLineKeys[i], PersistentDataType.STRING,
-                    PlainTextComponentSerializer.plainText().serialize(sign.getSide(Side.BACK).line(i)));
+        Block block = event.bukkitBlock();
+        String assembly = assemblyId(block);
+        LabelText label = findLabelText(block, assembly);
+        boolean shouldDrop = event.dropItems();
+        ItemStack replacementDrop = null;
+        if (shouldDrop) {
+            try {
+                replacementDrop = createItem(kind, event.getPlayer(),
+                        label.front() == null ? kind.defaultText : label.front(),
+                        label.back() == null ? (label.front() == null ? kind.defaultText : label.front()) : label.back());
+            } catch (RuntimeException failure) {
+                this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not preserve sign label in the mined item at "
+                        + locationString(block) + ": " + failure.getMessage());
+            }
         }
-        result.setItemMeta(meta);
-        return result;
+        removeLabels(block, assembly);
+        if (replacementDrop != null) {
+            event.setDropItems(false);
+            block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), replacementDrop);
+        }
     }
 
-    private ItemStack createCustomItem(SignKind kind) {
-        ItemStack result = new ItemStack(kind.item);
-        ItemMeta meta = result.getItemMeta();
-        if (meta == null) return result;
-        meta.setItemModel(kind == SignKind.ROAD ? this.roadItemModel : this.highwayItemModel);
-        meta.displayName(Component.text(kind.displayName));
-        PersistentDataContainer itemData = meta.getPersistentDataContainer();
-        itemData.set(this.ownerKey, PersistentDataType.STRING, OWNER_VALUE);
-        itemData.set(this.kindKey, PersistentDataType.STRING, kind.id);
-        result.setItemMeta(meta);
-        return result;
+    private ItemStack createItem(SignKind kind, org.bukkit.entity.Player player, String front, String back) {
+        var definition = CraftEngineItems.byId(kind.itemId);
+        if (definition == null) throw new IllegalStateException("CraftEngine item not loaded: " + kind.itemId);
+        ItemStack item = definition.buildBukkitItem(player);
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) throw new IllegalStateException("CraftEngine item has no Bukkit ItemMeta: " + kind.itemId);
+        PersistentDataContainer data = meta.getPersistentDataContainer();
+        data.set(this.itemOwnerKey, PersistentDataType.STRING, ITEM_OWNER_VALUE);
+        data.set(this.itemFrontTextKey, PersistentDataType.STRING, boundedText(front, kind.defaultText));
+        data.set(this.itemBackTextKey, PersistentDataType.STRING, boundedText(back, kind.defaultText));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Creates the CraftEngine block item given by /metrosign. */
+    public ItemStack createPreviewItem(String requestedKind, org.bukkit.entity.Player player) {
+        if (!this.ready) {
+            throw new IllegalStateException("CraftEngine municipal sign blocks are not loaded yet.");
+        }
+        SignKind kind = SignKind.fromArgument(requestedKind);
+        return createItem(kind, player, kind.defaultText, kind.defaultText);
+    }
+
+    private LabelText findLabelText(Block block, String assembly) {
+        for (Entity entity : block.getChunk().getEntities()) {
+            if (!(entity instanceof TextDisplay)) continue;
+            PersistentDataContainer data = entity.getPersistentDataContainer();
+            if (!LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))
+                    || !assembly.equals(data.get(this.labelAssemblyKey, PersistentDataType.STRING))) continue;
+            return new LabelText(data.get(this.labelFrontTextKey, PersistentDataType.STRING),
+                    data.get(this.labelBackTextKey, PersistentDataType.STRING));
+        }
+        return new LabelText(null, null);
+    }
+
+    private void removeLabels(Block block, String assembly) {
+        for (Entity entity : block.getChunk().getEntities()) {
+            PersistentDataContainer data = entity.getPersistentDataContainer();
+            if (LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))
+                    && assembly.equals(data.get(this.labelAssemblyKey, PersistentDataType.STRING))) {
+                entity.remove();
+            }
+        }
+    }
+
+    private void purgeOrphanLabels(Chunk chunk) {
+        if (!this.ready) return;
+        for (Entity entity : chunk.getEntities()) {
+            if (!(entity instanceof TextDisplay)) continue;
+            PersistentDataContainer data = entity.getPersistentDataContainer();
+            if (!LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))) continue;
+            Integer x = data.get(this.labelBlockXKey, PersistentDataType.INTEGER);
+            Integer y = data.get(this.labelBlockYKey, PersistentDataType.INTEGER);
+            Integer z = data.get(this.labelBlockZKey, PersistentDataType.INTEGER);
+            if (x == null || y == null || z == null) {
+                entity.remove();
+                continue;
+            }
+            Block owner = chunk.getWorld().getBlockAt(x, y, z);
+            if (!isMunicipalSignBlock(owner)) entity.remove();
+        }
+    }
+
+    private static boolean isMunicipalSignBlock(Block block) {
+        var state = CraftEngineBlocks.getCustomBlockState(block);
+        return state != null && kindFromBlockId(state.owner().value().id().toString()) != null;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityExplosion(EntityExplodeEvent event) {
+        scheduleExplosionCleanup(event.blockList());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockExplosion(BlockExplodeEvent event) {
+        scheduleExplosionCleanup(event.blockList());
+    }
+
+    private void scheduleExplosionCleanup(List<Block> affected) {
+        if (!this.ready || affected == null || affected.isEmpty()) return;
+        List<ExplodedSign> signs = new ArrayList<>();
+        for (Block block : affected) {
+            if (isMunicipalSignBlock(block)) {
+                signs.add(new ExplodedSign(block.getWorld(), block.getX(), block.getY(), block.getZ()));
+            }
+        }
+        if (signs.isEmpty()) return;
+        Bukkit.getScheduler().runTask(this.plugin, () -> {
+            for (ExplodedSign sign : signs) {
+                World world = sign.world();
+                if (!world.isChunkLoaded(sign.x() >> 4, sign.z() >> 4)) continue;
+                Block block = world.getBlockAt(sign.x(), sign.y(), sign.z());
+                removeLabels(block, assemblyId(world, sign.x(), sign.y(), sign.z()));
+            }
+        });
+    }
+
+    private static String assemblyId(Block block) {
+        return assemblyId(block.getWorld(), block.getX(), block.getY(), block.getZ());
+    }
+
+    private static String assemblyId(World world, int x, int y, int z) {
+        return world.getUID() + ":" + x + ":" + y + ":" + z;
+    }
+
+    private static String locationString(Block block) {
+        return block.getWorld().getName() + " " + block.getX() + "," + block.getY() + "," + block.getZ();
+    }
+
+    private static SignKind kindFromBlockId(String id) {
+        if (ROAD_BLOCK_ID.equals(id)) return SignKind.ROAD;
+        if (HIGHWAY_BLOCK_ID.equals(id)) return SignKind.HIGHWAY;
+        return null;
     }
 
     private enum SignKind {
-        ROAD("road", "Road Sign", ROAD_WALL_SIGN, ROAD_SIGN_ITEM),
-        HIGHWAY("highway", "Highway Sign", HIGHWAY_WALL_SIGN, HIGHWAY_SIGN_ITEM);
+        ROAD("road", "Road Sign", "ROAD", ROAD_BLOCK_ID, ROAD_ITEM_ID),
+        HIGHWAY("highway", "Highway Sign", "HIGHWAY", HIGHWAY_BLOCK_ID, HIGHWAY_ITEM_ID);
 
         final String id;
         final String displayName;
-        final Material wallSign;
-        final Material item;
+        final String defaultText;
+        final String blockId;
+        final String itemId;
 
-        SignKind(String id, String displayName, Material wallSign, Material item) {
+        SignKind(String id, String displayName, String defaultText, String blockId, String itemId) {
             this.id = id;
             this.displayName = displayName;
-            this.wallSign = wallSign;
-            this.item = item;
+            this.defaultText = defaultText;
+            this.blockId = blockId;
+            this.itemId = itemId;
         }
 
+        static SignKind fromArgument(String requested) {
+            String normalized = requested == null ? "road" : requested.trim().toLowerCase(Locale.ROOT);
+            return switch (normalized) {
+                case "road", "street" -> ROAD;
+                case "highway" -> HIGHWAY;
+                default -> throw new IllegalArgumentException(
+                        "Unknown sign type '" + requested + "' (use road or highway).");
+            };
+        }
     }
 
+    private record PendingChunk(World world, int chunkX, int chunkZ) { }
+    private record LabelText(String front, String back) { }
+    private record ExplodedSign(World world, int x, int y, int z) { }
 }

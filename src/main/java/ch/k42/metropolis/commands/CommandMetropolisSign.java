@@ -13,7 +13,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** Gives a tagged Metropolis municipal sign for visual preview and real placement. */
+/** Gives a CraftEngine directional road or highway block item. */
 public final class CommandMetropolisSign implements CommandExecutor, TabCompleter {
     private final MetropolisPlugin plugin;
 
@@ -62,17 +62,17 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
             return true;
         }
 
-        MunicipalSignPlacer placer = plugin.getMunicipalSignPlacer();
-        if (placer == null) {
-            sender.sendMessage("Metropolis municipal sign support is not initialized.");
+        MunicipalSignPlacer placer = this.plugin.getMunicipalSignPlacer();
+        if (placer == null || !placer.isReady()) {
+            sender.sendMessage("CraftEngine municipal signs are still loading. Check the CraftEngine reload log.");
             return true;
         }
 
         ItemStack item;
         try {
-            item = placer.createPreviewItem(kind);
-        } catch (IllegalArgumentException invalidType) {
-            sender.sendMessage(invalidType.getMessage());
+            item = placer.createPreviewItem(kind, target);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            sender.sendMessage(failure.getMessage());
             return true;
         }
 
@@ -80,9 +80,10 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
         leftovers.values().forEach(leftover ->
                 target.getWorld().dropItemNaturally(target.getLocation(), leftover));
 
-        String displayKind = kind.equalsIgnoreCase("highway") ? "highway" : "street";
-        target.sendMessage("Received a Metropolis " + displayKind + " sign. Place it to preview the in-world sign; it remains a managed sign when placed.");
-        if (target != sender) sender.sendMessage("Gave a Metropolis " + displayKind + " sign to " + target.getName() + ".");
+        String displayKind = kind.equalsIgnoreCase("highway") ? "highway" : "road";
+        target.sendMessage("Received a Metropolis " + displayKind
+                + " block. Place it like a normal block; breaking it returns the same sign type and label.");
+        if (target != sender) sender.sendMessage("Gave a Metropolis " + displayKind + " block to " + target.getName() + ".");
         return true;
     }
 

@@ -1,11 +1,11 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R65
+version: R67
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R65 Windows-safe deferred chunk population
-depend: [PlotSquared, WorldEdit]
+description: Metropolis (1927) — R67 CraftEngine municipal signage
+depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
 api-version: '26.2'
@@ -60,7 +60,7 @@ commands:
     usage: /port [type] [count] [tp] [debug]
     permission: metropolis.command
   metrosign:
-    description: Give a tagged Metropolis road or highway sign for preview and placement
+    description: Give a CraftEngine road or highway directional block
     usage: /metrosign [road|highway] [player]
     permission: metropolis.command
   repopulate:

@@ -1,0 +1,155 @@
+items:
+  metropolis:road_sign:
+    material: lime_dye
+    data:
+      item_name: <!i><green>Metropolis Road Sign</green>
+    behavior:
+      type: block_item
+      block: metropolis:road_sign_block
+
+  metropolis:highway_sign:
+    material: yellow_dye
+    data:
+      item_name: <!i><yellow>Metropolis Highway Sign</yellow>
+    behavior:
+      type: block_item
+      block: metropolis:highway_sign_block
+
+blocks:
+  metropolis:road_sign_block:
+    settings:
+      item: metropolis:road_sign
+      hardness: 0.8
+      resistance: 0.8
+      tags:
+        - minecraft:mineable/pickaxe
+      sounds:
+        break: minecraft:block.metal.break
+        fall: minecraft:block.metal.fall
+        hit: minecraft:block.metal.hit
+        place: minecraft:block.metal.place
+        step: minecraft:block.metal.step
+    loot:
+      template: default:loot_table/self
+    states:
+      properties:
+        axis:
+          type: axis
+          default: x
+      appearances:
+        axis_x:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            - type: block_display
+              block: minecraft:iron_block
+              translation: 0.5,0.5,0.5
+              scale: 3.12,1.30,0.20
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:lime_concrete
+              translation: 0.5,0.5,0.64
+              scale: 3.00,1.16,0.04
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:lime_concrete
+              translation: 0.5,0.5,0.36
+              scale: 3.00,1.16,0.04
+              view_range: 1.0
+        axis_z:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            - type: block_display
+              block: minecraft:iron_block
+              translation: 0.5,0.5,0.5
+              scale: 0.20,1.30,3.12
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:lime_concrete
+              translation: 0.64,0.5,0.5
+              scale: 0.04,1.16,3.00
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:lime_concrete
+              translation: 0.36,0.5,0.5
+              scale: 0.04,1.16,3.00
+              view_range: 1.0
+      variants:
+        axis=x:
+          appearance: axis_x
+        axis=z:
+          appearance: axis_z
+
+  metropolis:highway_sign_block:
+    settings:
+      item: metropolis:highway_sign
+      hardness: 0.8
+      resistance: 0.8
+      tags:
+        - minecraft:mineable/pickaxe
+      sounds:
+        break: minecraft:block.metal.break
+        fall: minecraft:block.metal.fall
+        hit: minecraft:block.metal.hit
+        place: minecraft:block.metal.place
+        step: minecraft:block.metal.step
+    loot:
+      template: default:loot_table/self
+    states:
+      properties:
+        axis:
+          type: axis
+          default: x
+      appearances:
+        axis_x:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            - type: block_display
+              block: minecraft:iron_block
+              translation: 0.5,0.5,0.5
+              scale: 3.12,1.30,0.20
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:yellow_concrete
+              translation: 0.5,0.5,0.64
+              scale: 3.00,1.16,0.04
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:yellow_concrete
+              translation: 0.5,0.5,0.36
+              scale: 3.00,1.16,0.04
+              view_range: 1.0
+        axis_z:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            - type: block_display
+              block: minecraft:iron_block
+              translation: 0.5,0.5,0.5
+              scale: 0.20,1.30,3.12
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:yellow_concrete
+              translation: 0.64,0.5,0.5
+              scale: 0.04,1.16,3.00
+              view_range: 1.0
+            - type: block_display
+              block: minecraft:yellow_concrete
+              translation: 0.36,0.5,0.5
+              scale: 0.04,1.16,3.00
+              view_range: 1.0
+      variants:
+        axis=x:
+          appearance: axis_x
+        axis=z:
+          appearance: axis_z

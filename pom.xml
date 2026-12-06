@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R65</version>
+    <version>R67</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R65 Windows-safe deferred population)</name>
-    <description>R65 fixes Windows directory-handle AccessDeniedException in Metropolis deferred population acknowledgement, preventing completed chunk-populate jobs from being retried forever.</description>
+    <name>Metropolis for Paper 26.2 (R67 CraftEngine municipal signage)</name>
+    <description>R67 builds on R65 and replaces vanilla sign-block carriers with CraftEngine directional custom blocks for municipal road and highway signage.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -17,12 +17,17 @@
         <paper.version>26.2.build.129-stable</paper.version>
         <worldedit.version>7.4.5</worldedit.version>
         <plotsquared.version>7.6.1</plotsquared.version>
+        <craftengine.version>26.11</craftengine.version>
     </properties>
 
     <repositories>
         <repository>
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <id>momirealms</id>
+            <url>https://repo.momirealms.net/releases/</url>
         </repository>
         <repository>
             <id>enginehub</id>
@@ -53,6 +58,19 @@
             <version>${plotsquared.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- CraftEngine 26.11 supplies the custom directional block/item API and is a hard server dependency. -->
+        <dependency>
+            <groupId>net.momirealms</groupId>
+            <artifactId>craft-engine-core</artifactId>
+            <version>${craftengine.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.momirealms</groupId>
+            <artifactId>craft-engine-bukkit</artifactId>
+            <version>${craftengine.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <!-- Explicit APIs used by the migration sources. -->
         <dependency>
             <groupId>com.google.code.gson</groupId>
@@ -69,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R65_DEV</finalName>
+        <finalName>Metropolis_R67_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
