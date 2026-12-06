@@ -81,7 +81,9 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
                 target.getWorld().dropItemNaturally(target.getLocation(), leftover));
 
         String displayKind = kind.equalsIgnoreCase("highway") ? "highway" : "street";
-        target.sendMessage("Received a Metropolis " + displayKind + " sign. Place it to preview the in-world sign; it remains a managed sign when placed.");
+        target.sendMessage("Received a command-only " + displayKind
+                + " sign placement token. Right-click the top of a block for a post or a horizontal side for a wall sign. "
+                + "Orientation snaps to X or Z only; punch the panel to remove it.");
         if (target != sender) sender.sendMessage("Gave a Metropolis " + displayKind + " sign to " + target.getName() + ".");
         return true;
     }
