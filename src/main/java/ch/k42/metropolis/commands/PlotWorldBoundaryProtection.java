@@ -69,7 +69,7 @@ public final class PlotWorldBoundaryProtection implements Listener {
         BlockVector3 min = region.getMinimumPoint();
         BlockVector3 max = region.getMaximumPoint();
         // PlotSquared expands PARTIAL area bounds by one block on all faces.
-        // R73's real grid begins at block 0 and ends at width/depth*16-1.
+        // R74's real grid begins at block 0 and ends at width/depth*16-1.
         int x = block.getX();
         int z = block.getZ();
         return x < min.x() + 1 || x > max.x() - 1
