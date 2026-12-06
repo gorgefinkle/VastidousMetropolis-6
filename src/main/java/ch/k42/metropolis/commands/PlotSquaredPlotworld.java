@@ -515,6 +515,29 @@ public final class PlotSquaredPlotworld {
         return List.copyOf(chunks);
     }
 
+    /**
+     * Prepare the complete finite PlotSquared grid in its final schematic-aware
+     * topology. Since the direct chunk generator is cheap and merge-aware,
+     * empty plots and every reserved footprint share one coherent initial map.
+     */
+    static List<Long> allGridChunks(AreaHandle handle) throws IOException {
+        if (handle == null || handle.world == null || handle.area == null) {
+            throw new IOException("Cannot enumerate the finite PlotSquared grid before its area is registered.");
+        }
+        long width = (long) handle.maxChunkX - handle.minChunkX + 1L;
+        long depth = (long) handle.maxChunkZ - handle.minChunkZ + 1L;
+        if (width < 1L || depth < 1L || Math.multiplyExact(width, depth) > Integer.MAX_VALUE) {
+            throw new IOException("The finite PlotSquared grid has invalid chunk bounds.");
+        }
+        List<Long> chunks = new ArrayList<>(Math.toIntExact(width * depth));
+        for (int chunkX = handle.minChunkX; chunkX <= handle.maxChunkX; chunkX++) {
+            for (int chunkZ = handle.minChunkZ; chunkZ <= handle.maxChunkZ; chunkZ++) {
+                chunks.add(((long) chunkX << 32) | (chunkZ & 0xffffffffL));
+            }
+        }
+        return List.copyOf(chunks);
+    }
+
     private static void addRegionChunks(Set<Long> chunks, CuboidRegion region) {
         int minX = region.getMinimumPoint().x();
         int maxX = region.getMaximumPoint().x();
