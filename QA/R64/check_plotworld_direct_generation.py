@@ -62,9 +62,17 @@ must("private static final int STONE_DEPTH = 200" in generator
      and "floorY - 3" in generator
      and "Material.DIRT" in generator,
      "ordinary claimable plots must use 3 dirt layers and up to 200 stone layers")
-must("Material.GRAY_CONCRETE" in generator
-     and "Material.LIGHT_GRAY_CONCRETE" in generator,
-     "roads must use the grey-concrete stripe palette")
+if revision == "R69":
+    must("NON_PLOT_SURFACE = Material.GRAY_CONCRETE" in generator
+         and "Material.LIGHT_GRAY_CONCRETE" not in generator
+         and "stripe(" not in generator,
+         "R69 non-plot ground must be one uniform gray-concrete surface")
+    must('area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete")' in plotsquared,
+         "PlotSquared's native road surface must match R69's uniform gray concrete")
+else:
+    must("Material.GRAY_CONCRETE" in generator
+         and "Material.LIGHT_GRAY_CONCRETE" in generator,
+         "roads must use the historical grey-concrete stripe palette")
 must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
      and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared,
      "unclaimed borders must be sandstone slabs and claimed/reserved borders smooth-stone slabs")
