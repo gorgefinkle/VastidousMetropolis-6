@@ -369,7 +369,7 @@ public class OceanParcel extends Parcel {
             double shoreT = shoreRamp <= 0 ? 1.0 : Math.min(1.0, distanceInside / shoreRamp);
             int depth = Math.max(1, sample.columnDepth);
             int currentTop = heightmap.getHighestBlockYAt(blockX & 15, blockZ & 15);
-            paintWater(world, rand, blockX, blockZ, waterY, buildHeight, shoreT, depth, currentTop);
+            paintWater(world, chunk, rand, blockX, blockZ, waterY, buildHeight, shoreT, depth, currentTop);
             // R30ea parity: detail the actual submerged floor after the water column
             // has been carved.  Restore the original integration point rather than
             // applying seabed materials globally to unrelated terrain.
@@ -475,16 +475,23 @@ public class OceanParcel extends Parcel {
      * (near-shore vs. open water) in a way the river's fixed max depth
      * never needed to.
      */
-    private static void paintWater(World world, GridRandom rand, int x, int z, int waterY, int buildHeight, double shoreT, int depth, int currentTop) {
-        for (int y = waterY + 1; y <= Math.max(currentTop, buildHeight + 2); y++) {
-            world.getBlockAt(x, y, z).setType(Material.AIR, false);
+    private static void paintWater(World world, Chunk chunk, GridRandom rand, int x, int z,
+                                   int waterY, int buildHeight, double shoreT, int depth, int currentTop) {
+        int replacementTop = OceanBlockEntityCleanup.highestReplacedY(currentTop, buildHeight);
+        // The whole column below is owned by the ocean painter. Remove both
+        // live block entities and lazy/pending NBT first: Paper promotes pending
+        // NBT while changing chunk block states, before an ordinary setType()
+        // can clear an entity whose stored type no longer matches the water.
+        OceanBlockEntityCleanup.clearColumn(chunk, x, z, 1, replacementTop);
+        for (int y = waterY + 1; y <= replacementTop; y++) {
+            setColumnBlockIfDifferent(world, x, y, z, Material.AIR);
         }
         // No physics: adjacent columns can now sit at different surface
         // levels (a river's water climbs to sea level in steps at its mouth),
         // and a source block placed with physics next to a lower column's
         // air would spill over it as flowing water at generation time.
         for (int y = 1; y <= waterY; y++) {
-            world.getBlockAt(x, y, z).setType(Material.WATER, false);
+            setColumnBlockIfDifferent(world, x, y, z, Material.WATER);
         }
 
         int columnDepth = Math.max(1, (int) Math.round(1 + shoreT * (depth - 1)));
@@ -495,11 +502,17 @@ public class OceanParcel extends Parcel {
         Material bed = shoreT < 0.4
                 ? (rand.getChance(80) ? Material.SAND : Material.GRAVEL)
                 : (rand.getChance(60) ? Material.GRAVEL : (rand.getChance(50) ? Material.SAND : Material.CLAY));
-        world.getBlockAt(x, bedY, z).setType(bed, false);
+        setColumnBlockIfDifferent(world, x, bedY, z, bed);
 
         for (int y = bedY - 1; y >= 1; y--) {
-            world.getBlockAt(x, y, z).setType(Material.STONE, false);
+            setColumnBlockIfDifferent(world, x, y, z, Material.STONE);
         }
+    }
+
+    /** Avoid redundant same-state writes after stale pending block entities have been purged. */
+    private static void setColumnBlockIfDifferent(World world, int x, int y, int z, Material target) {
+        org.bukkit.block.Block block = world.getBlockAt(x, y, z);
+        if (block.getType() != target) block.setType(target, false);
     }
 
     /**
