@@ -15,6 +15,9 @@ GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldChunkGene
 CUTOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java").read_text(encoding="utf-8")
 METRO = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text(encoding="utf-8")
 SIGN_PLACER = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(encoding="utf-8")
+FARM_LAYOUT = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmLayout.java").read_text(encoding="utf-8")
+ROAD_ITEM_MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json").read_text(encoding="utf-8"))
+HIGHWAY_ITEM_MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json").read_text(encoding="utf-8"))
 SIGNS = (ROOT / "src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml").read_text(encoding="utf-8")
 MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/model/blockbench_sign_geometry.json").read_text(encoding="utf-8"))
 
@@ -41,8 +44,11 @@ require("private static void splitFreeRectangles" not in LAYOUT
         "the packer retained the overlapping free-space / quadratic prune path")
 require("adjacencyPenalty" in LAYOUT and "groupingKey" in LAYOUT,
         "category grouping is not a soft placement preference")
-require("private static int requiredCells" in LAYOUT and "Math.max(2" in LAYOUT,
-        "small chunk-exact assets no longer retain the minimum P2 clearance envelope")
+require("private static int requiredCells" in LAYOUT and "PLOT_PERIOD_BLOCKS - 1L" in LAYOUT,
+        "the minimum exact P2 merge formula is missing")
+require("int reserveX = Math.addExact(cellsX, 1)" in LAYOUT
+        and "int reserveZ = Math.addExact(cellsZ, 1)" in LAYOUT,
+        "one shared plot-floor separator cell is not reserved east/south of each schematic")
 
 # Ground is uniform across every non-plot road and intersection tile.
 require("NON_PLOT_SURFACE = Material.GRAY_CONCRETE" in GENERATOR,
@@ -69,8 +75,8 @@ for token in ("cutoutStartSlab", "cutoutMiddleSlab", "cutoutEndSlab"):
     require(token in METRO, "missing border slab role " + token)
 for material in ("Material.CRIMSON_SLAB", "Material.BIRCH_SLAB", "Material.WARPED_SLAB"):
     require(material in METRO, "missing cutout material " + material)
-require("CutoutMarkerLayout.markers(side" in METRO,
-        "the three marker materials are not mapped in CONFIG traversal order")
+require("CutoutMarkerLayout.markersOnBorder(side" in METRO,
+        "the three marker materials are not mapped onto the existing outer border row in CONFIG traversal order")
 require("PluginConfig.getBuildHeight() + 1" in METRO
         and "setBlockData(slab, false)" in METRO,
         "cutout markers are not written onto the existing outer border slab level")
@@ -157,6 +163,9 @@ for block_id, face_material in (
                 require(abs(actual - expected) <= 0.000001,
                         f"{block_id} {axis} element {index} size is not 1:1: {actual} != {expected}")
 
+require("FarmAbandonedSilo" not in FARM_LAYOUT and "rocket remnant" not in FARM_LAYOUT.lower()
+        and "monumental silo" not in FARM_LAYOUT.lower(),
+        "the retired abandoned missile-silo planner or its feature description remains")
 require("LABEL_FACE_OFFSET = 0.035d" in SIGN_PLACER,
         "lettering is not positioned on the single 1/16-block-thick faceplate")
 require("List<TextDisplay> created = new ArrayList<>(2)" in SIGN_PLACER
@@ -164,6 +173,28 @@ require("List<TextDisplay> created = new ArrayList<>(2)" in SIGN_PLACER
         "both sides of the one physical sign face do not receive face-aligned lettering")
 require("setCustomName" not in SIGN_PLACER and "customName(" not in SIGN_PLACER,
         "sign lettering must not use entity nametags/nameplates")
+
+# The physical item held in either hand uses the same 23 Blockbench cuboids.
+for item_model, face_texture in (
+    (ROAD_ITEM_MODEL, "minecraft:block/lime_concrete"),
+    (HIGHWAY_ITEM_MODEL, "minecraft:block/yellow_concrete"),
+):
+    require(item_model.get("parent") == "minecraft:block/block",
+            "held sign model must render full cuboid geometry, not a generated dye icon")
+    require(item_model["textures"].get("face") == face_texture
+            and item_model["textures"].get("frame") == "minecraft:block/iron_block",
+            "held sign model must use vanilla concrete and iron-block textures only")
+    require(len(item_model["elements"]) == 23,
+            "held sign model must retain all 23 user-authored cuboids")
+    for element, source in zip(item_model["elements"], elements):
+        require(element["from"] == source["from"] and element["to"] == source["to"],
+                f"held sign element {source['index']} changed its exact Blockbench dimensions")
+        for face_name, face in element["faces"].items():
+            require(len(face["uv"]) == 4 and face["texture"] in ("#face", "#frame"),
+                    f"held sign element {source['index']} lost its authored face UV mapping")
+    require("display" in item_model and "firstperson_righthand" in item_model["display"]
+            and "thirdperson_righthand" in item_model["display"],
+            "held sign model lacks hand-specific display transforms")
 
 print("R69 acceptance audit passed: uniform concrete road ground; 2D chunk-exact layout; "
       "outer-border crimson/birch/warped cutout sequence; all 23 Blockbench cuboids match 1:1 on X/Z axes.")
