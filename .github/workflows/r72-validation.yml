@@ -1,0 +1,44 @@
+name: R72 candidate validation
+
+on:
+  pull_request:
+    branches:
+      - ci/r72-validation-base
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R72/**"
+      - ".github/workflows/r72-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out pull request merge commit
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run R72 acceptance audit
+        run: python3 QA/R72/check_r72_plotworld_and_signs.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Verify JAR and pack resources
+        run: |
+          test -s target/Metropolis_R72_DEV.jar
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          unzip -p target/Metropolis_R72_DEV.jar plugin.yml | grep -q 'version: R72'
+          unzip -p target/Metropolis_R72_DEV.jar | grep -q 'default:loot_table/self'
+          if unzip -p target/Metropolis_R72_DEV.jar | grep -q 'default:loot_table/basic'; then exit 1; fi
