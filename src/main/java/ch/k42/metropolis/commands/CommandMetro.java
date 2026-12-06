@@ -84,22 +84,77 @@ public final class CommandMetro implements CommandExecutor {
             sender.sendMessage("You do not have permission to use /metro.");
             return true;
         }
-        if ((args.length != 1 && args.length != 2)
-                || !"plotworld".equalsIgnoreCase(args[0])
-                || (args.length == 2 && !"-f".equalsIgnoreCase(args[1]))) {
-            sender.sendMessage("Usage: /metro plotworld [-f]");
+        if (args.length < 1 || !"plotworld".equalsIgnoreCase(args[0])) {
+            sender.sendMessage("Usage: /metro plotworld | /metro plotworld create [-f]");
             return true;
         }
+
+        // The short form is deliberately the everyday return command. Creating
+        // a new finite PlotSquared world is explicit and cannot be triggered by
+        // accidentally trying to revisit a world that already exists.
+        if (args.length == 1) {
+            if (building) {
+                if (activePlotworldBuild != null && activePlotworldBuild.gridReady
+                        && activePlotworldBuild.world != null) {
+                    teleportToPlotworld(sender, activePlotworldBuild.world, false);
+                } else {
+                    sender.sendMessage("PlotWorld is still being prepared. Use /metro plotworld create -f to request teleportation when its safe spawn is ready.");
+                }
+                return true;
+            }
+            teleportToPlotworld(sender, Bukkit.getWorld(PLOTWORLD_NAME), true);
+            return true;
+        }
+
+        boolean create = "create".equalsIgnoreCase(args[1]);
+        boolean forceTeleport = args.length == 3 && "-f".equalsIgnoreCase(args[2]);
+        if (!create || (args.length != 2 && !forceTeleport)) {
+            sender.sendMessage("Usage: /metro plotworld | /metro plotworld create [-f]");
+            return true;
+        }
+
         if (building) {
-            if (args.length == 2) {
+            if (forceTeleport) {
                 requestForceTeleport(sender);
             } else {
-                sender.sendMessage("The schematic plotworld is already being built. Use /metro plotworld -f to teleport as soon as its safe spawn is ready.");
+                sender.sendMessage("The schematic plotworld is already being created. Use /metro plotworld create -f to request teleportation when its safe spawn is ready.");
             }
             return true;
         }
-        startPlotworld(sender, args.length == 2);
+        startPlotworld(sender, forceTeleport);
         return true;
+    }
+
+    private void teleportToPlotworld(CommandSender sender, World world, boolean requireComplete) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can teleport to PlotWorld.");
+            return;
+        }
+        if (world == null) {
+            File folder = new File(Bukkit.getWorldContainer(), PLOTWORLD_NAME);
+            if (!folder.isDirectory()) {
+                sender.sendMessage("PlotWorld has not been created yet. Run /metro plotworld create first.");
+            } else {
+                sender.sendMessage("PlotWorld exists on disk but is not loaded. It was not recreated or modified; check that PlotSquared loaded its saved area at startup.");
+            }
+            return;
+        }
+
+        File worldFolder = world.getWorldFolder();
+        if (requireComplete && !new File(worldFolder, COMPLETE_MARKER).isFile()) {
+            if (building && activePlotworldBuild != null && activePlotworldBuild.gridReady) {
+                sender.sendMessage("PlotWorld's safe spawn is ready; schematic placement is still running.");
+                player.teleport(world.getSpawnLocation());
+            } else if (new File(worldFolder, ACTIVE_MARKER).isFile()) {
+                sender.sendMessage("PlotWorld creation is not complete yet. Use /metro plotworld create -f to request teleportation when its safe spawn is ready.");
+            } else {
+                sender.sendMessage("PlotWorld exists but has no completion marker, so Metropolis will not treat it as a finished workspace.");
+            }
+            return;
+        }
+
+        player.teleport(world.getSpawnLocation());
+        sender.sendMessage("Teleported to PlotWorld.");
     }
 
     private void requestForceTeleport(CommandSender requester) {
