@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R73</version>
+    <version>R74</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R73 one-chunk PlotWorld and context-cluster packing)</name>
-    <description>R73 gives every schematic an exact chunk-rounded PlotSquared footprint, one-chunk concrete gutters, and uncompromised 2D context/variant clusters.</description>
+    <name>Metropolis for Paper 26.2 (R74 PlotWorld and generation hotfix)</name>
+    <description>R74 carries forward the exact chunk-rounded PlotSquared footprint and 2D context/variant clusters, with corrected water validation, ocean block-entity handling, and a 32-layer PlotWorld foundation.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R73_DEV</finalName>
+        <finalName>Metropolis_R74_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
