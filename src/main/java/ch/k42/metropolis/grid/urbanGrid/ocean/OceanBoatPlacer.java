@@ -51,10 +51,14 @@ import java.util.Set;
  * 16x16, optional "depthTier": "shore" | "mid" | "deep".
  */
 public class OceanBoatPlacer {
+    private record FootprintKey(int width, int length) { }
+    private record DepthCheckKey(int width, int length, int draft, String tier) { }
     /** Every sampled footprint point must be at least this many blocks inside the shoreline. */
     private static final double FOOTPRINT_MARGIN_BLOCKS = 6.0;
     /** Boats spanning more chunks than this on either axis are skipped (paste crosses chunk borders). */
     private static final int MAX_SPAN_CHUNKS = 16;
+    /** Keep the cross-candidate depth memo bounded for large ocean tiles. */
+    private static final int MAX_DEPTH_CACHE_ENTRIES = 262_144;
 
     private final UrbanGrid grid;
     private final OceanProvider ocean;
@@ -146,10 +150,33 @@ public class OceanBoatPlacer {
         List<Clipboard> candidates = new LinkedList<Clipboard>();
         int footprintFailed = 0;
         int depthFailed = 0;
+        // Many named variants share the same physical dimensions and hull
+        // draft. Their footprint and seabed tests are identical at this
+        // candidate origin, so perform each geometry test once per key.
+        Map<FootprintKey, Boolean> footprintChecks = new HashMap<>();
+        Map<DepthCheckKey, Boolean> depthChecks = new HashMap<>();
         for (Clipboard clip : all) {
-            if (!footprintFits(chunkX, chunkZ, clip)) {
+            Cartesian3D size = clip.getSize();
+            FootprintKey footprintKey = new FootprintKey(size.X, size.Z);
+            Boolean fits = footprintChecks.get(footprintKey);
+            if (fits == null) {
+                fits = footprintFits(chunkX, chunkZ, clip);
+                footprintChecks.put(footprintKey, fits);
+            }
+            if (!fits) {
                 footprintFailed++;
-            } else if (!depthAllows(chunkX, chunkZ, clip)) {
+                continue;
+            }
+
+            String tier = clip.getConfig().getDepthTier();
+            DepthCheckKey depthKey = new DepthCheckKey(
+                    size.X, size.Z, Math.max(0, -clip.getBottom(0)), tier == null ? "" : tier.toLowerCase(java.util.Locale.ROOT));
+            Boolean deepEnough = depthChecks.get(depthKey);
+            if (deepEnough == null) {
+                deepEnough = depthAllows(chunkX, chunkZ, clip);
+                depthChecks.put(depthKey, deepEnough);
+            }
+            if (!deepEnough) {
                 depthFailed++;
             } else {
                 candidates.add(clip);
@@ -299,6 +326,9 @@ public class OceanBoatPlacer {
         }
         double dist = this.ocean.oceanDistanceInsideShoreBlock(blockX, blockZ);
         int depth = dist > 0 ? this.ocean.waterColumnDepthBlocks(blockX, blockZ, dist) : 0;
+        if (this.depthCache.size() >= MAX_DEPTH_CACHE_ENTRIES) {
+            this.depthCache.clear();
+        }
         this.depthCache.put(key, depth);
         return depth;
     }
