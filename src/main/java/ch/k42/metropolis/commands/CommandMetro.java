@@ -696,6 +696,7 @@ public final class CommandMetro implements CommandExecutor {
             plotArea = PlotSquaredPlotworld.create(plugin, plan);
             world = plotArea.world;
             if (world == null) throw new IOException("PlotSquared created no Bukkit world.");
+            PlotSquaredPlotworld.configureWorkspaceWorldBorder(plotArea, plan);
 
             reservedCount = plan.unclaimedPlotCells;
             prepareRequiredPreparationChunks();
@@ -713,7 +714,8 @@ public final class CommandMetro implements CommandExecutor {
                     + plan.widthPlots + "×" + plan.depthPlots + " base plots; "
                     + activePlots.size() + " server-reserved schematic footprints; "
                     + reservedCount + " ordinary claimable plots; "
-                    + gridTotalChunks + " finite-area chunks will be generated before schematic placement.";
+                    + gridTotalChunks + " finite-area chunks will be generated before schematic placement. "
+                    + "A world border encloses the complete grid; no flat terrain continues beyond it.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
             sender.sendMessage("R70 direct generation: grass plot floors; 3 dirt layers and up to 200 stone layers under ordinary claimable plots; uniform gray-concrete roads; sandstone unclaimed borders; smooth-stone player-claimed borders; resin-brick schematic perimeters; crimson/birch/warped cutout border markers.");

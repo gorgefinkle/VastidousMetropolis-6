@@ -56,6 +56,42 @@ public final class PlotSquaredPlotworld {
     private PlotSquaredPlotworld() { }
 
     /**
+     * Bound the playable workspace to the complete planned PlotSquared grid,
+     * including its native outer 16-block road/wrapper chunks. Minecraft's
+     * world border is square; for a rectangular layout it is sized to the
+     * longer axis and centered on the exact planned bounds. The direct
+     * generator emits no terrain outside the rectangular grid, so the extra
+     * square-border corners are void rather than an endless flat plane.
+     */
+    static void configureWorkspaceWorldBorder(AreaHandle handle,
+                                              SchematicPlotLayout.Plan plan) throws IOException {
+        if (handle == null || handle.world == null || plan == null) {
+            throw new IOException("Cannot configure the PlotWorld border without a world and finite layout plan.");
+        }
+
+        long minBlockX = Math.multiplyExact((long) plan.minChunkX, 16L);
+        long minBlockZ = Math.multiplyExact((long) plan.minChunkZ, 16L);
+        long maxBlockXExclusive = Math.multiplyExact((long) plan.maxChunkX + 1L, 16L);
+        long maxBlockZExclusive = Math.multiplyExact((long) plan.maxChunkZ + 1L, 16L);
+        long width = Math.subtractExact(maxBlockXExclusive, minBlockX);
+        long depth = Math.subtractExact(maxBlockZExclusive, minBlockZ);
+        long borderSize = Math.max(width, depth);
+
+        if (width < 1L || depth < 1L || borderSize > 59_999_968L) {
+            throw new IOException("The planned PlotWorld grid cannot fit inside Minecraft's supported world-border size "
+                    + "(grid=" + width + "x" + depth + ", border=" + borderSize + ").");
+        }
+
+        org.bukkit.WorldBorder border = handle.world.getWorldBorder();
+        border.setCenter((minBlockX + maxBlockXExclusive) / 2.0d,
+                (minBlockZ + maxBlockZExclusive) / 2.0d);
+        border.setSize((double) borderSize);
+        border.setDamageBuffer(0.0d);
+        border.setWarningDistance(16);
+        border.setWarningTime(10);
+    }
+
+    /**
      * Retire only Metropolis-owned PlotSquared area entries from persistent
      * worlds.yml. PlotSquared's setupWorld() writes PARTIAL area definitions
      * there, and its Bukkit adapter later reloads them when those worlds load.

@@ -230,6 +230,24 @@ require("CraftEngineBlocks.place(" in SIGN_PLACER and "CraftEngineItems.byId(" i
         "physical CraftEngine sign blocks/items are not connected to placement and mining")
 require("createPreviewItem(kind, target)" in SIGN_COMMAND,
         "/metrosign must give the CraftEngine block item, not a dye or display token")
+
+# The generated PlotWorld must end at the finite planned grid. Include the
+# outer PlotSquared road chunks in the border and do not emit terrain beyond
+# the rectangular topology mask.
+require("configureWorkspaceWorldBorder(plotArea, plan)" in COMMAND_METRO,
+        "the completed PlotSquared layout must receive a world border before players are teleported")
+require("plan.minChunkX" in P2 and "plan.maxChunkX" in P2
+        and "plan.minChunkZ" in P2 and "plan.maxChunkZ" in P2,
+        "the world border must derive from the planned finite grid chunk bounds")
+require("border.setCenter(" in P2 and "border.setSize((double) borderSize)" in P2
+        and "border.setDamageBuffer(0.0d)" in P2,
+        "the PlotWorld must have a hard square world border around the planned grid")
+require("59_999_968L" in P2 and "border.setWarningDistance(16)" in P2,
+        "world-border size must be validated against Minecraft limits and provide a warning edge")
+require("if (!topology.containsCell(cellX, cellZ)) return;" in GENERATOR
+        and "cellX < -1 || cellX >= topology.widthPlots()" in GENERATOR
+        and "cellZ < -1 || cellZ >= topology.depthPlots()" in GENERATOR,
+        "no terrain may be generated outside the finite PlotWorld topology mask")
 for item_id, model_path in (
     ("metropolis:road_sign", "metropolis:item/road_sign"),
     ("metropolis:highway_sign", "metropolis:item/highway_sign"),
