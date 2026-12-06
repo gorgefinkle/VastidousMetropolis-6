@@ -44,7 +44,34 @@ A successful CI build does not replace a live Paper 26.2 + PlotSquared 7.6.1
 server test. R73 still requires a fresh PlotWorld generation, a server restart
 check, actual claim/edit/resize tests, and visual confirmation of chunk gutters, boat water, CraftEngine sign loading,
 and the two-click cutout endpoint/delete workflow. Right-click selects both cutout endpoints; the complete
-span is filled automatically, and right-clicking START/END removes that span.
+span is filled automatically, and right-clicking START/END removes that span. NORTH-only spans
+continue using the legacy `cutouts` field; a span on any other edge is saved in the
+four directional fields, which the existing ClipboardDAO routes through the LANDMARK
+pool where all perimeter roads are guaranteed.
+
+## Vertical bounds and resaving
+
+`/metroplot height lower` and `/metroplot height upper` place or reposition two
+small, stationary, labeled Slime entities at the current block Y while the player
+stands inside the selected plot. They remain in PlotWorld as editable authoring
+metadata. `/metroplot save` reads their Y values as the inclusive lower and upper
+bounds of the saved schematic; the entities are excluded from `.schem` export.
+
+Each original catalogue schematic receives its LOWER/UPPER Slime markers
+automatically when PlotWorld places and indexes it. The marker entities are
+owned and persisted by PlotWorld; they are not written to the original CONFIG,
+the exported CONFIG, or the schematic clipboard. For a new player-authored plot,
+the first save infers the occupied vertical bounds and creates the two markers
+for later edits. `/metroplot height lower` and `/metroplot height upper` move
+one marker to the player's current Y inside the selected plot. The same selected
+plot may resave its own last filename; its CONFIG metadata is retained and
+updated transactionally, while files belonging to other saves are never overwritten.
+The last-save filename association is stored only in the PlotWorld marker entities'
+PersistentDataContainer, so it survives reselecting the claim without adding
+height or marker fields to any schematic CONFIG. If a pre-save claim is expanded,
+existing marker entities are moved and rebound to the resized PlotSquared footprint.
+Reposition either marker and run `/metroplot save` again to change the schematic's
+depth or height. The entity copy flag is disabled on every schematic export.
 
 
 ## Import and authoring source contract

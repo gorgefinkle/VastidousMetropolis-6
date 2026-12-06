@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Static acceptance audit for R73's exact one-chunk PlotWorld and clusters."""
 from pathlib import Path
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -21,6 +23,7 @@ COMMAND = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
 EDIT = read("src/main/java/ch/k42/metropolis/commands/PlotWorldEditProtection.java")
 BOUNDARY = read("src/main/java/ch/k42/metropolis/commands/PlotWorldBoundaryProtection.java")
 RESIZE = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
+HEIGHT_MARKERS = read("src/main/java/ch/k42/metropolis/commands/PlotworldHeightMarkerService.java")
 CUTOUT_LAYOUT = read("src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java")
 IMPORTER = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardImporter.java")
 CLIPBOARD_DB = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
@@ -171,5 +174,59 @@ require("readinessDiagnostic" in SIGN_PLACER and "missing registry IDs" in SIGN_
         and "CraftEngineReloadEvent observed" in SIGN_PLACER,
         "municipal sign readiness must report exactly which CraftEngine IDs or reload stage is missing")
 
+# Vertical authoring markers and safe resaving of the same authored plot.
+require('"plot_height_marker_role"' in HEIGHT_MARKERS and '"plot_height_marker_plot"' in HEIGHT_MARKERS
+        and "world.spawn(destination, Slime.class)" in HEIGHT_MARKERS
+        and "marker.setSize(1)" in HEIGHT_MARKERS and "marker.setAI(false)" in HEIGHT_MARKERS
+        and "marker.setGravity(false)" in HEIGHT_MARKERS and "marker.setCollidable(false)" in HEIGHT_MARKERS
+        and "marker.setPersistent(true)" in HEIGHT_MARKERS,
+        "LOWER/UPPER metadata must be small, stationary, persistent Slime entities bound to one placed plot")
+require('"plot_height_marker_saved_name"' in HEIGHT_MARKERS
+        and "String savedName(" in HEIGHT_MARKERS and "void setSavedName(" in HEIGHT_MARKERS
+        and "void rebind(" in HEIGHT_MARKERS,
+        "the plot-to-newimports filename association must be persistent PlotWorld entity metadata, not CONFIG fields")
+require("heightMarkers.savedName(player.getWorld()" in RESIZE
+        and "heightMarkers.setSavedName(player.getWorld()" in RESIZE
+        and "heightMarkers.rebind(world" in RESIZE,
+        "saved filenames and marker positions must survive reselection and pre-build claim resizing")
+require('"height".equalsIgnoreCase(args[0])' in RESIZE
+        and 'List.of("lower", "upper")' in RESIZE
+        and "heightMarkers.findY" in RESIZE,
+        "players must be able to reposition either vertical marker and saves must read their actual Y values")
+require("heightMarkers.ensureForPlacedSchematic(world, placedPlot)" in COMMAND
+        and "plot.minY" in HEIGHT_MARKERS and "plot.height - 1" in HEIGHT_MARKERS,
+        "each schematic placement must automatically create default LOWER/UPPER markers from its actual vertical bounds")
+require("PlotworldHeightBounds.resolve" in RESIZE
+        and "copy.setCopyingEntities(false)" in RESIZE
+        and "ensureHeightMarkers(player.getWorld(), plot, vertical.minY(), vertical.maxY())" in RESIZE,
+        "resaves must use the marker bounds, keep marker entities out of schematics, and restore missing plot-only markers")
+config_save = RESIZE[RESIZE.index("JsonObject savedConfig = null;"):RESIZE.index("temporarySchematic = folder.resolve")]
+require("heightMarker" not in config_save and "lowerY" not in config_save and "upperY" not in config_save,
+        "vertical marker metadata must never be serialized into schematic CONFIG files")
+require("plot.savedName != null ? plot.savedName" in RESIZE
+        and "replacingOwnSave" in RESIZE and "temporarySchematic" in RESIZE
+        and "backupSchematic" in RESIZE and "moveReplace" in RESIZE,
+        "the selected plot may atomically resave its own previous output without overwriting another plot's files")
+require("boolean directional = landmark || !scan.east.isEmpty()" in RESIZE
+        and "|| !scan.south.isEmpty() || !scan.west.isEmpty()" in RESIZE
+        and 'addCutoutField(config, "cutoutN", scan.north)' in RESIZE,
+        "all four perimeter sides can be persisted through directional cutout fields while NORTH-only keeps legacy cutouts[]")
+require("PlotworldHeightBoundsProbe" in read("QA/R73/PlotworldHeightBoundsProbe.java"),
+        "vertical bound resolution must have an executable regression probe")
+
+# Compile and run the pure bounds helper before Maven packaging. This keeps the
+# extra regression test inside the existing QA step without changing workflow
+# permissions or asking the Actions bot to rewrite workflow files.
+with tempfile.TemporaryDirectory(prefix="r73-height-bounds-") as output:
+    subprocess.run([
+        "javac", "-d", output,
+        str(ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldHeightBounds.java"),
+        str(ROOT / "QA/R73/PlotworldHeightBoundsProbe.java"),
+    ], cwd=ROOT, check=True)
+    subprocess.run([
+        "java", "-cp", output,
+        "ch.k42.metropolis.commands.PlotworldHeightBoundsProbe",
+    ], cwd=ROOT, check=True)
+
 print("R73 acceptance audit passed: one-chunk PlotSquared cells and 2D clusters; protected gutters; water-only boat footprints; "
-      "two-click cutout endpoints and clearing persistence; immutable import/cache/newimports separation; CraftEngine pack diagnostics.")
+      "two-click four-side cutouts and clearing persistence; persistent LOWER/UPPER height markers and safe resaves; immutable import/cache/newimports separation; CraftEngine pack diagnostics.")

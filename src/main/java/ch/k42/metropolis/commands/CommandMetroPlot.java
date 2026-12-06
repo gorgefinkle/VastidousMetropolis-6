@@ -90,6 +90,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private final MetropolisPlugin plugin;
     private final PlotWorldEditProtection editProtection;
+    private final PlotworldHeightMarkerService heightMarkers;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
     private final Map<UUID, PendingCutout> pendingCutouts = new ConcurrentHashMap<>();
@@ -98,6 +99,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     public CommandMetroPlot(MetropolisPlugin plugin, PlotWorldEditProtection editProtection) {
         this.plugin = plugin;
         this.editProtection = editProtection;
+        this.heightMarkers = new PlotworldHeightMarkerService(plugin);
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
@@ -371,7 +373,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
+            sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | height <lower|upper> | save [name] | tag <add|remove> [CONTEXT]");
             return true;
         }
         if ("edit".equalsIgnoreCase(args[0]) && args.length <= 2) {
@@ -390,6 +392,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             resize(sender, args[1], args[2]);
             return true;
         }
+        if ("height".equalsIgnoreCase(args[0]) && args.length == 2) {
+            setHeightMarker(sender, args[1]);
+            return true;
+        }
         if ("save".equalsIgnoreCase(args[0])) {
             save(sender, args);
             return true;
@@ -400,15 +406,16 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             tag(sender, "add".equalsIgnoreCase(args[1]), args.length == 3 ? args[2] : null);
             return true;
         }
-        sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
+        sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | height <lower|upper> | save [name] | tag <add|remove> [CONTEXT]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return matching(List.of("edit", "road-destructible", "select", "resize", "save", "tag"), args[0]);
+        if (args.length == 1) return matching(List.of("edit", "road-destructible", "select", "resize", "height", "save", "tag"), args[0]);
         if (args.length == 2 && "edit".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
         if (args.length == 2 && "road-destructible".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
+        if (args.length == 2 && "height".equalsIgnoreCase(args[0])) return matching(List.of("lower", "upper"), args[1]);
         if (args.length == 2 && "resize".equalsIgnoreCase(args[0])) {
             return matching(List.of("north", "south", "east", "west"), args[1]);
         }
@@ -434,6 +441,61 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private static List<String> matching(List<String> values, String prefix) {
         String lower = prefix.toLowerCase(Locale.ROOT);
         return values.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(lower)).toList();
+    }
+
+    /** Place or reposition one persistent vertical-bound marker at the player's current block Y. */
+    private void setHeightMarker(CommandSender sender, String requestedRole) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can position PlotWorld height markers.");
+            return;
+        }
+        SelectedPlot plot = requireSelected(player);
+        if (plot == null) return;
+        String role = requestedRole.toLowerCase(Locale.ROOT);
+        if (!role.equals("lower") && !role.equals("upper")) {
+            player.sendMessage("Usage: /metroplot height <lower|upper>");
+            return;
+        }
+        int blockX = player.getLocation().getBlockX();
+        int blockY = player.getLocation().getBlockY();
+        int blockZ = player.getLocation().getBlockZ();
+        if (blockX < plot.min.x() || blockX > plot.max.x()
+                || blockZ < plot.min.z() || blockZ > plot.max.z()) {
+            player.sendMessage("Stand inside the currently selected plot to position its height markers.");
+            return;
+        }
+        World world = player.getWorld();
+        if (blockY < world.getMinHeight() || blockY >= world.getMaxHeight() - 1) {
+            player.sendMessage("The marker position must be inside the world's build-height limits.");
+            return;
+        }
+
+        String oppositeRole = role.equals("lower") ? "upper" : "lower";
+        Integer oppositeY = findHeightMarkerY(world, plot, oppositeRole);
+        if (oppositeY != null && ((role.equals("lower") && blockY > oppositeY)
+                || (role.equals("upper") && blockY < oppositeY))) {
+            player.sendMessage("The LOWER marker must not be above the UPPER marker. The existing marker was left unchanged.");
+            return;
+        }
+
+        placeOrMoveHeightMarker(world, plot, role, blockY);
+        player.sendMessage((role.equals("lower") ? "LOWER" : "UPPER")
+                + " schematic bound set to Y=" + blockY + ". Use /metroplot save to resave with this vertical extent.");
+    }
+
+    private Integer findHeightMarkerY(World world, SelectedPlot plot, String role) {
+        return heightMarkers.findY(world, plot.min.x(), plot.min.z(),
+                plot.max.x(), plot.max.z(), role);
+    }
+
+    private void ensureHeightMarkers(World world, SelectedPlot plot, int lowerY, int upperY) {
+        heightMarkers.ensure(world, plot.min.x(), plot.min.z(),
+                plot.max.x(), plot.max.z(), lowerY, upperY);
+    }
+
+    private void placeOrMoveHeightMarker(World world, SelectedPlot plot, String role, int y) {
+        heightMarkers.placeOrMove(world, plot.min.x(), plot.min.z(),
+                plot.max.x(), plot.max.z(), role, y);
     }
 
     private void toggleEditing(CommandSender sender, String requested) {
@@ -509,8 +571,17 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     return;
                 }
                 SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), asset);
+                selectedPlot.savedName = heightMarkers.savedName(player.getWorld(),
+                        selectedPlot.min.x(), selectedPlot.min.z(), selectedPlot.max.x(), selectedPlot.max.z());
                 setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
                 this.selected.put(player.getUniqueId(), selectedPlot);
+                try {
+                    ensureHeightMarkers(player.getWorld(), selectedPlot,
+                            selectedPlot.min.y(), selectedPlot.max.y());
+                } catch (RuntimeException markerFailure) {
+                    plugin.getLogger().warning("Could not restore PlotWorld height markers for "
+                            + asset.sourceName + ": " + markerFailure.getMessage());
+                }
                 player.sendMessage("Selected original schematic plot '" + asset.sourceName + "' ("
                         + asset.width + "×" + asset.height + "×" + asset.length + " blocks).");
                 player.sendMessage("Use /metroplot save to save under the original schematic name, or /metroplot save <name> for a renamed copy.");
@@ -569,6 +640,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             BlockVector3 max = BlockVector3.at(plotRegion.getMaximumPoint().x(), maxY,
                     plotRegion.getMaximumPoint().z());
             SelectedPlot selectedPlot = SelectedPlot.plotSquared(player.getWorld(), min, max, base.getId());
+            selectedPlot.savedName = heightMarkers.savedName(player.getWorld(),
+                    min.x(), min.z(), max.x(), max.z());
             validateRegion(player.getWorld(), new CuboidRegion(min, max));
             setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
             this.selected.put(player.getUniqueId(), selectedPlot);
@@ -577,8 +650,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + plotRegion.getWidth() + "×" + plotRegion.getLength() + " blocks; "
                     + (base.isMerged() ? "merged" : "single cell") + ").");
             player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
-            player.sendMessage("Build inside the selected region. Right-click one eligible border slab, then a second slab on the same edge; the full cutout span is filled automatically. Right-click a crimson START or warped END to remove a span.");
-            player.sendMessage("New-plot saves calculate the occupied vertical bounds at save time, including authored structures below the generated floor; the generated grass/dirt/stone substrate is excluded.");
+            player.sendMessage("Build inside the selected region. Right-click two eligible border slabs on one edge; the full cutout span is filled automatically. Right-click a crimson START or warped END to remove a span.");
+            player.sendMessage("Use /metroplot height lower or /metroplot height upper while standing at the desired vertical level to place/reposition the small labeled slime bounds. They control the saved schematic's depth and height and are never copied into the .schem.");
+            player.sendMessage("Without explicit markers, the first save infers occupied bounds and creates the two markers for later adjustment/resaves.");
         } catch (Exception failure) {
             player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared selection failed for " + player.getName() + ": " + failure);
@@ -726,7 +800,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     region.getMaximumPoint().z());
             validateRegion(world, new CuboidRegion(min, max));
 
+            heightMarkers.rebind(world,
+                    selection.min.x(), selection.min.z(), selection.max.x(), selection.max.z(),
+                    min.x(), min.z(), max.x(), max.z());
             SelectedPlot resized = SelectedPlot.plotSquared(world, min, max, updatedBase.getId());
+            resized.savedName = heightMarkers.savedName(world, min.x(), min.z(), max.x(), max.z());
             selected.put(player.getUniqueId(), resized);
             setWorldEditSelection(player, min, max);
             player.sendMessage("PlotSquared claim resized by " + chunks + " whole chunks (" + cells + " plot-grid cell(s)) toward " + direction + ".");
@@ -809,7 +887,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (plot == null) return;
 
         String requestedName = args.length >= 2 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim() : "";
-        if (requestedName.isBlank()) requestedName = plot.original ? plot.sourceName : null;
+        if (requestedName.isBlank()) {
+            requestedName = plot.savedName != null ? plot.savedName : (plot.original ? plot.sourceName : null);
+        }
         if (requestedName == null) {
             PendingInput input = PendingInput.saveName(plot);
             this.pending.put(player.getUniqueId(), input);
@@ -821,125 +901,198 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private void saveSelected(Player player, SelectedPlot plot, String requestedName) {
         if (!canEditSelectedPlot(player, plot)) return;
+        Path folder = unincorporatedFolder();
         Path destination = null;
         Path configDestination = null;
-        boolean wroteSchematic = false;
+        Path temporarySchematic = null;
+        Path temporaryConfig = null;
+        Path backupSchematic = null;
+        Path backupConfig = null;
+        boolean replacingOwnSave = false;
+        boolean schematicMoved = false;
+        boolean configMoved = false;
+        boolean preserveBackups = false;
         try {
             ensureSelectionStillMatches(player, plot);
             String safeName = safeFileName(requestedName);
-            Path folder = unincorporatedFolder();
             Files.createDirectories(folder);
             destination = folder.resolve(safeName + ".schem");
             configDestination = folder.resolve(safeName + ".json");
-            if (Files.exists(destination) || Files.exists(configDestination)) {
+            replacingOwnSave = plot.savedName != null && plot.savedName.equalsIgnoreCase(safeName);
+            if ((Files.exists(destination) || Files.exists(configDestination)) && !replacingOwnSave) {
                 player.sendMessage("Not saved: " + safeName
                         + " already has a schematic or CONFIG.json in plugins/Metropolis/newimports. "
-                        + "Choose another name; existing work is never overwritten.");
+                        + "Choose another name; files belonging to another save are never overwritten.");
                 return;
             }
 
-            // Marker slabs are authored on the outer edge of the plot at the
-            // selection's bottom Y. They are removed from the exported .schem
-            // but remain in the editable plotworld as visible authoring cues.
             PendingCutout incomplete = pendingCutouts.get(player.getUniqueId());
             if (incomplete != null) {
                 throw new IOException("A cutout endpoint is still pending. Right-click the second endpoint to finish it before saving.");
             }
             CutoutScan cutouts = scanCutoutMarkers(player.getWorld(), plot);
-            Region region = plot.original
-                    ? new CuboidRegion(plot.min, plot.max)
-                    : deriveNewPlotExportRegion(player.getWorld(), plot);
+            Integer lowerMarkerY = findHeightMarkerY(player.getWorld(), plot, "lower");
+            Integer upperMarkerY = findHeightMarkerY(player.getWorld(), plot, "upper");
+            int inferredMinY;
+            int inferredMaxY;
+            if (plot.original) {
+                inferredMinY = plot.min.y();
+                inferredMaxY = plot.max.y();
+            } else if (lowerMarkerY != null && upperMarkerY != null) {
+                // Both bounds are explicit, so there is no need to scan the
+                // entire claim merely to recover fallback coordinates.
+                inferredMinY = Math.min(lowerMarkerY, upperMarkerY);
+                inferredMaxY = Math.max(lowerMarkerY, upperMarkerY);
+            } else {
+                Region inferredRegion = deriveNewPlotExportRegion(player.getWorld(), plot);
+                inferredMinY = inferredRegion.getMinimumPoint().y();
+                inferredMaxY = inferredRegion.getMaximumPoint().y();
+            }
+            PlotworldHeightBounds.Bounds vertical = PlotworldHeightBounds.resolve(
+                    inferredMinY, inferredMaxY, lowerMarkerY, upperMarkerY);
+            BlockVector3 min = BlockVector3.at(plot.min.x(), vertical.minY(), plot.min.z());
+            BlockVector3 max = BlockVector3.at(plot.max.x(), vertical.maxY(), plot.max.z());
+            Region region = new CuboidRegion(min, max);
+            validateRegion(player.getWorld(), region);
+
             BlockVector3 copyOrigin = region.getMinimumPoint();
             Clipboard clipboard = new BlockArrayClipboard(region);
             clipboard.setOrigin(copyOrigin);
             ForwardExtentCopy copy = new ForwardExtentCopy(
                     BukkitAdapter.adapt(player.getWorld()), region, clipboard, copyOrigin);
+            // PlotWorld height markers are entities; no entities are ever copied into authored schematics.
             copy.setCopyingEntities(false);
             copy.setCopyingBiomes(false);
             Operations.complete(copy);
             for (BlockVector3 marker : cutouts.markerPositions) {
-                // R64 reads the actual PlotSquared wall slabs, which sit one
-                // block outside the plot floor region and are not part of the
-                // schematic clipboard. Retain the conditional for older
-                // in-region marker layouts without expanding the clipboard.
-                if (region.contains(marker)) {
-                    clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState());
-                }
+                // Cutout markers normally sit one block outside the plot footprint and
+                // therefore are not in the clipboard. Keep this for legacy in-region data.
+                if (region.contains(marker)) clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState());
             }
 
-            // Original plots receive a renamed CONFIG copy beside the saved
-            // schematic. Source import files and the active cache are untouched.
-            // A new plot with markers gets a partial config that the tag wizard
-            // can complete without discarding its detected cutout arrays.
+            // Retain the latest metadata when resaving a new plot or when the
+            // original schematic's authoring copy already carries tag edits.
             JsonObject savedConfig = null;
             if (plot.original) {
-                savedConfig = readJsonObject(findWorkingOriginalConfig(plot));
+                Path previousConfig = plot.savedName == null ? null : folder.resolve(plot.savedName + ".json");
+                if (previousConfig != null && Files.isRegularFile(previousConfig)) {
+                    savedConfig = readJsonObject(previousConfig);
+                } else {
+                    savedConfig = readJsonObject(findWorkingOriginalConfig(plot));
+                }
+            } else {
+                Path previousConfig = plot.savedName == null
+                        ? configDestination : folder.resolve(plot.savedName + ".json");
+                if (Files.isRegularFile(previousConfig)) {
+                    savedConfig = readJsonObject(previousConfig);
+                } else if (cutouts.hasMarkers()) {
+                    savedConfig = new JsonObject();
+                }
+            }
+            if (savedConfig != null) {
                 savedConfig.addProperty("buildName", safeName);
                 JsonArray names = new JsonArray();
                 names.add(destination.getFileName().toString());
                 savedConfig.add("schematics", names);
+                // A non-NORTH marker automatically uses directional CONFIG fields.
+                // ClipboardDAO routes any such config to the all-sides LANDMARK pool.
                 applyCutoutScan(savedConfig, cutouts, isLandmarkCutoutConfig(savedConfig));
-            } else if (cutouts.hasMarkers()) {
-                savedConfig = new JsonObject();
-                savedConfig.addProperty("buildName", safeName);
-                JsonArray names = new JsonArray();
-                names.add(destination.getFileName().toString());
-                savedConfig.add("schematics", names);
-                // Metadata is chosen by the tag wizard after save. Retain all
-                // four detected sides provisionally; finishNewConfig() will
-                // write the correct schema once it knows whether this is a
-                // normal build (front-only cutouts) or a LANDMARK.
-                applyCutoutScan(savedConfig, cutouts, true);
             }
 
+            temporarySchematic = folder.resolve("." + safeName + "." + UUID.randomUUID() + ".schem");
+            temporaryConfig = folder.resolve("." + safeName + "." + UUID.randomUUID() + ".json");
             ClipboardFormat format = ClipboardFormats.findByFile(destination.toFile());
             if (format == null) throw new IOException("WorldEdit cannot write Sponge .schem files on this server.");
-            try (OutputStream output = Files.newOutputStream(destination,
+            try (OutputStream output = Files.newOutputStream(temporarySchematic,
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                  ClipboardWriter writer = format.getWriter(output)) {
                 writer.write(clipboard);
-                wroteSchematic = true;
-            } catch (Exception failure) {
-                Files.deleteIfExists(destination);
-                throw failure;
+            }
+            if (savedConfig != null) writeJsonAtomically(temporaryConfig, savedConfig);
+
+            // Replacing is permitted only for this exact plot's own last save.
+            // Keep rollback copies until both the schematic and CONFIG commit.
+            if (replacingOwnSave && Files.isRegularFile(destination)) {
+                backupSchematic = folder.resolve("." + safeName + "." + UUID.randomUUID() + ".backup.schem");
+                Files.copy(destination, backupSchematic);
+            }
+            if (replacingOwnSave && Files.isRegularFile(configDestination)) {
+                backupConfig = folder.resolve("." + safeName + "." + UUID.randomUUID() + ".backup.json");
+                Files.copy(configDestination, backupConfig);
             }
 
-            if (savedConfig != null) {
-                try {
-                    writeJsonAtomically(configDestination, savedConfig);
-                } catch (Exception failure) {
-                    Files.deleteIfExists(destination);
-                    Files.deleteIfExists(configDestination);
-                    throw failure;
+            try {
+                moveReplace(temporarySchematic, destination);
+                schematicMoved = true;
+                if (savedConfig != null) {
+                    moveReplace(temporaryConfig, configDestination);
+                    configMoved = true;
                 }
+            } catch (Exception commitFailure) {
+                try {
+                    if (configMoved) {
+                        if (backupConfig != null && Files.exists(backupConfig)) moveReplace(backupConfig, configDestination);
+                        else Files.deleteIfExists(configDestination);
+                    }
+                    if (schematicMoved) {
+                        if (backupSchematic != null && Files.exists(backupSchematic)) moveReplace(backupSchematic, destination);
+                        else Files.deleteIfExists(destination);
+                    }
+                } catch (Exception rollbackFailure) {
+                    commitFailure.addSuppressed(rollbackFailure);
+                    preserveBackups = true;
+                    plugin.getLogger().severe("PlotWorld save rollback was incomplete. Recovery backups were retained in " + folder + ".");
+                }
+                throw commitFailure;
             }
 
             plot.savedName = safeName;
             plot.cutoutScan = cutouts;
+            try {
+                ensureHeightMarkers(player.getWorld(), plot, vertical.minY(), vertical.maxY());
+                heightMarkers.setSavedName(player.getWorld(), plot.min.x(), plot.min.z(),
+                        plot.max.x(), plot.max.z(), safeName);
+            } catch (RuntimeException markerFailure) {
+                plugin.getLogger().warning("Schematic was saved, but PlotWorld marker metadata could not be restored: "
+                        + markerFailure.getMessage());
+            }
+
             player.sendMessage("Saved " + destination.toAbsolutePath());
+            player.sendMessage("Vertical schematic bounds: LOWER Y=" + vertical.minY()
+                    + ", UPPER Y=" + vertical.maxY() + ". The two small slime markers remain in PlotWorld only.");
             if (cutouts.hasMarkers()) {
                 player.sendMessage("Detected " + cutouts.markerPositions.size()
                         + " START/MIDDLE/END cutout border slabs. Marker blocks were removed from the exported .schem.");
                 player.sendMessage("Updated CONFIG cutouts: " + cutouts.summary()
                         + " in " + configDestination.toAbsolutePath());
-            } else {
-                if (plot.original) player.sendMessage("No cutout marker slabs were found; all prior cutout fields were removed from the saved CONFIG copy.");
-                else player.sendMessage("No cutout marker slabs were found; the new CONFIG has no cutout fields.");
+            } else if (savedConfig != null) {
+                player.sendMessage("No cutout marker slabs were found; all previous cutout fields were cleared from the saved CONFIG.");
             }
             if (plot.original) {
                 player.sendMessage("A separate CONFIG.json copy was saved in newimports; the original import source and cache were not changed.");
-            } else if (cutouts.hasMarkers()) {
-                player.sendMessage("A partial CONFIG.json was saved with the cutouts. Use /metroplot tag add <CONTEXT> "
-                        + "to complete the schematic type and context.");
+            } else if (savedConfig != null) {
+                player.sendMessage("Updated this plot's CONFIG.json in newimports. Existing tags and other metadata were retained.");
             } else {
                 player.sendMessage("The schematic is unincorporated. Use /metroplot tag add <CONTEXT> to create its CONFIG.json.");
             }
         } catch (Exception failure) {
-            if (wroteSchematic && destination != null) {
-                try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
-            }
             player.sendMessage("Could not save the selected plot: " + failure.getMessage());
             plugin.getLogger().warning("Plot save failed for " + player.getName() + ": " + failure);
+        } finally {
+            try { if (temporarySchematic != null) Files.deleteIfExists(temporarySchematic); } catch (IOException ignored) { }
+            try { if (temporaryConfig != null) Files.deleteIfExists(temporaryConfig); } catch (IOException ignored) { }
+            if (!preserveBackups) {
+                try { if (backupSchematic != null) Files.deleteIfExists(backupSchematic); } catch (IOException ignored) { }
+                try { if (backupConfig != null) Files.deleteIfExists(backupConfig); } catch (IOException ignored) { }
+            }
+        }
+    }
+
+    private static void moveReplace(Path source, Path destination) throws IOException {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -1014,12 +1167,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
         if (scan == null || !scan.hasMarkers()) return;
 
-        if (!landmark && (!scan.east.isEmpty() || !scan.south.isEmpty() || !scan.west.isEmpty())) {
-            throw new IOException("Only LANDMARK schematics can author cutouts on all four sides. "
-                    + "For an ordinary build, place cutout marker slabs on its NORTH/front edge only.");
-        }
-
-        if (landmark) {
+        // The legacy cutouts[] field remains the compact NORTH/front-only form.
+        // Any explicitly authored side uses the directional fields; ClipboardDAO
+        // already routes configs with any directional cutout to LANDMARK, where
+        // all four road-facing edges are guaranteed to be available.
+        boolean directional = landmark || !scan.east.isEmpty()
+                || !scan.south.isEmpty() || !scan.west.isEmpty();
+        if (directional) {
             addCutoutField(config, "cutoutN", scan.north);
             addCutoutField(config, "cutoutE", scan.east);
             addCutoutField(config, "cutoutS", scan.south);
@@ -1312,7 +1466,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (!root.has("groundLevelY")) root.addProperty("groundLevelY", 0);
         if (!root.has("rotate")) root.addProperty("rotate", true);
         if (!root.has("roadFacing")) root.addProperty("roadFacing", true);
-        if (input.plot.cutoutScan != null && input.plot.cutoutScan.hasMarkers()) {
+        if (input.plot.cutoutScan != null) {
             boolean landmarkCutouts = input.contexts.contains("LANDMARK") || isLandmarkCutoutConfig(root);
             applyCutoutScan(root, input.plot.cutoutScan, landmarkCutouts);
         }

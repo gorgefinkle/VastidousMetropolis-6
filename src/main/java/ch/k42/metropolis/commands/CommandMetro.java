@@ -75,6 +75,7 @@ public final class CommandMetro implements CommandExecutor {
     private static final int MAX_ASYNC_GRID_CHUNKS = 8;
 
     private final MetropolisPlugin plugin;
+    private final PlotworldHeightMarkerService heightMarkers;
     private boolean building;
     private PlotworldBuild activePlotworldBuild;
     private final Set<UUID> pendingForceTeleportPlayers = new LinkedHashSet<>();
@@ -82,6 +83,7 @@ public final class CommandMetro implements CommandExecutor {
 
     public CommandMetro(MetropolisPlugin plugin) {
         this.plugin = plugin;
+        this.heightMarkers = new PlotworldHeightMarkerService(plugin);
     }
 
     @Override
@@ -326,7 +328,7 @@ public final class CommandMetro implements CommandExecutor {
      */
     private static void validatePlotworldSources(List<SchematicSource> sources) throws IOException {
         if (sources == null || sources.isEmpty()) {
-            throw new IOException("No original .schem sources were found under plugins/Metropolis/done or import.");
+            throw new IOException("No original .schem sources were found under plugins/Metropolis/import.");
         }
 
         Set<String> seen = new HashSet<>();
@@ -1330,10 +1332,20 @@ public final class CommandMetro implements CommandExecutor {
             String sourceName = originalFileName.toLowerCase(Locale.ROOT).endsWith(".schem")
                     ? originalFileName.substring(0, originalFileName.length() - ".schem".length())
                     : originalFileName;
-            PlotworldPlotIndex.append(world, new PlotworldPlotIndex.Plot(
+            PlotworldPlotIndex.Plot placedPlot = new PlotworldPlotIndex.Plot(
                     sourceName, originalFileName, entry.configFile.getCanonicalPath(),
                     entry.slot.x, currentBottomY, entry.slot.z,
-                    entry.width, entry.height, entry.length));
+                    entry.width, entry.height, entry.length);
+            // Create the PlotWorld-only bounds from the actual placed
+            // schematic dimensions. The entity markers are not source CONFIG
+            // fields and never enter the clipboard or exported .schem.
+            try {
+                heightMarkers.ensureForPlacedSchematic(world, placedPlot);
+            } catch (RuntimeException markerFailure) {
+                throw new IOException("Could not create LOWER/UPPER PlotWorld markers for "
+                        + originalFileName + ": " + markerFailure.getMessage(), markerFailure);
+            }
+            PlotworldPlotIndex.append(world, placedPlot);
         }
 
         private void createLabel(SchematicPlotLayout.Slot slot, int ordinal, String title, String type,
