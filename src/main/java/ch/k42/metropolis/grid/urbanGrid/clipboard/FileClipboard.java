@@ -387,7 +387,7 @@ public class FileClipboard implements Clipboard {
             for (Cartesian3D c : spawners) {
                Cartesian3D temp = base3.add(c);
                Block block = world.getBlockAt(temp.X, temp.Y, temp.Z);
-               if (block.getType() == Material.SPONGE) {
+               if (SpawnerMarkerPolicy.isSpawnerMarkerName(block.getType().name())) {
                   if (!rand.getChance(this.config.getSpawnerOdds())) {
                      block.setType(Material.AIR, false);
                   } else {
@@ -399,7 +399,8 @@ public class FileClipboard implements Clipboard {
                      }
                   }
                } else {
-                  Minions.w("Spawner coordinates were wrong!");
+                  Minions.w("Spawner marker at (%d,%d,%d) expected SPONGE or WET_SPONGE but found %s; skipping placement.",
+                          temp.X, temp.Y, temp.Z, block.getType());
                }
             }
          }
@@ -489,7 +490,7 @@ public class FileClipboard implements Clipboard {
                }
                if (type == BlockTypes.CHEST) {
                   chests.add(new Cartesian3D(x, y, z));
-               } else if (type == BlockTypes.SPONGE || type == BlockTypes.WET_SPONGE) {
+               } else if (SpawnerMarkerPolicy.isSpawnerMarkerName(BukkitAdapter.adapt(type).name())) {
                   spawners.add(new Cartesian3D(x, y, z));
                }
 
