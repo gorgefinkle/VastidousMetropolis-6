@@ -11,6 +11,7 @@ import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.plot.Plot;
 import com.plotsquared.core.plot.PlotArea;
 import com.plotsquared.core.plot.PlotId;
+import com.plotsquared.core.location.Direction;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -64,6 +65,9 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -78,8 +82,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Listener {
     private static final String PLOTWORLD_NAME = CommandMetro.PLOTWORLD_NAME;
     private static final long MAX_SELECTION_VOLUME = 16_000_000L;
-    // Distinct from the resin-brick claim outline and unmistakable against concrete pads.
-    private static final Material CUTOUT_MARKER_MATERIAL = Material.RESIN_BRICK_SLAB;
+    // A raw stone slab on the actual PlotSquared claim boundary marks a cutout.
+    private static final Material CUTOUT_MARKER_MATERIAL = Material.STONE_SLAB;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
@@ -92,6 +96,106 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         this.plugin = plugin;
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
+
+    /**
+     * Right-clicking a player's own claimed PlotSquared boundary toggles that
+     * one wall slab into the raw-stone cutout marker. The next click restores
+     * the claimed-wall material. Server-reserved and other-player claims are
+     * never editable through this interaction.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClaimBorderCutoutToggle(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND
+                || event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getClickedBlock() == null) return;
+
+        Player player = event.getPlayer();
+        World world = player.getWorld();
+        if (!PLOTWORLD_NAME.equals(world.getName())) return;
+
+        org.bukkit.block.Block clicked = event.getClickedBlock();
+        Material current = clicked.getType();
+        if (current != Material.SMOOTH_STONE_SLAB && current != CUTOUT_MARKER_MATERIAL) return;
+
+        PlotArea area = PlotSquared.get().getPlotAreaManager()
+                .getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID);
+        if (area == null) return;
+
+        PlotBoundary boundary = findOwnedBoundary(player, area, clicked.getX(), clicked.getY(), clicked.getZ());
+        if (boundary == null) return;
+
+        Material target = current == CUTOUT_MARKER_MATERIAL
+                ? Material.SMOOTH_STONE_SLAB : CUTOUT_MARKER_MATERIAL;
+        toggleSlabMaterial(clicked, target);
+        event.setCancelled(true);
+
+        if (target == CUTOUT_MARKER_MATERIAL) {
+            player.sendMessage("Cutout enabled on your " + boundary.side.name().toLowerCase(Locale.ROOT)
+                    + " plot edge. /metroplot save will record this opening.");
+        } else {
+            player.sendMessage("Cutout disabled on your " + boundary.side.name().toLowerCase(Locale.ROOT)
+                    + " plot edge.");
+        }
+    }
+
+    private static PlotBoundary findOwnedBoundary(Player player, PlotArea area,
+                                                  int blockX, int blockY, int blockZ) {
+        int floorY = PluginConfig.getBuildHeight();
+        for (Direction side : List.of(Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH)) {
+            int sampleX = switch (side) {
+                case WEST -> blockX + 1;
+                case EAST -> blockX - 1;
+                default -> blockX;
+            };
+            int sampleZ = switch (side) {
+                case NORTH -> blockZ + 1;
+                case SOUTH -> blockZ - 1;
+                default -> blockZ;
+            };
+            PlotId id = area.getPlotManager().getPlotId(sampleX, floorY, sampleZ);
+            if (id == null) continue;
+            Plot member = area.getPlotAbs(id);
+            if (member == null || member.isMerged(side)) continue;
+            Plot base = member.getBasePlot(false);
+            if (base == null) base = member;
+
+            UUID owner = base.getOwner();
+            if (owner == null) owner = member.getOwner();
+            if (owner == null || DBFunc.SERVER.equals(owner)
+                    || !owner.equals(player.getUniqueId())) continue;
+
+            com.plotsquared.core.location.Location bottom =
+                    area.getPlotManager().getPlotBottomLocAbs(member.getId());
+            com.plotsquared.core.location.Location top =
+                    area.getPlotManager().getPlotTopLocAbs(member.getId());
+            boolean onSide = switch (side) {
+                case WEST -> blockX == bottom.getX() - 1
+                        && blockZ > bottom.getZ() && blockZ < top.getZ();
+                case EAST -> blockX == top.getX() + 1
+                        && blockZ > bottom.getZ() && blockZ < top.getZ();
+                case NORTH -> blockZ == bottom.getZ() - 1
+                        && blockX > bottom.getX() && blockX < top.getX();
+                case SOUTH -> blockZ == top.getZ() + 1
+                        && blockX > bottom.getX() && blockX < top.getX();
+            };
+            if (onSide && blockY == floorY + 1) return new PlotBoundary(member, side);
+        }
+        return null;
+    }
+
+    private static void toggleSlabMaterial(org.bukkit.block.Block block, Material target) {
+        org.bukkit.block.data.BlockData existing = block.getBlockData();
+        Slab.Type slabType = existing instanceof Slab slab ? slab.getType() : Slab.Type.BOTTOM;
+        boolean waterlogged = existing instanceof Slab slab && slab.isWaterlogged();
+        block.setType(target, false);
+        if (block.getBlockData() instanceof Slab replacement) {
+            replacement.setType(slabType);
+            replacement.setWaterlogged(waterlogged);
+            block.setBlockData(replacement, false);
+        }
+    }
+
+    private record PlotBoundary(Plot plot, Direction side) { }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -521,7 +625,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             copy.setCopyingBiomes(false);
             Operations.complete(copy);
             for (BlockVector3 marker : cutouts.markerPositions) {
-                clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState());
+                // R64 reads the actual PlotSquared wall slabs, which sit one
+                // block outside the plot floor region and are not part of the
+                // schematic clipboard. Retain the conditional for older
+                // in-region marker layouts without expanding the clipboard.
+                if (region.contains(marker)) {
+                    clipboard.setBlock(marker, BlockTypes.AIR.getDefaultState());
+                }
             }
 
             // Original plots receive a renamed CONFIG copy beside the saved
@@ -613,11 +723,14 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         int maxZ = plot.max.z();
         int y = plot.min.y();
 
-        if (isCutoutMarker(world, minX, y, minZ)
-                || isCutoutMarker(world, maxX, y, minZ)
-                || isCutoutMarker(world, minX, y, maxZ)
-                || isCutoutMarker(world, maxX, y, maxZ)) {
-            throw new IOException("Cutout marker slabs cannot occupy plot corners. Start a marker run one block in from a corner.");
+        // PlotSquared places the wall slab one block outside each plot region.
+        // The four corner cells are deliberately excluded because they do not
+        // belong unambiguously to a single road-facing side.
+        if (isCutoutMarker(world, minX - 1, y, minZ - 1)
+                || isCutoutMarker(world, maxX + 1, y, minZ - 1)
+                || isCutoutMarker(world, minX - 1, y, maxZ + 1)
+                || isCutoutMarker(world, maxX + 1, y, maxZ + 1)) {
+            throw new IOException("Cutout marker slabs cannot occupy plot corners. Use a straight section of the claimed PlotSquared border.");
         }
 
         List<Integer> northIndices = new ArrayList<>();
@@ -627,23 +740,23 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         List<BlockVector3> positions = new ArrayList<>();
 
         for (int x = minX + 1; x < maxX; x++) {
-            if (isCutoutMarker(world, x, y, minZ)) {
+            if (isCutoutMarker(world, x, y, minZ - 1)) {
                 northIndices.add(x - minX);
-                positions.add(BlockVector3.at(x, y, minZ));
+                positions.add(BlockVector3.at(x, y, minZ - 1));
             }
-            if (isCutoutMarker(world, x, y, maxZ)) {
+            if (isCutoutMarker(world, x, y, maxZ + 1)) {
                 southIndices.add(x - minX);
-                positions.add(BlockVector3.at(x, y, maxZ));
+                positions.add(BlockVector3.at(x, y, maxZ + 1));
             }
         }
         for (int z = minZ + 1; z < maxZ; z++) {
-            if (isCutoutMarker(world, maxX, y, z)) {
+            if (isCutoutMarker(world, maxX + 1, y, z)) {
                 eastIndices.add(z - minZ);
-                positions.add(BlockVector3.at(maxX, y, z));
+                positions.add(BlockVector3.at(maxX + 1, y, z));
             }
-            if (isCutoutMarker(world, minX, y, z)) {
+            if (isCutoutMarker(world, minX - 1, y, z)) {
                 westIndices.add(z - minZ);
-                positions.add(BlockVector3.at(minX, y, z));
+                positions.add(BlockVector3.at(minX - 1, y, z));
             }
         }
 
