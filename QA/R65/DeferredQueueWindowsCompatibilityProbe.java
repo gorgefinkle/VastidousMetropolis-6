@@ -3,6 +3,7 @@ package ch.k42.metropolis.generator;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Regression probe for Windows directory-handle behavior in the disk queue. */
 public final class DeferredQueueWindowsCompatibilityProbe {
@@ -11,12 +12,16 @@ public final class DeferredQueueWindowsCompatibilityProbe {
         try {
             Path directory = Files.createDirectory(root.resolve("3d"));
 
-            // Simulate the exact FileChannel.open(directory) denial reported by
-            // the Windows server, even though CI itself runs on Linux.
-            DiskDeferredChunkQueue.forceDirectory(directory, "Windows 11", path -> {
-                throw new AccessDeniedException(path.toString());
-            });
+            // Windows must skip the unsupported directory-handle fsync call.
+            AtomicBoolean windowsSyncCalled = new AtomicBoolean();
+            DiskDeferredChunkQueue.forceDirectory(directory, "Windows 11",
+                    path -> windowsSyncCalled.set(true));
+            if (windowsSyncCalled.get()) {
+                throw new AssertionError("Windows must not attempt FileChannel directory fsync");
+            }
 
+            // The same exception must remain visible on a platform where
+            // directory fsync is supported; this prevents broad suppression.
             boolean linuxDenied = false;
             try {
                 DiskDeferredChunkQueue.forceDirectory(directory, "Linux", path -> {
@@ -29,6 +34,8 @@ public final class DeferredQueueWindowsCompatibilityProbe {
                 throw new AssertionError("Linux directory fsync errors must remain visible");
             }
 
+            // A regular marker-file access denial must never be hidden, even
+            // when the host platform is Windows.
             Path regularFile = Files.createFile(root.resolve("marker.job"));
             boolean fileDenied = false;
             try {
@@ -61,7 +68,7 @@ public final class DeferredQueueWindowsCompatibilityProbe {
                     throw new AssertionError("Acknowledged job reappeared after queue recovery");
                 }
             }
-            System.out.println("DeferredQueueWindowsCompatibilityProbe PASS: simulated Windows directory denial is best-effort; Linux and file access failures propagate; enqueue/poll/complete/recovery succeeds");
+            System.out.println("DeferredQueueWindowsCompatibilityProbe PASS: Windows skips unsupported directory fsync; Linux/file errors propagate; marker forcing and enqueue/poll/complete/recovery succeed");
         } finally {
             try (var walk = Files.walk(root)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
