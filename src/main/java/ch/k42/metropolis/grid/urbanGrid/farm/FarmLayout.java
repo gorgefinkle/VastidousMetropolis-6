@@ -191,7 +191,7 @@ final class FarmLayout {
       }
       boolean[][] used = new boolean[n][n];
       Random r = new Random(FarmRandom.hash(this.seed, this.cellX, this.cellZ, 101));
-      // A second stream for everything added later (modern compounds, nurseries, round barns, outbuildings, farmhouses, bunkers and the silo). Kept apart from r so a
+      // A second stream for everything added later (modern compounds, nurseries, round barns, outbuildings, farmhouses, bunkers and concealed bunkers). Kept apart from r so a
       // cell that gets none of them is planned exactly as it was before they existed.
       this.extra = new Random(FarmRandom.hash(this.seed, this.cellX, this.cellZ, 104));
       if (r.nextInt(100) < PluginConfig.getFarmFarmsteadPercent()) {
@@ -204,7 +204,6 @@ final class FarmLayout {
          this.planNursery(gy, used);
       }
       this.planHiddenBunker(gy, used);
-      this.planAbandonedSilo(gy, used);
       this.planFields(r, gy, used);
    }
 
@@ -367,33 +366,9 @@ final class FarmLayout {
       }
    }
 
-   /** Rare abandoned silo; only the 6x6 surface footprint is reserved. */
-   private void planAbandonedSilo(int[][] gy, boolean[][] used) {
-      if (this.extra.nextInt(100) >= 4) return;
-      final int surfaceFootprint = 6;
-      // Keep the 6x6 footprint and centre calculation; there is no detached underground facility.
-      final int side = CELL_CHUNKS - surfaceFootprint + 1;
-      int startX = this.extra.nextInt(side), startZ = this.extra.nextInt(side);
-      for (int n = 0; n < side * side; n++) {
-         int a = (startX + n) % side;
-         int c = (startZ + (startX + n) / side) % side;
-         if (a < 1 || c < 1 || a + surfaceFootprint - 1 >= CELL_CHUNKS
-                 || c + surfaceFootprint - 1 >= CELL_CHUNKS) continue;
-         if (!this.rectFree(gy, used, a, a + surfaceFootprint - 1,
-                 c, c + surfaceFootprint - 1)) continue;
-         int cx = this.x0 + a * 16 + surfaceFootprint * 8;
-         int cz = this.z0 + c * 16 + surfaceFootprint * 8;
-         int orientation = this.extra.nextInt(4);
-         int hatchState = this.extra.nextInt(4);
-         boolean flooded = this.extra.nextInt(100) < 24;
-         this.features.add(new FarmAbandonedSilo(cx, cz, gy[a][c], this.seed,
-                 orientation, hatchState, flooded));
-         // Only the original surface silo plot is withheld from crops.
-         this.markUsed(used, a, a + surfaceFootprint - 1,
-                 c, c + surfaceFootprint - 1);
-         return;
-      }
-   }
+   // Legacy abandoned missile-silo generation was removed in R69. No
+   // FarmAbandonedSilo feature may be selected until a newly designed
+   // replacement is explicitly added to this planner.
 
    private void planFields(Random r, int[][] gy, boolean[][] used) {
       int maxDim = 10 + r.nextInt(7);                // fields of up to 10..16 chunks (160..256 blocks) across, so they differ in size
