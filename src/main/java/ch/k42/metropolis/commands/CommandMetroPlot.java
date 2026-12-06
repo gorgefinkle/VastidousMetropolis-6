@@ -177,6 +177,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         && blockX > bottom.getX() && blockX < top.getX();
                 case SOUTH -> blockZ == top.getZ() + 1
                         && blockX > bottom.getX() && blockX < top.getX();
+                default -> false;
             };
             if (onSide && blockY == floorY + 1) return new PlotBoundary(member, side);
         }
@@ -352,7 +353,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + plotRegion.getWidth() + "×" + plotRegion.getLength() + " blocks; "
                     + (base.isMerged() ? "merged" : "single cell") + ").");
             player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
-            player.sendMessage("Build inside the selected region, place cutout marker slabs on its edge, then use /metroplot save <name>.");
+            player.sendMessage("Build inside the selected region. Right-click your own claimed PlotSquared boundary slabs to toggle raw-stone cutout markers, then use /metroplot save <name>.");
         } catch (Exception failure) {
             player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared selection failed for " + player.getName() + ": " + failure);
