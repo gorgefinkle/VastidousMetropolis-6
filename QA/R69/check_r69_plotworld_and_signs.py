@@ -66,7 +66,10 @@ require("Material.RESIN_BRICK_SLAB" in GENERATOR
         "schematic plot wraps must use resin brick slabs, replacing smooth stone")
 require("resolveAndReserve(slot, plan.slots)" in P2
         and "westNeighbor" in P2 and "eastNeighbor" in P2
-        and "northNeighbor" in P2 and "southNeighbor" in P2,
+        and "northNeighbor" in P2 and "southNeighbor" in P2
+        and "SchematicPlotLayout.anchorOffset(freeX, westNeighbor, eastNeighbor)" in P2
+        and "SchematicPlotLayout.anchorOffset(freeZ, northNeighbor, southNeighbor)" in P2
+        and "static int anchorOffset" in LAYOUT,
         "schematic anchors must put any P2 rounding remainder away from the adjacent shared gap")
 require("drawVerticalWall(data" in GENERATOR and "drawHorizontalWall(data" in GENERATOR,
         "straight plot-edge border slabs are missing")
