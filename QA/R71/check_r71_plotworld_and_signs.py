@@ -370,7 +370,7 @@ require("anchorOffset(16, false, false) == 0" in LAYOUT_PROBE
         and "anchorOffset(16, false, true) == 16" in LAYOUT_PROBE,
         "a 1x2 source inside a 1x3 P2 merge must be placed on two chunk columns, not three")
 
-require("context == ContextType.OCEAN) return -1" in CONTEXT_PRIORITY
+require("if (context == ContextType.OCEAN) return -1;" in CONTEXT_PRIORITY, "OCEAN ranks ahead of every land zoning context")
 require("contexts.contains(ContextType.OCEAN)" in CATALOG_POLICY
         and "depthTier != null && !depthTier.isBlank()" in CATALOG_POLICY,
         "OCEAN/depth tier must force the BOAT catalogue")
