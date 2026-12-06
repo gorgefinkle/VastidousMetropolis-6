@@ -375,7 +375,7 @@ public final class PlotSquaredPlotworld {
      * directly into ChunkData using the precomputed per-asset merge topology.
      * PlotSquared still owns the finite area, plot IDs, claims and merge flags.
      */
-    static void disableAugmentedGenerator(World world) {
+    public static void disableAugmentedGenerator(World world) {
         if (world == null) return;
         PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
         if (area instanceof HybridPlotWorld hybrid) {
