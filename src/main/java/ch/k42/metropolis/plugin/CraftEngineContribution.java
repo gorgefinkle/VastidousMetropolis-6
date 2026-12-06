@@ -21,8 +21,7 @@ public final class CraftEngineContribution {
             "pack.yml",
             "configuration/blocks/municipal_signs.yml",
             "assets/metropolis/models/item/road_sign.json",
-            "assets/metropolis/models/item/highway_sign.json",
-            "model/blockbench_sign_geometry.json"
+            "assets/metropolis/models/item/highway_sign.json"
     );
 
     private CraftEngineContribution() {
