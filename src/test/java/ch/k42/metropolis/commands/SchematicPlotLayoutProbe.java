@@ -107,8 +107,8 @@ public final class SchematicPlotLayoutProbe {
                 "an east/south neighbour keeps the schematic flush to the high edge");
         require(SchematicPlotLayout.anchorOffset(32, false, false) == 16,
                 "unconstrained remainder is centered");
-        require(SchematicPlotLayout.anchorOffset(3, false, false) == 1,
-                "odd block remainder is centered to the nearest whole block");
+        require(SchematicPlotLayout.anchorOffset(3, false, false) == 0,
+                "sub-chunk remainder is rounded down to a chunk-aligned source origin");
         require(SchematicPlotLayout.anchorOffset(3, true, false) == 0
                         && SchematicPlotLayout.anchorOffset(3, false, true) == 3,
                 "fit remainder stays away from a directly adjacent schematic");
@@ -118,8 +118,8 @@ public final class SchematicPlotLayoutProbe {
                 "a 1x2 source in its 1x3 P2 merge starts on a chunk boundary rather than block 8");
         require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
                 "upper-side adjacency keeps the spare merge chunk on the opposite edge");
-        require(SchematicPlotLayout.anchorOffset(31, false, true) == 16,
-                "odd remainder is snapped down to a whole chunk when possible");
+        require(SchematicPlotLayout.anchorOffset(31, false, true) == 31,
+                "a non-chunk remainder stays entirely opposite the upper-side neighbour");
         require(SchematicPlotLayout.anchorOffset(16, true, true) == 0,
                 "two-sided adjacency resolves deterministically without moving the source");
         boolean invalidAnchorRejected = false;
