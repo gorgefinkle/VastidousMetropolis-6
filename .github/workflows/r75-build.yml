@@ -31,7 +31,7 @@ jobs:
         run: python3 QA/R65/check_windows_deferred_queue.py
 
       - name: Run R75 PlotWorld geometry, cluster and protection audit
-        run: python3 QA/R74/check_r74_plotworld_clusters.py
+        run: python3 QA/R75/check_r75_plotworld_clusters.py
 
       - name: Compile and package
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
