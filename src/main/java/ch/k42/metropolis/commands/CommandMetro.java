@@ -1131,22 +1131,26 @@ public final class CommandMetro implements CommandExecutor {
 
         /** Returns the first source/destination state mismatch in one atom. */
         private String firstSliceMismatch(ChunkSlice slice) {
-            var destination = BukkitAdapter.adapt(world);
+            // Each atom is contained by one chunk, so one immutable snapshot
+            // gives fast, consistent read-back without repeated live-world
+            // lookups or neighbour chunk access.
+            var snapshot = world.getChunkAt(slice.chunkX, slice.chunkZ)
+                    .getChunkSnapshot(false, false, false);
             for (int y = slice.sourceMin.y(); y <= slice.sourceMax.y(); y++) {
                 for (int x = slice.sourceMin.x(); x <= slice.sourceMax.x(); x++) {
                     for (int z = slice.sourceMin.z(); z <= slice.sourceMax.z(); z++) {
                         BlockVector3 sourcePosition = BlockVector3.at(x, y, z);
-                        BlockVector3 destinationPosition = BlockVector3.at(
-                                slice.destinationMin.x() + x - slice.sourceMin.x(),
-                                slice.destinationMin.y() + y - slice.sourceMin.y(),
-                                slice.destinationMin.z() + z - slice.sourceMin.z());
-                        var expected = currentClipboard.getBlock(sourcePosition);
-                        var actual = destination.getBlock(destinationPosition);
+                        int destinationX = slice.destinationMin.x() + x - slice.sourceMin.x();
+                        int destinationY = slice.destinationMin.y() + y - slice.sourceMin.y();
+                        int destinationZ = slice.destinationMin.z() + z - slice.sourceMin.z();
+                        var expected = BukkitAdapter.adapt(currentClipboard.getBlock(sourcePosition));
+                        var actual = snapshot.getBlockData(
+                                Math.floorMod(destinationX, 16), destinationY, Math.floorMod(destinationZ, 16));
                         if (!expected.equals(actual)) {
                             return "source[" + x + "," + y + "," + z + "] -> destination["
-                                    + destinationPosition.x() + "," + destinationPosition.y() + ","
-                                    + destinationPosition.z() + "] expected=" + expected
-                                    + " actual=" + actual;
+                                    + destinationX + "," + destinationY + "," + destinationZ
+                                    + "] expected=" + expected.getAsString()
+                                    + " actual=" + actual.getAsString();
                         }
                     }
                 }
