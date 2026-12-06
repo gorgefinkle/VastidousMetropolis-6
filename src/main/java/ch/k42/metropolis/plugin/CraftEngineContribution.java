@@ -19,7 +19,10 @@ public final class CraftEngineContribution {
 
     private static final List<String> PACK_FILES = List.of(
             "pack.yml",
-            "configuration/blocks/municipal_signs.yml"
+            "configuration/blocks/municipal_signs.yml",
+            "assets/metropolis/models/item/road_sign.json",
+            "assets/metropolis/models/item/highway_sign.json",
+            "model/blockbench_sign_geometry.json"
     );
 
     private CraftEngineContribution() {
