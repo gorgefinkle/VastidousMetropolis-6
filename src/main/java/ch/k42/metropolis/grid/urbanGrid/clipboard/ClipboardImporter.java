@@ -334,9 +334,8 @@ public class ClipboardImporter {
       if (!cacheFolder.mkdirs()) {
          Minions.w("Cannot create directory '" + cacheFolder.getName() + "'");
          return false;
-      }
       } else {
-      File configFile = new File(cacheFolder, "CONFIG.json");
+         File configFile = new File(cacheFolder, "CONFIG.json");
       Minions.d("Copying immutable source config from " + Paths.get(configPath) + " to " + configFile.toPath());
       Files.copy(Paths.get(configPath), configFile.toPath());
       Files.copy(Paths.get(configPath), cacheFolder.toPath().resolve("SOURCE_CONFIG.json"));
