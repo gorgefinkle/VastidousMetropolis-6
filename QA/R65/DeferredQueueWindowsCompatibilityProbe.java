@@ -49,24 +49,34 @@ public final class DeferredQueueWindowsCompatibilityProbe {
                 throw new AssertionError("File-level AccessDeniedException must never be hidden");
             }
 
+            // Exercise the real queue entry points with the Windows platform
+            // branch active; file forcing still runs, while only directory
+            // forcing is skipped.
+            String originalOs = System.getProperty("os.name");
             Path spool = root.resolve("spool");
-            try (DiskDeferredChunkQueue queue = new DiskDeferredChunkQueue(spool, null)) {
-                if (!queue.enqueue(-49, -32)) {
-                    throw new AssertionError("First enqueue unexpectedly reported a duplicate");
+            try {
+                System.setProperty("os.name", "Windows 11");
+                try (DiskDeferredChunkQueue queue = new DiskDeferredChunkQueue(spool, null)) {
+                    if (!queue.enqueue(-49, -32)) {
+                        throw new AssertionError("First enqueue unexpectedly reported a duplicate");
+                    }
+                    DiskDeferredChunkQueue.Chunk job = queue.poll(System.nanoTime());
+                    if (job == null || job.x() != -49 || job.z() != -32) {
+                        throw new AssertionError("The deferred chunk job was not returned intact");
+                    }
+                    queue.complete();
+                    if (queue.pending() != 0L || queue.hasPending()) {
+                        throw new AssertionError("Completed job remained pending");
+                    }
                 }
-                DiskDeferredChunkQueue.Chunk job = queue.poll(System.nanoTime());
-                if (job == null || job.x() != -49 || job.z() != -32) {
-                    throw new AssertionError("The deferred chunk job was not returned intact");
+                try (DiskDeferredChunkQueue recovered = new DiskDeferredChunkQueue(spool, null)) {
+                    if (recovered.pending() != 0L) {
+                        throw new AssertionError("Acknowledged job reappeared after queue recovery");
+                    }
                 }
-                queue.complete();
-                if (queue.pending() != 0L || queue.hasPending()) {
-                    throw new AssertionError("Completed job remained pending");
-                }
-            }
-            try (DiskDeferredChunkQueue recovered = new DiskDeferredChunkQueue(spool, null)) {
-                if (recovered.pending() != 0L) {
-                    throw new AssertionError("Acknowledged job reappeared after queue recovery");
-                }
+            } finally {
+                if (originalOs == null) System.clearProperty("os.name");
+                else System.setProperty("os.name", originalOs);
             }
             System.out.println("DeferredQueueWindowsCompatibilityProbe PASS: Windows skips unsupported directory fsync; Linux/file errors propagate; marker forcing and enqueue/poll/complete/recovery succeed");
         } finally {
