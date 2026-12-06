@@ -1,0 +1,102 @@
+name: R65 Java 25 build and deferred population regression
+
+on:
+  push:
+    branches:
+      - feature/r65-verified-schematic-chunk-placement
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R60/**"
+      - "QA/R64/**"
+      - "QA/R65/**"
+      - ".github/workflows/r65-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run PlotWorld source-selection audit
+        run: python3 QA/R60/check_plotworld_context_dedup.py
+
+      - name: Run R64 direct-generation audit
+        run: python3 QA/R64/check_plotworld_direct_generation.py
+
+      - name: Run R65 Windows deferred-queue audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run PlotWorld and deferred-queue runtime probes
+        run: |
+          mkdir -p target/r65-qa
+          javac --release 25 -cp target/classes -d target/r65-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r65-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r65-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r65-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r65-qa QA/R64/PlotworldTopologyProbe.java
+          java -cp target/classes:target/r65-qa ch.k42.metropolis.commands.PlotworldTopologyProbe
+          javac --release 25 -cp target/classes -d target/r65-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r65-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+
+      - name: Verify versioned JAR
+        run: |
+          test -s target/Metropolis_R65_DEV.jar
+          jar tf target/Metropolis_R65_DEV.jar | grep -q 'ch/k42/metropolis/commands/CommandMetro.class'
+          jar tf target/Metropolis_R65_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotSquaredPlotworld.class'
+          jar tf target/Metropolis_R65_DEV.jar | grep -q 'ch/k42/metropolis/generator/DiskDeferredChunkQueue.class'
+          unzip -p target/Metropolis_R65_DEV.jar plugin.yml | grep -q 'version: R65'
+
+      - name: Create one-JAR install ZIP
+        run: |
+          mkdir -p target/r65-install
+          cp target/Metropolis_R65_DEV.jar target/r65-install/
+          (cd target/r65-install && zip -q ../Metropolis_R65_DEV_Install.zip Metropolis_R65_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R65_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R65_DEV_Install.zip
+
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R65_Source/ HEAD -o target/Metropolis_R65_Source.zip
+          test -s target/Metropolis_R65_Source.zip
+          unzip -t target/Metropolis_R65_Source.zip
+
+      - name: Upload R65 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R65_DEV
+          path: target/Metropolis_R65_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R65 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R65_DEV_Install
+          path: target/Metropolis_R65_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R65 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R65_Source
+          path: target/Metropolis_R65_Source.zip
+          if-no-files-found: error
