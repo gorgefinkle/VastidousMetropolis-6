@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R65
+version: R66
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R65 Windows-safe deferred chunk population
+description: Metropolis (1927) — R66 directional municipal signage and Windows-safe deferred population
 depend: [PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
@@ -60,7 +60,7 @@ commands:
     usage: /port [type] [count] [tp] [debug]
     permission: metropolis.command
   metrosign:
-    description: Give a tagged Metropolis road or highway sign for preview and placement
+    description: Give a command-only road or highway sign placement token
     usage: /metrosign [road|highway] [player]
     permission: metropolis.command
   repopulate:
