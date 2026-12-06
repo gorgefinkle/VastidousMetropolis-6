@@ -38,7 +38,9 @@ assert "usage: /metro plotworld | /metro plotworld create [-f]" in plugin_yml
 
 # All schematic placements now get destination read-back verification.
 assert "private String firstSliceMismatch(ChunkSlice slice)" in metro
-assert "destination.getBlock(destinationPosition)" in metro
+assert "snapshot.getBlockData(" in metro
+assert "getChunkSnapshot(false, false, false)" in metro
+assert "BukkitAdapter.adapt(currentClipboard.getBlock(sourcePosition))" in metro
 assert "expected.equals(actual)" in metro
 assert "currentPlot.verifiedSlices++" in metro
 assert "currentPlot.verifiedSlices != currentSlices.size()" in metro
