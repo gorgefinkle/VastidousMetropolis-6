@@ -42,3 +42,31 @@ jobs:
           unzip -p target/Metropolis_R72_DEV.jar plugin.yml | grep -q 'version: R72'
           unzip -p target/Metropolis_R72_DEV.jar | grep -q 'default:loot_table/self'
           if unzip -p target/Metropolis_R72_DEV.jar | grep -q 'default:loot_table/basic'; then exit 1; fi
+          mkdir -p target/r72-install
+          cp target/Metropolis_R72_DEV.jar target/r72-install/
+          (cd target/r72-install && zip -q ../Metropolis_R72_DEV_Install.zip Metropolis_R72_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R72_DEV_Install.zip | grep -v '/ | wc -l)" -eq 1
+          unzip -t target/Metropolis_R72_DEV_Install.zip
+          git archive --format=zip --prefix=Metropolis_R72_Source/ HEAD -o target/Metropolis_R72_Source.zip
+          unzip -t target/Metropolis_R72_Source.zip
+
+      - name: Upload R72 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_DEV
+          path: target/Metropolis_R72_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R72 install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_DEV_Install
+          path: target/Metropolis_R72_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R72 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_Source
+          path: target/Metropolis_R72_Source.zip
+          if-no-files-found: error
