@@ -1,0 +1,566 @@
+{
+  "format_version": "1.21.11",
+  "credit": "Blockbench geometry supplied by user; dimensions and positions retained verbatim",
+  "source_group_names": {
+    "concrete_face": "yellow concrete",
+    "iron_frame": "iron block"
+  },
+  "model_bounds": {
+    "from": [
+      6,
+      0,
+      -16
+    ],
+    "to": [
+      9,
+      32,
+      32
+    ],
+    "center": [
+      7.5,
+      16,
+      8
+    ]
+  },
+  "elements": [
+    {
+      "index": 0,
+      "from": [
+        7,
+        4.1,
+        -15.45
+      ],
+      "to": [
+        8,
+        27.9,
+        -13.85
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          4.1,
+          -53.45
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 1,
+      "from": [
+        7,
+        2.1,
+        -14.45
+      ],
+      "to": [
+        8,
+        29.15,
+        -13.85
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          3.1,
+          -53.45
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 2,
+      "from": [
+        7,
+        2.1,
+        29.55
+      ],
+      "to": [
+        8,
+        29.15,
+        30.15
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          3.1,
+          -9.45
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 3,
+      "from": [
+        7,
+        1.1,
+        -13.98
+      ],
+      "to": [
+        8,
+        30.9,
+        -11.5
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          1.1,
+          -51.98
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 4,
+      "from": [
+        7,
+        1.1,
+        27.65
+      ],
+      "to": [
+        8,
+        30.9,
+        29.9
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          1.1,
+          -10.1
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 5,
+      "from": [
+        7,
+        4.1,
+        29.55
+      ],
+      "to": [
+        8,
+        27.9,
+        31.15
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          4.1,
+          -8.45
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 6,
+      "from": [
+        7,
+        1,
+        -12
+      ],
+      "to": [
+        8,
+        31,
+        28
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7,
+          1,
+          -12
+        ]
+      },
+      "material_group": "concrete_face"
+    },
+    {
+      "index": 7,
+      "from": [
+        6,
+        1,
+        27
+      ],
+      "to": [
+        9,
+        2,
+        30
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          1,
+          27
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 8,
+      "from": [
+        6,
+        3,
+        30
+      ],
+      "to": [
+        9,
+        5,
+        31
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          3,
+          30
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 9,
+      "from": [
+        6,
+        2,
+        29
+      ],
+      "to": [
+        9,
+        3,
+        31
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          1,
+          29
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 10,
+      "from": [
+        6,
+        4,
+        31
+      ],
+      "to": [
+        9,
+        28,
+        32
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          4,
+          31
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 11,
+      "from": [
+        6,
+        29,
+        29
+      ],
+      "to": [
+        9,
+        31,
+        30
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          28,
+          29
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 12,
+      "from": [
+        6,
+        27,
+        30
+      ],
+      "to": [
+        9,
+        30,
+        31
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          27,
+          30
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 13,
+      "from": [
+        6,
+        30,
+        27
+      ],
+      "to": [
+        9,
+        31,
+        29
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          30,
+          27
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 14,
+      "from": [
+        6,
+        27,
+        -15
+      ],
+      "to": [
+        9,
+        30,
+        -14
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          27,
+          -15
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 15,
+      "from": [
+        6,
+        29,
+        -14
+      ],
+      "to": [
+        9,
+        31,
+        -13
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          28,
+          -14
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 16,
+      "from": [
+        6,
+        4,
+        -16
+      ],
+      "to": [
+        9,
+        28,
+        -15
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          4,
+          -16
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 17,
+      "from": [
+        6,
+        2,
+        -15
+      ],
+      "to": [
+        9,
+        3,
+        -13
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          1,
+          -15
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 18,
+      "from": [
+        6,
+        3,
+        -15
+      ],
+      "to": [
+        9,
+        5,
+        -14
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          3,
+          -15
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 19,
+      "from": [
+        6,
+        1,
+        -14
+      ],
+      "to": [
+        9,
+        2,
+        -10.9
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          1,
+          -14
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 20,
+      "from": [
+        6,
+        30,
+        -13
+      ],
+      "to": [
+        9,
+        31,
+        -11
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          30,
+          -13
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 21,
+      "from": [
+        6,
+        31,
+        -12
+      ],
+      "to": [
+        9,
+        32,
+        28
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          31,
+          -12
+        ]
+      },
+      "material_group": "iron_frame"
+    },
+    {
+      "index": 22,
+      "from": [
+        6,
+        0,
+        -12
+      ],
+      "to": [
+        9,
+        1,
+        28
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          0,
+          -12
+        ]
+      },
+      "material_group": "iron_frame"
+    }
+  ],
+  "renderer": {
+    "unit_conversion": "Blockbench units divided by 16",
+    "axis_z": "source orientation, length along Z",
+    "axis_x": "Y rotation +90 degrees, mapped as x'=z, z'=-x",
+    "concrete_materials": {
+      "road": "minecraft:lime_concrete",
+      "highway": "minecraft:yellow_concrete"
+    },
+    "frame_material": "minecraft:iron_block"
+  }
+}
