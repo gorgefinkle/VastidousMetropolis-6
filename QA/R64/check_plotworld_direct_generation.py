@@ -93,5 +93,9 @@ must("auditSourceChunkOccupancy" in metro and "emptyDestinationChunkColumns" in 
 must("SourceOccupancyAudit" in metro,
      "the MegaMall source occupancy result must be retained through the paste step")
 
-print("PASS R64 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
-      "grass/3 dirt/200 stone, grey roads, sandstone/smooth-stone borders, raw-stone cutouts, MegaMall occupancy diagnostics")
+if revision == "R69":
+    print("PASS R69 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
+          "grass/3 dirt/200 stone, uniform concrete roads, sandstone/resin borders, cutout lifecycle, MegaMall occupancy diagnostics")
+else:
+    print("PASS R64 direct PlotWorld audit: schematic-aware merge topology, full async grid, exact slice coverage, "
+          "grass/3 dirt/200 stone, grey roads, sandstone/smooth-stone borders, raw-stone cutouts, MegaMall occupancy diagnostics")
