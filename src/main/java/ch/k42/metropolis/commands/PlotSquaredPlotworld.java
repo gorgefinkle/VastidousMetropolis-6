@@ -855,7 +855,7 @@ public final class PlotSquaredPlotworld {
             // Every constituent cell is explicitly server-owned, so players
             // cannot claim or build over the schematics and P2 controls access.
             for (SchematicPlotLayout.Slot slot : plan.slots) {
-                resolveAndReserve(slot);
+                resolveAndReserve(slot, plan.slots);
             }
             this.spawnPlot = firstFreePlot(plan.widthPlots, plan.depthPlots);
             if (this.spawnPlot == null) {
@@ -877,7 +877,8 @@ public final class PlotSquaredPlotworld {
             }
         }
 
-        private void resolveAndReserve(SchematicPlotLayout.Slot slot) throws IOException {
+        private void resolveAndReserve(SchematicPlotLayout.Slot slot,
+                                        List<SchematicPlotLayout.Slot> allSlots) throws IOException {
             int minX = slot.plotX;
             int minZ = slot.plotZ;
             int maxX = minX + slot.plotWidth - 1;
@@ -934,13 +935,34 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + " (plot=" + regionWidth + "x" + regionLength
                         + ", schematic=" + slot.request.width + "x" + slot.request.length + ").");
             }
-            // Preserve source clipboard dimensions exactly. The guillotine allocator
-            // reserves the east/south PlotSquared cell for the one shared
-            // plot-floor separator. Move any rounding remainder to the
-            // opposite (west/north) edge so it cannot widen that separator.
-            // All source dimensions and all offsets remain 16-block aligned.
-            int marginX = freeX;
-            int marginZ = freeZ;
+            // Preserve source clipboard dimensions exactly. The guillotine
+            // allocator places each reserved separator cell east/south of its
+            // asset. Keep any rounding remainder on the side away from an
+            // adjacent asset, so the shared gap stays exactly one P2 floor cell.
+            // Every offset remains a whole 16-block chunk.
+            boolean westNeighbor = false;
+            boolean eastNeighbor = false;
+            boolean northNeighbor = false;
+            boolean southNeighbor = false;
+            for (SchematicPlotLayout.Slot other : allSlots) {
+                if (other == slot) continue;
+                boolean overlapX = slot.plotX < other.plotX + other.plotWidth
+                        && slot.plotX + slot.plotWidth > other.plotX;
+                boolean overlapZ = slot.plotZ < other.plotZ + other.plotLength
+                        && slot.plotZ + slot.plotLength > other.plotZ;
+                if (overlapZ) {
+                    westNeighbor |= other.plotX + other.plotWidth + 1 == slot.plotX;
+                    eastNeighbor |= slot.plotX + slot.plotWidth + 1 == other.plotX;
+                }
+                if (overlapX) {
+                    northNeighbor |= other.plotZ + other.plotLength + 1 == slot.plotZ;
+                    southNeighbor |= slot.plotZ + slot.plotLength + 1 == other.plotZ;
+                }
+            }
+            int marginX = westNeighbor ? 0
+                    : eastNeighbor ? freeX : Math.floorDiv(freeX, 32) * 16;
+            int marginZ = northNeighbor ? 0
+                    : southNeighbor ? freeZ : Math.floorDiv(freeZ, 32) * 16;
             slot.x = regionMinX + marginX;
             slot.z = regionMinZ + marginZ;
             slot.plotMinX = regionMinX;
