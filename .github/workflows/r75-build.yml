@@ -31,7 +31,7 @@ jobs:
         run: python3 QA/R65/check_windows_deferred_queue.py
 
       - name: Run R75 PlotWorld geometry, cluster and protection audit
-        run: python3 QA/R75/check_r75_plotworld_clusters.py
+        run: python3 QA/R74/check_r74_plotworld_clusters.py
 
       - name: Compile and package
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
@@ -55,12 +55,15 @@ jobs:
           java -cp target/classes:target/r75-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
           javac --release 25 -cp target/classes -d target/r75-qa QA/R71/PlotWorldEditRulesProbe.java
           java -cp target/classes:target/r75-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
-          javac --release 25 -cp target/classes -d target/r75-qa QA/R75/PlotworldStoneDepthProbe.java
+          javac --release 25 -cp target/classes -d target/r75-qa QA/R74/PlotworldStoneDepthProbe.java
           java -cp target/classes:target/r75-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
-          javac --release 25 -cp target/classes -d target/r75-qa QA/R75/SpawnerMarkerPolicyProbe.java
+          javac --release 25 -cp target/classes -d target/r75-qa QA/R74/SpawnerMarkerPolicyProbe.java
           java -cp target/classes:target/r75-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
           javac --release 25 -cp target/classes -d target/r75-qa QA/R75/OceanBlockEntityCleanupProbe.java
           java -cp target/classes:target/r75-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r75-qa QA/R75/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r75-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+          python3 QA/R74/check_r74_runtime_safety.py
           python3 QA/R75/check_r75_runtime_safety.py
 
       - name: Verify versioned JAR, zero-road PlotSquared geometry and municipal signs
