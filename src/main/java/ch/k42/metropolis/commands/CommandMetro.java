@@ -726,7 +726,7 @@ public final class CommandMetro implements CommandExecutor {
                     + "A world border encloses the complete grid; no flat terrain continues beyond it.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("R73 direct generation: exact chunk-rounded schematic claims; contiguous 2D context clusters with tighter CONFIG-variant micro-clusters; one full gray-concrete chunk between separate assets; grass claimable plots with 3 dirt layers and up to 200 stone layers; resin-brick schematic perimeter rows with integrated cutout markers.");
+            sender.sendMessage("R74 direct generation: exact chunk-rounded schematic claims; contiguous 2D context clusters with tighter CONFIG-variant micro-clusters; one full gray-concrete chunk between separate assets; grass claimable plots with 3 dirt layers and up to 32 stone layers; resin-brick schematic perimeter rows with integrated cutout markers.");
             sender.sendMessage("PlotSquared uses 16x16 cells and zero native road width. Metropolis reserves concrete separators as server plots before the first chunk is generated; no alternating road/intersection checkerboard or post-generation cleanup pass is used.");
             sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }
@@ -784,7 +784,7 @@ public final class CommandMetro implements CommandExecutor {
                                 try {
                                     PlotSquaredPlotworld.verifyDirectGridChunk(plotArea);
                                     plotSquaredGenerationVerified = true;
-                                    String verified = "R73 direct chunk-data grid verified: one-chunk gray-concrete separator and zero-width PlotSquared road grid are present; augmented repaint is disabled.";
+                                    String verified = "R74 direct chunk-data grid verified: one-chunk gray-concrete separator and zero-width PlotSquared road grid are present; augmented repaint is disabled.";
                                     sender.sendMessage(verified);
                                     plugin.getLogger().info(verified);
                                 } catch (IOException verificationFailure) {
