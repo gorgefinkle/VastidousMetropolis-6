@@ -4,9 +4,9 @@
   "ambientocclusion": false,
   "gui_light": "front",
   "textures": {
-    "face": "minecraft:lime_concrete",
+    "face": "minecraft:block/lime_concrete",
     "frame": "minecraft:block/iron_block",
-    "particle": "minecraft:lime_concrete"
+    "particle": "minecraft:block/lime_concrete"
   },
   "elements": [
     {
