@@ -378,6 +378,7 @@ require("ContextType.OCEAN, List.of(ContextType.LOWRISE, ContextType.OCEAN)" in 
         and 'List.of(ContextType.LOWRISE), "DEEP"' in CATEGORY_PROBE,
         "mixed OCEAN+LOWRISE and depth-tier-only boat regressions must be covered")
 
+WORKFLOW = (ROOT / ".github/workflows/r71-build.yml").read_text(encoding="utf-8")
 require("PlotWorldEditRulesProbe.java" in WORKFLOW,
         "the new permission policy probe must run in CI")
 
