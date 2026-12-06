@@ -373,14 +373,17 @@ public final class CommandMetro implements CommandExecutor {
         private int currentBorderIndex;
         private final Set<String> reportedCutoutMarkerWarnings = new HashSet<>();
 
-        private final Slab cutoutMarkerSlab;
+        private final Slab cutoutStartSlab;
+        private final Slab cutoutMiddleSlab;
+        private final Slab cutoutEndSlab;
 
         private PlotworldBuild(CommandSender sender, List<SchematicSource> sources, Set<UUID> forceTeleportPlayers) {
             this.sender = sender;
             this.sources = new ArrayList<>(sources);
             this.forceTeleportPlayers = new LinkedHashSet<>(forceTeleportPlayers);
-            this.cutoutMarkerSlab = (Slab) Bukkit.createBlockData(Material.STONE_SLAB);
-            this.cutoutMarkerSlab.setType(Slab.Type.BOTTOM);
+            this.cutoutStartSlab = bottomSlab(Material.CRIMSON_SLAB);
+            this.cutoutMiddleSlab = bottomSlab(Material.BIRCH_SLAB);
+            this.cutoutEndSlab = bottomSlab(Material.WARPED_SLAB);
         }
 
         private void requestForceTeleport(Player player) {
@@ -1183,53 +1186,67 @@ public final class CommandMetro implements CommandExecutor {
             return ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
         }
 
-        /**
-         * Overlay a raw stone slab on every authored CONFIG cutout span.
-         * PlotSquared supplies sandstone unclaimed and smooth-stone claimed borders everywhere else. Ordinary
-         * cutouts map to the source NORTH/front edge; LANDMARK configs may
-         * additionally define fixed NORTH/EAST/SOUTH/WEST spans.
+                /**
+         * Put cutout colours directly onto the existing outer plot-border row:
+         * crimson at the CONFIG start, birch through the middle, warped at the
+         * CONFIG end. These replace border slabs in-place; no inset/second line
+         * is created. Ordinary NORTH/front cutouts and authored LANDMARK sides
+         * share the exact same perimeter coordinates.
          */
         private void paintCutoutIndicators(PlotEntry entry, int chunkX, int chunkZ) {
             int y = PluginConfig.getBuildHeight() + 1;
             SchematicPlotLayout.Slot slot = entry.slot;
-            Set<CutoutMarkerLayout.BlockPosition> positions = new HashSet<>();
-            addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
+            Map<CutoutMarkerLayout.BlockPosition, CutoutMarkerLayout.MarkerType> markers = new HashMap<>();
+            addCutoutIndicators(markers, CutoutMarkerLayout.Side.NORTH,
                     "cutouts", entry.config.getCutouts(), entry, slot);
-            addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
+            addCutoutIndicators(markers, CutoutMarkerLayout.Side.NORTH,
                     "cutoutN", entry.config.getCutoutN(), entry, slot);
-            addCutoutIndicators(positions, CutoutMarkerLayout.Side.EAST,
+            addCutoutIndicators(markers, CutoutMarkerLayout.Side.EAST,
                     "cutoutE", entry.config.getCutoutE(), entry, slot);
-            addCutoutIndicators(positions, CutoutMarkerLayout.Side.SOUTH,
+            addCutoutIndicators(markers, CutoutMarkerLayout.Side.SOUTH,
                     "cutoutS", entry.config.getCutoutS(), entry, slot);
-            addCutoutIndicators(positions, CutoutMarkerLayout.Side.WEST,
+            addCutoutIndicators(markers, CutoutMarkerLayout.Side.WEST,
                     "cutoutW", entry.config.getCutoutW(), entry, slot);
 
-            for (CutoutMarkerLayout.BlockPosition position : positions) {
+            for (Map.Entry<CutoutMarkerLayout.BlockPosition, CutoutMarkerLayout.MarkerType> marker : markers.entrySet()) {
+                CutoutMarkerLayout.BlockPosition position = marker.getKey();
                 if (Math.floorDiv(position.x(), 16) != chunkX
                         || Math.floorDiv(position.z(), 16) != chunkZ) continue;
-                world.getBlockAt(position.x(), y, position.z())
-                        .setBlockData(cutoutMarkerSlab, false);
+                Slab slab = switch (marker.getValue()) {
+                    case START -> cutoutStartSlab;
+                    case MIDDLE -> cutoutMiddleSlab;
+                    case END -> cutoutEndSlab;
+                };
+                world.getBlockAt(position.x(), y, position.z()).setBlockData(slab, false);
             }
         }
 
-        private void addCutoutIndicators(Set<CutoutMarkerLayout.BlockPosition> target,
-                                         CutoutMarkerLayout.Side side,
-                                         String configField,
-                                         AbstractSchematicConfig.RoadCutout[] cutouts,
-                                         PlotEntry entry,
-                                         SchematicPlotLayout.Slot slot) {
+        private static Slab bottomSlab(Material material) {
+            Slab slab = (Slab) Bukkit.createBlockData(material);
+            slab.setType(Slab.Type.BOTTOM);
+            return slab;
+        }
+
+        private void addCutoutIndicators(
+                Map<CutoutMarkerLayout.BlockPosition, CutoutMarkerLayout.MarkerType> target,
+                CutoutMarkerLayout.Side side,
+                String configField,
+                AbstractSchematicConfig.RoadCutout[] cutouts,
+                PlotEntry entry,
+                SchematicPlotLayout.Slot slot) {
             if (cutouts == null) return;
             for (AbstractSchematicConfig.RoadCutout cutout : cutouts) {
                 if (cutout == null) continue;
                 try {
-                    target.addAll(CutoutMarkerLayout.blocks(side, slot.x, slot.z,
-                            slot.width, slot.length, cutout.startPoint, cutout.length));
+                    for (CutoutMarkerLayout.Marker marker : CutoutMarkerLayout.markers(side,
+                            slot.x, slot.z, slot.width, slot.length,
+                            cutout.startPoint, cutout.length)) {
+                        target.merge(marker.position(), marker.type(), (existing, incoming) -> {
+                            if (existing == CutoutMarkerLayout.MarkerType.MIDDLE) return incoming;
+                            return existing;
+                        });
+                    }
                 } catch (IllegalArgumentException invalidVisualSpan) {
-                    // These slabs are only PlotWorld authoring indicators. A bad
-                    // indicator must not invalidate a schematic whose paste atoms
-                    // have already passed full destination read-back verification.
-                    // Never clamp or rewrite source CONFIG: report the exact source
-                    // entry and omit only this invalid visual span.
                     String warningKey = entry.stableKey + "|" + configField + "|"
                             + side + "|" + cutout.startPoint + "|" + cutout.length;
                     if (reportedCutoutMarkerWarnings.add(warningKey)) {
