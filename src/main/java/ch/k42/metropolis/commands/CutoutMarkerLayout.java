@@ -41,6 +41,31 @@ public final class CutoutMarkerLayout {
     public record BlockPosition(int x, int z) {
     }
 
+    public enum MarkerType {
+        START, MIDDLE, END
+    }
+
+    public record Marker(BlockPosition position, MarkerType type) {
+    }
+
+    /**
+     * Label the exact border blocks in CONFIG traversal order. The first block
+     * is START, the last is END, and the interior is MIDDLE. A one-block span
+     * is START so its single physical slab has one deterministic identity.
+     */
+    public static List<Marker> markers(Side side, int plotX, int plotZ,
+                                       int width, int depth, int startPoint, int length) {
+        List<BlockPosition> positions = blocks(side, plotX, plotZ,
+                width, depth, startPoint, length);
+        List<Marker> result = new ArrayList<>(positions.size());
+        for (int i = 0; i < positions.size(); i++) {
+            MarkerType type = i == 0 ? MarkerType.START
+                    : i == positions.size() - 1 ? MarkerType.END : MarkerType.MIDDLE;
+            result.add(new Marker(positions.get(i), type));
+        }
+        return List.copyOf(result);
+    }
+
     /**
      * Expand one saved CONFIG cutout span into the exact edge blocks it
      * represents in the unrotated source schematic. These are the same
