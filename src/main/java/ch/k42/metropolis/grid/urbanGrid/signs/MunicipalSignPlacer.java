@@ -365,8 +365,13 @@ public final class MunicipalSignPlacer implements Listener {
         for (int i = 0; i < 4; i++) {
             float offset = (i - 1.5f) * 0.75f;
             Location location = center.clone();
-            if (axis == MunicipalSignAxis.Axis.X) location.add(offset, 0, 0);
-            else location.add(0, 0, offset);
+            if (axis == MunicipalSignAxis.Axis.X) {
+                location.add(offset, 0, 0);
+            } else if (axis == MunicipalSignAxis.Axis.Z) {
+                location.add(0, 0, offset);
+            } else {
+                throw new IllegalStateException("Unsupported municipal sign axis: " + axis);
+            }
 
             Interaction hitbox = location.getWorld().spawn(location, Interaction.class);
             created.add(hitbox);
