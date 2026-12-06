@@ -241,7 +241,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     private Material wallMaterial(int cellX, int cellZ) {
         return topology.isReservedCell(cellX, cellZ)
-                ? Material.SMOOTH_STONE_SLAB
+                ? Material.RESIN_BRICK_SLAB
                 : Material.SANDSTONE_SLAB;
     }
 
