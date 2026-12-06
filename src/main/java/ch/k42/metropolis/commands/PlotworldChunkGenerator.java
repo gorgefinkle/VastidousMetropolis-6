@@ -32,7 +32,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
-    private static final int STONE_DEPTH = 200;
+    static final int STONE_DEPTH = 32;
     private static final Material NON_PLOT_SURFACE = Material.GRAY_CONCRETE;
 
     private final MetropolisPlugin plugin;
@@ -149,11 +149,18 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     }
 
+    /** Number of stone layers available below the three dirt layers, capped at the configured substrate depth. */
+    static int effectiveStoneDepth(int floorY, int minY) {
+        long stoneTopExclusive = (long) floorY - 3L;
+        long available = stoneTopExclusive - (long) minY;
+        return (int) Math.max(0L, Math.min((long) STONE_DEPTH, available));
+    }
+
     private void generatePlotCell(ChunkData data, int floorY, int minY, boolean ordinaryClaimable) {
         if (ordinaryClaimable) {
             int stoneTopExclusive = floorY - 3;
-            int stoneBottom = Math.max(minY, stoneTopExclusive - STONE_DEPTH);
-            int effectiveDepth = stoneTopExclusive - stoneBottom;
+            int effectiveDepth = effectiveStoneDepth(floorY, minY);
+            int stoneBottom = stoneTopExclusive - effectiveDepth;
             if (effectiveDepth > 0) {
                 data.setRegion(0, stoneBottom, 0, 16, stoneTopExclusive, 16, Material.STONE);
             }
