@@ -371,6 +371,7 @@ public final class CommandMetro implements CommandExecutor {
         private int currentSliceIndex;
         private List<Long> currentBorderChunks;
         private int currentBorderIndex;
+        private final Set<String> reportedCutoutMarkerWarnings = new HashSet<>();
 
         private final Slab cutoutMarkerSlab;
 
@@ -1193,15 +1194,15 @@ public final class CommandMetro implements CommandExecutor {
             SchematicPlotLayout.Slot slot = entry.slot;
             Set<CutoutMarkerLayout.BlockPosition> positions = new HashSet<>();
             addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
-                    entry.config.getCutouts(), slot);
+                    "cutouts", entry.config.getCutouts(), entry, slot);
             addCutoutIndicators(positions, CutoutMarkerLayout.Side.NORTH,
-                    entry.config.getCutoutN(), slot);
+                    "cutoutN", entry.config.getCutoutN(), entry, slot);
             addCutoutIndicators(positions, CutoutMarkerLayout.Side.EAST,
-                    entry.config.getCutoutE(), slot);
+                    "cutoutE", entry.config.getCutoutE(), entry, slot);
             addCutoutIndicators(positions, CutoutMarkerLayout.Side.SOUTH,
-                    entry.config.getCutoutS(), slot);
+                    "cutoutS", entry.config.getCutoutS(), entry, slot);
             addCutoutIndicators(positions, CutoutMarkerLayout.Side.WEST,
-                    entry.config.getCutoutW(), slot);
+                    "cutoutW", entry.config.getCutoutW(), entry, slot);
 
             for (CutoutMarkerLayout.BlockPosition position : positions) {
                 if (Math.floorDiv(position.x(), 16) != chunkX
@@ -1213,13 +1214,41 @@ public final class CommandMetro implements CommandExecutor {
 
         private void addCutoutIndicators(Set<CutoutMarkerLayout.BlockPosition> target,
                                          CutoutMarkerLayout.Side side,
+                                         String configField,
                                          AbstractSchematicConfig.RoadCutout[] cutouts,
+                                         PlotEntry entry,
                                          SchematicPlotLayout.Slot slot) {
             if (cutouts == null) return;
             for (AbstractSchematicConfig.RoadCutout cutout : cutouts) {
                 if (cutout == null) continue;
-                target.addAll(CutoutMarkerLayout.blocks(side, slot.x, slot.z,
-                        slot.width, slot.length, cutout.startPoint, cutout.length));
+                try {
+                    target.addAll(CutoutMarkerLayout.blocks(side, slot.x, slot.z,
+                            slot.width, slot.length, cutout.startPoint, cutout.length));
+                } catch (IllegalArgumentException invalidVisualSpan) {
+                    // These slabs are only PlotWorld authoring indicators. A bad
+                    // indicator must not invalidate a schematic whose paste atoms
+                    // have already passed full destination read-back verification.
+                    // Never clamp or rewrite source CONFIG: report the exact source
+                    // entry and omit only this invalid visual span.
+                    String warningKey = entry.stableKey + "|" + configField + "|"
+                            + side + "|" + cutout.startPoint + "|" + cutout.length;
+                    if (reportedCutoutMarkerWarnings.add(warningKey)) {
+                        int edgeLength = (side == CutoutMarkerLayout.Side.EAST
+                                || side == CutoutMarkerLayout.Side.WEST)
+                                ? entry.length : entry.width;
+                        String message = "[Metropolis] PlotWorld skipped invalid cutout marker: asset="
+                                + entry.originalFileName + ", config=" + entry.configFile.getPath()
+                                + ", field=" + configField + ", side=" + side
+                                + ", sourceSize=" + entry.width + "x" + entry.length
+                                + ", edgeLength=" + edgeLength
+                                + ", startPoint=" + cutout.startPoint
+                                + ", length=" + cutout.length
+                                + ". Schematic paste remains verified; source CONFIG was not changed. "
+                                + invalidVisualSpan.getMessage();
+                        plugin.getLogger().warning(message);
+                        sender.sendMessage(message);
+                    }
+                }
             }
         }
 

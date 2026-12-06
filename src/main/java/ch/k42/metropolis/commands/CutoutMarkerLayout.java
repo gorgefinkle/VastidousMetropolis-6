@@ -51,8 +51,12 @@ public final class CutoutMarkerLayout {
         if (side == null) throw new IllegalArgumentException("side is required");
         if (width < 1 || depth < 1) throw new IllegalArgumentException("plot dimensions must be positive");
         int edgeLength = (side == Side.EAST || side == Side.WEST) ? depth : width;
-        if (startPoint < 1 || length < 1 || startPoint + length - 1 > edgeLength) {
-            throw new IllegalArgumentException("cutout span is outside its schematic edge");
+        long lastPoint = (long) startPoint + (long) length - 1L;
+        if (startPoint < 1 || length < 1 || lastPoint > edgeLength) {
+            throw new IllegalArgumentException("Invalid cutout span: side=" + side
+                    + ", startPoint=" + startPoint + ", length=" + length
+                    + ", lastPoint=" + lastPoint + ", edgeLength=" + edgeLength
+                    + ", schematicWidth=" + width + ", schematicDepth=" + depth);
         }
         List<BlockPosition> result = new ArrayList<>(length);
         for (int i = 0; i < length; i++) {
