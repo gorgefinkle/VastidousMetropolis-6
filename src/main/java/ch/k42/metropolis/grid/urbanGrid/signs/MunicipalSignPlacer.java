@@ -76,7 +76,7 @@ public final class MunicipalSignPlacer implements Listener {
 
     private static final float TEXT_SCALE = 0.50f;
     private static final int TEXT_LINE_WIDTH = 96;
-    private static final double LABEL_FACE_OFFSET = 0.18d;
+    private static final double LABEL_FACE_OFFSET = 0.035d;
 
     private final MetropolisPlugin plugin;
     private final NamespacedKey itemOwnerKey;
