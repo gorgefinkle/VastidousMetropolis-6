@@ -47,37 +47,37 @@ blocks:
           transparent: true
           entity_renderer:
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: -0.915625,0.5,0.5
               scale: 0.1,1.4875,0.0625
               view_range: 1.0 # Blockbench element 0
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: -0.884375,0.476563,0.5
               scale: 0.0375,1.690625,0.0625
               view_range: 1.0 # Blockbench element 1
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 1.865625,0.476563,0.5
               scale: 0.0375,1.690625,0.0625
               view_range: 1.0 # Blockbench element 2
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: -0.79625,0.5,0.5
               scale: 0.155,1.8625,0.0625
               view_range: 1.0 # Blockbench element 3
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 1.798437,0.5,0.5
               scale: 0.140625,1.8625,0.0625
               view_range: 1.0 # Blockbench element 4
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 1.896875,0.5,0.5
               scale: 0.1,1.4875,0.0625
               view_range: 1.0 # Blockbench element 5
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,0.5
               scale: 2.5,1.875,0.0625
               view_range: 1.0 # Blockbench element 6
@@ -168,37 +168,37 @@ blocks:
           transparent: true
           entity_renderer:
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,-0.915625
               scale: 0.0625,1.4875,0.1
               view_range: 1.0 # Blockbench element 0
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.476563,-0.884375
               scale: 0.0625,1.690625,0.0375
               view_range: 1.0 # Blockbench element 1
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.476563,1.865625
               scale: 0.0625,1.690625,0.0375
               view_range: 1.0 # Blockbench element 2
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,-0.79625
               scale: 0.0625,1.8625,0.155
               view_range: 1.0 # Blockbench element 3
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,1.798437
               scale: 0.0625,1.8625,0.140625
               view_range: 1.0 # Blockbench element 4
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,1.896875
               scale: 0.0625,1.4875,0.1
               view_range: 1.0 # Blockbench element 5
             - type: block_display
-              block: minecraft:yellow_concrete
+              block: minecraft:lime_concrete
               translation: 0.5,0.5,0.5
               scale: 0.0625,1.875,2.5
               view_range: 1.0 # Blockbench element 6
