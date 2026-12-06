@@ -60,8 +60,9 @@ public final class SchematicPlotLayoutProbe {
                     "the planner does not create synthetic Metro reserve lots");
         }
 
-        // All underlying P2 cell rectangles are pairwise disjoint. Empty cells
-        // remain between and around those merged rectangles in the same area.
+        // All underlying P2 cell rectangles are pairwise disjoint. Where two
+        // rectangles directly adjoin, only the native P2 road lies between them;
+        // remaining unused base plots are ordinary claimable space, not per-asset padding.
         for (int i = 0; i < plan.slots.size(); i++) {
             SchematicPlotLayout.Slot left = plan.slots.get(i);
             for (int j = i + 1; j < plan.slots.size(); j++) {

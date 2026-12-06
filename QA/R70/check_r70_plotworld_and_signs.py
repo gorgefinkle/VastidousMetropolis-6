@@ -72,6 +72,9 @@ for method in ("generateEastRoadChunk", "generateSouthRoadChunk", "generateRoadI
 require("Material.RESIN_BRICK_SLAB" in GENERATOR
         and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in P2,
         "schematic plot wraps must use resin brick slabs, replacing smooth stone")
+require("reservedWall != Material.RESIN_BRICK_SLAB" in P2
+        and "SMOOTH_STONE_SLAB" not in P2,
+        "the runtime reserved-border verifier must expect resin-brick slabs, not stale smooth stone")
 require("resolveAndReserve(slot, plan.slots)" in P2
         and "westNeighbor" in P2 and "eastNeighbor" in P2
         and "northNeighbor" in P2 and "southNeighbor" in P2

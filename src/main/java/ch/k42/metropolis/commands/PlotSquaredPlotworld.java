@@ -497,7 +497,7 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + ".");
             }
             // Include the complete merged rectangle and its one-block
-            // external edge. PlotSquared may place smooth-stone wall/wrapper
+            // external edge. PlotSquared may place resin-brick wall/wrapper
             // blocks just outside the merged region, in the neighboring road
             // chunks; those must exist before the asset road cleanup/paste.
             addBlockRectangle(chunks, slot.plotMinX - 1, slot.plotMinZ - 1,
@@ -725,14 +725,14 @@ public final class PlotSquaredPlotworld {
                     + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
         }
 
-        // The outside edge of the final reserved cell is a claimed wall, so
-        // it must use smooth stone rather than the unclaimed sandstone slab.
+        // The outside edge of the final server-reserved cell uses the same
+        // resin-brick slab selected for all server-owned schematic borders.
         int lastCellX = reservedSlot.plotX + reservedSlot.plotWidth - 2;
         int reservedWallX = lastCellX * GRID_PERIOD + PLOT_BLOCKS;
         int reservedWallZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
         Material reservedWall = handle.world.getBlockAt(reservedWallX, floorY + 1, reservedWallZ).getType();
-        if (reservedWall != Material.SMOOTH_STONE_SLAB) {
-            throw new IOException("A server-reserved schematic border does not use smooth-stone slabs (found "
+        if (reservedWall != Material.RESIN_BRICK_SLAB) {
+            throw new IOException("A server-reserved schematic border does not use resin-brick slabs (found "
                     + reservedWall + ").");
         }
 
@@ -759,7 +759,7 @@ public final class PlotSquaredPlotworld {
 
     /**
      * Verify the unclaimed spawn plot uses sandstone slabs on every exposed
-     * side. Server-owned asset plots use the separate smooth-stone setting.
+     * side. Server-owned asset plots use the resin-brick setting.
      */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null
