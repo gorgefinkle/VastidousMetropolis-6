@@ -72,3 +72,6 @@ permissions:
     description: Gives access to all Metropolis commands
     children:
       metropolis.command: true
+  metropolis.plotworld.boundary.bypass:
+    description: Bypass the Metropolis PlotWorld outer-area boundary guard.
+    default: op
