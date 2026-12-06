@@ -78,6 +78,18 @@ public final class PlotSquaredPlotworld {
 
             boolean changed = false;
             for (String worldName : new ArrayList<>(worlds.getKeys(false))) {
+                // Keep the current completed workspace's PlotSquared area
+                // configuration across restarts. Removing this entry after
+                // PlotWorld creation would leave its region files on disk but
+                // silently discard the area definition needed for claims,
+                // plot ownership and teleporting back into the workspace.
+                File workspaceFolder = new File(Bukkit.getWorldContainer(), worldName);
+                if (CommandMetro.PLOTWORLD_NAME.equals(worldName)
+                        && CommandMetro.hasCompletedWorkspaceMarker(workspaceFolder)) {
+                    plugin.getLogger().info("Preserving the completed PlotWorld PlotSquared area configuration for restart.");
+                    continue;
+                }
+
                 String worldPath = "worlds." + worldName;
                 String areasPath = worldPath + ".areas";
                 var areas = config.getConfigurationSection(areasPath);
