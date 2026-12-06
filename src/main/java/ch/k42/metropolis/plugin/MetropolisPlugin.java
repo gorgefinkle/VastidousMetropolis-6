@@ -199,7 +199,15 @@ public class MetropolisPlugin extends JavaPlugin {
 
       // Match R30ea's world-load resume hook for previously persisted schematics.
       this.getServer().getPluginManager().registerEvents(new Listener() {
-         @EventHandler public void onWorldLoad(WorldLoadEvent event) {
+         @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+         public void onWorldLoad(WorldLoadEvent event) {
+            // PlotSquared installs its PARTIAL-area augmenter during world load.
+            // R64's own ChunkData generator already emits the complete merged
+            // topology, so remove the expensive clear-and-repaint populator
+            // before the first generated chunk can be populated.
+            if (ch.k42.metropolis.commands.CommandMetro.PLOTWORLD_NAME.equals(event.getWorld().getName())) {
+               ch.k42.metropolis.commands.PlotSquaredPlotworld.disableAugmentedGenerator(event.getWorld());
+            }
             DeferredSchematicMetadata.resume(MetropolisPlugin.this);
             for (MetropolisGenerator generator : generators) {
                if (generator.getWorld() == event.getWorld()) generator.resumeDeferredQueue();
