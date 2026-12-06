@@ -73,9 +73,15 @@ else:
     must("Material.GRAY_CONCRETE" in generator
          and "Material.LIGHT_GRAY_CONCRETE" in generator,
          "roads must use the historical grey-concrete stripe palette")
-must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
-     and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared,
-     "unclaimed borders must be sandstone slabs and claimed/reserved borders smooth-stone slabs")
+if revision == "R69":
+    must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
+         and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in plotsquared
+         and "Material.RESIN_BRICK_SLAB" in generator,
+         "R69 unclaimed borders must remain sandstone while schematic wraps use resin brick slabs")
+else:
+    must('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in plotsquared
+         and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in plotsquared,
+         "unclaimed borders must be sandstone slabs and claimed/reserved borders smooth-stone slabs")
 must("Material.STONE_SLAB" in plot_editor and "onClaimBorderCutoutToggle" in plot_editor,
      "raw stone slabs must be the interactive cutout marker on an owned claimed plot boundary")
 
