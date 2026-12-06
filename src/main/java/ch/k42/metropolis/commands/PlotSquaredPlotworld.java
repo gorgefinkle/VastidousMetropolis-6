@@ -934,11 +934,13 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + " (plot=" + regionWidth + "x" + regionLength
                         + ", schematic=" + slot.request.width + "x" + slot.request.length + ").");
             }
-            // Preserve source clipboard dimensions exactly. Choose the largest
-            // whole-chunk offset that fits so placement remains 16-block aligned;
-            // the reserved gap is between assets, not padding around every edge.
-            int marginX = Math.floorDiv(freeX, 32) * 16;
-            int marginZ = Math.floorDiv(freeZ, 32) * 16;
+            // Preserve source clipboard dimensions exactly. The guillotine allocator
+            // reserves the east/south PlotSquared cell for the one shared
+            // plot-floor separator. Move any rounding remainder to the
+            // opposite (west/north) edge so it cannot widen that separator.
+            // All source dimensions and all offsets remain 16-block aligned.
+            int marginX = freeX;
+            int marginZ = freeZ;
             slot.x = regionMinX + marginX;
             slot.z = regionMinZ + marginZ;
             slot.plotMinX = regionMinX;
