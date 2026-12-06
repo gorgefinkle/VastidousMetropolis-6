@@ -1,0 +1,9 @@
+templates:
+  metropolis:loot_table/municipal_sign:
+    pools:
+      - rolls: 1
+        conditions:
+          - type: survives_explosion
+        entries:
+          - type: item
+            item: ${item}
