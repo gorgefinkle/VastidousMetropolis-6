@@ -580,8 +580,13 @@ public final class PlotSquaredPlotworld {
         int reservedZ = reservedMinZ + 8;
         Material reservedFloor = handle.world.getBlockAt(reservedX, floorY, reservedZ).getType();
         Material reservedBelow = handle.world.getBlockAt(reservedX, floorY - 1, reservedZ).getType();
-        if (reservedFloor != Material.GRASS_BLOCK || !reservedBelow.isAir()) {
-            throw new IOException("A schematic-reserved chunk must have grass with no substrate below "
+        if (SchematicPlotLayout.isWaterSlot(reservedSlot.request)) {
+            if (reservedFloor != Material.WATER || reservedBelow != Material.WATER) {
+                throw new IOException("A boat schematic-reserved chunk must be water through its substrate "
+                        + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
+            }
+        } else if (reservedFloor != Material.GRASS_BLOCK || !reservedBelow.isAir()) {
+            throw new IOException("A land schematic-reserved chunk must have grass with no substrate below "
                     + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
         }
 
