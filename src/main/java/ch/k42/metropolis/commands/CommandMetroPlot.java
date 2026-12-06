@@ -803,8 +803,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             plot.cutoutScan = cutouts;
             player.sendMessage("Saved " + destination.toAbsolutePath());
             if (cutouts.hasMarkers()) {
-                player.sendMessage("Detected " + cutouts.markerPositions.size() + " "
-                        + CUTOUT_MARKER_MATERIAL + " cutout marker slabs. Marker blocks were removed from the exported .schem.");
+                player.sendMessage("Detected " + cutouts.markerPositions.size()
+                        + " START/MIDDLE/END cutout border slabs. Marker blocks were removed from the exported .schem.");
                 player.sendMessage("Updated CONFIG cutouts: " + cutouts.summary()
                         + " in " + configDestination.toAbsolutePath());
             } else {
