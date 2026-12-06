@@ -21,6 +21,7 @@ import com.sk89q.worldedit.function.operation.ForwardExtentCopy;
 import com.sk89q.worldedit.function.operation.Operations;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.Region;
+import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.util.SideEffect;
 import com.sk89q.worldedit.util.SideEffectSet;
@@ -703,6 +704,18 @@ public final class CommandMetro implements CommandExecutor {
                 loadCurrentPlotAsync(currentPlot);
                 return;
             }
+            if (currentSliceIndex == 0 && currentPlot.sourceOccupancyAudit != null
+                    && !currentPlot.sourceOccupancyAudit.reported) {
+                currentPlot.sourceOccupancyAudit.reported = true;
+                String message = "MegaMall source occupancy audit (" + currentPlot.file.getName() + "): "
+                        + currentPlot.sourceOccupancyAudit.summary;
+                sender.sendMessage(message);
+                if (!currentPlot.sourceOccupancyAudit.emptyChunkColumns.isEmpty()) {
+                    plugin.getLogger().warning(message);
+                } else {
+                    plugin.getLogger().info(message);
+                }
+            }
             if (currentSliceIndex < currentSlices.size()) {
                 pasteSlice(currentSlices.get(currentSliceIndex++));
                 processedSlices++;
@@ -784,6 +797,9 @@ public final class CommandMetro implements CommandExecutor {
                         int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
                         List<ChunkSlice> slices = buildChunkSlices(entry.slot, sourceMin,
                                 entry.width, entry.height, entry.length, bottomY);
+                        SourceOccupancyAudit occupancyAudit = isMegaMall(entry)
+                                ? auditSourceChunkOccupancy(clipboard, region, entry.slot, sourceMin)
+                                : null;
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!plugin.isEnabled()) return;
                             if (currentPlot != entry) {
@@ -797,6 +813,7 @@ public final class CommandMetro implements CommandExecutor {
                             currentSourceMin = sourceMin;
                             currentBottomY = bottomY;
                             currentSlices = slices;
+                            currentPlot.sourceOccupancyAudit = occupancyAudit;
                             currentSliceIndex = 0;
                             currentClipboardLoadPending = false;
                         });
@@ -848,7 +865,138 @@ public final class CommandMetro implements CommandExecutor {
                     }
                 }
             }
+            validateChunkSliceCoverage(slot, sourceMin, width, height, length, bottomY, slices);
             return slices;
+        }
+
+        /**
+         * Invariant: the destination partition must contain exactly one paste
+         * atom for every (16x16 chunk column, 16-high vertical band). This
+         * prevents a bounding-box off-by-one from silently leaving a complete
+         * chunk column out of a large landmark.
+         */
+        private void validateChunkSliceCoverage(SchematicPlotLayout.Slot slot, BlockVector3 sourceMin,
+                                                int width, int height, int length, int bottomY,
+                                                List<ChunkSlice> slices) throws IOException {
+            int minChunkX = Math.floorDiv(slot.x, 16);
+            int maxChunkX = Math.floorDiv(slot.x + width - 1, 16);
+            int minChunkZ = Math.floorDiv(slot.z, 16);
+            int maxChunkZ = Math.floorDiv(slot.z + length - 1, 16);
+            int columnsX = maxChunkX - minChunkX + 1;
+            int columnsZ = maxChunkZ - minChunkZ + 1;
+            int verticalLayers = (height + PASTE_ATOM_HEIGHT - 1) / PASTE_ATOM_HEIGHT;
+            long expected = (long) columnsX * columnsZ * verticalLayers;
+            if (expected != slices.size()) {
+                throw new IOException("Schematic paste slicing omitted atoms for "
+                        + slot.request.stableKey + ": expected " + expected + ", got " + slices.size());
+            }
+
+            boolean[] seen = new boolean[Math.toIntExact(expected)];
+            for (ChunkSlice slice : slices) {
+                int tileX = slice.chunkX - minChunkX;
+                int tileZ = slice.chunkZ - minChunkZ;
+                int yOffset = slice.destinationMin.y() - bottomY;
+                if (tileX < 0 || tileX >= columnsX || tileZ < 0 || tileZ >= columnsZ
+                        || yOffset < 0 || yOffset >= height || yOffset % PASTE_ATOM_HEIGHT != 0) {
+                    throw new IOException("Schematic paste atom lies outside its expected chunk/height grid for "
+                            + slot.request.stableKey + ".");
+                }
+                int layer = yOffset / PASTE_ATOM_HEIGHT;
+                int index = (tileZ * columnsX + tileX) * verticalLayers + layer;
+                if (seen[index]) {
+                    throw new IOException("Duplicate schematic paste atom for " + slot.request.stableKey
+                            + " at chunk [" + slice.chunkX + "," + slice.chunkZ + "] vertical layer " + layer + ".");
+                }
+                seen[index] = true;
+
+                int destinationMaxX = slice.destinationMin.x()
+                        + slice.sourceMax.x() - slice.sourceMin.x();
+                int destinationMaxY = slice.destinationMin.y()
+                        + slice.sourceMax.y() - slice.sourceMin.y();
+                int destinationMaxZ = slice.destinationMin.z()
+                        + slice.sourceMax.z() - slice.sourceMin.z();
+                if (slice.destinationMin.x() < (slice.chunkX << 4)
+                        || destinationMaxX > (slice.chunkX << 4) + 15
+                        || slice.destinationMin.z() < (slice.chunkZ << 4)
+                        || destinationMaxZ > (slice.chunkZ << 4) + 15
+                        || destinationMaxY >= bottomY + height) {
+                    throw new IOException("Schematic paste atom crosses its assigned chunk or schematic height bound for "
+                            + slot.request.stableKey + ".");
+                }
+            }
+            for (int index = 0; index < seen.length; index++) {
+                if (!seen[index]) {
+                    throw new IOException("Schematic paste slicing left a missing chunk-height atom for "
+                            + slot.request.stableKey + " (atom index " + index + ").");
+                }
+            }
+        }
+
+        private boolean isMegaMall(PlotEntry entry) {
+            String fileName = entry.file.getName().toLowerCase(Locale.ROOT);
+            String buildName = entry.config.getBuildName();
+            String normalizedBuildName = buildName == null ? ""
+                    : buildName.toLowerCase(Locale.ROOT).replace(" ", "");
+            return fileName.contains("megamall") || normalizedBuildName.contains("megamall");
+        }
+
+        /**
+         * Inspect the original MegaMall clipboard before pasting. Completely
+         * empty destination chunk columns are reported distinctly from chunks
+         * that contain authored blocks, so an intentional source void cannot
+         * be mistaken for a placement omission.
+         */
+        private SourceOccupancyAudit auditSourceChunkOccupancy(
+                com.sk89q.worldedit.extent.clipboard.Clipboard clipboard,
+                Region region,
+                SchematicPlotLayout.Slot slot,
+                BlockVector3 sourceMin) throws IOException {
+            long volume = (long) region.getWidth() * region.getHeight() * region.getLength();
+            if (volume > 60_000_000L) {
+                return new SourceOccupancyAudit(-1L, List.of(),
+                        "skipped: source volume " + volume + " exceeds the 60M-block audit limit");
+            }
+
+            int minChunkX = Math.floorDiv(slot.x, 16);
+            int maxChunkX = Math.floorDiv(slot.x + slot.width - 1, 16);
+            int minChunkZ = Math.floorDiv(slot.z, 16);
+            int maxChunkZ = Math.floorDiv(slot.z + slot.length - 1, 16);
+            int columnsX = maxChunkX - minChunkX + 1;
+            int columnsZ = maxChunkZ - minChunkZ + 1;
+            long[] occupiedBlocks = new long[Math.multiplyExact(columnsX, columnsZ)];
+            long nonAirBlocks = 0L;
+
+            for (BlockVector3 sourcePosition : region) {
+                BlockType type = clipboard.getBlock(sourcePosition).getBlockType();
+                String id = type.getId();
+                if ("minecraft:air".equals(id) || "minecraft:cave_air".equals(id)
+                        || "minecraft:void_air".equals(id)) {
+                    continue;
+                }
+                int destinationX = slot.x + sourcePosition.x() - sourceMin.x();
+                int destinationZ = slot.z + sourcePosition.z() - sourceMin.z();
+                int tileX = Math.floorDiv(destinationX, 16) - minChunkX;
+                int tileZ = Math.floorDiv(destinationZ, 16) - minChunkZ;
+                if (tileX < 0 || tileX >= columnsX || tileZ < 0 || tileZ >= columnsZ) {
+                    throw new IOException("MegaMall source block falls outside its calculated destination chunk grid.");
+                }
+                occupiedBlocks[tileZ * columnsX + tileX]++;
+                nonAirBlocks++;
+            }
+
+            List<String> emptyColumns = new ArrayList<>();
+            for (int tileZ = 0; tileZ < columnsZ; tileZ++) {
+                for (int tileX = 0; tileX < columnsX; tileX++) {
+                    if (occupiedBlocks[tileZ * columnsX + tileX] == 0L) {
+                        emptyColumns.add("(" + tileX + "," + tileZ + ")");
+                    }
+                }
+            }
+            String summary = "nonAirBlocks=" + nonAirBlocks
+                    + "; emptyDestinationChunkColumns=" + emptyColumns.size()
+                    + "; chunkColumns=" + columnsX + "x" + columnsZ
+                    + "; emptyTiles=" + (emptyColumns.isEmpty() ? "none" : String.join(" ", emptyColumns));
+            return new SourceOccupancyAudit(nonAirBlocks, List.copyOf(emptyColumns), summary);
         }
 
         private void pasteSlice(ChunkSlice slice) throws Exception {
@@ -1028,6 +1176,7 @@ public final class CommandMetro implements CommandExecutor {
         final int catalogueOrder;
         final String depthTier;
         SchematicPlotLayout.Slot slot;
+        SourceOccupancyAudit sourceOccupancyAudit;
 
         PlotEntry(File file, SchematicConfig config, File configFile,
                   String catalogueKey, String stableKey, String originalFileName,
@@ -1047,6 +1196,19 @@ public final class CommandMetro implements CommandExecutor {
             this.schematicType = schematicType;
             this.catalogueOrder = catalogueOrder;
             this.depthTier = depthTier;
+        }
+    }
+
+    private static final class SourceOccupancyAudit {
+        final long nonAirBlocks;
+        final List<String> emptyChunkColumns;
+        final String summary;
+        boolean reported;
+
+        SourceOccupancyAudit(long nonAirBlocks, List<String> emptyChunkColumns, String summary) {
+            this.nonAirBlocks = nonAirBlocks;
+            this.emptyChunkColumns = emptyChunkColumns;
+            this.summary = summary;
         }
     }
 
