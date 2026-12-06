@@ -358,7 +358,7 @@ public final class PlotSquaredPlotworld {
             String areaPath = "worlds." + CommandMetro.PLOTWORLD_NAME + ".areas." + areaKey;
             // These values must survive a server restart: a reloaded area with
             // PlotSquared's old nonzero road width would reinterpret every cell
-            // and invalidate the immutable R73 chunk topology.
+            // and invalidate the immutable R74 chunk topology.
             ps.getWorldConfiguration().set(areaPath + ".plot.size", PLOT_BLOCKS);
             ps.getWorldConfiguration().set(areaPath + ".road.width", ROAD_BLOCKS);
             ps.getWorldConfiguration().set(areaPath + ".road.offset.x", ROAD_OFFSET);
@@ -479,7 +479,7 @@ public final class PlotSquaredPlotworld {
         }
     }
 
-    /** Prepare the exact finite one-chunk grid from the immutable R73 topology. */
+    /** Prepare the exact finite one-chunk grid from the immutable R74 topology. */
     static List<Long> allGridChunks(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
             throw new IOException("Cannot enumerate the finite PlotSquared grid before its area is registered.");
@@ -498,7 +498,7 @@ public final class PlotSquaredPlotworld {
         return List.copyOf(chunks);
     }
 
-    /** The immutable R73 mask is persisted before world creation; never replay AugmentedUtils. */
+    /** The immutable R74 mask is persisted before world creation; never replay AugmentedUtils. */
     static void assertDirectChunk(AreaHandle handle, Chunk chunk) throws IOException {
         if (handle == null || chunk == null) {
             throw new IOException("A loaded PlotSquared area and generated chunk are required.");
@@ -525,7 +525,7 @@ public final class PlotSquaredPlotworld {
                 Material surface = handle.world.getBlockAt(localX, floorY, localZ).getType();
                 Material below = handle.world.getBlockAt(localX, floorY - 1, localZ).getType();
                 if (surface != Material.GRAY_CONCRETE || !below.isAir()) {
-                    throw new IOException("R73 one-chunk separator is not uniformly gray concrete and hollow "
+                    throw new IOException("R74 one-chunk separator is not uniformly gray concrete and hollow "
                             + "at local block [" + localX + "," + localZ + "] "
                             + "(surface=" + surface + ", below=" + below + ").");
                 }
