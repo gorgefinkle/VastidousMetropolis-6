@@ -37,4 +37,21 @@ assert "PlotWorld has not been created yet. Run /metro plotworld create first." 
 assert "COMPLETE_MARKER" in metro
 assert "usage: /metro plotworld | /metro plotworld create [-f]" in plugin_yml
 
-print("PASS R65 audit: Windows deferred queue acknowledgement, strict file error handling, and /metro plotworld teleport vs explicit create command")
+# All schematic placements now get destination read-back verification.
+assert "private String firstSliceMismatch(ChunkSlice slice)" in metro
+assert "destination.getBlock(destinationPosition)" in metro
+assert "expected.equals(actual)" in metro
+assert "currentPlot.verifiedSlices++" in metro
+assert "currentPlot.verifiedSlices != currentSlices.size()" in metro
+assert "retrying once" in metro
+assert "still differs from its source after retry" in metro
+
+# Completed workspaces retain their PlotSquared area config and can be loaded
+# from the existing folder only when completion marker and topology are present.
+plotsquared = read("src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java")
+assert "Preserving the completed PlotWorld PlotSquared area configuration" in plotsquared
+assert "hasCompletedWorkspaceMarker(workspaceFolder)" in plotsquared
+assert "Bukkit.createWorld(new WorldCreator(PLOTWORLD_NAME)" in metro
+assert "new File(plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME)" in metro
+
+print("PASS R65 audit: Windows deferred queue acknowledgement, strict file error handling, /metro plotworld teleport vs explicit create, persisted workspace loading, and per-atom destination read-back verification")
