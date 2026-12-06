@@ -61,7 +61,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     /**
      * The old R52/R55 world names remain isolated from the current topology
      * file and keep their historical substrate behavior. Only the exact
-     * current PlotWorld uses the R64 direct topology generator.
+     * current PlotWorld uses the R69 direct topology generator.
      */
     public PlotworldChunkGenerator(MetropolisPlugin plugin, boolean directTopology) {
         this.plugin = plugin;
@@ -80,9 +80,9 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             loaded = PlotworldTerrainMask.load(maskFile);
             if (loaded == null) {
                 invalid = true;
-                plugin.getLogger().severe("R64 PlotWorld topology mask is missing. Refusing to generate an unplanned plot grid.");
+                plugin.getLogger().severe("R69 PlotWorld topology mask is missing. Refusing to generate an unplanned plot grid.");
             } else {
-                plugin.getLogger().info("Loaded R64 PlotWorld topology: "
+                plugin.getLogger().info("Loaded R69 PlotWorld topology: "
                         + loaded.widthPlots() + "x" + loaded.depthPlots()
                         + " base plots; " + loaded.reservedCellCount() + " reserved cells; "
                         + loaded.eastMergeCount() + " east merges; "
@@ -90,7 +90,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             }
         } catch (Exception failure) {
             invalid = true;
-            plugin.getLogger().severe("R64 PlotWorld topology is unreadable; refusing to generate "
+            plugin.getLogger().severe("R69 PlotWorld topology is unreadable; refusing to generate "
                     + "an unplanned grid: " + failure.getMessage());
         }
         this.topology = loaded;
@@ -296,7 +296,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public List<org.bukkit.generator.BlockPopulator> getDefaultPopulators(World world) {
-        // The R64 PlotWorld must remain a direct ChunkData generator. PlotSquared's
+        // The R69 PlotWorld must remain a direct ChunkData generator. PlotSquared's
         // PARTIAL-area augmented populator is removed after area registration.
         return List.of();
     }
