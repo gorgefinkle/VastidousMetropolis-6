@@ -389,6 +389,7 @@ print("PASS R72 additional security/layout/category/border acceptance checks.")
 # actual resource root, use a valid loot template, and never force chunk
 # population while Paper is choosing the world spawn.
 WORLD_GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java").read_text(encoding="utf-8")
+BOAT_PLACER = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/ocean/OceanBoatPlacer.java").read_text(encoding="utf-8")
 require('"assets/metropolis/models/item/road_sign.json"' in CONTRIBUTION
         and '"assets/metropolis/models/item/highway_sign.json"' in CONTRIBUTION,
         "CraftEngineContribution must copy both held-item model JSON files into the installed pack")
@@ -400,3 +401,10 @@ require("default:loot_table/self" in SIGNS and "default:loot_table/basic" not in
 require("Mats.firstAirAboveIfLoaded(world, spawnX, spawnZ, world.getSeaLevel() + 1)" in WORLD_GENERATOR
         and "Mats.firstAirAbove(world, spawnX, spawnZ)" not in WORLD_GENERATOR,
         "spawn selection must not force an ungenerated chunk to populate")
+
+require("Map<FootprintKey, Boolean> footprintChecks" in BOAT_PLACER
+        and "Map<DepthCheckKey, Boolean> depthChecks" in BOAT_PLACER,
+        "ocean boat candidate variants with identical geometry must share expensive footprint/depth checks")
+require("MAX_DEPTH_CACHE_ENTRIES = 262_144" in BOAT_PLACER
+        and "this.depthCache.clear()" in BOAT_PLACER,
+        "per-tile ocean depth memoization must not grow without a bound")
