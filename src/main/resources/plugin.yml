@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R63
+version: R64
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R63 grass plots, concrete-striped roads and municipal sign preview command
+description: Metropolis (1927) — R64 schematic-aware direct PlotWorld generation, grey-concrete roads and raw-stone cutouts
 depend: [PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
