@@ -39,8 +39,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     };
 
     private static final int STONE_DEPTH = 200;
-    private static final Material ROAD_LIGHT = Material.LIGHT_GRAY_CONCRETE;
-    private static final Material ROAD_DARK = Material.GRAY_CONCRETE;
+    private static final Material NON_PLOT_SURFACE = Material.GRAY_CONCRETE;
 
     private final MetropolisPlugin plugin;
     private final PlotworldTerrainMask topology;
@@ -183,11 +182,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             return;
         }
 
-        int worldX = chunkX << 4;
-        for (int localX = 1; localX < 15; localX++) {
-            Material stripe = stripe(worldX + localX);
-            data.setRegion(localX, floorY, 0, localX + 1, floorY + 1, 16, stripe);
-        }
+        // Every non-plot surface block is one solid gray-concrete material.
+        data.setRegion(0, floorY, 0, 16, floorY + 1, 16, NON_PLOT_SURFACE);
 
         Material westWall = wallMaterial(cellX, cellZ);
         Material eastWall = wallMaterial(cellX + 1, cellZ);
@@ -203,11 +199,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             return;
         }
 
-        int worldZ = chunkZ << 4;
-        for (int localZ = 1; localZ < 15; localZ++) {
-            Material stripe = stripe(worldZ + localZ);
-            data.setRegion(0, floorY, localZ, 16, floorY + 1, localZ + 1, stripe);
-        }
+        // Every non-plot surface block is one solid gray-concrete material.
+        data.setRegion(0, floorY, 0, 16, floorY + 1, 16, NON_PLOT_SURFACE);
 
         Material northWall = wallMaterial(cellX, cellZ);
         Material southWall = wallMaterial(cellX, cellZ + 1);
@@ -223,22 +216,27 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             return;
         }
 
-        int worldX = chunkX << 4;
-        int worldZ = chunkZ << 4;
-        for (int localX = 0; localX < 16; localX += 2) {
-            for (int localZ = 0; localZ < 16; localZ += 2) {
-                Material stripe = (Math.floorMod(
-                        Math.floorDiv(worldX + localX, 2) + Math.floorDiv(worldZ + localZ, 2), 2) == 0)
-                        ? ROAD_LIGHT : ROAD_DARK;
-                data.setRegion(localX, floorY, localZ,
-                        localX + 2, floorY + 1, localZ + 2, stripe);
-            }
-        }
+        data.setRegion(0, floorY, 0, 16, floorY + 1, 16, NON_PLOT_SURFACE);
+        drawIntersectionPlotBorders(data, floorY, cellX, cellZ);
     }
 
-    private static Material stripe(int worldCoordinate) {
-        return Math.floorMod(Math.floorDiv(worldCoordinate, 2), 2) == 0
-                ? ROAD_LIGHT : ROAD_DARK;
+    /**
+     * An intersection is diagonally adjacent to four plot cells. Continue the
+     * same edge-slab border at each adjoining plot corner so borders do not
+     * disappear when a road run meets an intersection tile.
+     */
+    private void drawIntersectionPlotBorders(ChunkData data, int floorY, int cellX, int cellZ) {
+        drawCornerBorder(data, floorY, 0, 0, cellX, cellZ);
+        drawCornerBorder(data, floorY, 15, 0, cellX + 1, cellZ);
+        drawCornerBorder(data, floorY, 0, 15, cellX, cellZ + 1);
+        drawCornerBorder(data, floorY, 15, 15, cellX + 1, cellZ + 1);
+    }
+
+    private void drawCornerBorder(ChunkData data, int floorY, int localX, int localZ,
+                                  int adjacentCellX, int adjacentCellZ) {
+        if (!topology.containsCell(adjacentCellX, adjacentCellZ)) return;
+        data.setBlock(localX, floorY + 1, localZ,
+                wallMaterial(adjacentCellX, adjacentCellZ));
     }
 
     private Material wallMaterial(int cellX, int cellZ) {
