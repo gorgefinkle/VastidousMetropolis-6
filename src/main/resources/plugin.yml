@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R64
+version: R65
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R64 schematic-aware direct PlotWorld generation, grey-concrete roads and raw-stone cutouts
+description: Metropolis (1927) — R65 Windows-safe deferred chunk population
 depend: [PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
