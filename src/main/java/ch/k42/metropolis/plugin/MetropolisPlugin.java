@@ -188,7 +188,7 @@ public class MetropolisPlugin extends JavaPlugin {
       // world folders, chunks, or unrelated PlotSquared areas.
       ch.k42.metropolis.commands.PlotSquaredPlotworld.removeMetropolisAutoloadConfigurations(this);
       ch.k42.metropolis.commands.PlotSquaredPlotworld.warnAboutPlotWorldNameCollision(this);
-      ResourcePackContribution.install(this);
+      ResourcePackContribution.retire(this);
       this.municipalSignPlacer = new MunicipalSignPlacer(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
       this.buildFlagExporter = new MetropolisBuildFlagExporter(this.getDataFolder().toPath(), this.getLogger());
