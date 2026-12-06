@@ -1,0 +1,126 @@
+name: R72 PlotWorld layout, resin borders and exact municipal-sign build
+
+on:
+  push:
+    branches:
+      - feature/r72-plotworld-edit-permissions-cutout-borders
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R60/**"
+      - "QA/R64/**"
+      - "QA/R65/**"
+      - "QA/R72/**"
+      - ".github/workflows/r72-build.yml"
+
+ # Full R72 acceptance runs only against this isolated revision branch.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run PlotWorld source-selection audit
+        run: python3 QA/R60/check_plotworld_context_dedup.py
+
+      - name: Run direct-generation topology audit
+        run: python3 QA/R64/check_plotworld_direct_generation.py
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Run complete R72 acceptance audit
+        run: python3 QA/R72/check_r72_plotworld_and_signs.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run deterministic layout, topology and cutout probes
+        run: |
+          mkdir -p target/r72-qa
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r72-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r72-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R64/PlotworldTopologyProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.PlotworldTopologyProbe
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R72/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+
+      - name: Verify exact R72 JAR contents and dependencies
+        run: |
+          test -s target/Metropolis_R72_DEV.jar
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'ch/k42/metropolis/commands/CommandMetro.class'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'ch/k42/metropolis/commands/CutoutMarkerLayout.class'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          jar tf target/Metropolis_R72_DEV.jar | grep -q 'craftengine/metropolis_signs/model/blockbench_sign_geometry.json'
+          unzip -p target/Metropolis_R72_DEV.jar plugin.yml | grep -q 'version: R72'
+          unzip -p target/Metropolis_R72_DEV.jar plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf target/Metropolis_R72_DEV.jar | grep -q 'FarmAbandonedSilo'; then
+            echo "Retired abandoned missile-silo implementation leaked into the R72 JAR."
+            exit 1
+          fi
+          if jar tf target/Metropolis_R72_DEV.jar | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR install ZIP
+        run: |
+          mkdir -p target/r72-install
+          cp target/Metropolis_R72_DEV.jar target/r72-install/
+          (cd target/r72-install && zip -q ../Metropolis_R72_DEV_Install.zip Metropolis_R72_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R72_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R72_DEV_Install.zip
+
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R72_Source/ HEAD -o target/Metropolis_R72_Source.zip
+          test -s target/Metropolis_R72_Source.zip
+          unzip -t target/Metropolis_R72_Source.zip
+
+      - name: Upload R72 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_DEV
+          path: target/Metropolis_R72_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R72 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_DEV_Install
+          path: target/Metropolis_R72_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R72 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R72_Source
+          path: target/Metropolis_R72_Source.zip
+          if-no-files-found: error
