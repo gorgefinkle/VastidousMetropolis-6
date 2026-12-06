@@ -78,6 +78,7 @@ public final class CommandMetro implements CommandExecutor {
     private boolean building;
     private PlotworldBuild activePlotworldBuild;
     private final Set<UUID> pendingForceTeleportPlayers = new LinkedHashSet<>();
+    private final Map<UUID, Location> plotworldReturnLocations = new HashMap<>();
 
     public CommandMetro(MetropolisPlugin plugin) {
         this.plugin = plugin;
@@ -94,10 +95,14 @@ public final class CommandMetro implements CommandExecutor {
             return true;
         }
 
-        // The short form is deliberately the everyday return command. Creating
-        // a new finite PlotSquared world is explicit and cannot be triggered by
-        // accidentally trying to revisit a world that already exists.
+        // The short form toggles between PlotWorld and the overworld. Creating
+        // a new finite PlotSquared world remains explicit and cannot be triggered
+        // by accidentally trying to revisit a world that already exists.
         if (args.length == 1) {
+            if (sender instanceof Player player && isPlotWorld(player.getWorld())) {
+                returnPlayerToOverworld(player);
+                return true;
+            }
             if (building) {
                 if (activePlotworldBuild != null && activePlotworldBuild.gridReady
                         && activePlotworldBuild.world != null) {
@@ -169,7 +174,7 @@ public final class CommandMetro implements CommandExecutor {
         if (requireComplete && !new File(worldFolder, COMPLETE_MARKER).isFile()) {
             if (building && activePlotworldBuild != null && activePlotworldBuild.gridReady) {
                 sender.sendMessage("PlotWorld's safe spawn is ready; schematic placement is still running.");
-                player.teleport(world.getSpawnLocation());
+                teleportPlayerToPlotWorld(player, world);
             } else if (new File(worldFolder, ACTIVE_MARKER).isFile()) {
                 sender.sendMessage("PlotWorld creation is not complete yet. Use /metro plotworld create -f to request teleportation when its safe spawn is ready.");
             } else {
@@ -178,8 +183,45 @@ public final class CommandMetro implements CommandExecutor {
             return;
         }
 
-        player.teleport(world.getSpawnLocation());
+        teleportPlayerToPlotWorld(player, world);
         sender.sendMessage("Teleported to PlotWorld.");
+    }
+
+    private static boolean isPlotWorld(World world) {
+        return world != null && PLOTWORLD_NAME.equalsIgnoreCase(world.getName());
+    }
+
+    private void teleportPlayerToPlotWorld(Player player, World plotWorld) {
+        if (player == null || plotWorld == null || player.getWorld() == plotWorld) return;
+
+        UUID playerId = player.getUniqueId();
+        plotworldReturnLocations.remove(playerId);
+        World currentWorld = player.getWorld();
+        if (currentWorld.getEnvironment() == World.Environment.NORMAL) {
+            plotworldReturnLocations.put(playerId, player.getLocation().clone());
+        }
+        player.teleport(plotWorld.getSpawnLocation());
+    }
+
+    private void returnPlayerToOverworld(Player player) {
+        World overworld = Bukkit.getWorlds().stream()
+                .filter(world -> world.getEnvironment() == World.Environment.NORMAL)
+                .findFirst().orElse(null);
+        if (overworld == null) {
+            player.sendMessage("No loaded overworld was found, so you have not been teleported.");
+            return;
+        }
+
+        Location destination = plotworldReturnLocations.remove(player.getUniqueId());
+        if (destination == null || destination.getWorld() == null
+                || destination.getWorld().getEnvironment() != World.Environment.NORMAL) {
+            destination = overworld.getSpawnLocation();
+        }
+        if (player.teleport(destination)) {
+            player.sendMessage("Returned to the overworld.");
+        } else {
+            player.sendMessage("Could not teleport you to the overworld.");
+        }
     }
 
     private void requestForceTeleport(CommandSender requester) {
@@ -329,9 +371,9 @@ public final class CommandMetro implements CommandExecutor {
         // generating it here would force an unnecessary manual re-augmentation.
     }
 
-    private static void teleport(CommandSender sender, World world) {
-        if (sender instanceof Player player && player.getWorld() != world) {
-            player.teleport(world.getSpawnLocation());
+    private void teleport(CommandSender sender, World world) {
+        if (sender instanceof Player player) {
+            teleportPlayerToPlotWorld(player, world);
         }
     }
 
@@ -674,7 +716,7 @@ public final class CommandMetro implements CommandExecutor {
                     + gridTotalChunks + " finite-area chunks will be generated before schematic placement.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("R64 direct generation: grass plot floors; 3 dirt layers and up to 200 stone layers under ordinary claimable plots; grey-concrete striped roads; sandstone unclaimed borders; smooth-stone claimed/server-reserved borders; raw stone-slab cutout markers.");
+            sender.sendMessage("R70 direct generation: grass plot floors; 3 dirt layers and up to 200 stone layers under ordinary claimable plots; uniform gray-concrete roads; sandstone unclaimed borders; smooth-stone player-claimed borders; resin-brick schematic perimeters; crimson/birch/warped cutout border markers.");
             sender.sendMessage("All schematic-sized reservations and their internal merges are applied to the topology before the first chunk is generated. Paper's asynchronous chunk pipeline builds the complete grid in its final shape; no clear-and-repaint pass or later merge-road cleanup is used.");
             sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }

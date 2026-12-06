@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 POM = (ROOT / "pom.xml").read_text(encoding="utf-8")
 PLUGIN = (ROOT / "src/main/resources/plugin.yml").read_text(encoding="utf-8")
 LAYOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java").read_text(encoding="utf-8")
+COMMAND_METRO = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text(encoding="utf-8")
 GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java").read_text(encoding="utf-8")
 P2 = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java").read_text(encoding="utf-8")
 CUTOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java").read_text(encoding="utf-8")
@@ -35,6 +36,25 @@ def number(value: str) -> float:
 require("<version>R70</version>" in POM, "Maven version is not R70")
 require("<finalName>Metropolis_R70_DEV</finalName>" in POM, "JAR finalName is not R70")
 require("version: R70" in PLUGIN, "plugin.yml version is not R70")
+
+# /metro plotworld is a two-way toggle: entering stores a safe overworld
+# return point; invoking it from PlotWorld returns to that point (or overworld
+# spawn when no saved point exists), without changing explicit create/-f flows.
+require("if (sender instanceof Player player && isPlotWorld(player.getWorld()))" in COMMAND_METRO
+        and "returnPlayerToOverworld(player);" in COMMAND_METRO,
+        "the short /metro plotworld command must return players to the overworld when invoked inside PlotWorld")
+require("plotworldReturnLocations.put(playerId, player.getLocation().clone())" in COMMAND_METRO
+        and "currentWorld.getEnvironment() == World.Environment.NORMAL" in COMMAND_METRO,
+        "entering PlotWorld from the overworld must remember the player's exact return location")
+require("World.Environment.NORMAL" in COMMAND_METRO
+        and "overworld.getSpawnLocation()" in COMMAND_METRO,
+        "return fallback must target a loaded overworld, not a hard-coded world name")
+require("teleportPlayerToPlotWorld(player, world)" in COMMAND_METRO
+        and "private void teleport(CommandSender sender, World world)" in COMMAND_METRO,
+        "all normal and deferred -f teleports must use the same return-location capture path")
+require('boolean create = "create".equalsIgnoreCase(args[1])' in COMMAND_METRO
+        and 'boolean forceTeleport = args.length == 3 && "-f".equalsIgnoreCase(args[2])' in COMMAND_METRO,
+        "explicit /metro plotworld create [-f] parsing must remain unchanged")
 require("PLOT_WIDTH_BLOCKS = 16" in LAYOUT and "ROAD_WIDTH_BLOCKS = 16" in LAYOUT
         and "PLOT_PERIOD_BLOCKS = PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS" in LAYOUT,
         "the 16-block plot / 16-block road cadence changed")
