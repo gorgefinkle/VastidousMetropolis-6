@@ -829,7 +829,7 @@ public final class PlotSquaredPlotworld {
         area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
         area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete");
         area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab");
-        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
+        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
     }
 
