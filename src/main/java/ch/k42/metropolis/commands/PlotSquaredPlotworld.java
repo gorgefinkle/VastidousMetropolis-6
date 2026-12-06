@@ -664,7 +664,6 @@ public final class PlotSquaredPlotworld {
         Material adjacentRoadOrMerge = handle.world.getBlockAt(24, floorY, 8).getType();
         boolean validPlotFloor = plotFloor == Material.GRASS_BLOCK;
         boolean validRoadOrMerge = adjacentRoadOrMerge == Material.GRAY_CONCRETE
-                || adjacentRoadOrMerge == Material.LIGHT_GRAY_CONCRETE
                 || adjacentRoadOrMerge == Material.GRASS_BLOCK;
         if (!validPlotFloor || !validRoadOrMerge) {
             throw new IOException("R64 did not generate the expected grass plot and grey-concrete/merged-grass "
@@ -711,7 +710,7 @@ public final class PlotSquaredPlotworld {
         int roadZ = spawnZ;
         Material roadFloor = handle.world.getBlockAt(roadX, floorY, roadZ).getType();
         Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, roadZ).getType();
-        if ((roadFloor != Material.GRAY_CONCRETE && roadFloor != Material.LIGHT_GRAY_CONCRETE)
+        if ((roadFloor != Material.GRAY_CONCRETE)
                 || !roadBelow.isAir()) {
             throw new IOException("Ordinary PlotSquared road does not have a hollow grey-concrete surface "
                     + "(road=" + roadFloor + ", below=" + roadBelow + ").");
@@ -825,10 +824,10 @@ public final class PlotSquaredPlotworld {
         area.PLOT_BEDROCK = false;
         area.PLACE_TOP_BLOCK = true;
         area.MAIN_BLOCK = new BlockBucket("minecraft:stone");
-        // Plot interiors stay grass. Roads receive the deterministic grey
-        // stripe surface from the direct generator; their undersides stay air.
+        // Plot interiors stay grass. All non-plot roads and intersections use
+        // one solid gray-concrete surface; their undersides stay air.
         area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
-        area.ROAD_BLOCK = new BlockBucket("50%minecraft:light_gray_concrete,50%minecraft:gray_concrete");
+        area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete");
         area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab");
         area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
@@ -928,15 +927,18 @@ public final class PlotSquaredPlotworld {
             int regionWidth = region.getWidth();
             int regionLength = region.getLength();
 
-            int freeX = regionWidth - slot.request.width - 32;
-            int freeZ = regionLength - slot.request.length - 32;
+            int freeX = regionWidth - slot.request.width;
+            int freeZ = regionLength - slot.request.length;
             if (freeX < 0 || freeZ < 0) {
-                throw new IOException("PlotSquared's merged plot does not provide a full 16-block floor margin around " + slot.request.stableKey);
+                throw new IOException("PlotSquared's merged plot is too small for the exact source schematic "
+                        + slot.request.stableKey + " (plot=" + regionWidth + "x" + regionLength
+                        + ", schematic=" + slot.request.width + "x" + slot.request.length + ").");
             }
-            // Keep paste anchors chunk-aligned while distributing spare
-            // 16-block margins evenly in whole 32-block grid steps.
-            int marginX = 16 + (freeX / 32) * 16;
-            int marginZ = 16 + (freeZ / 32) * 16;
+            // Preserve source clipboard dimensions exactly. Choose the largest
+            // whole-chunk offset that fits so placement remains 16-block aligned;
+            // the reserved gap is between assets, not padding around every edge.
+            int marginX = Math.floorDiv(freeX, 32) * 16;
+            int marginZ = Math.floorDiv(freeZ, 32) * 16;
             slot.x = regionMinX + marginX;
             slot.z = regionMinZ + marginZ;
             slot.plotMinX = regionMinX;
