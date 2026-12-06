@@ -471,15 +471,10 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
-    /**
-     * Grow an unused future-build claim by whole chunks only. The claim may
-     * expand only when every other active/reserved plot still has a full
-     * 16-block street between its one-block outline and the resized claim.
-     */
+    /** Grow an unused future-build claim by exact one-chunk PlotSquared cells. */
     /**
      * Grow an empty player plot by merging adjacent native PlotSquared cells.
-     * PlotSquared owns the adjacency, road removal, persistence, and resulting
-     * merged region. Metro never paints replacement floors or borders.
+     * Each cell is one 16x16 chunk; the user chooses the exact number of chunks.
      */
     private void resize(CommandSender sender, String rawDirection, String rawChunks) {
         if (!(sender instanceof Player player)) {
@@ -497,16 +492,17 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         try {
             chunks = Integer.parseInt(rawChunks);
         } catch (NumberFormatException invalid) {
-            player.sendMessage("Enter an even whole-number chunk increase from 2 to 32.");
+            player.sendMessage("Enter a whole-number chunk increase from 1 to 32.");
             return;
         }
-        // One PlotSquared cell is 16 blocks of plot plus 16 blocks of road.
-        // Merging it consumes that road and adds a two-chunk-wide floor step.
-        if (chunks < 2 || chunks > 32 || (chunks % 2) != 0) {
-            player.sendMessage("PlotSquared expands in two-chunk steps (one 16-block plot plus its 16-block road). Use 2, 4, 6 ... 32 chunks.");
+        // R73 uses one 16x16 PlotSquared cell per physical chunk. There is no
+        // hidden road chunk inside a merged claim, so every requested chunk
+        // corresponds to exactly one added PlotSquared cell.
+        if (chunks < 1 || chunks > 32) {
+            player.sendMessage("PlotSquared expands in one-chunk steps. Use any whole number from 1 to 32.");
             return;
         }
-        int cells = chunks / 2;
+        int cells = chunks;
         String direction = rawDirection.toLowerCase(Locale.ROOT);
         if (!List.of("north", "south", "east", "west").contains(direction)) {
             player.sendMessage("Choose north, south, east, or west.");
@@ -620,7 +616,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             selected.put(player.getUniqueId(), resized);
             setWorldEditSelection(player, min, max);
             player.sendMessage("PlotSquared claim resized by " + chunks + " whole chunks (" + cells + " plot-grid cell(s)) toward " + direction + ".");
-            player.sendMessage("The road between the old plot and added cells has been removed by PlotSquared. Its native floor and border generator now handles the enlarged claim.");
+            player.sendMessage("The merged claim now spans exactly " + chunks + " additional 16x16 chunk cell(s). Concrete separator chunks remain outside the claim.");
         } catch (Exception failure) {
             player.sendMessage("Could not resize the PlotSquared claim: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared claim resize failed for " + player.getName() + ": " + failure);
@@ -653,9 +649,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
         if (!inner.hasOwner()) inner.setOwner(player.getUniqueId());
         if (!added.hasOwner()) added.setOwner(player.getUniqueId());
-        // removeRoads=true delegates the road removal to PlotSquared's own
-        // plot modification queue, not a Metropolis block repaint.
-        PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, true);
+        // R73 has no native road strip between adjacent one-chunk cells.
+        // Merge the P2 claim metadata without asking HybridGen to remove a road.
+        PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, false);
     }
 
     private static boolean hasPlacedBlocksAboveFloor(World world, BlockVector3 min, BlockVector3 max) {

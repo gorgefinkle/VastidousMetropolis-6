@@ -36,13 +36,15 @@ import org.bukkit.event.player.PlayerQuitEvent;
 /**
  * Non-operators must opt into PlotWorld editing and still pass PlotSquared's
  * owner/member/trusted check. Operators bypass plot ownership and edit mode,
- * but native 16-block roads remain protected until explicitly enabled.
+ * but explicit one-chunk concrete separators remain protected until enabled.
  */
 public final class PlotWorldEditProtection implements Listener {
     private static final String ROAD_DESTRUCTIBLE_KEY = "plotworld.road-destructible";
     private final MetropolisPlugin plugin;
     private final Set<UUID> editingPlayers = ConcurrentHashMap.newKeySet();
     private volatile boolean roadDestructible;
+    private volatile PlotworldTerrainMask topology;
+    private volatile boolean topologyLoadAttempted;
 
     public PlotWorldEditProtection(MetropolisPlugin plugin) {
         this.plugin = plugin;
@@ -53,7 +55,7 @@ public final class PlotWorldEditProtection implements Listener {
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
         WorldEdit.getInstance().getEventBus().register(this);
-        plugin.getLogger().info("[PLOTWORLD-EDIT] Non-operators require edit mode and PlotSquared owner/member/trusted access; road destructible defaults OFF.");
+        plugin.getLogger().info("[PLOTWORLD-EDIT] Non-operators require edit mode and PlotSquared owner/member/trusted access; one-chunk concrete separators are protected by default.");
     }
 
     public boolean isEditingEnabled(Player player) {
@@ -106,12 +108,42 @@ public final class PlotWorldEditProtection implements Listener {
             return false;
         }
         if (area == null || area.getRegion() == null) return false;
+        PlotworldTerrainMask currentTopology = loadTopologyIfAvailable();
+        // R73 cannot safely distinguish a server-owned schematic from a
+        // concrete separator without the persisted role mask. Fail closed
+        // rather than letting an operator accidentally bypass an unknown road.
+        if (currentTopology == null) return false;
+        if (currentTopology.isSeparatorCell(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) {
+            return PlotWorldEditRules.mayEditRoad(player.isOp(), roadDestructible);
+        }
         int floorY = PluginConfig.getBuildHeight();
         BlockVector3 sample = BlockVector3.at(x, floorY, z);
         if (!area.getRegion().contains(sample)) return player.isOp();
         PlotId id = area.getPlotManager().getPlotId(x, floorY, z);
         if (id == null) return PlotWorldEditRules.mayEditRoad(player.isOp(), roadDestructible);
         return canEditPlot(player, area.getPlotAbs(id));
+    }
+
+    private PlotworldTerrainMask loadTopologyIfAvailable() {
+        PlotworldTerrainMask current = topology;
+        if (current != null || topologyLoadAttempted) return current;
+        synchronized (this) {
+            current = topology;
+            if (current != null || topologyLoadAttempted) return current;
+            topologyLoadAttempted = true;
+            try {
+                current = PlotworldTerrainMask.load(new java.io.File(
+                        plugin.getDataFolder(), PlotworldTerrainMask.FILE_NAME));
+                topology = current;
+                if (current == null) {
+                    plugin.getLogger().severe("[PLOTWORLD-EDIT] R73 topology mask is missing; PlotWorld editing is disabled fail-closed.");
+                }
+            } catch (java.io.IOException failure) {
+                plugin.getLogger().severe("[PLOTWORLD-EDIT] Could not load the R73 topology mask; PlotWorld editing is disabled fail-closed: "
+                        + failure.getMessage());
+            }
+            return topology;
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)

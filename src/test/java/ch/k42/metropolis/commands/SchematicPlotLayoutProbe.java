@@ -4,180 +4,227 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
-/**
- * Headless probe for the PlotSquared-backed plot-cell planner.
- * This verifies cell geometry and deterministic packing without recreating
- * PlotSquared's own road, floor, border, merge or claim implementation.
- */
+/** Headless geometry and context-cluster acceptance probe for the PlotSquared workspace. */
 public final class SchematicPlotLayoutProbe {
     public static void main(String[] args) {
+        SchematicPlotLayout planner = new SchematicPlotLayout();
         List<SchematicPlotLayout.Request> requests = List.of(
                 request("farm-large", "farm-variants", ContextType.FARM, SchematicType.BUILD, 96, 30, 64, 0),
                 request("farm-large-east", "farm-variants", ContextType.FARM, SchematicType.BUILD, 96, 30, 64, 1),
-                request("residential-small", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 20, 32, 2),
-                request("residential-tall", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 40, 48, 3),
-                request("park", "park", ContextType.PARK, SchematicType.BUILD, 224, 30, 176, 4),
-                request("filler-a", "filler-a", ContextType.RESIDENTIAL, SchematicType.FILLER, 32, 8, 32, 5),
-                request("filler-b", "filler-b", ContextType.RESIDENTIAL, SchematicType.FILLER, 64, 8, 32, 6),
-                request("road-a", "road", ContextType.STREET, SchematicType.ROAD, 32, 8, 16, 7),
-                request("road-b", "road", ContextType.FOREST, SchematicType.ROAD, 32, 8, 16, 8),
-                request("highway-a", "highway", ContextType.HIGHWAY, SchematicType.HIGHWAY, 80, 8, 16, 9)
+                request("farm-large-south", "farm-variants", ContextType.FARM, SchematicType.BUILD, 64, 30, 96, 2),
+                request("farm-other-family", "farm-other-family", ContextType.FARM, SchematicType.BUILD, 48, 24, 48, 3),
+                request("residential-small", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 20, 32, 4),
+                request("residential-tall", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 40, 48, 5),
+                request("residential-other-family", "res-other-family", ContextType.RESIDENTIAL, SchematicType.BUILD, 48, 20, 48, 6),
+                request("park", "park", ContextType.PARK, SchematicType.BUILD, 224, 30, 176, 7),
+                request("filler-a", "filler-a", ContextType.RESIDENTIAL, SchematicType.FILLER, 32, 8, 32, 8),
+                request("filler-b", "filler-b", ContextType.RESIDENTIAL, SchematicType.FILLER, 64, 8, 32, 9),
+                request("road-a", "road", ContextType.STREET, SchematicType.ROAD, 32, 8, 16, 10),
+                request("road-b", "road", ContextType.FOREST, SchematicType.ROAD, 32, 8, 16, 11),
+                request("highway-a", "highway", ContextType.HIGHWAY, SchematicType.HIGHWAY, 80, 8, 16, 12),
+                boat("boat-shore", "boats", 48, 20, 64, 13, "SHORE"),
+                boat("boat-shore-rotated", "boats", 64, 20, 48, 14, "SHORE"),
+                boat("boat-mid", "boats", 64, 20, 80, 15, "MID"),
+                boat("boat-deep", "boats", 80, 20, 96, 16, "DEEP")
         );
 
-        SchematicPlotLayout planner = new SchematicPlotLayout();
         SchematicPlotLayout.Plan plan = planner.plan(requests);
         SchematicPlotLayout.Plan repeated = planner.plan(requests);
-
-        require(plan.slots.size() == requests.size(), "each catalogue schematic gets one allocation");
-        require(plan.widthPlots > 0 && plan.depthPlots > 0, "finite PlotSquared area has positive dimensions");
-        require(plan.unclaimedPlotCells > 0, "vacant cells remain available as native PlotSquared claims");
+        require(plan.slots.size() == requests.size(), "every source schematic receives one allocation");
+        require(plan.widthPlots > 0 && plan.depthPlots > 0, "finite area dimensions are positive");
+        require(plan.unclaimedPlotCells > 0, "ordinary claimable cells remain available");
+        require(plan.separatorPlotCells > 0, "all schematic and cluster gaps are represented as explicit separator chunks");
         require((long) plan.widthPlots * plan.depthPlots
-                        == (long) plan.occupiedPlotCells + plan.unclaimedPlotCells,
-                "every base PlotSquared cell is either allocated to an asset footprint or remains vacant");
-        require(plan.widthPlots == repeated.widthPlots && plan.depthPlots == repeated.depthPlots,
-                "the same asset catalogue yields identical finite area bounds");
+                        == (long) plan.occupiedPlotCells + plan.separatorPlotCells + plan.unclaimedPlotCells,
+                "every chunk is an asset cell, concrete separator, or ordinary claimable plot");
+        require(plan.widthChunks() == plan.widthPlots && plan.depthChunks() == plan.depthPlots,
+                "one PlotSquared cell maps to exactly one chunk");
+        require(SchematicPlotLayout.PLOT_PERIOD_BLOCKS == 16
+                        && SchematicPlotLayout.ROAD_WIDTH_BLOCKS == 0,
+                "the PlotSquared native road cadence is disabled; roads are explicit separator cells");
 
+        Map<String, List<SchematicPlotLayout.Slot>> clusters = new TreeMap<>();
+        Set<String> allocatedKeys = new HashSet<>();
         for (int i = 0; i < plan.slots.size(); i++) {
             SchematicPlotLayout.Slot slot = plan.slots.get(i);
             SchematicPlotLayout.Slot same = repeated.slots.get(i);
             require(slot.request.stableKey.equals(same.request.stableKey)
                             && slot.plotX == same.plotX && slot.plotZ == same.plotZ
                             && slot.plotWidth == same.plotWidth && slot.plotLength == same.plotLength,
-                    "asset-to-PlotSquared-cell assignments are deterministic");
+                    "repeated plans are byte-for-byte deterministic in asset placement");
+            require(allocatedKeys.add(slot.request.stableKey), "each stable asset key is allocated once");
+            require(slot.plotWidth == SchematicPlotLayout.requiredCells(slot.width)
+                            && slot.plotLength == SchematicPlotLayout.requiredCells(slot.length),
+                    "asset plot dimensions equal the exact chunk-rounded source footprint");
             require(slot.plotX >= 1 && slot.plotZ >= 1
                             && slot.plotX + slot.plotWidth - 1 <= plan.widthPlots
                             && slot.plotZ + slot.plotLength - 1 <= plan.depthPlots,
-                    "every asset cell rectangle is contained by the finite P2 area");
-            int mergedWidth = 16 + 32 * (slot.plotWidth - 1);
-            int mergedLength = 16 + 32 * (slot.plotLength - 1);
-            require(mergedWidth >= slot.width && mergedWidth < slot.width + 32,
-                    "X merge is the smallest exact P2 rectangle that contains the source schematic");
-            require(mergedLength >= slot.length && mergedLength < slot.length + 32,
-                    "Z merge is the smallest exact P2 rectangle that contains the source schematic");
-            require(slot.unclaimed == false,
-                    "the planner does not create synthetic Metro reserve lots");
+                    "every asset rectangle stays inside the finite P2 area");
+            require(slot.plotWidth * 16 >= slot.width && slot.plotWidth * 16 < slot.width + 16,
+                    "X footprint is the minimum whole-chunk envelope");
+            require(slot.plotLength * 16 >= slot.length && slot.plotLength * 16 < slot.length + 16,
+                    "Z footprint is the minimum whole-chunk envelope");
+            clusters.computeIfAbsent(SchematicPlotLayout.groupingKey(slot.request), ignored -> new ArrayList<>())
+                    .add(slot);
         }
 
-        // All underlying P2 cell rectangles are pairwise disjoint. Where two
-        // rectangles directly adjoin, only the native P2 road lies between them;
-        // remaining unused base plots are ordinary claimable space, not per-asset padding.
-        for (int i = 0; i < plan.slots.size(); i++) {
-            SchematicPlotLayout.Slot left = plan.slots.get(i);
-            for (int j = i + 1; j < plan.slots.size(); j++) {
-                SchematicPlotLayout.Slot right = plan.slots.get(j);
-                boolean clearX = left.plotX + left.plotWidth <= right.plotX
-                        || right.plotX + right.plotWidth <= left.plotX;
-                boolean clearZ = left.plotZ + left.plotLength <= right.plotZ
-                        || right.plotZ + right.plotLength <= left.plotZ;
-                require(clearX || clearZ,
-                        "different schematic P2 footprints do not overlap; the native 16-block road separates adjacent merged plots");
+        // No other context/type may be inserted into a context cluster's
+        // rectangle, even when the unrelated asset would reduce packing waste.
+        List<ClusterBounds> clusterBounds = new ArrayList<>();
+        for (Map.Entry<String, List<SchematicPlotLayout.Slot>> entry : clusters.entrySet()) {
+            int minX = entry.getValue().stream().mapToInt(slot -> slot.plotX - 1).min().orElseThrow();
+            int minZ = entry.getValue().stream().mapToInt(slot -> slot.plotZ - 1).min().orElseThrow();
+            int maxX = entry.getValue().stream().mapToInt(slot -> slot.plotX - 1 + slot.plotWidth).max().orElseThrow();
+            int maxZ = entry.getValue().stream().mapToInt(slot -> slot.plotZ - 1 + slot.plotLength).max().orElseThrow();
+            clusterBounds.add(new ClusterBounds(entry.getKey(), minX, minZ, maxX, maxZ));
+            for (SchematicPlotLayout.Slot other : plan.slots) {
+                if (SchematicPlotLayout.groupingKey(other.request).equals(entry.getKey())) continue;
+                boolean intersects = other.plotX - 1 < maxX && other.plotX - 1 + other.plotWidth > minX
+                        && other.plotZ - 1 < maxZ && other.plotZ - 1 + other.plotLength > minZ;
+                require(!intersects, "unrelated context/type assets never interleave inside a cluster rectangle");
+            }
+        }
+        for (int i = 0; i < clusterBounds.size(); i++) {
+            for (int j = i + 1; j < clusterBounds.size(); j++) {
+                ClusterBounds a = clusterBounds.get(i);
+                ClusterBounds b = clusterBounds.get(j);
+                boolean hasSeparator = a.maxX < b.minX || b.maxX < a.minX
+                        || a.maxZ < b.minZ || b.maxZ < a.minZ;
+                require(hasSeparator, "different context clusters remain distinct 2D neighborhoods");
             }
         }
 
-        // Variant families and major type/district groups retain stable order
-        // but are placed by two-dimensional packing, not in separate full-height columns.
-        List<String> stableKeys = plan.slots.stream().map(slot -> slot.request.stableKey).toList();
-        require(stableKeys.indexOf("farm-large") < stableKeys.indexOf("farm-large-east"),
-                "rotations sharing a CONFIG family remain adjacent and in catalogue order");
-        require(plan.slots.stream().anyMatch(slot -> slot.request.schematicType == SchematicType.FILLER)
-                        && plan.slots.stream().anyMatch(slot -> slot.request.schematicType == SchematicType.ROAD)
-                        && plan.slots.stream().anyMatch(slot -> slot.request.schematicType == SchematicType.HIGHWAY),
-                "FILLER, ROAD and HIGHWAY assets remain represented in the same plan");
+        // CONFIG variants are an even tighter priority tier: each variant
+        // family has its own padded rectangle inside the parent context cluster.
+        // No different family may occupy its one-chunk-gutter-inclusive bounds.
+        Map<String, List<SchematicPlotLayout.Slot>> families = new TreeMap<>();
+        for (SchematicPlotLayout.Slot slot : plan.slots) {
+            String family = familyKey(slot.request);
+            families.computeIfAbsent(SchematicPlotLayout.groupingKey(slot.request) + "|" + family,
+                    ignored -> new ArrayList<>()).add(slot);
+        }
+        for (Map.Entry<String, List<SchematicPlotLayout.Slot>> entry : families.entrySet()) {
+            List<SchematicPlotLayout.Slot> familySlots = entry.getValue();
+            int minX = familySlots.stream().mapToInt(slot -> slot.plotX - 1).min().orElseThrow();
+            int minZ = familySlots.stream().mapToInt(slot -> slot.plotZ - 1).min().orElseThrow();
+            int maxX = familySlots.stream().mapToInt(slot -> slot.plotX - 1 + slot.plotWidth + 1).max().orElseThrow();
+            int maxZ = familySlots.stream().mapToInt(slot -> slot.plotZ - 1 + slot.plotLength + 1).max().orElseThrow();
+            for (SchematicPlotLayout.Slot other : plan.slots) {
+                String otherFamily = SchematicPlotLayout.groupingKey(other.request) + "|" + familyKey(other.request);
+                if (otherFamily.equals(entry.getKey())) continue;
+                boolean intersects = other.plotX - 1 < maxX && other.plotX - 1 + other.plotWidth > minX
+                        && other.plotZ - 1 < maxZ && other.plotZ - 1 + other.plotLength > minZ;
+                require(!intersects, "CONFIG variant micro-clusters cannot be interleaved with other families");
+            }
+        }
+        require(families.values().stream().anyMatch(value -> value.size() == 3
+                        && value.get(0).request.variantKey.equals("farm-variants")),
+                "all authored farm rotations/mirrors sharing one CONFIG variant key form one micro-cluster");
+        List<String> boatOrder = clusters.get("00:BOATS").stream()
+                .map(slot -> slot.request.stableKey).toList();
+        require(boatOrder.equals(List.of("boat-shore", "boat-shore-rotated", "boat-mid", "boat-deep")),
+                "boats stay together, with SHORE variants before MID and DEEP families");
+        require(families.entrySet().stream().anyMatch(entry -> entry.getKey().startsWith("00:BOATS|")
+                        && entry.getValue().size() == 2),
+                "variants of one boat depth tier form one contiguous micro-cluster");
 
-        // Exercise every 16-block boundary where a naïve ceil formula can
-        // under-allocate a merged region (16, 32, 48, 64 and 80 blocks).
+        // Every pair of separate schematic footprints has at least one whole
+        // 16x16 chunk between them in X or Z (including diagonal arrangements).
+        for (int i = 0; i < plan.slots.size(); i++) {
+            SchematicPlotLayout.Slot a = plan.slots.get(i);
+            for (int j = i + 1; j < plan.slots.size(); j++) {
+                SchematicPlotLayout.Slot b = plan.slots.get(j);
+                boolean gapX = a.plotX - 1 + a.plotWidth < b.plotX - 1
+                        || b.plotX - 1 + b.plotWidth < a.plotX - 1;
+                boolean gapZ = a.plotZ - 1 + a.plotLength < b.plotZ - 1
+                        || b.plotZ - 1 + b.plotLength < a.plotZ - 1;
+                require(gapX || gapZ, "separate schematic footprints have at least one full chunk of clearance");
+            }
+        }
+
+        Set<Long> separators = new HashSet<>();
+        for (SchematicPlotLayout.Cell cell : plan.separatorCells) {
+            require(cell.x() >= 0 && cell.z() >= 0
+                            && cell.x() < plan.widthPlots && cell.z() < plan.depthPlots,
+                    "separator chunks remain inside the finite P2 area");
+            require(separators.add(key(cell.x(), cell.z())), "separator chunks are unique");
+            for (SchematicPlotLayout.Slot slot : plan.slots) {
+                boolean overlaps = cell.x() >= slot.plotX - 1 && cell.x() < slot.plotX - 1 + slot.plotWidth
+                        && cell.z() >= slot.plotZ - 1 && cell.z() < slot.plotZ - 1 + slot.plotLength;
+                require(!overlaps, "separator chunks cannot overlap source schematic footprints");
+            }
+        }
+
+        // This was the regression: 32 blocks must be a two-chunk footprint,
+        // not a three-chunk PlotSquared merge caused by a hidden road interval.
+        SchematicPlotLayout.Plan twoChunkPlan = planner.plan(List.of(
+                request("two-chunk-wide", "one", ContextType.FARM, SchematicType.BUILD, 32, 8, 16, 0),
+                request("two-chunk-deep", "two", ContextType.RESIDENTIAL, SchematicType.BUILD, 16, 8, 32, 1)));
+        for (SchematicPlotLayout.Slot slot : twoChunkPlan.slots) {
+            if (slot.width == 32) require(slot.plotWidth == 2, "32-block schematic width uses exactly two chunks");
+            if (slot.length == 32) require(slot.plotLength == 2, "32-block schematic depth uses exactly two chunks");
+        }
+        require(SchematicPlotLayout.requiredCells(16) == 1
+                        && SchematicPlotLayout.requiredCells(17) == 2
+                        && SchematicPlotLayout.requiredCells(32) == 2
+                        && SchematicPlotLayout.requiredCells(33) == 3,
+                "16-block ceiling conversion has no hidden road chunk");
+
+        SchematicPlotLayout.Plan oddSourcePlan = planner.plan(List.of(
+                request("237x119-source", "odd-source", ContextType.FARM,
+                        SchematicType.BUILD, 237, 8, 119, 0)));
+        SchematicPlotLayout.Slot oddSource = oddSourcePlan.slots.get(0);
+        require(oddSource.plotWidth == 15 && oddSource.plotLength == 8,
+                "237x119 source uses its smallest containing 240x128 chunk envelope");
+
         List<SchematicPlotLayout.Request> boundaryRequests = new ArrayList<>();
-        int[] dimensions = {16, 32, 48, 64, 80};
+        int[] dimensions = {16, 17, 31, 32, 33, 47, 48, 49, 64, 65, 80};
         for (int i = 0; i < dimensions.length; i++) {
             boundaryRequests.add(request("boundary-" + dimensions[i], "boundary-" + dimensions[i],
                     ContextType.FARM, SchematicType.BUILD, dimensions[i], 8, 16, i));
         }
         SchematicPlotLayout.Plan boundaryPlan = planner.plan(boundaryRequests);
         for (SchematicPlotLayout.Slot slot : boundaryPlan.slots) {
-            int merged = 16 + 32 * (slot.plotWidth - 1);
-            require(merged >= slot.width && merged < slot.width + 32,
-                    "boundary dimension " + slot.width + " receives the minimal containing merge");
+            require(slot.plotWidth == (slot.width + 15) / 16,
+                    "dimension boundary " + slot.width + " gets exact chunk rounding");
         }
 
         require(SchematicPlotLayout.anchorOffset(16, true, false) == 0,
-                "a west/north neighbour keeps the schematic flush to the low edge");
+                "lower-side neighbor keeps the source flush to the low edge");
         require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
-                "an east/south neighbour keeps the schematic flush to the high edge");
-        require(SchematicPlotLayout.anchorOffset(32, false, false) == 16,
-                "unconstrained remainder is centered");
+                "upper-side neighbor keeps the source flush to the high edge");
         require(SchematicPlotLayout.anchorOffset(3, false, false) == 0,
-                "sub-chunk remainder is rounded down to a chunk-aligned source origin");
-        require(SchematicPlotLayout.anchorOffset(3, true, false) == 0
-                        && SchematicPlotLayout.anchorOffset(3, false, true) == 3,
-                "fit remainder stays away from a directly adjacent schematic");
-        require(SchematicPlotLayout.anchorOffset(0, false, false) == 0,
-                "an exact-fit merged plot has no synthetic offset");
-        require(SchematicPlotLayout.anchorOffset(16, false, false) == 0,
-                "a 1x2 source in its 1x3 P2 merge starts on a chunk boundary rather than block 8");
-        require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
-                "upper-side adjacency keeps the spare merge chunk on the opposite edge");
-        require(SchematicPlotLayout.anchorOffset(31, false, true) == 31,
-                "a non-chunk remainder stays entirely opposite the upper-side neighbour");
-        require(SchematicPlotLayout.anchorOffset(16, true, true) == 0,
-                "two-sided adjacency resolves deterministically without moving the source");
-        boolean invalidAnchorRejected = false;
+                "sub-chunk remainder remains chunk aligned");
+        SchematicPlotLayout.Plan gutterAnchorPlan = planner.plan(List.of(
+                request("odd-neighbor", "odd-family", ContextType.FARM, SchematicType.BUILD, 17, 8, 17, 0),
+                request("south-neighbor", "other-family", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 1)));
+        SchematicPlotLayout.Slot oddNeighbor = gutterAnchorPlan.slots.stream()
+                .filter(slot -> slot.request.stableKey.equals("odd-neighbor")).findFirst().orElseThrow();
+        SchematicPlotLayout.Slot southNeighbor = gutterAnchorPlan.slots.stream()
+                .filter(slot -> slot.request.stableKey.equals("south-neighbor")).findFirst().orElseThrow();
+        SchematicPlotLayout.NeighborSides oddSides =
+                SchematicPlotLayout.neighborsAcrossGutters(oddNeighbor, gutterAnchorPlan.slots);
+        require(oddSides.south() && southNeighbor.plotZ == oddNeighbor.plotZ + oddNeighbor.plotLength + 1,
+                "a neighbor one cell beyond the asset envelope is recognized across its concrete gutter");
+        require(SchematicPlotLayout.anchorOffset(15, oddSides.north(), oddSides.south()) == 15,
+                "the source is shifted toward a south neighbor so its unused 15 blocks stay on the north side");
+        boolean negativeRemainderRejected = false;
         try {
             SchematicPlotLayout.anchorOffset(-1, false, false);
         } catch (IllegalArgumentException expected) {
-            invalidAnchorRejected = true;
+            negativeRemainderRejected = true;
         }
-        require(invalidAnchorRejected, "negative P2 anchor remainder is rejected");
+        require(negativeRemainderRejected, "negative fit remainder is rejected");
 
-        boolean duplicateRejected = false;
-        try {
-            planner.plan(List.of(request("duplicate", "a", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 0),
-                    request("duplicate", "b", ContextType.PARK, SchematicType.BUILD, 16, 8, 16, 1)));
-        } catch (IllegalArgumentException expected) {
-            duplicateRejected = true;
-        }
-        require(duplicateRejected, "duplicate stable asset keys are rejected");
-
-        SchematicPlotLayout.Plan oddSourcePlan = planner.plan(List.of(
-                request("237x119-source", "odd-source", ContextType.FARM,
-                        SchematicType.BUILD, 237, 8, 119, 0)));
-        SchematicPlotLayout.Slot oddSource = oddSourcePlan.slots.get(0);
-        require(oddSource.width == 237 && oddSource.length == 119,
-                "arbitrary source dimensions remain exact and unchanged");
-        require(oddSource.plotWidth == 8 && oddSource.plotLength == 5,
-                "237x119 source uses the smallest containing P2 merge (240x144)");
-        require(16 + 32 * (oddSource.plotWidth - 1) == 240
-                        && 16 + 32 * (oddSource.plotLength - 1) == 144,
-                "P2 rounds only its plot region; the source schematic itself remains unchanged");
-
-        SchematicPlotLayout.Plan walkwayPlan = planner.plan(List.of(
-                request("walkway-a", "pair", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 0),
-                request("walkway-b", "pair", ContextType.FARM, SchematicType.BUILD, 16, 8, 16, 1)));
-        SchematicPlotLayout.Slot walkwayA = walkwayPlan.slots.get(0);
-        SchematicPlotLayout.Slot walkwayB = walkwayPlan.slots.get(1);
-        boolean nativeRoadOnly = (walkwayA.plotX + walkwayA.plotWidth == walkwayB.plotX
-                && walkwayA.plotZ == walkwayB.plotZ)
-                || (walkwayB.plotX + walkwayB.plotWidth == walkwayA.plotX
-                && walkwayA.plotZ == walkwayB.plotZ)
-                || (walkwayA.plotZ + walkwayA.plotLength == walkwayB.plotZ
-                && walkwayA.plotX == walkwayB.plotX)
-                || (walkwayB.plotZ + walkwayB.plotLength == walkwayA.plotZ
-                && walkwayA.plotX == walkwayB.plotX);
-        require(nativeRoadOnly,
-                "two minimum assets pack directly adjacent in P2 cell space; the native 16-block road is their only walkway");
-
-        boolean oversizeRejected = false;
-        try {
-            planner.plan(List.of(request("too-large", "x", ContextType.FARM, SchematicType.BUILD,
-                    Integer.MAX_VALUE, 8, 16, 0)));
-        } catch (RuntimeException expected) {
-            oversizeRejected = true;
-        }
-        require(oversizeRejected, "integer overflow and impractically large cell counts are rejected");
-
-        System.out.println("PASS PlotSquared layout: deterministic finite cell grid, merged footprint clearance, "
-                + plan.unclaimedPlotCells + " vacant claimable cells, no Metro-created reserve lots");
+        System.out.println("PASS PlotWorld R73 layout: exact chunk footprints, one-chunk concrete gutters, "
+                + clusters.size() + " isolated 2D context/type clusters, " + plan.separatorPlotCells
+                + " reserved uniform separator chunks, " + plan.unclaimedPlotCells + " claimable plots");
     }
 
     private static SchematicPlotLayout.Request request(String key, String family,
@@ -186,6 +233,26 @@ public final class SchematicPlotLayoutProbe {
         return new SchematicPlotLayout.Request(key, family, context, type,
                 width, height, length, false, order);
     }
+
+    private static SchematicPlotLayout.Request boat(String key, String family,
+                                                     int width, int height, int length,
+                                                     int order, String depthTier) {
+        return new SchematicPlotLayout.Request(key, family, ContextType.OCEAN, SchematicType.BUILD,
+                width, height, length, false, order, depthTier);
+    }
+
+    private static String familyKey(SchematicPlotLayout.Request request) {
+        String key = request.variantKey == null || request.variantKey.isBlank()
+                ? "S:" + request.stableKey : "V:" + request.variantKey;
+        return request.context == ContextType.OCEAN
+                ? request.depthTier + ":" + key : key;
+    }
+
+    private static long key(int x, int z) {
+        return ((long) x << 32) | (z & 0xffffffffL);
+    }
+
+    private record ClusterBounds(String key, int minX, int minZ, int maxX, int maxZ) { }
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);

@@ -5,8 +5,6 @@ import ch.k42.metropolis.plugin.PluginConfig;
 import com.plotsquared.core.PlotSquared;
 import com.plotsquared.bukkit.generator.BukkitPlotGenerator;
 import com.plotsquared.bukkit.generator.BukkitAugmentedGenerator;
-import com.plotsquared.core.queue.QueueCoordinator;
-import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import org.bukkit.generator.ChunkGenerator;
 import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.generator.ClassicPlotWorld;
@@ -32,32 +30,29 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.Random;
 
 /**
  * The PlotSquared adapter for Metropolis's schematic workspace.
  *
- * PlotSquared owns the finite PARTIAL area, cell coordinates, floor and road
- * generation, borders, merge records and claim protection. Metro only maps
- * each source schematic onto PlotSquared plot IDs and pastes into the region
- * returned by PlotSquared.
+ * PlotSquared owns the finite PARTIAL area, 16x16 cell coordinates, merge
+ * records and claim protection. Metropolis disables PlotSquared's native road
+ * cadence and reserves complete one-chunk concrete separators itself, giving
+ * every schematic an exact chunk-rounded merged claim.
  */
 public final class PlotSquaredPlotworld {
     static final String AREA_ID = "metropolis_assets";
     static final int PLOT_BLOCKS = 16;
-    static final int ROAD_BLOCKS = 16;
-    static final int GRID_PERIOD = PLOT_BLOCKS + ROAD_BLOCKS;
-    static final int ROAD_OFFSET = -8; // P2's first plot floor begins at block 0
+    static final int ROAD_BLOCKS = 0;
+    static final int GRID_PERIOD = PLOT_BLOCKS;
+    static final int ROAD_OFFSET = 0; // each P2 cell is exactly one chunk; separators are explicit cells
 
     private PlotSquaredPlotworld() { }
 
     /**
-     * Bound the playable workspace to the complete planned PlotSquared grid,
-     * including its native outer 16-block road/wrapper chunks. Minecraft's
+     * Bound the playable workspace to the complete planned one-chunk grid.
+     * Minecraft's
      * world border is square; for a rectangular layout it is sized to the
      * longer axis and centered on the exact planned bounds. The direct
      * generator emits no terrain outside the rectangular grid, so the extra
@@ -361,6 +356,11 @@ public final class PlotSquaredPlotworld {
             String areaKey = AREA_ID + "-" + PlotId.of(1, 1) + "-"
                     + PlotId.of(plan.widthPlots, plan.depthPlots);
             String areaPath = "worlds." + CommandMetro.PLOTWORLD_NAME + ".areas." + areaKey;
+            // These values must survive a server restart: a reloaded area with
+            // PlotSquared's old nonzero road width would reinterpret every cell
+            // and invalidate the immutable R73 chunk topology.
+            ps.getWorldConfiguration().set(areaPath + ".plot.size", PLOT_BLOCKS);
+            ps.getWorldConfiguration().set(areaPath + ".road.width", ROAD_BLOCKS);
             ps.getWorldConfiguration().set(areaPath + ".road.offset.x", ROAD_OFFSET);
             ps.getWorldConfiguration().set(areaPath + ".road.offset.z", ROAD_OFFSET);
             try {
@@ -449,132 +449,37 @@ public final class PlotSquaredPlotworld {
      * Validate the chunk-aligned mask against PlotSquared's underlying plot
      * geometry before any bulk preparation or schematic paste is allowed.
      *
-     * IMPORTANT: use getPlotIdAbs(), not getPlotId(). getPlotId() deliberately
-     * maps road coordinates back to their adjacent plot when that road has
-     * already been merged. AreaHandle reserves and merges the asset footprints
-     * before this audit runs, so getPlotId() can report a valid PlotId for an
-     * internal road strip. getPlotIdAbs() checks the base grid geometry without
-     * applying merge ownership, which is exactly what the substrate mask needs.
-     *
-     * With 16-block plots, 16-block roads and -8 offset, plot interiors occupy
-     * even-numbered chunks and road intervals occupy odd-numbered chunks.
+     * getPlotIdAbs() checks PlotSquared's underlying cell grid without applying
+     * merge ownership. With ROAD_WIDTH=0, each 16x16 cell maps directly to one
+     * physical chunk; the area region's one-block wrapper is checked separately.
      */
     private static void validateTerrainMaskAlignment(AreaHandle handle,
                                                      SchematicPlotLayout.Plan plan) throws IOException {
-        Plot first = handle.area.getPlotAbs(PlotId.of(1, 1));
-        if (first == null) {
-            throw new IOException("PlotSquared cannot resolve the first plot for terrain-mask alignment checks.");
-        }
-        // The configured -8 road offset makes the first base plot occupy
-        // block coordinates 0..15 on both axes. Use its known interior center;
-        // the center of a merged asset rectangle could itself be an old road
-        // strip and would be an invalid sample after the merges are installed.
-        int sampleX = 8;
-        int sampleZ = 8;
         int sampleY = handle.area instanceof ClassicPlotWorld classic
                 ? classic.PLOT_HEIGHT : PluginConfig.getBuildHeight();
-        if (!PlotId.of(1, 1).equals(handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, sampleZ))) {
-            throw new IOException("PlotSquared's first plot does not begin at the expected block-aligned origin (8,8).");
-        }
-
         for (int plotX = 1; plotX <= plan.widthPlots; plotX++) {
-            int expectedChunkX = (plotX - 1) * 2;
-            int plotBlockX = expectedChunkX * 16 + 8;
-            PlotId actualPlot = handle.area.getPlotManager().getPlotIdAbs(plotBlockX, sampleY, sampleZ);
-            if (!PlotId.of(plotX, 1).equals(actualPlot)) {
-                throw new IOException("PlotSquared's actual X plot geometry disagrees with the PlotWorld substrate mask "
-                        + "at plot column " + plotX + " (expected " + PlotId.of(plotX, 1)
-                        + ", got " + actualPlot + ").");
-            }
-            PlotId roadId = handle.area.getPlotManager().getPlotIdAbs(plotBlockX + 16, sampleY, sampleZ);
-            if (roadId != null) {
-                throw new IOException("PlotSquared's X road interval is not aligned with the PlotWorld substrate mask "
-                        + "between plot columns " + plotX + " and " + (plotX + 1) + ".");
+            for (int plotZ = 1; plotZ <= plan.depthPlots; plotZ++) {
+                int chunkX = plotX - 1;
+                int chunkZ = plotZ - 1;
+                int blockX = chunkX * 16 + 8;
+                int blockZ = chunkZ * 16 + 8;
+                PlotId actual = handle.area.getPlotManager().getPlotIdAbs(blockX, sampleY, blockZ);
+                if (!PlotId.of(plotX, plotZ).equals(actual)) {
+                    throw new IOException("PlotSquared's one-chunk cell geometry disagrees with the PlotWorld mask "
+                            + "at chunk [" + chunkX + "," + chunkZ + "] (expected "
+                            + PlotId.of(plotX, plotZ) + ", got " + actual + ").");
+                }
             }
         }
-
-        for (int plotZ = 1; plotZ <= plan.depthPlots; plotZ++) {
-            int expectedChunkZ = (plotZ - 1) * 2;
-            int plotBlockZ = expectedChunkZ * 16 + 8;
-            PlotId actualPlot = handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, plotBlockZ);
-            if (!PlotId.of(1, plotZ).equals(actualPlot)) {
-                throw new IOException("PlotSquared's actual Z plot geometry disagrees with the PlotWorld substrate mask "
-                        + "at plot row " + plotZ + " (expected " + PlotId.of(1, plotZ)
-                        + ", got " + actualPlot + ").");
-            }
-            PlotId roadId = handle.area.getPlotManager().getPlotIdAbs(sampleX, sampleY, plotBlockZ + 16);
-            if (roadId != null) {
-                throw new IOException("PlotSquared's Z road interval is not aligned with the PlotWorld substrate mask "
-                        + "between plot rows " + plotZ + " and " + (plotZ + 1) + ".");
-            }
+        CuboidRegion areaBounds = handle.area.getRegion();
+        if (areaBounds.getMinimumPoint().x() != -1 || areaBounds.getMinimumPoint().z() != -1
+                || areaBounds.getMaximumPoint().x() != plan.widthPlots * 16
+                || areaBounds.getMaximumPoint().z() != plan.depthPlots * 16) {
+            throw new IOException("PlotSquared's zero-road region wrapper does not match the exact one-chunk grid.");
         }
     }
 
-    /**
-     * Only chunks needed to construct the schematic workspace are forced
-     * during the initial build: each merged asset footprint and the outer
-     * border within the native P2 walkway, the safe-spawn plot, the
-     * central PlotSquared generator verification, and four outer-wrapper
-     * verification points. Other finite-area chunks remain normal,
-     * claimable PlotSquared chunks and generate on demand.
-     */
-    static List<Long> requiredPreparationChunks(AreaHandle handle,
-                                                List<SchematicPlotLayout.Slot> slots) throws IOException {
-        if (handle == null || handle.area == null || slots == null || slots.isEmpty()) {
-            throw new IOException("Cannot prepare PlotSquared chunks without a registered area and asset slots.");
-        }
-        TreeSet<Long> chunks = new TreeSet<>(
-                Comparator.comparingInt((Long key) -> (int) (key >> 32))
-                        .thenComparingInt(key -> (int) (long) key));
-
-        for (SchematicPlotLayout.Slot slot : slots) {
-            if (slot.plotWidthBlocks < 1 || slot.plotLengthBlocks < 1) {
-                throw new IOException("PlotSquared returned an empty merged footprint for "
-                        + slot.request.stableKey + ".");
-            }
-            // Include the complete merged rectangle and its one-block
-            // external edge. Metropolis paints resin-brick slabs on the
-            // server-reserved schematic perimeter in adjacent road chunks.
-            addBlockRectangle(chunks, slot.plotMinX - 1, slot.plotMinZ - 1,
-                    Math.addExact(slot.plotWidthBlocks, 2),
-                    Math.addExact(slot.plotLengthBlocks, 2));
-            // Cutout indicators sit on the actual outer plot-border row;
-            // ensure that border and the source paste perimeter are covered.
-            addBlockRectangle(chunks, slot.x - 1, slot.z - 1,
-                    slot.width + 2, slot.length + 2);
-        }
-
-        if (handle.spawnPlot.getRegions().size() != 1) {
-            throw new IOException("PlotSquared's safe-spawn plot does not resolve to one rectangular region.");
-        }
-        addRegionChunks(chunks, handle.spawnPlot.getRegions().iterator().next());
-
-        // verifyAugmentedChunk inspects the first plot and its east boundary.
-        addChunk(chunks, 0, 0);
-        addChunk(chunks, 1, 0);
-
-        // verifyOuterBoundaryWrappers checks one point on each face. Generate
-        // those four support chunks now; every other perimeter chunk remains
-        // lazily generated by PlotSquared when it is first visited.
-        com.plotsquared.core.location.Location bottom =
-                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMin());
-        com.plotsquared.core.location.Location top =
-                handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
-        int middleX = (bottom.getX() + top.getX()) / 2;
-        int middleZ = (bottom.getZ() + top.getZ()) / 2;
-        addBlockChunk(chunks, bottom.getX() - 1, middleZ);
-        addBlockChunk(chunks, top.getX() + 1, middleZ);
-        addBlockChunk(chunks, middleX, bottom.getZ() - 1);
-        addBlockChunk(chunks, middleX, top.getZ() + 1);
-
-        return List.copyOf(chunks);
-    }
-
-    /**
-     * Prepare the complete finite PlotSquared grid in its final schematic-aware
-     * topology. Since the direct chunk generator is cheap and merge-aware,
-     * empty plots and every reserved footprint share one coherent initial map.
-     */
+    /** Prepare the exact finite one-chunk grid from the immutable R73 topology. */
     static List<Long> allGridChunks(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
             throw new IOException("Cannot enumerate the finite PlotSquared grid before its area is registered.");
@@ -593,86 +498,7 @@ public final class PlotSquaredPlotworld {
         return List.copyOf(chunks);
     }
 
-    private static void addRegionChunks(Set<Long> chunks, CuboidRegion region) {
-        int minX = region.getMinimumPoint().x();
-        int maxX = region.getMaximumPoint().x();
-        int minZ = region.getMinimumPoint().z();
-        int maxZ = region.getMaximumPoint().z();
-        addBlockRectangle(chunks, minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
-    }
-
-    private static void addBlockRectangle(Set<Long> chunks, int minX, int minZ,
-                                          int width, int length) {
-        if (width < 1 || length < 1) return;
-        int maxX = Math.addExact(minX, width - 1);
-        int maxZ = Math.addExact(minZ, length - 1);
-        for (int chunkX = Math.floorDiv(minX, 16); chunkX <= Math.floorDiv(maxX, 16); chunkX++) {
-            for (int chunkZ = Math.floorDiv(minZ, 16); chunkZ <= Math.floorDiv(maxZ, 16); chunkZ++) {
-                addChunk(chunks, chunkX, chunkZ);
-            }
-        }
-    }
-
-    private static void addBlockChunk(Set<Long> chunks, int blockX, int blockZ) {
-        addChunk(chunks, Math.floorDiv(blockX, 16), Math.floorDiv(blockZ, 16));
-    }
-
-    private static void addChunk(Set<Long> chunks, int chunkX, int chunkZ) {
-        chunks.add(((long) chunkX << 32) | (chunkZ & 0xffffffffL));
-    }
-
-    /**
-     * Remove the physical road strips inside one rectangular asset claim.
-     * PlotSquared's 7.6.1 HybridGen draws its grid from coordinates; persistent
-     * merge flags protect the connected claim but do not themselves erase the
-     * already-generated roads. Queue the same native P2 road-removal operations
-     * used by /plot merge, including each internal southeast junction.
-     */
-    static void removeInternalRoads(AreaHandle handle, SchematicPlotLayout.Slot slot) throws IOException {
-        if (handle == null || slot == null) {
-            throw new IOException("Missing PlotSquared area or schematic slot for merged-road removal.");
-        }
-        int minX = slot.plotX;
-        int minZ = slot.plotZ;
-        int maxX = minX + slot.plotWidth - 1;
-        int maxZ = minZ + slot.plotLength - 1;
-        QueueCoordinator queue = PlotSquared.platform().globalBlockQueue()
-                .getNewQueue(BukkitAdapter.adapt(handle.world));
-        queue.setForceSync(true);
-        int operations = 0;
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                Plot cell = handle.area.getPlotAbs(PlotId.of(x, z));
-                if (cell == null) {
-                    throw new IOException("PlotSquared lost reserved asset cell " + x + ";" + z
-                            + " before its internal roads could be removed.");
-                }
-                if (x < maxX) {
-                    cell.getPlotModificationManager().removeRoadEast(queue);
-                    operations++;
-                }
-                if (z < maxZ) {
-                    cell.getPlotModificationManager().removeRoadSouth(queue);
-                    operations++;
-                }
-                if (x < maxX && z < maxZ) {
-                    cell.getPlotModificationManager().removeRoadSouthEast(queue);
-                    operations++;
-                }
-            }
-        }
-        if (operations > 0 && !queue.enqueue()) {
-            throw new IOException("PlotSquared could not apply the internal road-removal queue for "
-                    + slot.request.stableKey + ".");
-        }
-    }
-
-    /**
-     * Chunks generated before PlotSquared's area-load event already contain
-     * the final R64 topology because the immutable mask is persisted before
-     * world creation. Never replay AugmentedUtils against them.
-     */
+    /** The immutable R73 mask is persisted before world creation; never replay AugmentedUtils. */
     static void assertDirectChunk(AreaHandle handle, Chunk chunk) throws IOException {
         if (handle == null || chunk == null) {
             throw new IOException("A loaded PlotSquared area and generated chunk are required.");
@@ -680,11 +506,7 @@ public final class PlotSquaredPlotworld {
         verifyAugmentedGeneratorDisabled(handle.world);
     }
 
-    /**
-     * Verify the direct generator has already produced the final grid in the
-     * first plot and adjacent road chunk. The road may be grass when it is an
-     * internal edge of the first asset, so both final states are accepted.
-     */
+    /** Verify an entire non-plot chunk is one uniform concrete pad with a hollow underside. */
     static void verifyDirectGridChunk(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
             throw new IOException("PlotSquared area is unavailable during direct-grid verification.");
@@ -694,25 +516,24 @@ public final class PlotSquaredPlotworld {
         }
         verifyAugmentedGeneratorDisabled(handle.world);
 
+        // The outer one-chunk margin is deliberately a concrete separator.
+        // Unlike the old alternating P2 road/intersection geometry, every
+        // non-plot chunk has the same 16x16 gray-concrete surface.
         int floorY = classic.PLOT_HEIGHT;
-        Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
-        Material adjacentRoadOrMerge = handle.world.getBlockAt(24, floorY, 8).getType();
-        boolean validPlotFloor = plotFloor == Material.GRASS_BLOCK;
-        boolean validRoadOrMerge = adjacentRoadOrMerge == Material.GRAY_CONCRETE
-                || adjacentRoadOrMerge == Material.GRASS_BLOCK;
-        if (!validPlotFloor || !validRoadOrMerge) {
-            throw new IOException("R64 did not generate the expected grass plot and grey-concrete/merged-grass "
-                    + "surface directly in chunk data (plot=" + plotFloor + ", adjacent=" + adjacentRoadOrMerge + ").");
+        for (int localX = 0; localX < 16; localX++) {
+            for (int localZ = 0; localZ < 16; localZ++) {
+                Material surface = handle.world.getBlockAt(localX, floorY, localZ).getType();
+                Material below = handle.world.getBlockAt(localX, floorY - 1, localZ).getType();
+                if (surface != Material.GRAY_CONCRETE || !below.isAir()) {
+                    throw new IOException("R73 one-chunk separator is not uniformly gray concrete and hollow "
+                            + "at local block [" + localX + "," + localZ + "] "
+                            + "(surface=" + surface + ", below=" + below + ").");
+                }
+            }
         }
     }
 
-
-    /**
-     * Verify the complete R64 surface/substrate contract before any schematic
-     * paste: grass plots; exactly three dirt layers; up to 200 stone layers
-     * clipped only by the dimension's minimum build height; hollow roads and
-     * server-reserved asset cells; per-asset internal joins already grass.
-     */
+    /** Verify grass claimable plots, the expected substrate, and an exact asset-sized PlotSquared merge. */
     static void verifySelectiveSubstrate(AreaHandle handle,
                                          SchematicPlotLayout.Slot reservedSlot) throws IOException {
         if (handle == null || reservedSlot == null
@@ -724,8 +545,12 @@ public final class PlotSquaredPlotworld {
             throw new IOException("The ordinary verification plot is not one rectangular region.");
         }
         CuboidRegion spawnRegion = handle.spawnPlot.getRegions().iterator().next();
-        int spawnX = spawnRegion.getMinimumPoint().x() + spawnRegion.getWidth() / 2;
-        int spawnZ = spawnRegion.getMinimumPoint().z() + spawnRegion.getLength() / 2;
+        if (spawnRegion.getWidth() != 16 || spawnRegion.getLength() != 16) {
+            throw new IOException("A claimable PlotSquared cell is not exactly one 16x16 chunk ("
+                    + spawnRegion.getWidth() + "x" + spawnRegion.getLength() + ").");
+        }
+        int spawnX = spawnRegion.getMinimumPoint().x() + 8;
+        int spawnZ = spawnRegion.getMinimumPoint().z() + 8;
 
         Material spawnFloor = handle.world.getBlockAt(spawnX, floorY, spawnZ).getType();
         for (int depth = 1; depth <= 3; depth++) {
@@ -741,88 +566,73 @@ public final class PlotSquaredPlotworld {
                     + "(floor=" + spawnFloor + ", deeper=" + spawnStone + ").");
         }
 
-        int roadX = spawnRegion.getMaximumPoint().x() + 1 + (ROAD_BLOCKS / 2);
-        int roadZ = spawnZ;
-        Material roadFloor = handle.world.getBlockAt(roadX, floorY, roadZ).getType();
-        Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, roadZ).getType();
-        if ((roadFloor != Material.GRAY_CONCRETE)
-                || !roadBelow.isAir()) {
-            throw new IOException("Ordinary PlotSquared road does not have a hollow grey-concrete surface "
-                    + "(road=" + roadFloor + ", below=" + roadBelow + ").");
+        int reservedMinX = (reservedSlot.plotX - 1) * PLOT_BLOCKS;
+        int reservedMinZ = (reservedSlot.plotZ - 1) * PLOT_BLOCKS;
+        int expectedWidth = reservedSlot.plotWidth * PLOT_BLOCKS;
+        int expectedLength = reservedSlot.plotLength * PLOT_BLOCKS;
+        if (reservedSlot.plotWidthBlocks != expectedWidth || reservedSlot.plotLengthBlocks != expectedLength
+                || reservedSlot.plotMinX != reservedMinX || reservedSlot.plotMinZ != reservedMinZ) {
+            throw new IOException("PlotSquared's merged asset rectangle does not equal its exact chunk-rounded "
+                    + "schematic footprint (expected=" + expectedWidth + "x" + expectedLength
+                    + ", actual=" + reservedSlot.plotWidthBlocks + "x" + reservedSlot.plotLengthBlocks + ").");
         }
-
-        int reservedX = (reservedSlot.plotX - 1) * GRID_PERIOD + 8;
-        int reservedZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
+        int reservedX = reservedMinX + 8;
+        int reservedZ = reservedMinZ + 8;
         Material reservedFloor = handle.world.getBlockAt(reservedX, floorY, reservedZ).getType();
         Material reservedBelow = handle.world.getBlockAt(reservedX, floorY - 1, reservedZ).getType();
         if (reservedFloor != Material.GRASS_BLOCK || !reservedBelow.isAir()) {
-            throw new IOException("A schematic-reserved plot cell must have grass with no substrate below "
+            throw new IOException("A schematic-reserved chunk must have grass with no substrate below "
                     + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
         }
 
-        // The outside edge of the final server-reserved cell uses the same
-        // resin-brick slab selected for all server-owned schematic borders.
-        int lastCellX = reservedSlot.plotX + reservedSlot.plotWidth - 2;
-        int reservedWallX = lastCellX * GRID_PERIOD + PLOT_BLOCKS;
-        int reservedWallZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
-        Material reservedWall = handle.world.getBlockAt(reservedWallX, floorY + 1, reservedWallZ).getType();
-        if (reservedWall != Material.RESIN_BRICK_SLAB) {
-            throw new IOException("A server-reserved schematic border does not use resin-brick slabs (found "
-                    + reservedWall + ").");
-        }
-
-        // If this schematic spans multiple cells, its first internal road must
-        // have been emitted as grass by the generator, not as a visible street.
-        if (reservedSlot.plotWidth > 1) {
-            int mergeRoadX = (reservedSlot.plotX - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
-            int mergeRoadZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
-            Material mergedFloor = handle.world.getBlockAt(mergeRoadX, floorY, mergeRoadZ).getType();
-            if (mergedFloor != Material.GRASS_BLOCK) {
-                throw new IOException("An internal east merge road was not removed during first-generation layout (found "
-                        + mergedFloor + ").");
-            }
-        } else if (reservedSlot.plotLength > 1) {
-            int mergeRoadX = (reservedSlot.plotX - 1) * GRID_PERIOD + 8;
-            int mergeRoadZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
-            Material mergedFloor = handle.world.getBlockAt(mergeRoadX, floorY, mergeRoadZ).getType();
-            if (mergedFloor != Material.GRASS_BLOCK) {
-                throw new IOException("An internal south merge road was not removed during first-generation layout (found "
-                        + mergedFloor + ").");
-            }
+        // The separator at the finite grid origin must be a complete concrete
+        // chunk, not a directional road strip or checkerboard intersection.
+        Material separatorFloor = handle.world.getBlockAt(8, floorY, 8).getType();
+        Material separatorBelow = handle.world.getBlockAt(8, floorY - 1, 8).getType();
+        if (separatorFloor != Material.GRAY_CONCRETE || !separatorBelow.isAir()) {
+            throw new IOException("A reserved non-plot chunk is not uniformly gray concrete with a hollow underside.");
         }
     }
 
-    /**
-     * Verify the unclaimed spawn plot uses sandstone slabs on every exposed
-     * side. Player-claimed plots use PlotSquared's smooth-stone claimed-wall
-     * setting; schematic reservations receive resin borders from Metropolis'
-     * direct topology generator instead of the global claimed-wall setting.
-     */
+    /** Verify that every non-plot cell is an explicitly reserved concrete chunk. */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
-        if (handle == null || handle.world == null || handle.area == null
+        if (handle == null || handle.world == null || handle.plan == null
                 || !(handle.area instanceof ClassicPlotWorld classic)) {
-            throw new IOException("PlotSquared area is unavailable during border verification.");
+            throw new IOException("PlotSquared area is unavailable during concrete-separator verification.");
         }
-        if (handle.spawnPlot.getRegions().size() != 1) {
-            throw new IOException("The ordinary verification plot is not one rectangular region.");
+        int floorY = classic.PLOT_HEIGHT;
+        if (handle.plan.separatorCells.isEmpty()) {
+            throw new IOException("The one-chunk topology has no reserved concrete separator cells.");
         }
-        CuboidRegion region = handle.spawnPlot.getRegions().iterator().next();
-        int wallY = classic.WALL_HEIGHT + 1;
-        int middleX = region.getMinimumPoint().x() + region.getWidth() / 2;
-        int middleZ = region.getMinimumPoint().z() + region.getLength() / 2;
-        int minX = region.getMinimumPoint().x();
-        int maxX = region.getMaximumPoint().x();
-        int minZ = region.getMinimumPoint().z();
-        int maxZ = region.getMaximumPoint().z();
-
-        Material west = handle.world.getBlockAt(minX - 1, wallY, middleZ).getType();
-        Material east = handle.world.getBlockAt(maxX + 1, wallY, middleZ).getType();
-        Material north = handle.world.getBlockAt(middleX, wallY, minZ - 1).getType();
-        Material south = handle.world.getBlockAt(middleX, wallY, maxZ + 1).getType();
-        if (west != Material.SANDSTONE_SLAB || east != Material.SANDSTONE_SLAB
-                || north != Material.SANDSTONE_SLAB || south != Material.SANDSTONE_SLAB) {
-            throw new IOException("Unclaimed plot borders must use sandstone slabs on all four sides "
-                    + "(west=" + west + ", east=" + east + ", north=" + north + ", south=" + south + ").");
+        // Verify a deterministic spread across the separator list. The full
+        // chunk grid has already been generated; this checks corners and edges
+        // without adding a second full-grid block-read pass.
+        int checks = Math.min(32, handle.plan.separatorCells.size());
+        for (int i = 0; i < checks; i++) {
+            int index = checks == 1 ? 0 : (int) ((long) i * (handle.plan.separatorCells.size() - 1) / (checks - 1));
+            SchematicPlotLayout.Cell cell = handle.plan.separatorCells.get(index);
+            int x = cell.x() * 16 + 8;
+            int z = cell.z() * 16 + 8;
+            Material surface = handle.world.getBlockAt(x, floorY, z).getType();
+            Material underside = handle.world.getBlockAt(x, floorY - 1, z).getType();
+            if (surface != Material.GRAY_CONCRETE || !underside.isAir()) {
+                throw new IOException("A reserved concrete separator is not uniform at chunk ["
+                        + cell.x() + "," + cell.z() + "] (surface=" + surface + ", below=" + underside + ").");
+            }
+            Plot plot = handle.area.getPlotAbs(PlotId.of(cell.x() + 1, cell.z() + 1));
+            if (plot == null || !DBFunc.SERVER.equals(plot.getOwnerAbs())
+                    || !plot.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                throw new IOException("Concrete separator chunk [" + cell.x() + "," + cell.z()
+                        + "] is not protected as a server-reserved PlotSquared cell.");
+            }
+        }
+        SchematicPlotLayout.Slot firstAsset = handle.plan.slots.get(0);
+        int westBorderX = firstAsset.plotMinX - 1;
+        int westBorderZ = firstAsset.plotMinZ + firstAsset.plotLengthBlocks / 2;
+        Material assetBorder = handle.world.getBlockAt(westBorderX, floorY + 1, westBorderZ).getType();
+        if (assetBorder != Material.RESIN_BRICK_SLAB) {
+            throw new IOException("The outer schematic border row is missing its resin-brick slab "
+                    + "(found " + assetBorder + ").");
         }
     }
 
@@ -843,7 +653,7 @@ public final class PlotSquaredPlotworld {
                 || hybrid.ROAD_OFFSET_Z != ROAD_OFFSET
                 || hybrid.ROAD_SCHEMATIC_ENABLED
                 || hybrid.PLOT_SCHEMATIC) {
-            throw new IOException("The loaded PlotSquared area does not match the required native 16-block grid with Metropolis-controlled block patterns.");
+            throw new IOException("The loaded PlotSquared area does not match the required one-chunk/no-native-road grid.");
         }
     }
 
@@ -861,14 +671,13 @@ public final class PlotSquaredPlotworld {
         area.PLOT_BEDROCK = false;
         area.PLACE_TOP_BLOCK = true;
         area.MAIN_BLOCK = new BlockBucket("minecraft:stone");
-        // Plot interiors stay grass. All non-plot roads and intersections use
-        // one solid gray-concrete surface; their undersides stay air.
+        // PlotSquared contributes no road chunks. Metropolis explicitly
+        // reserves one-chunk concrete gutters between schematic clusters.
         area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
         area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete");
-        area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab");
-        // Normal player-claimed plots retain the established smooth-stone
-        // border. The custom generator independently paints resin-brick slabs
-        // only along server-reserved schematic plot perimeters.
+        area.WALL_BLOCK = new BlockBucket("minecraft:air");
+        // ROAD_WIDTH=0 disables PlotSquared wall rows; the concrete gutter is
+        // generated once by Metropolis and remains the sole non-plot chunk type.
         area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
     }
@@ -876,6 +685,7 @@ public final class PlotSquaredPlotworld {
     static final class AreaHandle {
         final World world;
         final PlotArea area;
+        final SchematicPlotLayout.Plan plan;
         final int minChunkX;
         final int maxChunkX;
         final int minChunkZ;
@@ -885,11 +695,17 @@ public final class PlotSquaredPlotworld {
         AreaHandle(World world, PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
             this.world = world;
             this.area = area;
+            this.plan = plan;
             CuboidRegion bounds = area.getRegion();
-            this.minChunkX = Math.floorDiv(bounds.getMinimumPoint().x(), 16);
-            this.maxChunkX = Math.floorDiv(bounds.getMaximumPoint().x(), 16);
-            this.minChunkZ = Math.floorDiv(bounds.getMinimumPoint().z(), 16);
-            this.maxChunkZ = Math.floorDiv(bounds.getMaximumPoint().z(), 16);
+            this.minChunkX = plan.minChunkX;
+            this.maxChunkX = plan.maxChunkX;
+            this.minChunkZ = plan.minChunkZ;
+            this.maxChunkZ = plan.maxChunkZ;
+            if (bounds.getMinimumPoint().x() != -1 || bounds.getMinimumPoint().z() != -1
+                    || bounds.getMaximumPoint().x() != plan.widthPlots * 16
+                    || bounds.getMaximumPoint().z() != plan.depthPlots * 16) {
+                throw new IOException("PlotSquared's expanded region bounds do not match its exact one-chunk grid.");
+            }
 
             // Turn every asset footprint into a real PlotSquared merged plot.
             // Every constituent cell is explicitly server-owned, so players
@@ -897,23 +713,31 @@ public final class PlotSquaredPlotworld {
             for (SchematicPlotLayout.Slot slot : plan.slots) {
                 resolveAndReserve(slot, plan.slots);
             }
+            reserveSeparatorCells(plan.separatorCells);
             this.spawnPlot = firstFreePlot(plan.widthPlots, plan.depthPlots);
             if (this.spawnPlot == null) {
                 throw new IOException("The finite PlotSquared area has no vacant cell for a safe spawn.");
             }
         }
 
-        AreaHandle(World world, PlotArea area) throws IOException {
-            this.world = world;
-            this.area = area;
-            CuboidRegion bounds = area.getRegion();
-            this.minChunkX = Math.floorDiv(bounds.getMinimumPoint().x(), 16);
-            this.maxChunkX = Math.floorDiv(bounds.getMaximumPoint().x(), 16);
-            this.minChunkZ = Math.floorDiv(bounds.getMinimumPoint().z(), 16);
-            this.maxChunkZ = Math.floorDiv(bounds.getMaximumPoint().z(), 16);
-            this.spawnPlot = firstFreePlot(area.getMax().getX(), area.getMax().getY());
-            if (this.spawnPlot == null) {
-                throw new IOException("The saved PlotSquared area has no unclaimed plot cell for a safe spawn.");
+        private void reserveSeparatorCells(List<SchematicPlotLayout.Cell> separators) throws IOException {
+            for (SchematicPlotLayout.Cell coordinate : separators) {
+                int plotX = coordinate.x() + 1;
+                int plotZ = coordinate.z() + 1;
+                Plot cell = area.getPlotAbs(PlotId.of(plotX, plotZ));
+                if (cell == null) {
+                    throw new IOException("PlotSquared could not resolve concrete separator cell "
+                            + coordinate.x() + ";" + coordinate.z());
+                }
+                if (cell.hasOwner() && !DBFunc.SERVER.equals(cell.getOwnerAbs())) {
+                    throw new IOException("Concrete separator overlaps a player-owned PlotSquared cell "
+                            + plotX + ";" + plotZ);
+                }
+                if (!cell.hasOwner()) cell.setOwner(DBFunc.SERVER);
+                if (!cell.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                    throw new IOException("Could not mark concrete separator as server-reserved: "
+                            + plotX + ";" + plotZ);
+                }
             }
         }
 
@@ -923,8 +747,6 @@ public final class PlotSquaredPlotworld {
             int minZ = slot.plotZ;
             int maxX = minX + slot.plotWidth - 1;
             int maxZ = minZ + slot.plotLength - 1;
-            List<Plot> cells = new ArrayList<>(slot.plotWidth * slot.plotLength);
-
             for (int x = minX; x <= maxX; x++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     Plot cell = area.getPlotAbs(PlotId.of(x, z));
@@ -936,15 +758,12 @@ public final class PlotSquaredPlotworld {
                     if (!cell.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
                         throw new IOException("Could not mark PlotSquared asset cell as server-reserved: " + x + ";" + z);
                     }
-                    cells.add(cell);
                 }
             }
 
             // Persist the connected claim and reciprocal merge edges through
-            // PlotSquared. HybridGen still paints its regular coordinate grid,
-            // independent of these merge flags, so internal road blocks are
-            // physically removed after the asset footprint chunks are generated
-            // and before schematic pastes begin.
+            // PlotSquared. ROAD_WIDTH=0 means these one-chunk cells meet edge
+            // to edge; there are no internal road blocks to remove or repaint.
             for (int x = minX; x <= maxX; x++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     Plot cell = area.getPlotAbs(PlotId.of(x, z));
@@ -967,6 +786,13 @@ public final class PlotSquaredPlotworld {
             int regionMinZ = region.getMinimumPoint().z();
             int regionWidth = region.getWidth();
             int regionLength = region.getLength();
+            int expectedRegionWidth = Math.multiplyExact(slot.plotWidth, PLOT_BLOCKS);
+            int expectedRegionLength = Math.multiplyExact(slot.plotLength, PLOT_BLOCKS);
+            if (regionWidth != expectedRegionWidth || regionLength != expectedRegionLength) {
+                throw new IOException("PlotSquared's merged footprint is not the exact one-chunk allocation for "
+                        + slot.request.stableKey + " (expected=" + expectedRegionWidth + "x" + expectedRegionLength
+                        + ", actual=" + regionWidth + "x" + regionLength + ").");
+            }
 
             int freeX = regionWidth - slot.request.width;
             int freeZ = regionLength - slot.request.length;
@@ -975,31 +801,17 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + " (plot=" + regionWidth + "x" + regionLength
                         + ", schematic=" + slot.request.width + "x" + slot.request.length + ").");
             }
-            // Preserve source clipboard dimensions exactly. The existing
-            // 16-block P2 road is the sole walkway between merged schematic
-            // plots. Put any fit remainder away from a directly adjacent asset;
-            // never add a separate vacant P2 cell as padding.
-            boolean westNeighbor = false;
-            boolean eastNeighbor = false;
-            boolean northNeighbor = false;
-            boolean southNeighbor = false;
-            for (SchematicPlotLayout.Slot other : allSlots) {
-                if (other == slot) continue;
-                boolean overlapX = slot.plotX < other.plotX + other.plotWidth
-                        && slot.plotX + slot.plotWidth > other.plotX;
-                boolean overlapZ = slot.plotZ < other.plotZ + other.plotLength
-                        && slot.plotZ + slot.plotLength > other.plotZ;
-                if (overlapZ) {
-                    westNeighbor |= other.plotX + other.plotWidth == slot.plotX;
-                    eastNeighbor |= slot.plotX + slot.plotWidth == other.plotX;
-                }
-                if (overlapX) {
-                    northNeighbor |= other.plotZ + other.plotLength == slot.plotZ;
-                    southNeighbor |= slot.plotZ + slot.plotLength == other.plotZ;
-                }
-            }
-            int marginX = SchematicPlotLayout.anchorOffset(freeX, westNeighbor, eastNeighbor);
-            int marginZ = SchematicPlotLayout.anchorOffset(freeZ, northNeighbor, southNeighbor);
+            // Preserve source clipboard dimensions exactly inside the exact
+            // chunk-rounded merged plot. A one-chunk concrete separator is
+            // separately allocated between asset rectangles.
+            // Another source begins one cell beyond this merged footprint:
+            // the intervening cell is the explicit concrete gutter. Keep any
+            // sub-chunk fit remainder on the far side, so that gutter remains
+            // exactly one chunk between the authored source bounds.
+            SchematicPlotLayout.NeighborSides neighbors =
+                    SchematicPlotLayout.neighborsAcrossGutters(slot, allSlots);
+            int marginX = SchematicPlotLayout.anchorOffset(freeX, neighbors.west(), neighbors.east());
+            int marginZ = SchematicPlotLayout.anchorOffset(freeZ, neighbors.north(), neighbors.south());
             slot.x = regionMinX + marginX;
             slot.z = regionMinZ + marginZ;
             slot.plotMinX = regionMinX;

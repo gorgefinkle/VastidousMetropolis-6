@@ -608,8 +608,13 @@ public final class CommandMetro implements CommandExecutor {
             int length = region.getLength();
             ContextType primary = PlotworldCatalogPolicy.preferredContext(
                     source.catalogueKey(), safeContexts(config));
-            String variantKey = config.getVariantKey();
-            if (variantKey == null || variantKey.isBlank()) variantKey = config.getBuildName();
+            // Exact rotations/mirrors share the CONFIG content hash. A
+            // deliberate variantGroup can additionally tie separately-authored
+            // CONFIG files into one high-priority PlotWorld micro-cluster.
+            // Do not fall back to buildName: unrelated assets and differently
+            // sized buildings can legitimately reuse the same display name.
+            String variantKey = config.getCloneRadiusVariantKey();
+            if (variantKey == null || variantKey.isBlank()) variantKey = config.getVariantKey();
             if (variantKey == null || variantKey.isBlank()) variantKey = file.getName();
             return new PlotEntry(file, config, configFile, source.catalogueKey(), source.stableKey(),
                     file.getName(), width, height, length, primary, variantKey,
@@ -711,15 +716,16 @@ public final class CommandMetro implements CommandExecutor {
             teleportForceRequestedPlayers();
 
             String message = "Building " + PLOTWORLD_NAME + " with PlotSquared 7.6.1: "
-                    + plan.widthPlots + "×" + plan.depthPlots + " base plots; "
+                    + plan.widthPlots + "×" + plan.depthPlots + " one-chunk cells; "
                     + activePlots.size() + " server-reserved schematic footprints; "
+                    + plan.separatorPlotCells + " server-reserved concrete separator chunks; "
                     + reservedCount + " ordinary claimable plots; "
                     + gridTotalChunks + " finite-area chunks will be generated before schematic placement. "
                     + "A world border encloses the complete grid; no flat terrain continues beyond it.";
             sender.sendMessage(message);
             plugin.getLogger().info(message);
-            sender.sendMessage("R70 direct generation: grass plot floors; 3 dirt layers and up to 200 stone layers under ordinary claimable plots; uniform gray-concrete roads; sandstone unclaimed borders; smooth-stone player-claimed borders; resin-brick schematic perimeters; crimson/birch/warped cutout border markers.");
-            sender.sendMessage("All schematic-sized reservations and their internal merges are applied to the topology before the first chunk is generated. Paper's asynchronous chunk pipeline builds the complete grid in its final shape; no clear-and-repaint pass or later merge-road cleanup is used.");
+            sender.sendMessage("R73 direct generation: exact chunk-rounded schematic claims; contiguous 2D context clusters with tighter CONFIG-variant micro-clusters; one full gray-concrete chunk between separate assets; grass claimable plots with 3 dirt layers and up to 200 stone layers; resin-brick schematic perimeter rows with integrated cutout markers.");
+            sender.sendMessage("PlotSquared uses 16x16 cells and zero native road width. Metropolis reserves concrete separators as server plots before the first chunk is generated; no alternating road/intersection checkerboard or post-generation cleanup pass is used.");
             sender.sendMessage("Schematic pastes use fixed 16-block-high atoms within a 4 ms tick budget; clipboard decoding runs off-thread.");
         }
 
@@ -776,7 +782,7 @@ public final class CommandMetro implements CommandExecutor {
                                 try {
                                     PlotSquaredPlotworld.verifyDirectGridChunk(plotArea);
                                     plotSquaredGenerationVerified = true;
-                                    String verified = "R64 direct chunk-data grid verified: first plot and adjacent grey-road/merged surface are present; PlotSquared augmented repaint is disabled.";
+                                    String verified = "R73 direct chunk-data grid verified: one-chunk gray-concrete separator and zero-width PlotSquared road grid are present; augmented repaint is disabled.";
                                     sender.sendMessage(verified);
                                     plugin.getLogger().info(verified);
                                 } catch (IOException verificationFailure) {
@@ -802,7 +808,7 @@ public final class CommandMetro implements CommandExecutor {
                                     PlotSquaredPlotworld.verifySelectiveSubstrate(plotArea, activePlots.get(0).slot);
                                     PlotSquaredPlotworld.verifyOuterBoundaryWrappers(plotArea);
                                     gridReady = true;
-                                    String ready = "Complete PlotSquared grid generated and verified in its final schematic-aware layout. All asset-sized merges are already continuous; beginning schematic placement with no later road-cleanup pass.";
+                                    String ready = "Complete one-chunk PlotSquared grid generated and verified. Exact schematic footprints, clustered variant/context placement, reserved concrete gutters and the uniform non-plot chunk surface are ready; beginning schematic placement.";
                                     sender.sendMessage(ready);
                                     plugin.getLogger().info(ready);
                                     teleportForceRequestedPlayers();

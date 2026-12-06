@@ -18,9 +18,9 @@ import org.bukkit.plugin.Plugin;
 /**
  * Small fail-closed boundary guard for the finite Metropolis PlotWorld.
  *
- * PlotSquared remains the sole land-claim system and protects plots, roads,
- * and unowned cells within its registered PARTIAL area. This listener adds
- * only the missing outer-world boundary rule: ordinary players cannot break
+ * PlotSquared remains the sole land-claim system and protects plots and
+ * server-reserved concrete separator cells within its registered PARTIAL area.
+ * This listener adds only the outer-world boundary rule: ordinary players cannot break
  * or place blocks in the PlotWorld beyond that finite PlotSquared region.
  * It does not replace, duplicate, or override PlotSquared claim checks.
  */
@@ -30,7 +30,7 @@ public final class PlotWorldBoundaryProtection implements Listener {
     public PlotWorldBoundaryProtection(Plugin plugin) {
         this.plugin = plugin;
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        plugin.getLogger().info("[PLOTWORLD-PROTECTION] PlotSquared owns plots/roads; Metropolis guards the outside area boundary.");
+        plugin.getLogger().info("[PLOTWORLD-PROTECTION] PlotSquared owns plots/separators; Metropolis guards the finite grid boundary.");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -68,8 +68,11 @@ public final class PlotWorldBoundaryProtection implements Listener {
 
         BlockVector3 min = region.getMinimumPoint();
         BlockVector3 max = region.getMaximumPoint();
+        // PlotSquared expands PARTIAL area bounds by one block on all faces.
+        // R73's real grid begins at block 0 and ends at width/depth*16-1.
         int x = block.getX();
         int z = block.getZ();
-        return x < min.x() || x > max.x() || z < min.z() || z > max.z();
+        return x < min.x() + 1 || x > max.x() - 1
+                || z < min.z() + 1 || z > max.z() - 1;
     }
 }
