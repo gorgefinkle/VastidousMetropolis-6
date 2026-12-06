@@ -22,6 +22,21 @@ public final class CutoutMarkerLayoutProbe {
                         new CutoutMarkerLayout.BlockPosition(9, 22),
                         new CutoutMarkerLayout.BlockPosition(9, 23)));
 
+        assertMarkers(CutoutMarkerLayout.Side.NORTH, 10, 20, 8, 5, 2, 3,
+                List.of(CutoutMarkerLayout.MarkerType.START, CutoutMarkerLayout.MarkerType.MIDDLE,
+                        CutoutMarkerLayout.MarkerType.END));
+        assertMarkers(CutoutMarkerLayout.Side.EAST, 10, 20, 8, 5, 2, 3,
+                List.of(CutoutMarkerLayout.MarkerType.START, CutoutMarkerLayout.MarkerType.MIDDLE,
+                        CutoutMarkerLayout.MarkerType.END));
+        assertMarkers(CutoutMarkerLayout.Side.SOUTH, 10, 20, 8, 5, 2, 3,
+                List.of(CutoutMarkerLayout.MarkerType.START, CutoutMarkerLayout.MarkerType.MIDDLE,
+                        CutoutMarkerLayout.MarkerType.END));
+        assertMarkers(CutoutMarkerLayout.Side.WEST, 10, 20, 8, 5, 2, 3,
+                List.of(CutoutMarkerLayout.MarkerType.START, CutoutMarkerLayout.MarkerType.MIDDLE,
+                        CutoutMarkerLayout.MarkerType.END));
+        assertMarkers(CutoutMarkerLayout.Side.NORTH, 10, 20, 8, 5, 2, 1,
+                List.of(CutoutMarkerLayout.MarkerType.START));
+
         expectInvalid(CutoutMarkerLayout.Side.NORTH, 8, 5, 8, 2,
                 "side=NORTH", "startPoint=8", "length=2", "edgeLength=8", "schematicWidth=8");
         expectInvalid(CutoutMarkerLayout.Side.EAST, 8, 5, 5, 2,
@@ -31,7 +46,24 @@ public final class CutoutMarkerLayoutProbe {
         expectInvalid(CutoutMarkerLayout.Side.WEST, 8, 5, 1, 0,
                 "side=WEST", "startPoint=1", "length=0");
 
-        System.out.println("CutoutMarkerLayoutProbe PASS: X/Z edge geometry and malformed span diagnostics verified.");
+        System.out.println("CutoutMarkerLayoutProbe PASS: all four perimeter sides, START/MIDDLE/END types, single-block spans and malformed ranges verified.");
+    }
+
+    private static void assertMarkers(CutoutMarkerLayout.Side side, int x, int z,
+                                      int width, int depth, int start, int length,
+                                      List<CutoutMarkerLayout.MarkerType> expected) {
+        List<CutoutMarkerLayout.Marker> markers = CutoutMarkerLayout.markers(
+                side, x, z, width, depth, start, length);
+        List<CutoutMarkerLayout.MarkerType> actual = markers.stream()
+                .map(CutoutMarkerLayout.Marker::type).toList();
+        if (!actual.equals(expected)) {
+            throw new AssertionError(side + " marker types expected " + expected + " but got " + actual);
+        }
+        List<CutoutMarkerLayout.BlockPosition> blocks = CutoutMarkerLayout.blocks(
+                side, x, z, width, depth, start, length);
+        if (!markers.stream().map(CutoutMarkerLayout.Marker::position).toList().equals(blocks)) {
+            throw new AssertionError(side + " marker positions differ from exact outer-edge block positions");
+        }
     }
 
     private static void assertBlocks(CutoutMarkerLayout.Side side, int x, int z,
