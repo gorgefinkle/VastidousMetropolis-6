@@ -66,7 +66,7 @@ jobs:
           java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
           javac --release 25 -cp target/classes -d target/r72-qa QA/R69/CutoutBorderMarkerProbe.java
           java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
-          javac --release 25 -cp target/classes -d target/r72-qa QA/R72/PlotWorldEditRulesProbe.java
+          javac --release 25 -cp target/classes -d target/r72-qa QA/R71/PlotWorldEditRulesProbe.java
           java -cp target/classes:target/r72-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
 
       - name: Verify exact R72 JAR contents and dependencies
