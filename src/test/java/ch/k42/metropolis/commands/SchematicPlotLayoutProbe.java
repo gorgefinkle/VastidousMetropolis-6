@@ -52,10 +52,10 @@ public final class SchematicPlotLayoutProbe {
                     "every asset cell rectangle is contained by the finite P2 area");
             int mergedWidth = 16 + 32 * (slot.plotWidth - 1);
             int mergedLength = 16 + 32 * (slot.plotLength - 1);
-            require(mergedWidth >= slot.width + 32,
-                    "P2 merged plot leaves at least 16 blocks of floor clearance on both X sides");
-            require(mergedLength >= slot.length + 32,
-                    "P2 merged plot leaves at least 16 blocks of floor clearance on both Z sides");
+            require(mergedWidth >= slot.width && mergedWidth < slot.width + 32,
+                    "X merge is the smallest exact P2 rectangle that contains the source schematic");
+            require(mergedLength >= slot.length && mergedLength < slot.length + 32,
+                    "Z merge is the smallest exact P2 rectangle that contains the source schematic");
             require(slot.unclaimed == false,
                     "the planner does not create synthetic Metro reserve lots");
         }
@@ -66,11 +66,12 @@ public final class SchematicPlotLayoutProbe {
             SchematicPlotLayout.Slot left = plan.slots.get(i);
             for (int j = i + 1; j < plan.slots.size(); j++) {
                 SchematicPlotLayout.Slot right = plan.slots.get(j);
-                boolean clearX = left.plotX + left.plotWidth <= right.plotX
-                        || right.plotX + right.plotWidth <= left.plotX;
-                boolean clearZ = left.plotZ + left.plotLength <= right.plotZ
-                        || right.plotZ + right.plotLength <= left.plotZ;
-                require(clearX || clearZ, "different schematic assets never reserve the same P2 base cell");
+                boolean clearX = left.plotX + left.plotWidth + 1 <= right.plotX
+                        || right.plotX + right.plotWidth + 1 <= left.plotX;
+                boolean clearZ = left.plotZ + left.plotLength + 1 <= right.plotZ
+                        || right.plotZ + right.plotLength + 1 <= left.plotZ;
+                require(clearX || clearZ,
+                        "different schematic assets have one complete unclaimed P2 plot-floor cell between them");
             }
         }
 
@@ -83,6 +84,21 @@ public final class SchematicPlotLayoutProbe {
                         && plan.slots.stream().anyMatch(slot -> slot.request.schematicType == SchematicType.ROAD)
                         && plan.slots.stream().anyMatch(slot -> slot.request.schematicType == SchematicType.HIGHWAY),
                 "FILLER, ROAD and HIGHWAY assets remain represented in the same plan");
+
+        // Exercise every 16-block boundary where a naïve ceil formula can
+        // under-allocate a merged region (16, 32, 48, 64 and 80 blocks).
+        List<SchematicPlotLayout.Request> boundaryRequests = new ArrayList<>();
+        int[] dimensions = {16, 32, 48, 64, 80};
+        for (int i = 0; i < dimensions.length; i++) {
+            boundaryRequests.add(request("boundary-" + dimensions[i], "boundary-" + dimensions[i],
+                    ContextType.FARM, SchematicType.BUILD, dimensions[i], 8, 16, i));
+        }
+        SchematicPlotLayout.Plan boundaryPlan = planner.plan(boundaryRequests);
+        for (SchematicPlotLayout.Slot slot : boundaryPlan.slots) {
+            int merged = 16 + 32 * (slot.plotWidth - 1);
+            require(merged >= slot.width && merged < slot.width + 32,
+                    "boundary dimension " + slot.width + " receives the minimal containing merge");
+        }
 
         boolean duplicateRejected = false;
         try {
