@@ -361,6 +361,7 @@ public final class PlotSquaredPlotworld {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
         }
         disableAugmentedGenerator(world);
+        verifyAugmentedGeneratorDisabled(world);
         validateArea(area, plan);
         AreaHandle handle = new AreaHandle(world, area, plan);
         validateTerrainMaskAlignment(handle, plan);
@@ -376,6 +377,13 @@ public final class PlotSquaredPlotworld {
      */
     static void disableAugmentedGenerator(World world) {
         if (world == null) return;
+        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
+        if (area instanceof HybridPlotWorld hybrid) {
+            // P2 must not inject optional global road/plot schematics when its
+            // manager services later claim and merge operations.
+            hybrid.ROAD_SCHEMATIC_ENABLED = false;
+            hybrid.PLOT_SCHEMATIC = false;
+        }
         world.getPopulators().removeIf(populator -> populator instanceof BukkitAugmentedGenerator);
     }
 
