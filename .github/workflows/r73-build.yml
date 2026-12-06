@@ -1,9 +1,6 @@
 name: R73 exact one-chunk PlotWorld and hierarchical context clusters
 
 on:
-  push:
-    branches:
-      - feature/r73-one-chunk-plotworld-context-clusters
   workflow_dispatch:
 
 permissions:
