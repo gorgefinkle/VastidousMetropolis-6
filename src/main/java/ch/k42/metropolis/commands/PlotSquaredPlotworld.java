@@ -360,7 +360,7 @@ public final class PlotSquaredPlotworld {
         if (world == null || area == null) {
             throw new IOException("PlotSquared did not register the Metro plotworld and its finite area.");
         }
-        ensureAugmentedGenerator(world);
+        disableAugmentedGenerator(world);
         validateArea(area, plan);
         AreaHandle handle = new AreaHandle(world, area, plan);
         validateTerrainMaskAlignment(handle, plan);
@@ -368,30 +368,24 @@ public final class PlotSquaredPlotworld {
     }
 
     /**
-     * PlotSquared's PARTIAL-area generator is installed as a world block
-     * populator. Explicitly attach it here as well: world creation and area
-     * registration are separate operations, and the asset queue must never
-     * proceed with only the Metropolis substrate generator active.
+     * R64 deliberately bypasses PlotSquared's PARTIAL-area augmented populator.
+     * Its AugmentedUtils path clears and repaints every block in every prepared
+     * chunk. Metropolis now writes PlotSquared-compatible surface geometry
+     * directly into ChunkData using the precomputed per-asset merge topology.
+     * PlotSquared still owns the finite area, plot IDs, claims and merge flags.
      */
-    private static void ensureAugmentedGenerator(World world) throws IOException {
-        if (world == null) throw new IOException("PlotSquared cannot augment a missing plotworld.");
-        PlotArea area = PlotSquared.get().getPlotAreaManager().getPlotArea(world.getName(), AREA_ID);
-        if (!(area instanceof HybridPlotWorld hybrid)) {
-            throw new IOException("PlotSquared did not load the required HybridPlotWorld area for "
-                    + world.getName() + "/" + AREA_ID + ".");
-        }
-        // P2 may find optional generation schematics in its global folder. They
-        // are not part of this asset workspace: the configured native pattern
-        // must supply floors, roads and smooth-stone wrappers consistently.
-        hybrid.ROAD_SCHEMATIC_ENABLED = false;
-        hybrid.PLOT_SCHEMATIC = false;
+    static void disableAugmentedGenerator(World world) {
+        if (world == null) return;
+        world.getPopulators().removeIf(populator -> populator instanceof BukkitAugmentedGenerator);
+    }
 
-        BukkitAugmentedGenerator.get(world);
+    private static void verifyAugmentedGeneratorDisabled(World world) throws IOException {
+        if (world == null) throw new IOException("The PlotWorld is missing.");
         boolean installed = world.getPopulators().stream()
                 .anyMatch(populator -> populator instanceof BukkitAugmentedGenerator);
-        if (!installed) {
-            throw new IOException("PlotSquared's augmented chunk populator was not installed on "
-                    + world.getName() + "; refusing to generate or paste assets without it.");
+        if (installed) {
+            throw new IOException("PlotSquared's clear-and-repaint augmented populator is still active. "
+                    + "R64 requires direct chunk-data generation to avoid double-generation.");
         }
     }
 
@@ -597,81 +591,87 @@ public final class PlotSquaredPlotworld {
     }
 
     /**
-     * A world creator may have generated spawn chunks before PlotSquared's
-     * area-load event installs its populator. Re-run P2's own augmenter for
-     * those already-generated chunks; new chunks are populated by Bukkit
-     * normally after ensureAugmentedGenerator().
+     * Chunks generated before PlotSquared's area-load event already contain
+     * the final R64 topology because the immutable mask is persisted before
+     * world creation. Never replay AugmentedUtils against them.
      */
-    static void augmentPreviouslyGeneratedChunk(AreaHandle handle, Chunk chunk) {
+    static void assertDirectChunk(AreaHandle handle, Chunk chunk) throws IOException {
         if (handle == null || chunk == null) {
-            throw new IllegalArgumentException("A loaded PlotSquared area and chunk are required.");
+            throw new IOException("A loaded PlotSquared area and generated chunk are required.");
         }
-        long seed = handle.world.getSeed()
-                ^ ((long) chunk.getX() << 32)
-                ^ (chunk.getZ() & 0xffffffffL);
-        BukkitAugmentedGenerator.get(handle.world).populate(handle.world, new Random(seed), chunk);
+        verifyAugmentedGeneratorDisabled(handle.world);
     }
 
     /**
-     * Called immediately after the central grid chunk is generated. The floor
-     * and outer wall are distinct from the substrate supplied by Metropolis;
-     * their presence proves that PlotSquared's PARTIAL-area populator actually
-     * ran before any schematic slice is allowed to paste.
+     * Verify the direct generator has already produced the final grid in the
+     * first plot and adjacent road chunk. The road may be grass when it is an
+     * internal edge of the first asset, so both final states are accepted.
      */
-    static void verifyAugmentedChunk(AreaHandle handle) throws IOException {
+    static void verifyDirectGridChunk(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null) {
-            throw new IOException("PlotSquared area is unavailable during generator verification.");
+            throw new IOException("PlotSquared area is unavailable during direct-grid verification.");
         }
         if (!(handle.area instanceof ClassicPlotWorld classic)) {
             throw new IOException("The active PlotSquared area is not a ClassicPlotWorld.");
         }
-        boolean installed = handle.world.getPopulators().stream()
-                .anyMatch(populator -> populator instanceof BukkitAugmentedGenerator);
-        if (!installed) {
-            throw new IOException("PlotSquared's augmented generator disappeared before grid generation.");
-        }
+        verifyAugmentedGeneratorDisabled(handle.world);
+
         int floorY = classic.PLOT_HEIGHT;
         Material plotFloor = handle.world.getBlockAt(8, floorY, 8).getType();
-        Material roadFloor = handle.world.getBlockAt(24, floorY, 8).getType();
-        Material internalWall = handle.world.getBlockAt(16, classic.WALL_HEIGHT + 1, 8).getType();
+        Material adjacentRoadOrMerge = handle.world.getBlockAt(24, floorY, 8).getType();
         boolean validPlotFloor = plotFloor == Material.GRASS_BLOCK;
-        boolean validRoadFloor = roadFloor == Material.GREEN_CONCRETE || roadFloor == Material.LIME_CONCRETE;
-        if (!validPlotFloor || !validRoadFloor || internalWall != Material.SMOOTH_STONE_SLAB) {
-            throw new IOException("PlotSquared's augmented generator did not paint the configured grass-plot / concrete-road grid "
-                    + "in chunks 0,0 and 1,0 (plot floor=" + plotFloor + ", road floor=" + roadFloor
-                    + ", wall=" + internalWall + "). "
-                    + "The substrate-only world was not accepted and schematic placement will not begin.");
+        boolean validRoadOrMerge = adjacentRoadOrMerge == Material.GRAY_CONCRETE
+                || adjacentRoadOrMerge == Material.LIGHT_GRAY_CONCRETE
+                || adjacentRoadOrMerge == Material.GRASS_BLOCK;
+        if (!validPlotFloor || !validRoadOrMerge) {
+            throw new IOException("R64 did not generate the expected grass plot and grey-concrete/merged-grass "
+                    + "surface directly in chunk data (plot=" + plotFloor + ", adjacent=" + adjacentRoadOrMerge + ").");
         }
     }
 
 
     /**
-     * Verify the R58 substrate contract before placement begins:
-     * - an ordinary spawn plot has real dirt over stone;
-     * - a road has no substrate underneath its green/lime concrete surface;
-     * - a schematic-reserved plot cell has no substrate beneath its P2 floor.
-     *
-     * Samples are taken from prepared chunks, before internal asset roads are
-     * removed and before schematics are pasted.
+     * Verify the complete R64 surface/substrate contract before any schematic
+     * paste: grass plots; exactly three dirt layers; up to 200 stone layers
+     * clipped only by the dimension's minimum build height; hollow roads and
+     * server-reserved asset cells; per-asset internal joins already grass.
      */
     static void verifySelectiveSubstrate(AreaHandle handle,
                                          SchematicPlotLayout.Slot reservedSlot) throws IOException {
         if (handle == null || reservedSlot == null
                 || !(handle.area instanceof ClassicPlotWorld classic)) {
-            throw new IOException("Cannot verify selective PlotWorld substrate without a ClassicPlotWorld and asset slot.");
+            throw new IOException("Cannot verify PlotWorld substrate without a ClassicPlotWorld and asset slot.");
         }
         int floorY = classic.PLOT_HEIGHT;
+        if (handle.spawnPlot.getRegions().size() != 1) {
+            throw new IOException("The ordinary verification plot is not one rectangular region.");
+        }
         CuboidRegion spawnRegion = handle.spawnPlot.getRegions().iterator().next();
         int spawnX = spawnRegion.getMinimumPoint().x() + spawnRegion.getWidth() / 2;
         int spawnZ = spawnRegion.getMinimumPoint().z() + spawnRegion.getLength() / 2;
 
         Material spawnFloor = handle.world.getBlockAt(spawnX, floorY, spawnZ).getType();
-        Material spawnDirt = handle.world.getBlockAt(spawnX, floorY - 1, spawnZ).getType();
+        for (int depth = 1; depth <= 3; depth++) {
+            Material dirt = handle.world.getBlockAt(spawnX, floorY - depth, spawnZ).getType();
+            if (dirt != Material.DIRT) {
+                throw new IOException("Ordinary claimable plot is missing dirt layer " + depth
+                        + " beneath its grass surface (found " + dirt + ").");
+            }
+        }
         Material spawnStone = handle.world.getBlockAt(spawnX, floorY - 4, spawnZ).getType();
-        if (spawnFloor != Material.GRASS_BLOCK
-                || spawnDirt != Material.DIRT || spawnStone != Material.STONE) {
-            throw new IOException("An ordinary claimable spawn plot does not have its expected P2 floor and real 3D substrate "
-                    + "(floor=" + spawnFloor + ", below=" + spawnDirt + ", deeper=" + spawnStone + ").");
+        if (spawnFloor != Material.GRASS_BLOCK || spawnStone != Material.STONE) {
+            throw new IOException("Ordinary claimable plot does not have grass / 3 dirt / stone substrate "
+                    + "(floor=" + spawnFloor + ", deeper=" + spawnStone + ").");
+        }
+
+        int roadX = spawnRegion.getMaximumPoint().x() + 1 + (ROAD_BLOCKS / 2);
+        int roadZ = spawnZ;
+        Material roadFloor = handle.world.getBlockAt(roadX, floorY, roadZ).getType();
+        Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, roadZ).getType();
+        if ((roadFloor != Material.GRAY_CONCRETE && roadFloor != Material.LIGHT_GRAY_CONCRETE)
+                || !roadBelow.isAir()) {
+            throw new IOException("Ordinary PlotSquared road does not have a hollow grey-concrete surface "
+                    + "(road=" + roadFloor + ", below=" + roadBelow + ").");
         }
 
         int reservedX = (reservedSlot.plotX - 1) * GRID_PERIOD + 8;
@@ -679,48 +679,70 @@ public final class PlotSquaredPlotworld {
         Material reservedFloor = handle.world.getBlockAt(reservedX, floorY, reservedZ).getType();
         Material reservedBelow = handle.world.getBlockAt(reservedX, floorY - 1, reservedZ).getType();
         if (reservedFloor != Material.GRASS_BLOCK || !reservedBelow.isAir()) {
-            throw new IOException("A schematic-reserved plot cell unexpectedly contains substrate or lost its P2 floor "
+            throw new IOException("A schematic-reserved plot cell must have grass with no substrate below "
                     + "(floor=" + reservedFloor + ", below=" + reservedBelow + ").");
         }
 
-        int roadX = (reservedSlot.plotX - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
-        Material roadFloor = handle.world.getBlockAt(roadX, floorY, reservedZ).getType();
-        Material roadBelow = handle.world.getBlockAt(roadX, floorY - 1, reservedZ).getType();
-        if ((roadFloor != Material.GREEN_CONCRETE && roadFloor != Material.LIME_CONCRETE)
-                || !roadBelow.isAir()) {
-            throw new IOException("A PlotSquared road unexpectedly contains substrate or lost its green/lime concrete surface "
-                    + "(road=" + roadFloor + ", below=" + roadBelow + ").");
+        // The outside edge of the final reserved cell is a claimed wall, so
+        // it must use smooth stone rather than the unclaimed sandstone slab.
+        int lastCellX = reservedSlot.plotX + reservedSlot.plotWidth - 2;
+        int reservedWallX = lastCellX * GRID_PERIOD + PLOT_BLOCKS;
+        int reservedWallZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
+        Material reservedWall = handle.world.getBlockAt(reservedWallX, floorY + 1, reservedWallZ).getType();
+        if (reservedWall != Material.SMOOTH_STONE_SLAB) {
+            throw new IOException("A server-reserved schematic border does not use smooth-stone slabs (found "
+                    + reservedWall + ").");
+        }
+
+        // If this schematic spans multiple cells, its first internal road must
+        // have been emitted as grass by the generator, not as a visible street.
+        if (reservedSlot.plotWidth > 1) {
+            int mergeRoadX = (reservedSlot.plotX - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
+            int mergeRoadZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + 8;
+            Material mergedFloor = handle.world.getBlockAt(mergeRoadX, floorY, mergeRoadZ).getType();
+            if (mergedFloor != Material.GRASS_BLOCK) {
+                throw new IOException("An internal east merge road was not removed during first-generation layout (found "
+                        + mergedFloor + ").");
+            }
+        } else if (reservedSlot.plotLength > 1) {
+            int mergeRoadX = (reservedSlot.plotX - 1) * GRID_PERIOD + 8;
+            int mergeRoadZ = (reservedSlot.plotZ - 1) * GRID_PERIOD + PLOT_BLOCKS + 8;
+            Material mergedFloor = handle.world.getBlockAt(mergeRoadX, floorY, mergeRoadZ).getType();
+            if (mergedFloor != Material.GRASS_BLOCK) {
+                throw new IOException("An internal south merge road was not removed during first-generation layout (found "
+                        + mergedFloor + ").");
+            }
         }
     }
 
     /**
-     * Verify both outer faces of PlotSquared's finite base plot after the
-     * prepared boundary chunks have been generated. This catches a missing
-     * smooth-stone wrapper rather than checking only an interior plot wall.
+     * Verify the unclaimed spawn plot uses sandstone slabs on every exposed
+     * side. Server-owned asset plots use the separate smooth-stone setting.
      */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
-        if (handle == null || handle.world == null || handle.area == null) {
-            throw new IOException("PlotSquared area is unavailable during outer-wrapper verification.");
+        if (handle == null || handle.world == null || handle.area == null
+                || !(handle.area instanceof ClassicPlotWorld classic)) {
+            throw new IOException("PlotSquared area is unavailable during border verification.");
         }
-        if (!(handle.area instanceof ClassicPlotWorld classic)) {
-            throw new IOException("The active PlotSquared area is not a ClassicPlotWorld.");
+        if (handle.spawnPlot.getRegions().size() != 1) {
+            throw new IOException("The ordinary verification plot is not one rectangular region.");
         }
-        com.plotsquared.core.location.Location bottom =
-                handle.area.getPlotManager().getPlotBottomLocAbs(handle.area.getMin());
-        com.plotsquared.core.location.Location top =
-                handle.area.getPlotManager().getPlotTopLocAbs(handle.area.getMax());
+        CuboidRegion region = handle.spawnPlot.getRegions().iterator().next();
         int wallY = classic.WALL_HEIGHT + 1;
-        int middleX = (bottom.getX() + top.getX()) / 2;
-        int middleZ = (bottom.getZ() + top.getZ()) / 2;
-        // HybridGen puts each boundary wall one block beyond the plot's
-        // top/bottom coordinates (PATH_WIDTH_LOWER / PATH_WIDTH_UPPER).
-        Material west = handle.world.getBlockAt(bottom.getX() - 1, wallY, middleZ).getType();
-        Material east = handle.world.getBlockAt(top.getX() + 1, wallY, middleZ).getType();
-        Material north = handle.world.getBlockAt(middleX, wallY, bottom.getZ() - 1).getType();
-        Material south = handle.world.getBlockAt(middleX, wallY, top.getZ() + 1).getType();
-        if (west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB
-                || north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
-            throw new IOException("PlotSquared did not retain smooth-stone slab wrappers on all four outer grid faces "
+        int middleX = region.getMinimumPoint().x() + region.getWidth() / 2;
+        int middleZ = region.getMinimumPoint().z() + region.getLength() / 2;
+        int minX = region.getMinimumPoint().x();
+        int maxX = region.getMaximumPoint().x();
+        int minZ = region.getMinimumPoint().z();
+        int maxZ = region.getMaximumPoint().z();
+
+        Material west = handle.world.getBlockAt(minX - 1, wallY, middleZ).getType();
+        Material east = handle.world.getBlockAt(maxX + 1, wallY, middleZ).getType();
+        Material north = handle.world.getBlockAt(middleX, wallY, minZ - 1).getType();
+        Material south = handle.world.getBlockAt(middleX, wallY, maxZ + 1).getType();
+        if (west != Material.SANDSTONE_SLAB || east != Material.SANDSTONE_SLAB
+                || north != Material.SANDSTONE_SLAB || south != Material.SANDSTONE_SLAB) {
+            throw new IOException("Unclaimed plot borders must use sandstone slabs on all four sides "
                     + "(west=" + west + ", east=" + east + ", north=" + north + ", south=" + south + ").");
         }
     }
@@ -757,15 +779,14 @@ public final class PlotSquaredPlotworld {
         area.PLOT_HEIGHT = floorY;
         area.ROAD_HEIGHT = floorY;
         area.WALL_HEIGHT = floorY;
-        area.PLOT_BEDROCK = true;
+        area.PLOT_BEDROCK = false;
         area.PLACE_TOP_BLOCK = true;
         area.MAIN_BLOCK = new BlockBucket("minecraft:stone");
-        // Ordinary plot floors remain grass. The two green concretes belong
-        // to the striped road surface and replace the former stone-brick road.
-        // Perimeter wrappers remain smooth-stone slabs; resin is reserved for cutout cues.
+        // Plot interiors stay grass. Roads receive the deterministic grey
+        // stripe surface from the direct generator; their undersides stay air.
         area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
-        area.ROAD_BLOCK = new BlockBucket("50%minecraft:green_concrete,50%minecraft:lime_concrete");
-        area.WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
+        area.ROAD_BLOCK = new BlockBucket("50%minecraft:light_gray_concrete,50%minecraft:gray_concrete");
+        area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab");
         area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
     }
