@@ -831,7 +831,7 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         private List<ChunkSlice> buildChunkSlices(SchematicPlotLayout.Slot slot, BlockVector3 sourceMin,
-                                                  int width, int height, int length, int bottomY) {
+                                                  int width, int height, int length, int bottomY) throws IOException {
             List<ChunkSlice> slices = new ArrayList<>();
             int minChunkX = Math.floorDiv(slot.x, 16);
             int maxChunkX = Math.floorDiv(slot.x + width - 1, 16);
