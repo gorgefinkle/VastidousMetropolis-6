@@ -3,7 +3,7 @@ name: R70 PlotWorld layout, resin borders and exact municipal-sign build
 on:
   push:
     branches:
-      - feature/r70-compact-plotworld-layout-markers
+      - feature/r70-single-road-walkway
   workflow_dispatch:
   pull_request:
     branches:
