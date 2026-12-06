@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R68</version>
+    <version>R69</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R68 resilient PlotWorld cutout markers)</name>
-    <description>R68 builds on R67, retaining CraftEngine municipal signs and preventing malformed visual cutout markers from aborting verified PlotWorld schematic placement.</description>
+    <name>Metropolis for Paper 26.2 (R69 compact PlotWorld packing, uniform concrete ground and exact municipal sign geometry)</name>
+    <description>R69 builds on R67, retaining CraftEngine municipal signs and preventing malformed visual cutout markers from aborting verified PlotWorld schematic placement.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R68_DEV</finalName>
+        <finalName>Metropolis_R69_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
