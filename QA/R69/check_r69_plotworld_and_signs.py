@@ -189,9 +189,14 @@ for item_model, face_texture in (
     for element, source in zip(item_model["elements"], elements):
         require(element["from"] == source["from"] and element["to"] == source["to"],
                 f"held sign element {source['index']} changed its exact Blockbench dimensions")
+        require(set(element["faces"]) == {"north", "east", "south", "west", "up", "down"},
+                f"held sign element {source['index']} lost a Blockbench face")
+        require(element["faces"] == source["faces"],
+                f"held sign element {source['index']} UV rectangles differ from the canonical Blockbench source")
         for face_name, face in element["faces"].items():
-            require(len(face["uv"]) == 4 and face["texture"] in ("#face", "#frame"),
-                    f"held sign element {source['index']} lost its authored face UV mapping")
+            require(len(face["uv"]) == 4 and face["texture"] == (
+                "#face" if source["material_group"] == "concrete_face" else "#frame"),
+                f"held sign element {source['index']} lost its authored face UV/material mapping")
     require("display" in item_model and "firstperson_righthand" in item_model["display"]
             and "thirdperson_righthand" in item_model["display"],
             "held sign model lacks hand-specific display transforms")
