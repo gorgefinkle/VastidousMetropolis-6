@@ -158,8 +158,21 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
     }
 
     private static void forceDirectory(Path path) throws IOException {
-        try (FileChannel dir = FileChannel.open(path, StandardOpenOption.READ)) {
-            dir.force(true);
+        forceDirectory(path, System.getProperty("os.name", ""), directory -> {
+            try (FileChannel dir = FileChannel.open(directory, StandardOpenOption.READ)) {
+                dir.force(true);
+            }
+        });
+    }
+
+    /**
+     * Directory fsync is best-effort on platforms where Java cannot open a
+     * directory handle. The injected operation keeps the Windows failure mode
+     * testable on Linux CI without weakening handling of real marker-file I/O.
+     */
+    static void forceDirectory(Path path, String osName, DirectorySync sync) throws IOException {
+        try {
+            sync.force(path);
         } catch (UnsupportedOperationException unsupported) {
             // Some filesystems do not expose directory handles. In that case
             // the job marker remains the durable source of truth and the
@@ -173,17 +186,17 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
             // and retry it forever. Do not hide AccessDeniedException for a
             // file, or on other platforms: actual job/sidecar I/O failures
             // must still propagate through the queue.
-            if (!isWindowsDirectoryForceUnsupported(path, System.getProperty("os.name", ""))) {
+            if (path == null || !Files.isDirectory(path)
+                    || osName == null
+                    || !osName.toLowerCase(Locale.ROOT).startsWith("windows")) {
                 throw denied;
             }
         }
     }
 
-    static boolean isWindowsDirectoryForceUnsupported(Path path, String osName) {
-        return path != null
-                && Files.isDirectory(path)
-                && osName != null
-                && osName.toLowerCase(Locale.ROOT).startsWith("windows");
+    @FunctionalInterface
+    interface DirectorySync {
+        void force(Path directory) throws IOException;
     }
 
     private void addToWindow(long key) {
