@@ -10,15 +10,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Plans asset allocation in PlotSquared plot IDs, not in bespoke block-space
- * rectangles. PlotSquared supplies every floor cell and street; any cell not
- * allocated to a schematic remains an ordinary claimable plot in the same
- * finite area.
- *
- * A base PlotSquared cell has a 16-block grass floor and a 16-block road
- * interval. Merging adjacent cells removes the road between them. The
- * resulting rectangular region is large enough for the schematic plus a
- * complete 16-block plot-floor margin on every side.
+ * Deterministic two-dimensional MaxRects packing in PlotSquared base-cell
+ * coordinates. Every schematic keeps its exact chunk-multiple dimensions;
+ * its reserved P2 rectangle adds only the one 16-block floor margin on each
+ * side needed to separate it from neighbouring assets.
  */
 public final class SchematicPlotLayout {
     public static final int PLOT_WIDTH_BLOCKS = 16;
@@ -31,12 +26,12 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("A PlotSquared plotworld needs at least one schematic asset");
         }
         List<Request> requests = input.stream().filter(request -> !request.unclaimed)
-                .sorted(Comparator
-                        .comparingInt(SchematicPlotLayout::typeOrder)
+                .sorted(Comparator.comparingLong(Request::area).reversed()
+                        .thenComparing(Comparator.comparingInt(Request::longestSide).reversed())
+                        .thenComparingInt(SchematicPlotLayout::typeOrder)
                         .thenComparingInt(SchematicPlotLayout::boatDepthOrder)
-                        .thenComparingInt(r -> groupContextOrder(r))
-                        .thenComparing(r -> variantFamilyKey(r))
-                        .thenComparing(Comparator.comparingLong(Request::area).reversed())
+                        .thenComparingInt(SchematicPlotLayout::groupContextOrder)
+                        .thenComparing(SchematicPlotLayout::variantFamilyKey)
                         .thenComparingInt(r -> r.catalogueOrder)
                         .thenComparing(r -> safe(r.stableKey)))
                 .toList();
@@ -44,62 +39,60 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("No source schematics were supplied for the PlotSquared plotworld");
         }
 
+        List<int[]> sizes = new ArrayList<>(requests.size());
         long totalCells = 0L;
         int largestWidth = 1;
         int largestDepth = 1;
-        List<int[]> sizes = new ArrayList<>(requests.size());
+        Set<String> keys = new HashSet<>();
         for (Request request : requests) {
+            if (!keys.add(request.stableKey)) {
+                throw new IllegalArgumentException("Duplicate schematic key in plotworld plan: " + request.stableKey);
+            }
             int cellsX = requiredCells(request.width);
             int cellsZ = requiredCells(request.length);
             sizes.add(new int[]{cellsX, cellsZ});
-            totalCells = Math.addExact(totalCells, (long) cellsX * cellsZ);
+            totalCells = Math.addExact(totalCells, Math.multiplyExact((long) cellsX, cellsZ));
             largestWidth = Math.max(largestWidth, cellsX);
             largestDepth = Math.max(largestDepth, cellsZ);
         }
 
-        // A compact, near-square shelf plan. It deliberately does not make
-        // district/category columns or a dedicated empty-plot reserve column.
-        // Unassigned cells are naturally distributed through the same grid.
-        // Leave a useful share of cells vacant within the same rectangular
-        // grid. They are not a separate reserve band: PlotSquared creates them
-        // as ordinary claimable plots in the same area and same 32-block grid.
-        int targetWidth = Math.max(largestWidth,
+        // A near-square finite footprint keeps spare cells useful as normal
+        // PlotSquared claims. The height used by the packer is only a search
+        // bound; the final area is trimmed to the actual packed extent plus
+        // the claimable-cell allowance.
+        int width = Math.max(largestWidth,
                 Math.max(1, (int) Math.ceil(Math.sqrt(totalCells / 0.70d))));
-        List<Slot> slots = new ArrayList<>(requests.size());
-        int x = 0;
-        int z = 0;
-        int rowDepth = 0;
-        int usedCells = 0;
-        Set<String> keys = new HashSet<>();
-
-        for (int i = 0; i < requests.size(); i++) {
-            Request request = requests.get(i);
-            if (!keys.add(request.stableKey)) {
-                throw new IllegalArgumentException("Duplicate schematic key in plotworld plan: " + request.stableKey);
-            }
-            int cellsX = sizes.get(i)[0];
-            int cellsZ = sizes.get(i)[1];
-            if (x + cellsX > targetWidth) {
-                z = Math.addExact(z, rowDepth);
-                x = 0;
-                rowDepth = 0;
-            }
-            if (cellsX > targetWidth) {
-                throw new IllegalStateException("A schematic footprint exceeds the planned PlotSquared row width: " + request.stableKey);
-            }
-            slots.add(new Slot(request, x + 1, z + 1, cellsX, cellsZ));
-            x = Math.addExact(x, cellsX);
-            rowDepth = Math.max(rowDepth, cellsZ);
-            usedCells = Math.addExact(usedCells, Math.multiplyExact(cellsX, cellsZ));
+        long reserveDepth = Math.max(largestDepth,
+                (long) Math.ceil((totalCells + 1L) / (width * 0.70d)));
+        long searchDepth = Math.max((long) largestDepth + 1L, reserveDepth + largestDepth);
+        if (searchDepth > 250_000L) {
+            throw new IllegalArgumentException("The planned PlotSquared area is too large to pack safely");
         }
 
-        int depth = Math.addExact(z, rowDepth);
-        int width = targetWidth;
-        if (width < 1 || depth < 1) throw new IllegalStateException("Invalid PlotSquared grid dimensions");
+        List<Placement> placements = null;
+        while (searchDepth <= 250_000L) {
+            placements = pack(requests, sizes, width, Math.toIntExact(searchDepth));
+            if (placements != null) break;
+            searchDepth = Math.min(250_001L, searchDepth * 2L);
+        }
+        if (placements == null) {
+            throw new IllegalArgumentException("Could not pack the schematic rectangles into the supported PlotSquared area");
+        }
+
+        int usedCells = 0;
+        int packedDepth = 0;
+        List<Slot> slots = new ArrayList<>(placements.size());
+        for (Placement placement : placements) {
+            Request request = placement.request;
+            usedCells = Math.addExact(usedCells, Math.multiplyExact(placement.width, placement.depth));
+            packedDepth = Math.max(packedDepth, Math.addExact(placement.z, placement.depth));
+            slots.add(new Slot(request, placement.x + 1, placement.z + 1,
+                    placement.width, placement.depth));
+        }
+
+        int depth = Math.max(packedDepth, Math.toIntExact(reserveDepth));
         long totalGridCells = Math.multiplyExact((long) width, depth);
         if (totalGridCells <= usedCells) {
-            // This is only a safety fallback for pathological shelf shapes;
-            // add one more row to retain claimable cells within the same grid.
             depth = Math.addExact(depth, 1);
             totalGridCells = Math.multiplyExact((long) width, depth);
         }
@@ -107,8 +100,6 @@ public final class SchematicPlotLayout {
             throw new IllegalArgumentException("The planned PlotSquared area is too large (" + totalGridCells + " base plot cells)");
         }
 
-        // PlotSquared's base cell #1 starts at block 0 when the road offsets
-        // are -8. IDs are 1-based and the area is finite at [1..width]x[1..depth].
         int minChunkX = Math.floorDiv(-1, 16);
         int maxChunkX = Math.floorDiv(Math.multiplyExact(width, PLOT_PERIOD_BLOCKS) - PLOT_WIDTH_BLOCKS, 16);
         int minChunkZ = Math.floorDiv(-1, 16);
@@ -117,19 +108,138 @@ public final class SchematicPlotLayout {
                 minChunkX, maxChunkX, minChunkZ, maxChunkZ);
     }
 
+    private static List<Placement> pack(List<Request> requests, List<int[]> sizes,
+                                        int width, int depth) {
+        List<FreeRect> free = new ArrayList<>();
+        free.add(new FreeRect(0, 0, width, depth));
+        List<Placement> placed = new ArrayList<>(requests.size());
+
+        for (int i = 0; i < requests.size(); i++) {
+            Request request = requests.get(i);
+            int cellsX = sizes.get(i)[0];
+            int cellsZ = sizes.get(i)[1];
+            Candidate best = null;
+            for (FreeRect rectangle : free) {
+                if (cellsX > rectangle.width || cellsZ > rectangle.depth) continue;
+                int remainingX = rectangle.width - cellsX;
+                int remainingZ = rectangle.depth - cellsZ;
+                int shortSide = Math.min(remainingX, remainingZ);
+                long freeArea = (long) rectangle.width * rectangle.depth;
+                long waste = freeArea - (long) cellsX * cellsZ;
+                int affinity = adjacencyPenalty(request, rectangle.x, rectangle.z,
+                        cellsX, cellsZ, placed);
+                Candidate candidate = new Candidate(rectangle, shortSide, waste, affinity);
+                if (best == null || candidate.compareTo(best) < 0) best = candidate;
+            }
+            if (best == null) return null;
+
+            Placement allocation = new Placement(request, best.rectangle.x, best.rectangle.z,
+                    cellsX, cellsZ);
+            splitFreeRectangles(free, allocation);
+            pruneFreeRectangles(free);
+            placed.add(allocation);
+        }
+        return placed;
+    }
+
+    private static int adjacencyPenalty(Request request, int x, int z, int width, int depth,
+                                        List<Placement> placed) {
+        boolean sameGroup = false;
+        boolean differentGroup = false;
+        String group = groupingKey(request);
+        for (Placement other : placed) {
+            boolean overlapZ = z < other.z + other.depth && z + depth > other.z;
+            boolean overlapX = x < other.x + other.width && x + width > other.x;
+            boolean touches = (overlapZ && (x == other.x + other.width || x + width == other.x))
+                    || (overlapX && (z == other.z + other.depth || z + depth == other.z));
+            if (!touches) continue;
+            if (group.equals(groupingKey(other.request))) sameGroup = true;
+            else differentGroup = true;
+        }
+        // Category affinity is deliberately a tie-break preference after fit:
+        // it clusters related assets when geometry offers equally good choices,
+        // but never creates rigid category rows or wastes a better-fitting gap.
+        if (sameGroup) return 0;
+        return differentGroup ? 2 : 1;
+    }
+
+    private static void splitFreeRectangles(List<FreeRect> free, Placement used) {
+        List<FreeRect> result = new ArrayList<>(free.size() + 4);
+        for (FreeRect rectangle : free) {
+            int right = rectangle.x + rectangle.width;
+            int bottom = rectangle.z + rectangle.depth;
+            int usedRight = used.x + used.width;
+            int usedBottom = used.z + used.depth;
+            boolean intersects = used.x < right && usedRight > rectangle.x
+                    && used.z < bottom && usedBottom > rectangle.z;
+            if (!intersects) {
+                result.add(rectangle);
+                continue;
+            }
+            if (used.x > rectangle.x) {
+                result.add(new FreeRect(rectangle.x, rectangle.z,
+                        used.x - rectangle.x, rectangle.depth));
+            }
+            if (usedRight < right) {
+                result.add(new FreeRect(usedRight, rectangle.z,
+                        right - usedRight, rectangle.depth));
+            }
+            if (used.z > rectangle.z) {
+                result.add(new FreeRect(rectangle.x, rectangle.z,
+                        rectangle.width, used.z - rectangle.z));
+            }
+            if (usedBottom < bottom) {
+                result.add(new FreeRect(rectangle.x, usedBottom,
+                        rectangle.width, bottom - usedBottom));
+            }
+        }
+        free.clear();
+        free.addAll(result);
+    }
+
+    private static void pruneFreeRectangles(List<FreeRect> rectangles) {
+        for (int i = 0; i < rectangles.size(); i++) {
+            FreeRect a = rectangles.get(i);
+            if (a.width <= 0 || a.depth <= 0) {
+                rectangles.remove(i--);
+                continue;
+            }
+            boolean contained = false;
+            for (int j = 0; j < rectangles.size(); j++) {
+                if (i == j) continue;
+                FreeRect b = rectangles.get(j);
+                if (b.x <= a.x && b.z <= a.z
+                        && b.x + b.width >= a.x + a.width
+                        && b.z + b.depth >= a.z + a.depth) {
+                    if (j < i || !sameRect(a, b)) {
+                        contained = true;
+                        break;
+                    }
+                }
+            }
+            if (contained) rectangles.remove(i--);
+        }
+    }
+
+    private static boolean sameRect(FreeRect a, FreeRect b) {
+        return a.x == b.x && a.z == b.z && a.width == b.width && a.depth == b.depth;
+    }
+
     /**
-     * Each merged region has 16 + 32*(cells-1) blocks on an axis. Reserve
-     * enough cells for the schematic plus 16 full blocks of grass floor on
-     * both sides.
+     * A merged P2 rectangle is 16 + 32*(cells-1) blocks wide. Assets are
+     * authored to exact 16-block chunk multiples; the additional 32 blocks
+     * are exactly one 16-block floor margin on each side.
      */
     private static int requiredCells(int dimension) {
         if (dimension < 1) throw new IllegalArgumentException("Schematic dimensions must be positive");
-        return Math.max(2, Math.floorDiv(Math.addExact(dimension, 48) + 31, PLOT_PERIOD_BLOCKS));
+        if (dimension % 16 != 0) {
+            throw new IllegalArgumentException("PlotWorld schematic dimension must be an exact 16-block chunk multiple: " + dimension);
+        }
+        long cells = ((long) dimension + 48L + 31L) / PLOT_PERIOD_BLOCKS;
+        return Math.max(2, Math.toIntExact(cells));
     }
 
     private static int typeOrder(Request request) {
-        // Ocean BUILD schematics are boats, not part of the zoning/building
-        // catalogue. Keep that dedicated catalogue after roads and highways.
         if (request.schematicType == SchematicType.BUILD && request.context == ContextType.OCEAN) return 4;
         if (request.schematicType == SchematicType.BUILD) return 0;
         if (request.schematicType == SchematicType.FILLER) return 1;
@@ -144,7 +254,6 @@ public final class SchematicPlotLayout {
         return PlotworldContextPriority.rank(request.context);
     }
 
-    /** Boats are grouped shallow-to-deep, matching the ocean's depth profile. */
     private static int boatDepthOrder(Request request) {
         if (request.schematicType != SchematicType.BUILD || request.context != ContextType.OCEAN) {
             return Integer.MIN_VALUE;
@@ -165,12 +274,34 @@ public final class SchematicPlotLayout {
 
     private static String variantFamilyKey(Request request) {
         return request.variantKey == null || request.variantKey.isBlank()
-                ? "S:" + safe(request.stableKey)
-                : "V:" + request.variantKey;
+                ? "S:" + safe(request.stableKey) : "V:" + request.variantKey;
+    }
+
+    private static String groupingKey(Request request) {
+        return typeOrder(request) + ":" + groupContextOrder(request);
     }
 
     private static String safe(String value) {
         return value == null ? "" : value;
+    }
+
+    private record FreeRect(int x, int z, int width, int depth) { }
+    private record Placement(Request request, int x, int z, int width, int depth) { }
+
+    private record Candidate(FreeRect rectangle, int shortSide, long areaWaste, int affinity)
+            implements Comparable<Candidate> {
+        @Override
+        public int compareTo(Candidate other) {
+            int compare = Integer.compare(shortSide, other.shortSide);
+            if (compare != 0) return compare;
+            compare = Long.compare(areaWaste, other.areaWaste);
+            if (compare != 0) return compare;
+            compare = Integer.compare(affinity, other.affinity);
+            if (compare != 0) return compare;
+            compare = Integer.compare(rectangle.z, other.rectangle.z);
+            if (compare != 0) return compare;
+            return Integer.compare(rectangle.x, other.rectangle.x);
+        }
     }
 
     public static final class Request {
@@ -201,12 +332,8 @@ public final class SchematicPlotLayout {
         public Request(String stableKey, String variantKey, ContextType context,
                        SchematicType schematicType, int width, int height, int length,
                        boolean unclaimed, int catalogueOrder, String depthTier) {
-            if (stableKey == null || stableKey.isBlank()) {
-                throw new IllegalArgumentException("A stable asset key is required");
-            }
-            if (width < 1 || height < 1 || length < 1) {
-                throw new IllegalArgumentException("Schematic dimensions must be positive");
-            }
+            if (stableKey == null || stableKey.isBlank()) throw new IllegalArgumentException("A stable asset key is required");
+            if (width < 1 || height < 1 || length < 1) throw new IllegalArgumentException("Schematic dimensions must be positive");
             this.stableKey = stableKey;
             this.variantKey = variantKey;
             this.context = context;
@@ -219,9 +346,8 @@ public final class SchematicPlotLayout {
             this.unclaimed = unclaimed;
         }
 
-        long area() {
-            return (long) width * length;
-        }
+        long area() { return (long) width * length; }
+        int longestSide() { return Math.max(width, length); }
     }
 
     public static final class Plan {
@@ -249,13 +375,8 @@ public final class SchematicPlotLayout {
             this.maxChunkZ = maxChunkZ;
         }
 
-        public int widthChunks() {
-            return Math.addExact(Math.subtractExact(maxChunkX, minChunkX), 1);
-        }
-
-        public int depthChunks() {
-            return Math.addExact(Math.subtractExact(maxChunkZ, minChunkZ), 1);
-        }
+        public int widthChunks() { return Math.addExact(Math.subtractExact(maxChunkX, minChunkX), 1); }
+        public int depthChunks() { return Math.addExact(Math.subtractExact(maxChunkZ, minChunkZ), 1); }
     }
 
     public static final class Slot {
@@ -265,8 +386,6 @@ public final class SchematicPlotLayout {
         public final int plotZ;
         public final int plotWidth;
         public final int plotLength;
-
-        // Filled from the merged PlotSquared region before any paste occurs.
         public int x;
         public int z;
         public final int width;
