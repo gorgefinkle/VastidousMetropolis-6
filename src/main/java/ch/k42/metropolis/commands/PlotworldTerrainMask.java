@@ -200,8 +200,12 @@ final class PlotworldTerrainMask {
         return isMergedEastEdge(cellX, cellZ) && isMergedSouthEdge(cellX, cellZ);
     }
 
-    private boolean contains(int cellX, int cellZ) {
+    boolean containsCell(int cellX, int cellZ) {
         return cellX >= 0 && cellZ >= 0 && cellX < widthPlots && cellZ < depthPlots;
+    }
+
+    private boolean contains(int cellX, int cellZ) {
+        return containsCell(cellX, cellZ);
     }
 
     /** The persisted plan maps directly to the PlotSquared 16/16 chunk cadence. */
