@@ -45,7 +45,7 @@ jobs:
           mkdir -p target/r72-install
           cp target/Metropolis_R72_DEV.jar target/r72-install/
           (cd target/r72-install && zip -q ../Metropolis_R72_DEV_Install.zip Metropolis_R72_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R72_DEV_Install.zip | grep -v '/ | wc -l)" -eq 1
+          test "$(unzip -Z1 target/Metropolis_R72_DEV_Install.zip | wc -l)" -eq 1
           unzip -t target/Metropolis_R72_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R72_Source/ HEAD -o target/Metropolis_R72_Source.zip
           unzip -t target/Metropolis_R72_Source.zip
