@@ -208,17 +208,20 @@ public final class SchematicPlotLayout {
     }
 
     /**
-     * Place the untouched source schematic within its smallest containing P2
-     * region. Keep any fit remainder on the side away from a directly adjacent
-     * asset. No artificial per-asset chunk or floor margin is introduced.
+     * Preserve exact source size while snapping spare P2 merge allowance to
+     * whole chunks whenever possible. R70 centered a 1x2-chunk source at
+     * offset 8 inside a 1x3 merged claim, spreading the source over three
+     * chunk columns. The remaining merge allowance belongs at one edge.
      */
     static int anchorOffset(int freeBlocks, boolean lowerNeighbor, boolean upperNeighbor) {
         if (freeBlocks < 0) {
             throw new IllegalArgumentException("P2 schematic remainder must be non-negative");
         }
+        int chunkAlignedRemainder = freeBlocks - Math.floorMod(freeBlocks, 16);
         if (lowerNeighbor) return 0;
-        if (upperNeighbor) return freeBlocks;
-        return Math.floorDiv(freeBlocks, 2);
+        if (upperNeighbor) return chunkAlignedRemainder;
+        int centered = Math.floorDiv(freeBlocks, 2);
+        return centered - Math.floorMod(centered, 16);
     }
 
     private static int typeOrder(Request request) {

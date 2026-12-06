@@ -82,64 +82,72 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Listener {
     private static final String PLOTWORLD_NAME = CommandMetro.PLOTWORLD_NAME;
     private static final long MAX_SELECTION_VOLUME = 16_000_000L;
-    // A raw stone slab on the actual PlotSquared claim boundary marks a cutout.
-    private static final Material CUTOUT_MARKER_MATERIAL = Material.STONE_SLAB;
+    // Cutout markers are the existing PlotSquared border slabs with role colors:
+    // crimson=START, birch=MIDDLE, warped=END. No extra/inset slab is placed.
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private final MetropolisPlugin plugin;
+    private final PlotWorldEditProtection editProtection;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
     private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
-    public CommandMetroPlot(MetropolisPlugin plugin) {
+    public CommandMetroPlot(MetropolisPlugin plugin, PlotWorldEditProtection editProtection) {
         this.plugin = plugin;
+        this.editProtection = editProtection;
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     /**
-     * Right-clicking a player's own claimed PlotSquared boundary toggles that
-     * one wall slab into the raw-stone cutout marker. The next click restores
-     * the claimed-wall material. Server-reserved and other-player claims are
-     * never editable through this interaction.
+     * Right-click an existing PlotSquared border slab to add or remove a cutout.
+     * The border slab itself becomes the marker; no second or inset line exists.
+     * Contiguous spans are re-labelled in CONFIG order:
+     * crimson=START, birch=MIDDLE, warped=END.
      */
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onClaimBorderCutoutToggle(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND
                 || event.getAction() != Action.RIGHT_CLICK_BLOCK
                 || event.getClickedBlock() == null) return;
 
         Player player = event.getPlayer();
-        World world = player.getWorld();
-        if (!PLOTWORLD_NAME.equals(world.getName())) return;
-
+        if (!PLOTWORLD_NAME.equals(player.getWorld().getName())) return;
         org.bukkit.block.Block clicked = event.getClickedBlock();
         Material current = clicked.getType();
-        if (current != Material.SMOOTH_STONE_SLAB && current != CUTOUT_MARKER_MATERIAL) return;
+        if (!isBorderSlab(current) && !isCutoutMarker(current)) return;
 
         PlotArea area = PlotSquared.get().getPlotAreaManager()
                 .getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID);
         if (area == null) return;
+        PlotBoundary boundary = findBoundary(area, clicked.getX(), clicked.getY(), clicked.getZ());
+        if (boundary == null || !editProtection.canEditPlot(player, boundary.base)) return;
 
-        PlotBoundary boundary = findOwnedBoundary(player, area, clicked.getX(), clicked.getY(), clicked.getZ());
-        if (boundary == null) return;
-
-        Material target = current == CUTOUT_MARKER_MATERIAL
-                ? Material.SMOOTH_STONE_SLAB : CUTOUT_MARKER_MATERIAL;
-        toggleSlabMaterial(clicked, target);
+        boolean removing = isCutoutMarker(current);
+        Material normalBorder = borderMaterial(boundary.base, boundary.member);
+        setSlabMaterial(clicked, removing ? normalBorder : Material.CRIMSON_SLAB);
+        relabelMarkerRuns(player.getWorld(), boundary);
         event.setCancelled(true);
-
-        if (target == CUTOUT_MARKER_MATERIAL) {
-            player.sendMessage("Cutout enabled on your " + boundary.side.name().toLowerCase(Locale.ROOT)
-                    + " plot edge. /metroplot save will record this opening.");
-        } else {
-            player.sendMessage("Cutout disabled on your " + boundary.side.name().toLowerCase(Locale.ROOT)
-                    + " plot edge.");
-        }
+        player.sendMessage(removing
+                ? "Cutout marker removed from the " + boundary.side.name().toLowerCase(Locale.ROOT) + " PlotSquared border."
+                : "Cutout marker added to the " + boundary.side.name().toLowerCase(Locale.ROOT)
+                    + " PlotSquared border. Adjacent markers are labeled START/MIDDLE/END automatically.");
     }
 
-    private static PlotBoundary findOwnedBoundary(Player player, PlotArea area,
-                                                  int blockX, int blockY, int blockZ) {
+    private static boolean isCutoutMarker(Material material) {
+        return material == Material.CRIMSON_SLAB
+                || material == Material.BIRCH_SLAB
+                || material == Material.WARPED_SLAB;
+    }
+
+    private static boolean isBorderSlab(Material material) {
+        return material == Material.SANDSTONE_SLAB
+                || material == Material.SMOOTH_STONE_SLAB
+                || material == Material.RESIN_BRICK_SLAB;
+    }
+
+    private static PlotBoundary findBoundary(PlotArea area,
+                                             int blockX, int blockY, int blockZ) {
         int floorY = PluginConfig.getBuildHeight();
         for (Direction side : List.of(Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH)) {
             int sampleX = switch (side) {
@@ -159,11 +167,6 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             Plot base = member.getBasePlot(false);
             if (base == null) base = member;
 
-            UUID owner = base.getOwner();
-            if (owner == null) owner = member.getOwner();
-            if (owner == null || DBFunc.SERVER.equals(owner)
-                    || !owner.equals(player.getUniqueId())) continue;
-
             com.plotsquared.core.location.Location bottom =
                     area.getPlotManager().getPlotBottomLocAbs(member.getId());
             com.plotsquared.core.location.Location top =
@@ -179,12 +182,62 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         && blockX > bottom.getX() && blockX < top.getX();
                 default -> false;
             };
-            if (onSide && blockY == floorY + 1) return new PlotBoundary(member, side);
+            if (onSide && blockY == floorY + 1) return new PlotBoundary(member, base, side);
         }
         return null;
     }
 
-    private static void toggleSlabMaterial(org.bukkit.block.Block block, Material target) {
+    private static Material borderMaterial(Plot base, Plot member) {
+        UUID owner = base.getOwner();
+        if (owner == null) owner = member.getOwner();
+        if (DBFunc.SERVER.equals(owner)) return Material.RESIN_BRICK_SLAB;
+        return owner == null ? Material.SANDSTONE_SLAB : Material.SMOOTH_STONE_SLAB;
+    }
+
+    private static void relabelMarkerRuns(World world, PlotBoundary boundary) {
+        Set<CuboidRegion> regions = boundary.base.getRegions();
+        if (regions.size() != 1) return;
+        CuboidRegion region = regions.iterator().next();
+        int minX = region.getMinimumPoint().x();
+        int maxX = region.getMaximumPoint().x();
+        int minZ = region.getMinimumPoint().z();
+        int maxZ = region.getMaximumPoint().z();
+        int y = PluginConfig.getBuildHeight() + 1;
+
+        List<org.bukkit.block.Block> ordered = new ArrayList<>();
+        // Mirror CutoutMarkerLayout's source CONFIG traversal on all four sides.
+        switch (boundary.side) {
+            case NORTH -> {
+                for (int x = maxX - 1; x > minX; x--) ordered.add(world.getBlockAt(x, y, minZ - 1));
+            }
+            case EAST -> {
+                for (int z = maxZ - 1; z > minZ; z--) ordered.add(world.getBlockAt(maxX + 1, y, z));
+            }
+            case SOUTH -> {
+                for (int x = minX + 1; x < maxX; x++) ordered.add(world.getBlockAt(x, y, maxZ + 1));
+            }
+            case WEST -> {
+                for (int z = minZ + 1; z < maxZ; z++) ordered.add(world.getBlockAt(minX - 1, y, z));
+            }
+        }
+
+        int runStart = -1;
+        for (int i = 0; i <= ordered.size(); i++) {
+            boolean marked = i < ordered.size() && isCutoutMarker(ordered.get(i).getType());
+            if (marked && runStart < 0) runStart = i;
+            if (!marked && runStart >= 0) {
+                int runEnd = i - 1;
+                for (int j = runStart; j <= runEnd; j++) {
+                    Material role = j == runStart ? Material.CRIMSON_SLAB
+                            : j == runEnd ? Material.WARPED_SLAB : Material.BIRCH_SLAB;
+                    setSlabMaterial(ordered.get(j), role);
+                }
+                runStart = -1;
+            }
+        }
+    }
+
+    private static void setSlabMaterial(org.bukkit.block.Block block, Material target) {
         org.bukkit.block.data.BlockData existing = block.getBlockData();
         Slab.Type slabType = existing instanceof Slab slab ? slab.getType() : Slab.Type.BOTTOM;
         boolean waterlogged = existing instanceof Slab slab && slab.isWaterlogged();
@@ -196,16 +249,24 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
-    private record PlotBoundary(Plot plot, Direction side) { }
+    private record PlotBoundary(Plot member, Plot base, Direction side) { }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("metropolis.command")) {
+        if (!sender.hasPermission("metropolis.plotworld.command")) {
             sender.sendMessage("You do not have permission to use /metroplot.");
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
+            sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
+            return true;
+        }
+        if ("edit".equalsIgnoreCase(args[0]) && args.length <= 2) {
+            toggleEditing(sender, args.length == 2 ? args[1] : null);
+            return true;
+        }
+        if ("road-destructible".equalsIgnoreCase(args[0]) && args.length == 2) {
+            setRoadDestructible(sender, args[1]);
             return true;
         }
         if ("select".equalsIgnoreCase(args[0]) && args.length == 1) {
@@ -226,13 +287,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             tag(sender, "add".equalsIgnoreCase(args[1]), args.length == 3 ? args[2] : null);
             return true;
         }
-        sender.sendMessage("Usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
+        sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return matching(List.of("select", "resize", "save", "tag"), args[0]);
+        if (args.length == 1) return matching(List.of("edit", "road-destructible", "select", "resize", "save", "tag"), args[0]);
+        if (args.length == 2 && "edit".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
+        if (args.length == 2 && "road-destructible".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
         if (args.length == 2 && "resize".equalsIgnoreCase(args[0])) {
             return matching(List.of("north", "south", "east", "west"), args[1]);
         }
@@ -260,6 +323,53 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         return values.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(lower)).toList();
     }
 
+    private void toggleEditing(CommandSender sender, String requested) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only players can toggle PlotWorld editing.");
+            return;
+        }
+        if (!isPlotworld(player.getWorld())) {
+            player.sendMessage("Go to " + PLOTWORLD_NAME + " before toggling PlotWorld editing.");
+            return;
+        }
+        if (requested == null) {
+            editProtection.setEditingEnabled(player, !editProtection.isEditingEnabled(player));
+        } else if ("on".equalsIgnoreCase(requested)) {
+            editProtection.setEditingEnabled(player, true);
+        } else if ("off".equalsIgnoreCase(requested)) {
+            editProtection.setEditingEnabled(player, false);
+        } else if (!"status".equalsIgnoreCase(requested)) {
+            player.sendMessage("Usage: /metroplot edit [on|off|status]");
+            return;
+        }
+        player.sendMessage("PlotWorld edit mode is "
+                + (editProtection.isEditingEnabled(player) ? "ON" : "OFF") + ". "
+                + (player.isOp()
+                    ? "Operators bypass plot ownership and edit mode; the PlotSquared road remains protected."
+                    : "You can edit only plots you own or where the owner added/trusted you in PlotSquared."));
+    }
+
+    private void setRoadDestructible(CommandSender sender, String requested) {
+        if (!(sender instanceof Player player) || !player.isOp()) {
+            sender.sendMessage("Only server operators may change PlotSquared road destructibility.");
+            return;
+        }
+        if ("status".equalsIgnoreCase(requested)) {
+            player.sendMessage("PlotSquared road destructible is "
+                    + (editProtection.isRoadDestructible() ? "ON" : "OFF") + ".");
+            return;
+        }
+        if ("on".equalsIgnoreCase(requested)) editProtection.setRoadDestructible(true);
+        else if ("off".equalsIgnoreCase(requested)) editProtection.setRoadDestructible(false);
+        else {
+            player.sendMessage("Usage: /metroplot road-destructible <on|off|status>");
+            return;
+        }
+        player.sendMessage("PlotSquared road destructible is now "
+                + (editProtection.isRoadDestructible() ? "ON" : "OFF")
+                + ". Operators may break/place road blocks only while it is ON.");
+    }
+
     private void select(CommandSender sender) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Only a player can select a plot.");
@@ -273,10 +383,18 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("The PlotSquared plotworld is not marked complete yet; plot selection is disabled until generation finishes.");
             return;
         }
+        if (!player.isOp() && !editProtection.isEditingEnabled(player)) {
+            player.sendMessage("PlotWorld edit mode is OFF. Use /metroplot edit to turn it on before selecting a plot.");
+            return;
+        }
 
         try {
             PlotworldPlotIndex.Plot asset = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
             if (asset != null && !asset.unclaimed) {
+                if (!player.isOp()) {
+                    player.sendMessage("This is a server-reserved schematic plot. Only operators may select or edit original catalogue schematics.");
+                    return;
+                }
                 SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), asset);
                 setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
                 this.selected.put(player.getUniqueId(), selectedPlot);
@@ -316,20 +434,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             Plot base = standing.getBasePlot(false);
             if (base == null) base = standing;
             UUID owner = base.getOwner();
-            if (DBFunc.SERVER.equals(owner)) {
-                player.sendMessage("That PlotSquared plot is reserved for a Metropolis schematic. Stand inside the schematic footprint to select the original asset instead.");
+            if (!editProtection.canEditPlot(player, base)) {
+                if (owner == null) {
+                    player.sendMessage("This PlotSquared plot is unclaimed. Claim it with PlotSquared first, then use /metroplot edit and /metroplot select.");
+                } else {
+                    player.sendMessage("You may select this plot only if you own it or its owner has added/trusted you in PlotSquared.");
+                }
                 return;
-            }
-            if (owner != null && !owner.equals(player.getUniqueId())) {
-                player.sendMessage("That PlotSquared plot is already claimed by another player.");
-                return;
-            }
-            // Selecting a vacant native P2 plot claims it through PlotSquared
-            // before the player builds. Otherwise P2's protection would quite
-            // correctly prevent editing an unowned cell.
-            if (!base.hasOwner()) {
-                base.setOwner(player.getUniqueId());
-                owner = player.getUniqueId();
             }
 
             Set<CuboidRegion> regions = base.getRegions();
@@ -416,6 +527,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             if (selectedCell == null) throw new IOException("PlotSquared no longer has the selected plot ID.");
             Plot base = selectedCell.getBasePlot(false);
             if (base == null) base = selectedCell;
+            if (!player.isOp() && !player.getUniqueId().equals(base.getOwner())) {
+                throw new IOException("Only the PlotSquared plot owner or an operator may resize a claim; trusted members may build but cannot expand the claim.");
+            }
             if (base.isMerged() && base.getRegions().size() != 1) {
                 throw new IOException("Only a rectangular PlotSquared merge can be resized.");
             }
@@ -596,6 +710,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private void saveSelected(Player player, SelectedPlot plot, String requestedName) {
+        if (!canEditSelectedPlot(player, plot)) return;
         Path destination = null;
         Path configDestination = null;
         boolean wroteSchematic = false;
@@ -769,7 +884,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private static boolean isCutoutMarker(World world, int x, int y, int z) {
-        return world.getBlockAt(x, y, z).getType() == CUTOUT_MARKER_MATERIAL;
+        return isCutoutMarker(world.getBlockAt(x, y, z).getType());
     }
 
     /**
@@ -1214,10 +1329,38 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("You must remain in " + PLOTWORLD_NAME + " to work on the selected plot.");
             return null;
         }
+        if (!canEditSelectedPlot(player, plot)) return null;
         return plot;
     }
 
+    private boolean canEditSelectedPlot(Player player, SelectedPlot plot) {
+        if (player.isOp()) return true;
+        if (!editProtection.isEditingEnabled(player)) {
+            player.sendMessage("PlotWorld edit mode is OFF. Use /metroplot edit to turn it on.");
+            return false;
+        }
+        if (plot.original || plot.plotId == null) {
+            player.sendMessage("Server-reserved schematic plots are editable only by operators.");
+            return false;
+        }
+        PlotArea area = PlotSquared.get().getPlotAreaManager()
+                .getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID);
+        if (area == null) {
+            player.sendMessage("The PlotSquared area is unavailable; editing is disabled.");
+            return false;
+        }
+        Plot selectedCell = area.getPlotAbs(plot.plotId);
+        if (selectedCell == null || !editProtection.canEditPlot(player, selectedCell)) {
+            player.sendMessage("Your PlotSquared ownership or trusted permission for this plot is no longer valid.");
+            return false;
+        }
+        return true;
+    }
+
     private void ensureSelectionStillMatches(Player player, SelectedPlot plot) throws Exception {
+        if (!canEditSelectedPlot(player, plot)) {
+            throw new IOException("PlotWorld editing is disabled or this player no longer has permission for the selected plot.");
+        }
         Region current = currentWorldEditSelection(player);
         if (!(current instanceof CuboidRegion)
                 || !current.getMinimumPoint().equals(plot.min)

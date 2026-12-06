@@ -114,6 +114,12 @@ public final class SchematicPlotLayoutProbe {
                 "fit remainder stays away from a directly adjacent schematic");
         require(SchematicPlotLayout.anchorOffset(0, false, false) == 0,
                 "an exact-fit merged plot has no synthetic offset");
+        require(SchematicPlotLayout.anchorOffset(16, false, false) == 0,
+                "a 1x2 source in its 1x3 P2 merge starts on a chunk boundary rather than block 8");
+        require(SchematicPlotLayout.anchorOffset(16, false, true) == 16,
+                "upper-side adjacency keeps the spare merge chunk on the opposite edge");
+        require(SchematicPlotLayout.anchorOffset(31, false, true) == 16,
+                "odd remainder is snapped down to a whole chunk when possible");
         require(SchematicPlotLayout.anchorOffset(16, true, true) == 0,
                 "two-sided adjacency resolves deterministically without moving the source");
         boolean invalidAnchorRejected = false;

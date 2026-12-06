@@ -29,6 +29,8 @@ public final class PlotworldContextPriority {
     public static int rank(ContextType context) {
         if (context == null || context == ContextType.UNDEFINED
                 || context == ContextType.DENSERESIDENTIAL_PRIMARY) return Integer.MAX_VALUE;
+        // Ocean is its own BOAT catalogue, never a land zoning fallback.
+        if (context == ContextType.OCEAN) return -1;
         return switch (context) {
             case HIGHRISE -> 0;
             case MIDRISE -> 1;

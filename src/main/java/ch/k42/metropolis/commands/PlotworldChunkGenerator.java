@@ -221,11 +221,27 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     /**
-     * An intersection is diagonally adjacent to four plot cells. Continue the
-     * same edge-slab border at each adjoining plot corner so borders do not
-     * disappear when a road run meets an intersection tile.
+     * When a merged plot reaches an intersection, its outside slab edge must
+     * continue across all 16 blocks of that side. Corner-only caps left
+     * 14-block holes along the border of 1xN/Nx1 merged schematic plots.
      */
     private void drawIntersectionPlotBorders(ChunkData data, int floorY, int cellX, int cellZ) {
+        // Horizontal border segments continue an east-merged plot row.
+        if (topology.isMergedEastEdge(cellX, cellZ)) {
+            drawHorizontalWall(data, floorY, 0, wallMaterial(cellX, cellZ));
+        }
+        if (topology.isMergedEastEdge(cellX, cellZ + 1)) {
+            drawHorizontalWall(data, floorY, 15, wallMaterial(cellX, cellZ + 1));
+        }
+
+        // Vertical border segments continue a south-merged plot column.
+        if (topology.isMergedSouthEdge(cellX, cellZ)) {
+            drawVerticalWall(data, floorY, 0, wallMaterial(cellX, cellZ));
+        }
+        if (topology.isMergedSouthEdge(cellX + 1, cellZ)) {
+            drawVerticalWall(data, floorY, 15, wallMaterial(cellX + 1, cellZ));
+        }
+
         drawCornerBorder(data, floorY, 0, 0, cellX, cellZ);
         drawCornerBorder(data, floorY, 15, 0, cellX + 1, cellZ);
         drawCornerBorder(data, floorY, 0, 15, cellX, cellZ + 1);

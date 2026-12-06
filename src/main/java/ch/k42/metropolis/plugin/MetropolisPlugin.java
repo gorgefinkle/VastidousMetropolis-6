@@ -56,6 +56,7 @@ public class MetropolisPlugin extends JavaPlugin {
    private PopulatorConfig populatorConfig = new PopulatorConfig();
    private ContextConfig contextConfig = new ContextConfig();
    private ClipboardProvider clipboardProvider;
+   private ch.k42.metropolis.commands.PlotWorldEditProtection plotWorldEditProtection;
 
    private final List<MetropolisGenerator> generators = new CopyOnWriteArrayList<>();
 
@@ -191,6 +192,7 @@ public class MetropolisPlugin extends JavaPlugin {
       CraftEngineContribution.install(this);
       this.municipalSignPlacer = new MunicipalSignPlacer(this);
       new ch.k42.metropolis.commands.PlotWorldBoundaryProtection(this);
+      this.plotWorldEditProtection = new ch.k42.metropolis.commands.PlotWorldEditProtection(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
       this.buildFlagExporter = new MetropolisBuildFlagExporter(this.getDataFolder().toPath(), this.getLogger());
       this.getServer().getScheduler().runTaskTimer(this, () -> this.cityNameExporter.flush(), 200L, 200L);
@@ -324,7 +326,8 @@ public class MetropolisPlugin extends JavaPlugin {
       if (cmd != null) cmd.setExecutor(new ch.k42.metropolis.commands.CommandMetro(this));
       cmd = this.getCommand("metroplot");
       if (cmd != null) {
-         ch.k42.metropolis.commands.CommandMetroPlot metroPlot = new ch.k42.metropolis.commands.CommandMetroPlot(this);
+         ch.k42.metropolis.commands.CommandMetroPlot metroPlot =
+               new ch.k42.metropolis.commands.CommandMetroPlot(this, this.plotWorldEditProtection);
          cmd.setExecutor(metroPlot);
          cmd.setTabCompleter(metroPlot);
       }

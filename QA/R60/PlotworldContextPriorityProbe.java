@@ -24,9 +24,18 @@ public final class PlotworldContextPriorityProbe {
         expect(ContextType.INDUSTRIAL,
                 List.of(ContextType.INDUSTRIAL));
         expect(ContextType.UNDEFINED, List.of(ContextType.UNDEFINED));
+        expect(ContextType.OCEAN, List.of(ContextType.LOWRISE, ContextType.OCEAN));
         expectCatalogue("BUILD", SchematicType.BUILD,
                 List.of(ContextType.RESIDENTIAL, ContextType.HIGHRISE));
         expectCatalogue("BOAT", SchematicType.BUILD, List.of(ContextType.OCEAN));
+        if (!"BOAT".equals(PlotworldCatalogPolicy.catalogueKey(
+                SchematicType.BUILD, List.of(ContextType.LOWRISE), "DEEP"))) {
+            throw new AssertionError("A configured ocean depth tier must classify a BUILD schematic as BOAT even if OCEAN was omitted.");
+        }
+        if (PlotworldCatalogPolicy.preferredContext("BUILD",
+                List.of(ContextType.LOWRISE, ContextType.OCEAN)) != ContextType.OCEAN) {
+            throw new AssertionError("OCEAN must override land zoning labels in mixed-context configs.");
+        }
         expectCatalogue("TYPE:ROAD", SchematicType.ROAD, List.of(ContextType.STREET));
         expectCatalogue("TYPE:HIGHWAY", SchematicType.HIGHWAY, List.of(ContextType.HIGHWAY));
         expectCatalogue("TYPE:FILLER", SchematicType.FILLER, List.of(ContextType.RESIDENTIAL));

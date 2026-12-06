@@ -164,7 +164,8 @@ public class ClipboardProviderDB implements ClipboardProvider {
          Map<String, List<ConfigBinding>> byCatalogue = new java.util.TreeMap<>();
          for (ConfigBinding candidate : candidates) {
             String catalogueKey = PlotworldCatalogPolicy.catalogueKey(
-                    candidate.config.getSchematicType(), safeContexts(candidate.config));
+                    candidate.config.getSchematicType(), safeContexts(candidate.config),
+                    candidate.config.getDepthTier());
             byCatalogue.computeIfAbsent(catalogueKey, ignored -> new ArrayList<>()).add(candidate);
          }
 

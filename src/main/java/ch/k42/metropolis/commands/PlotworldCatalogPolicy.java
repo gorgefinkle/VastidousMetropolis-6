@@ -16,14 +16,22 @@ public final class PlotworldCatalogPolicy {
     private PlotworldCatalogPolicy() { }
 
     public static String catalogueKey(SchematicType type, List<ContextType> contexts) {
+        return catalogueKey(type, contexts, null);
+    }
+
+    /** A depth-tier value is itself an explicit ocean-asset declaration. */
+    public static String catalogueKey(SchematicType type, List<ContextType> contexts, String depthTier) {
         if (type == null) throw new IllegalArgumentException("SchematicType is required for PlotWorld");
         if (type != SchematicType.BUILD) return "TYPE:" + type.name();
-        if (contexts != null && contexts.contains(ContextType.OCEAN)) return BOAT;
+        if ((contexts != null && contexts.contains(ContextType.OCEAN))
+                || (depthTier != null && !depthTier.isBlank())) return BOAT;
         return BUILD;
     }
 
     public static ContextType preferredContext(String catalogueKey, List<ContextType> contexts) {
-        if (BOAT.equals(catalogueKey)) return ContextType.OCEAN;
+        if (BOAT.equals(catalogueKey) || (contexts != null && contexts.contains(ContextType.OCEAN))) {
+            return ContextType.OCEAN;
+        }
         if (BUILD.equals(catalogueKey) || "TYPE:FILLER".equals(catalogueKey)) {
             return PlotworldContextPriority.preferred(contexts);
         }

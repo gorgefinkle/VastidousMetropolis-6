@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R70
+version: R71
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R70 single-road PlotWorld walkway
+description: Metropolis (1927) — R71 PlotWorld editing and border corrections
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
@@ -21,8 +21,8 @@ commands:
     permission: metropolis.command
   metroplot:
     description: Select, save and tag Metropolis schematic plots
-    usage: /metroplot select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT|Clear]
-    permission: metropolis.command
+    usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT|Clear]
+    permission: metropolis.plotworld.command
   freder:
     description: retrieves info about the location
     usage: /freder
@@ -68,6 +68,9 @@ commands:
     usage: /repopulate [radius in chunks, 1-64] [world chunkX chunkZ]
     permission: metropolis.command
 permissions:
+  metropolis.plotworld.command:
+    description: Allows players to use the PlotWorld edit workflow and toggle their own edit mode.
+    default: true
   metropolis.*:
     description: Gives access to all Metropolis commands
     children:
