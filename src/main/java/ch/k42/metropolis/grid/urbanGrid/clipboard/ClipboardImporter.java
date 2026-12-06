@@ -46,7 +46,7 @@ public class ClipboardImporter {
    private Map<String, SchematicConfig> configs;
 
    private void assertFolders() {
-      File[] folders = new File[]{new File("plugins/Metropolis/import"), new File("plugins/Metropolis/cache"), new File("plugins/Metropolis/done")};
+      File[] folders = new File[]{new File("plugins/Metropolis/import"), new File("plugins/Metropolis/cache")};
 
       for (File folder : folders) {
          if (!folder.isDirectory()) {
@@ -182,28 +182,18 @@ public class ClipboardImporter {
       return origin.add((int)Math.round(moved.x()), (int)Math.round(moved.y()), (int)Math.round(moved.z()));
    }
 
-   /**
-    * Persist the asset's once-computed pre-rotation anchor. ClipboardLoaderMkII
-    * reads a fresh SchematicConfig from each cache folder; changing only the
-    * importer instance would leave those directional variants with groundLevelY=0.
-    */
-   private void persistGroundLevelY(String configPath, File cacheFolder, int groundLevelY) throws IOException {
-      Path sourcePath = Paths.get(configPath);
+   /** Persist derived ground-level data in the cache copy, never in the import source. */
+   private static void writeCachedGroundLevelY(File cachedConfig, int groundLevelY) throws IOException {
       JsonElement parsed = JsonParser.parseString(Nimmersatt.friss(
-              Files.readString(sourcePath, StandardCharsets.UTF_8)));
+              Files.readString(cachedConfig.toPath(), StandardCharsets.UTF_8)));
       if (!parsed.isJsonObject()) {
-         throw new IOException("Schematic CONFIG root must be an object: " + sourcePath);
+         throw new IOException("Cached schematic CONFIG root must be an object: " + cachedConfig);
       }
       JsonObject config = parsed.getAsJsonObject();
       config.addProperty("groundLevelY", groundLevelY);
       String serialized = new GsonBuilder().setPrettyPrinting().create().toJson(config)
               + System.lineSeparator();
-      Files.writeString(sourcePath, serialized, StandardCharsets.UTF_8);
-
-      Path cachedConfig = cacheFolder.toPath().resolve("CONFIG.json");
-      if (Files.isRegularFile(cachedConfig)) {
-         Files.writeString(cachedConfig, serialized, StandardCharsets.UTF_8);
-      }
+      Files.writeString(cachedConfig.toPath(), serialized, StandardCharsets.UTF_8);
    }
 
    /**
@@ -250,7 +240,7 @@ public class ClipboardImporter {
     * Bump this when what a cache folder CONTAINS changes (the rotation code, the
     * file format, the naming), and every existing cache is rebuilt once.
     */
-   private static final String CACHE_VERSION = "26.2-3";
+   private static final String CACHE_VERSION = "26.2-4";
 
    /**
     * True if {@code cacheFolder} already holds a complete, current import of this
@@ -274,10 +264,16 @@ public class ClipboardImporter {
          if (!version.isFile() || !CACHE_VERSION.equals(new String(Files.readAllBytes(version.toPath()), StandardCharsets.UTF_8).trim())) {
             return false;
          }
-         File cachedConfig = new File(cacheFolder, "CONFIG.json");
-         if (!cachedConfig.isFile() || !Arrays.equals(Files.readAllBytes(cachedConfig.toPath()), Files.readAllBytes(Paths.get(configPath)))) {
+         // CONFIG.json in the cache may contain the derived groundLevelY.
+         // SOURCE_CONFIG.json is the exact, immutable source snapshot used to
+         // decide whether that derived cache remains valid.
+         File sourceSnapshot = new File(cacheFolder, "SOURCE_CONFIG.json");
+         if (!sourceSnapshot.isFile()
+                 || Files.mismatch(sourceSnapshot.toPath(), Paths.get(configPath)) != -1L) {
             return false;
          }
+         File cachedConfig = new File(cacheFolder, "CONFIG.json");
+         if (!cachedConfig.isFile() || cachedConfig.length() == 0L) return false;
          for (String name : requiredFiles) {
             File required = new File(cacheFolder, name);
             if (!required.isFile() || required.length() == 0) {
@@ -316,40 +312,35 @@ public class ClipboardImporter {
                              "NORTH_M.schem", "EAST_M.schem", "SOUTH_M.schem", "WEST_M.schem"}
               : new String[]{"NORTH.schem", "EAST.schem", "SOUTH.schem", "WEST.schem"};
 
-      // The CONFIG value may still be unset on a later boot even when the
-      // directional cache is current. Measure from the pristine source before
-      // taking that fast path, then persist the single asset-level anchor to
-      // both the source CONFIG and the shared cache CONFIG used by every
-      // directional/mirrored FileClipboard instance.
       boolean cacheCurrent = isCacheCurrent(cacheFolder, configPath, expected);
-      Clipboard original = null;
-      if (config.getGroundLevelY() == 0 || !cacheCurrent) {
-         original = this.loadClipboard(format, schematicFile);
-      }
-      if (config.getGroundLevelY() == 0) {
-         if (original == null) {
-            original = this.loadClipboard(format, schematicFile);
-         }
-         int groundLevelY = estimateGroundLevelY(original);
-         config.setGroundLevelY(groundLevelY);
-         this.persistGroundLevelY(configPath, cacheFolder, groundLevelY);
-      }
       if (cacheCurrent) {
-         Minions.d("Cache for '%s' is up to date, using its persisted pre-rotation groundLevelY=%d.",
+         SchematicConfig cachedConfig = SchematicConfig.fromFile(new File(cacheFolder, "CONFIG.json"));
+         if (cachedConfig != null && cachedConfig.getGroundLevelY() > 0) {
+            config.setGroundLevelY(cachedConfig.getGroundLevelY());
+         }
+         Minions.d("Cache for '%s' is up to date, using cached pre-rotation groundLevelY=%d.",
                  schematicFile.getName(), config.getGroundLevelY());
          return true;
       }
-      if (cacheFolder.isDirectory()) {
-         deleteDirectory(cacheFolder);
-      }
 
+      // Rebuild only the derived cache. The source .schem and CONFIG in import/
+      // are read-only inputs; derived groundLevelY is stored in cache/CONFIG.json.
+      Clipboard original = this.loadClipboard(format, schematicFile);
+      int groundLevelY = config.getGroundLevelY();
+      if (groundLevelY == 0) groundLevelY = estimateGroundLevelY(original);
+      config.setGroundLevelY(groundLevelY);
+
+      if (cacheFolder.isDirectory()) deleteDirectory(cacheFolder);
       if (!cacheFolder.mkdirs()) {
          Minions.w("Cannot create directory '" + cacheFolder.getName() + "'");
          return false;
-      } else {
-         File configFile = new File(cacheFolder, "CONFIG.json");
-         Minions.d("Copying config from " + Paths.get(configPath).toString() + " to " + configFile.toPath());
-         Files.copy(Paths.get(configPath), cacheFolder.toPath().resolve("CONFIG.json"));
+      }
+
+      File configFile = new File(cacheFolder, "CONFIG.json");
+      Minions.d("Copying immutable source config from " + Paths.get(configPath) + " to " + configFile.toPath());
+      Files.copy(Paths.get(configPath), configFile.toPath());
+      Files.copy(Paths.get(configPath), cacheFolder.toPath().resolve("SOURCE_CONFIG.json"));
+      if (groundLevelY > 0) writeCachedGroundLevelY(configFile, groundLevelY);
          File northFile = new File(cacheFolder, "NORTH.schem");
          File eastFile = new File(cacheFolder, "EAST.schem");
          File southFile = new File(cacheFolder, "SOUTH.schem");
@@ -454,6 +445,7 @@ public class ClipboardImporter {
          File configFile = new File(cacheFolder, "CONFIG.json");
          Minions.d("Copying config from " + Paths.get(configPath).toString() + " to " + configFile.toPath());
          Files.copy(Paths.get(configPath), cacheFolder.toPath().resolve("CONFIG.json"));
+         Files.copy(Paths.get(configPath), cacheFolder.toPath().resolve("SOURCE_CONFIG.json"));
          File streetFile = new File(cacheFolder, "STREET.schem");
          Files.copy(file.toPath(), streetFile.toPath());
          markCacheComplete(cacheFolder);
@@ -494,7 +486,7 @@ public class ClipboardImporter {
                  + "Convert them (WorldEdit: //schem load, then //schem save sponge) or the city will have no buildings.", legacyFiles);
       }
       if (length == 0) {
-         Minions.w("No .schem files found under plugins/Metropolis/import: the completed done/Import snapshot was left unchanged.");
+         Minions.w("No .schem files found under plugins/Metropolis/import. The source folder was left untouched.");
          return;
       }
 
@@ -532,12 +524,7 @@ public class ClipboardImporter {
          }
       }
 
-      try {
-         copyDirectoryToCanonicalCompletedImport(schematicsFolder);
-         Minions.i("Copied the finished import to plugins/Metropolis/done/Import. The active import/ source remains untouched; no timestamped folders are created.");
-      } catch (IOException e) {
-         Minions.w("Could not replace plugins/Metropolis/done/Import with the completed import (%s). The previous completed snapshot was preserved where possible.", e.toString());
-      }
+      Minions.i("Import processing complete. Original CONFIG/.schem files in plugins/Metropolis/import were not moved, deleted, or modified; derived variants remain in cache/.");
    }
 
    /** Recursively deletes a directory (what commons-io's FileUtils.deleteDirectory did). */
@@ -563,119 +550,4 @@ public class ClipboardImporter {
       });
    }
 
-   /**
-    * Publish one completed source snapshot at plugins/Metropolis/done/Import.
-    *
-    * Copy into a fixed staging directory first, then replace the prior
-    * canonical snapshot only after the copy has completed. The source import/
-    * folder is deliberately retained. The two fixed staging/backup names are
-    * outside done/, so done/ never accumulates timestamped or alternate
-    * completed-import folders.
-    */
-   private static void copyDirectoryToCanonicalCompletedImport(File source) throws IOException {
-      if (source == null || !source.isDirectory()) {
-         throw new IOException("The active plugins/Metropolis/import folder is missing.");
-      }
-
-      Path pluginRoot = Path.of("plugins/Metropolis");
-      Path doneRoot = pluginRoot.resolve("done");
-      Path destination = doneRoot.resolve("Import");
-      Path staging = pluginRoot.resolve(".done-import-staging");
-      Path backup = pluginRoot.resolve(".done-import-previous");
-
-      Files.createDirectories(doneRoot);
-
-      // Recover a prior interrupted replacement before starting a new one.
-      if (!Files.exists(destination) && Files.exists(backup)) {
-         Files.move(backup, destination);
-      } else if (Files.exists(backup)) {
-         deleteDirectory(backup.toFile());
-      }
-      if (Files.exists(staging)) deleteDirectory(staging.toFile());
-
-      Path sourcePath = source.toPath();
-      Files.walkFileTree(sourcePath, new SimpleFileVisitor<Path>() {
-         @Override
-         public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
-            Path relative = sourcePath.relativize(directory);
-            Files.createDirectories(staging.resolve(relative));
-            return FileVisitResult.CONTINUE;
-         }
-
-         @Override
-         public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-            Path relative = sourcePath.relativize(file);
-            Path target = staging.resolve(relative);
-            Path parent = target.getParent();
-            if (parent != null) Files.createDirectories(parent);
-            Files.copy(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
-            return FileVisitResult.CONTINUE;
-         }
-      });
-
-      // Verify the staged copy has the same relative file inventory before
-      // exposing it as the completed snapshot.
-      long sourceFiles;
-      long stagedFiles;
-      try (var sourceWalk = Files.walk(sourcePath);
-           var stagedWalk = Files.walk(staging)) {
-         sourceFiles = sourceWalk.filter(Files::isRegularFile).count();
-         stagedFiles = stagedWalk.filter(Files::isRegularFile).count();
-      }
-      if (sourceFiles != stagedFiles || sourceFiles == 0L) {
-         deleteDirectory(staging.toFile());
-         throw new IOException("The completed import copy is incomplete: source files="
-                 + sourceFiles + ", copied files=" + stagedFiles);
-      }
-
-      if (Files.exists(backup)) deleteDirectory(backup.toFile());
-      boolean movedOldSnapshot = false;
-      if (Files.exists(destination)) {
-         Files.move(destination, backup);
-         movedOldSnapshot = true;
-      }
-
-      try {
-         Files.move(staging, destination);
-      } catch (IOException publishFailure) {
-         if (movedOldSnapshot && !Files.exists(destination) && Files.exists(backup)) {
-            try {
-               Files.move(backup, destination);
-            } catch (IOException restoreFailure) {
-               publishFailure.addSuppressed(restoreFailure);
-            }
-         }
-         throw publishFailure;
-      }
-
-      if (Files.exists(backup)) deleteDirectory(backup.toFile());
-      removeLegacyTimestampedImportFolders(doneRoot);
-   }
-
-   
-   /**
-    * Remove only the legacy archive names created by the old importer
-    * (import-<millisecond timestamp>). The canonical done/Import directory
-    * has already been published successfully before this cleanup runs.
-    */
-   private static void removeLegacyTimestampedImportFolders(Path doneRoot) {
-      try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(doneRoot)) {
-         for (Path entry : entries) {
-            String name = entry.getFileName().toString();
-            if (!Files.isDirectory(entry) || !name.matches("(?i)^Import-[0-9]+$")) {
-               continue;
-            }
-            try {
-               deleteDirectory(entry.toFile());
-               Minions.i("Removed legacy timestamped completed-import folder: " + entry);
-            } catch (IOException failure) {
-               Minions.w("Could not remove legacy timestamped import folder %s: %s",
-                       entry, failure.toString());
-            }
-         }
-      } catch (IOException failure) {
-         Minions.w("Could not inspect done/ for legacy timestamped import folders: %s", failure.toString());
-      }
-   }
 }

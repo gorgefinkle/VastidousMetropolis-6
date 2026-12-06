@@ -115,6 +115,15 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             return;
         }
 
+        if (topology.isWaterCell(chunkX, chunkZ)) {
+            // Boat schematics occupy real one-chunk PlotSquared cells, but
+            // their surrounding reserved footprint is a water volume, not a
+            // land claim substrate. Fill through the surface so the boat
+            // paste can carve its hull/waterline into a consistent sea.
+            data.setRegion(0, minY, 0, 16, floorY + 1, 16, Material.WATER);
+            return;
+        }
+
         generatePlotCell(data, floorY, minY, !topology.isReservedCell(chunkX, chunkZ));
     }
 

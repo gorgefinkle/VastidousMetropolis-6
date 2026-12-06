@@ -21,8 +21,14 @@ COMMAND = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
 EDIT = read("src/main/java/ch/k42/metropolis/commands/PlotWorldEditProtection.java")
 BOUNDARY = read("src/main/java/ch/k42/metropolis/commands/PlotWorldBoundaryProtection.java")
 RESIZE = read("src/main/java/ch/k42/metropolis/commands/CommandMetroPlot.java")
+CUTOUT_LAYOUT = read("src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java")
+IMPORTER = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardImporter.java")
+CLIPBOARD_DB = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardProviderDB.java")
+CRAFTENGINE = read("src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java")
+SIGN_PLACER = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 LAYOUT_PROBE = read("src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java")
 MASK_PROBE = read("src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java")
+CUTOUT_PROBE = read("QA/R68/CutoutMarkerLayoutProbe.java")
 
 require("<version>R73</version>" in POM, "Maven version must be R73")
 require("<finalName>Metropolis_R73_DEV</finalName>" in POM, "Maven finalName must be versioned R73")
@@ -83,10 +89,10 @@ require("reserveSeparatorCells(plan.separatorCells)" in P2
         and "cell.setOwner(DBFunc.SERVER)" in P2
         and "cell.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)" in P2,
         "each concrete separator PlotSquared cell must be server-reserved")
-require("FILE_NAME = \"plotworld-topology-v3.bin\"" in MASK
-        and "FORMAT_VERSION = 3" in MASK
-        and "assetCells" in MASK and "separatorCells" in MASK,
-        "topology v3 must store asset and separator roles separately")
+require("FILE_NAME = \"plotworld-topology-v4.bin\"" in MASK
+        and "FORMAT_VERSION = 4" in MASK
+        and "assetCells" in MASK and "separatorCells" in MASK and "waterCells" in MASK,
+        "topology v4 must store asset, separator and water roles separately")
 require("topology.isSeparatorCell(chunkX, chunkZ)" in GEN
         and "Material.GRAY_CONCRETE" in GEN
         and "data.setRegion(0, floorY, 0, 16, floorY + 1, 16, NON_PLOT_SURFACE)" in GEN,
@@ -111,9 +117,59 @@ require("if (chunks < 1 || chunks > 32)" in RESIZE and "int cells = chunks;" in 
 require("farm-variants" in LAYOUT_PROBE and "CONFIG variants are an even tighter priority tier" in LAYOUT_PROBE
         and 'clusters.get("00:BOATS")' in LAYOUT_PROBE,
         "layout probe must cover linked variants and the unified boat cluster")
-require("plotworld-topology-v3.bin" in MASK and "isSeparatorCell" in MASK_PROBE
-        and "isOrdinaryPlotChunk" in MASK_PROBE,
-        "mask probe must validate persisted asset/separator/claimable partition")
+require("plotworld-topology-v4.bin" in MASK and "isSeparatorCell" in MASK_PROBE
+        and "isOrdinaryPlotChunk" in MASK_PROBE and "isWaterCell" in MASK_PROBE,
+        "mask probe must validate persisted asset/separator/water/claimable partition")
+require("topology.isWaterCell(chunkX, chunkZ)" in GEN
+        and "Material.WATER" in GEN and "generatePlotCell(data, floorY, minY" in GEN,
+        "OCEAN boat asset cells must generate water rather than a grass/dirt/stone land substrate")
 
-print("R73 acceptance audit passed: exact one-chunk P2 cells; 2D context clusters with protected variant micro-clusters; "
-      "one-chunk gray-concrete separators; topology v3 and protected claims; version metadata and resize alignment.")
+# Cutout editing is a real two-endpoint right-click interaction, not a one-block toggle.
+require("Action.RIGHT_CLICK_BLOCK" in RESIZE and "pendingCutouts" in RESIZE
+        and "markersBetweenEndpoints" in RESIZE,
+        "cutout authoring must select two endpoints with right-click and fill the complete span")
+require("removeCutoutRun" in RESIZE and "event.getAction() != Action.RIGHT_CLICK_BLOCK" in RESIZE
+        and "BlockBreakEvent" not in RESIZE,
+        "cutout deletion must right-click an endpoint; block destruction is not an editing gesture")
+require("canAuthorCutout" in RESIZE and "DBFunc.SERVER.equals(owner)" in RESIZE
+        and "base.isDenied(playerId)" in RESIZE and "member.isDenied(playerId)" in RESIZE,
+        "cutout editing must reject server-reserved, denied, and unowned plot cells")
+require("borderEdgePositions" in CUTOUT_LAYOUT and "markersBetweenEndpoints" in CUTOUT_LAYOUT,
+        "all four edge coordinates and reversed/single click endpoint order must be independently testable")
+require("borderEdgePositions" in CUTOUT_PROBE and "markersBetweenEndpoints" in CUTOUT_PROBE
+        and "two-click cutout roles must be canonical" in CUTOUT_PROBE,
+        "the CI-executed cutout layout probe must cover all sides and two-click endpoint order")
+require("selectionMinimumY" in RESIZE and "world.getMinHeight()" in RESIZE
+        and "Air below that plane" in RESIZE
+        and 'throw new IOException("A cutout endpoint is still pending.' in RESIZE,
+        "new claim selection/export must include below-floor structures and reject incomplete two-click cutouts")
+require('for (String key : List.of("cutouts", "cutoutN", "cutoutE", "cutoutS", "cutoutW"))' in RESIZE
+        and "if (scan == null || !scan.hasMarkers()) return;" in RESIZE,
+        "saving a clean border must clear stale CONFIG cutout fields instead of preserving old spans")
+
+# import/ is immutable source; derived data and authoring copies live elsewhere.
+require('new File("plugins/Metropolis/import")' in IMPORTER
+        and 'new File("plugins/Metropolis/cache")' in IMPORTER
+        and 'new File("plugins/Metropolis/done")' not in IMPORTER
+        and "writeCachedGroundLevelY" in IMPORTER
+        and 'Files.writeString(sourcePath' not in IMPORTER,
+        "import processing must read immutable import/ and write derived groundLevelY only into cache/")
+require('new File("plugins/Metropolis/import")' in CLIPBOARD_DB
+        and 'new File("plugins/Metropolis/done/Import")' not in CLIPBOARD_DB,
+        "PlotWorld must read the live immutable import/ source, not done/ snapshots")
+require('resolve("newimports")' in RESIZE
+        and '.resolve(".authoring-configs")' in RESIZE,
+        "authoring and export output must be separate from the immutable import source")
+
+# CraftEngine follows its pack layout and exposes actionable registry readiness.
+require('"resourcepack/assets/metropolis/models/item/road_sign.json"' in CRAFTENGINE
+        and '"resourcepack/assets/metropolis/models/item/highway_sign.json"' in CRAFTENGINE
+        and 'relative.startsWith("resourcepack/")' in CRAFTENGINE
+        and 'relative.substring("resourcepack/".length())' in CRAFTENGINE,
+        "CraftEngine models must map their embedded assets into the runtime resourcepack/assets folder")
+require("readinessDiagnostic" in SIGN_PLACER and "missing registry IDs" in SIGN_PLACER
+        and "CraftEngineReloadEvent observed" in SIGN_PLACER,
+        "municipal sign readiness must report exactly which CraftEngine IDs or reload stage is missing")
+
+print("R73 acceptance audit passed: one-chunk PlotSquared cells and 2D clusters; protected gutters; water-only boat footprints; "
+      "two-click cutout endpoints and clearing persistence; immutable import/cache/newimports separation; CraftEngine pack diagnostics.")

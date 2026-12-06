@@ -46,7 +46,46 @@ public final class CutoutMarkerLayoutProbe {
         expectInvalid(CutoutMarkerLayout.Side.WEST, 8, 5, 1, 0,
                 "side=WEST", "startPoint=1", "length=0");
 
+        assertOutsideEdge(CutoutMarkerLayout.Side.NORTH, 10, 20, 25, 34,
+                new CutoutMarkerLayout.BlockPosition(24, 19),
+                new CutoutMarkerLayout.BlockPosition(11, 19));
+        assertOutsideEdge(CutoutMarkerLayout.Side.EAST, 10, 20, 25, 34,
+                new CutoutMarkerLayout.BlockPosition(26, 33),
+                new CutoutMarkerLayout.BlockPosition(26, 21));
+        assertOutsideEdge(CutoutMarkerLayout.Side.SOUTH, 10, 20, 25, 34,
+                new CutoutMarkerLayout.BlockPosition(11, 35),
+                new CutoutMarkerLayout.BlockPosition(24, 35));
+        assertOutsideEdge(CutoutMarkerLayout.Side.WEST, 10, 20, 25, 34,
+                new CutoutMarkerLayout.BlockPosition(9, 21),
+                new CutoutMarkerLayout.BlockPosition(9, 33));
+        List<CutoutMarkerLayout.MarkerType> endpointRoles = List.of(
+                CutoutMarkerLayout.MarkerType.START, CutoutMarkerLayout.MarkerType.MIDDLE,
+                CutoutMarkerLayout.MarkerType.MIDDLE, CutoutMarkerLayout.MarkerType.MIDDLE,
+                CutoutMarkerLayout.MarkerType.MIDDLE, CutoutMarkerLayout.MarkerType.END);
+        if (!CutoutMarkerLayout.markersBetweenEndpoints(14, 3, 8).equals(endpointRoles)
+                || !CutoutMarkerLayout.markersBetweenEndpoints(14, 8, 3).equals(endpointRoles)) {
+            throw new AssertionError("two-click cutout roles must be canonical regardless of click order");
+        }
+        if (!CutoutMarkerLayout.markersBetweenEndpoints(14, 6, 6)
+                .equals(List.of(CutoutMarkerLayout.MarkerType.START))) {
+            throw new AssertionError("a same-block pair must create one START marker");
+        }
+
         System.out.println("CutoutMarkerLayoutProbe PASS: all four perimeter sides, START/MIDDLE/END types, single-block spans and malformed ranges verified.");
+    }
+
+    private static void assertOutsideEdge(CutoutMarkerLayout.Side side, int minX, int minZ,
+                                          int maxX, int maxZ,
+                                          CutoutMarkerLayout.BlockPosition first,
+                                          CutoutMarkerLayout.BlockPosition last) {
+        List<CutoutMarkerLayout.BlockPosition> edge =
+                CutoutMarkerLayout.borderEdgePositions(side, minX, minZ, maxX, maxZ);
+        int expectedSize = (side == CutoutMarkerLayout.Side.EAST || side == CutoutMarkerLayout.Side.WEST)
+                ? maxZ - minZ - 1 : maxX - minX - 1;
+        if (edge.size() != expectedSize || !edge.get(0).equals(first)
+                || !edge.get(edge.size() - 1).equals(last)) {
+            throw new AssertionError(side + " one-block-outside border coordinates are incorrect: " + edge);
+        }
     }
 
     private static void assertMarkers(CutoutMarkerLayout.Side side, int x, int z,

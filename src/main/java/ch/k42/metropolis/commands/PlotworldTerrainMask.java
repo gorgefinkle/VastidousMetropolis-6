@@ -15,22 +15,24 @@ import java.util.BitSet;
 
 /** Immutable one-chunk-per-cell topology shared by PlotWorld generation and protection. */
 final class PlotworldTerrainMask {
-    static final String FILE_NAME = "plotworld-topology-v3.bin";
+    static final String FILE_NAME = "plotworld-topology-v4.bin";
     private static final int MAGIC = 0x4D50544D; // MPTM
-    private static final int FORMAT_VERSION = 3;
+    private static final int FORMAT_VERSION = 4;
     private static final int MAX_GRID_CELLS = 250_000;
 
     private final int widthPlots;
     private final int depthPlots;
     private final BitSet assetCells;
     private final BitSet separatorCells;
+    private final BitSet waterCells;
 
     private PlotworldTerrainMask(int widthPlots, int depthPlots,
-                                 BitSet assetCells, BitSet separatorCells) {
+                                 BitSet assetCells, BitSet separatorCells, BitSet waterCells) {
         this.widthPlots = widthPlots;
         this.depthPlots = depthPlots;
         this.assetCells = (BitSet) assetCells.clone();
         this.separatorCells = (BitSet) separatorCells.clone();
+        this.waterCells = (BitSet) waterCells.clone();
     }
 
     static PlotworldTerrainMask fromPlan(SchematicPlotLayout.Plan plan) throws IOException {
@@ -44,6 +46,7 @@ final class PlotworldTerrainMask {
 
         BitSet assets = new BitSet((int) cellCount);
         BitSet separators = new BitSet((int) cellCount);
+        BitSet water = new BitSet((int) cellCount);
         for (SchematicPlotLayout.Slot slot : plan.slots) {
             if (slot.plotX < 1 || slot.plotZ < 1 || slot.plotWidth < 1 || slot.plotLength < 1
                     || (long) slot.plotX + slot.plotWidth - 1L > plan.widthPlots
@@ -58,6 +61,10 @@ final class PlotworldTerrainMask {
                         throw new IOException("Two schematic footprints overlap at PlotSquared cell " + x + ";" + z);
                     }
                     assets.set(index);
+                    if (slot.request.context == ch.k42.metropolis.grid.urbanGrid.enums.ContextType.OCEAN
+                            && slot.request.schematicType == ch.k42.metropolis.grid.urbanGrid.enums.SchematicType.BUILD) {
+                        water.set(index);
+                    }
                 }
             }
         }
@@ -76,7 +83,7 @@ final class PlotworldTerrainMask {
             separators.set(index);
         }
 
-        return new PlotworldTerrainMask(plan.widthPlots, plan.depthPlots, assets, separators);
+        return new PlotworldTerrainMask(plan.widthPlots, plan.depthPlots, assets, separators, water);
     }
 
     void save(File file) throws IOException {
@@ -96,6 +103,7 @@ final class PlotworldTerrainMask {
             output.writeInt(depthPlots);
             writeBits(output, assetCells);
             writeBits(output, separatorCells);
+            writeBits(output, waterCells);
         }
 
         try {
@@ -125,13 +133,19 @@ final class PlotworldTerrainMask {
 
             BitSet assets = readBits(input, cellCount, "asset cells");
             BitSet separators = readBits(input, cellCount, "separator cells");
+            BitSet water = readBits(input, cellCount, "water asset cells");
             if (assets.intersects(separators)) {
                 throw new IOException("PlotWorld topology contains cells marked as both assets and separators.");
+            }
+            BitSet invalidWater = (BitSet) water.clone();
+            invalidWater.andNot(assets);
+            if (!invalidWater.isEmpty()) {
+                throw new IOException("PlotWorld topology marks non-asset cells as boat water.");
             }
             if (input.read() != -1) {
                 throw new IOException("PlotWorld topology mask contains unexpected trailing data.");
             }
-            return new PlotworldTerrainMask(width, depth, assets, separators);
+            return new PlotworldTerrainMask(width, depth, assets, separators, water);
         } catch (java.io.EOFException truncated) {
             throw new IOException("PlotWorld topology-mask file is truncated.", truncated);
         }
@@ -174,6 +188,10 @@ final class PlotworldTerrainMask {
         return containsCell(cellX, cellZ) && separatorCells.get(index(widthPlots, cellX, cellZ));
     }
 
+    boolean isWaterCell(int cellX, int cellZ) {
+        return containsCell(cellX, cellZ) && waterCells.get(index(widthPlots, cellX, cellZ));
+    }
+
     boolean isOrdinaryPlotChunk(int chunkX, int chunkZ) {
         return containsCell(chunkX, chunkZ)
                 && !isReservedCell(chunkX, chunkZ)
@@ -184,4 +202,5 @@ final class PlotworldTerrainMask {
     int depthPlots() { return depthPlots; }
     int reservedCellCount() { return assetCells.cardinality(); }
     int separatorCellCount() { return separatorCells.cardinality(); }
+    int waterCellCount() { return waterCells.cardinality(); }
 }

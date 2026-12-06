@@ -20,8 +20,8 @@ public final class CraftEngineContribution {
     private static final List<String> PACK_FILES = List.of(
             "pack.yml",
             "configuration/blocks/municipal_signs.yml",
-            "assets/metropolis/models/item/road_sign.json",
-            "assets/metropolis/models/item/highway_sign.json"
+            "resourcepack/assets/metropolis/models/item/road_sign.json",
+            "resourcepack/assets/metropolis/models/item/highway_sign.json"
     );
 
     private CraftEngineContribution() {
@@ -51,16 +51,29 @@ public final class CraftEngineContribution {
             if (!plugin.isEnabled() || !craftEngine.isEnabled()) return;
             boolean dispatched = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ce reload all");
             if (dispatched) {
-                plugin.getLogger().info("Installed CraftEngine pack 'metropolis_signs'; requested /ce reload all.");
+                plugin.getLogger().info("Installed CraftEngine pack 'metropolis_signs' (including resourcepack/assets); requested /ce reload all.");
             } else {
                 plugin.getLogger().severe("CraftEngine pack files were installed, but /ce reload all could not be dispatched. Run it from console.");
             }
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!plugin.isEnabled()) return;
+                var signs = plugin.getMunicipalSignPlacer();
+                if (signs == null || !signs.isReady()) {
+                    plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine sign definitions are still unavailable after the automatic reload: "
+                            + (signs == null ? "sign placer was not initialized" : signs.readinessDiagnostic())
+                            + ". The CraftEngine reload log must be checked for the registration error.");
+                }
+            }, 100L);
         }, 1L);
     }
 
     private static void copyPackFile(MetropolisPlugin plugin, String relative, Path destination) throws IOException {
         Files.createDirectories(destination.getParent());
-        String resourcePath = PACK_ROOT + relative;
+        // Embedded files keep the repository's historical assets/ source path,
+        // while CraftEngine's on-disk pack requires resourcepack/assets/.
+        String sourceRelative = relative.startsWith("resourcepack/")
+                ? relative.substring("resourcepack/".length()) : relative;
+        String resourcePath = PACK_ROOT + sourceRelative;
         try (InputStream input = plugin.getResource(resourcePath)) {
             if (input == null) {
                 throw new IllegalStateException("Missing embedded resource " + resourcePath);

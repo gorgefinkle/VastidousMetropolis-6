@@ -92,6 +92,8 @@ public final class MunicipalSignPlacer implements Listener {
 
     private final Map<String, PendingChunk> pendingChunks = new LinkedHashMap<>();
     private boolean ready;
+    private boolean reloadEventSeen;
+    private String readinessDiagnostic = "CraftEngine reload has not completed yet";
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -115,27 +117,47 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private void refreshCraftEngineDefinitions(boolean report) {
-        boolean loaded;
+        List<String> missing = new ArrayList<>();
+        String lookupFailure = null;
         try {
-            loaded = CraftEngineBlocks.byId(Key.of(ROAD_BLOCK_ID)) != null
-                    && CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID)) != null
-                    && CraftEngineItems.byId(ROAD_ITEM_ID) != null
-                    && CraftEngineItems.byId(HIGHWAY_ITEM_ID) != null;
+            if (CraftEngineBlocks.byId(Key.of(ROAD_BLOCK_ID)) == null) missing.add(ROAD_BLOCK_ID + " (block)");
+            if (CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID)) == null) missing.add(HIGHWAY_BLOCK_ID + " (block)");
+            if (CraftEngineItems.byId(ROAD_ITEM_ID) == null) missing.add(ROAD_ITEM_ID + " (item)");
+            if (CraftEngineItems.byId(HIGHWAY_ITEM_ID) == null) missing.add(HIGHWAY_ITEM_ID + " (item)");
         } catch (RuntimeException unavailableDuringReload) {
-            loaded = false;
+            lookupFailure = unavailableDuringReload.getClass().getSimpleName() + ": "
+                    + String.valueOf(unavailableDuringReload.getMessage());
         }
+        boolean loaded = missing.isEmpty() && lookupFailure == null;
         boolean wasReady = this.ready;
         this.ready = loaded;
+        if (loaded) {
+            this.readinessDiagnostic = "all four CraftEngine block/item registry IDs are present";
+        } else if (lookupFailure != null) {
+            this.readinessDiagnostic = "registry lookup threw " + lookupFailure
+                    + (missing.isEmpty() ? "" : "; also missing " + String.join(", ", missing));
+        } else {
+            this.readinessDiagnostic = "missing registry IDs: " + String.join(", ", missing);
+        }
         if (report && loaded && !wasReady) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine road/highway block and item definitions are ready.");
             processPendingChunks();
         } else if (report && !loaded) {
-            this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reloaded without the Metropolis sign definitions. Check plugins/CraftEngine/resources/metropolis_signs and the CraftEngine reload log.");
+            this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reload completed but Metropolis sign definitions are unavailable: "
+                    + this.readinessDiagnostic
+                    + ". Check plugins/CraftEngine/resources/metropolis_signs/ and the CraftEngine reload log.");
         }
+    }
+
+    public String readinessDiagnostic() {
+        return this.readinessDiagnostic + (this.reloadEventSeen
+                ? " (CraftEngineReloadEvent observed)"
+                : " (no CraftEngineReloadEvent observed; reload may not have completed)");
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onCraftEngineReload(CraftEngineReloadEvent event) {
+        this.reloadEventSeen = true;
         refreshCraftEngineDefinitions(true);
     }
 

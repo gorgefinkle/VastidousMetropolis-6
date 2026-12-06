@@ -67,6 +67,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
@@ -77,7 +78,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
  *
  * Original catalogue plots are selected from the persistent exact footprint
  * index, independent of chunk count. New plots are selected from a user's
- * WorldEdit cuboid selection. Saves go only to unincorporated-schematics.
+ * WorldEdit cuboid selection. Saves go only to plugins/Metropolis/newimports.
  */
 public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Listener {
     private static final String PLOTWORLD_NAME = CommandMetro.PLOTWORLD_NAME;
@@ -91,6 +92,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private final PlotWorldEditProtection editProtection;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
+    private final Map<UUID, PendingCutout> pendingCutouts = new ConcurrentHashMap<>();
     private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
     public CommandMetroPlot(MetropolisPlugin plugin, PlotWorldEditProtection editProtection) {
@@ -100,10 +102,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     /**
-     * Right-click an existing PlotSquared border slab to add or remove a cutout.
-     * The border slab itself becomes the marker; no second or inset line exists.
-     * Contiguous spans are re-labelled in CONFIG order:
-     * crimson=START, birch=MIDDLE, warped=END.
+     * Two-click cutout authoring on the existing PlotSquared perimeter row.
+     * First right-click selects START, second right-click selects END and the
+     * plugin fills the complete interval. Right-clicking an existing START or
+     * END removes that whole interval. The slabs are never broken or replaced
+     * by a second/inset line.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onClaimBorderCutoutToggle(PlayerInteractEvent event) {
@@ -121,17 +124,168 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 .getPlotArea(PLOTWORLD_NAME, PlotSquaredPlotworld.AREA_ID);
         if (area == null) return;
         PlotBoundary boundary = findBoundary(area, clicked.getX(), clicked.getY(), clicked.getZ());
-        if (boundary == null || !editProtection.canEditPlot(player, boundary.base)) return;
-
-        boolean removing = isCutoutMarker(current);
-        Material normalBorder = borderMaterial(boundary.base, boundary.member);
-        setSlabMaterial(clicked, removing ? normalBorder : Material.CRIMSON_SLAB);
-        relabelMarkerRuns(player.getWorld(), boundary);
+        if (boundary == null || !canAuthorCutout(player, boundary.member, boundary.base)) return;
         event.setCancelled(true);
-        player.sendMessage(removing
-                ? "Cutout marker removed from the " + boundary.side.name().toLowerCase(Locale.ROOT) + " PlotSquared border."
-                : "Cutout marker added to the " + boundary.side.name().toLowerCase(Locale.ROOT)
-                    + " PlotSquared border. Adjacent markers are labeled START/MIDDLE/END automatically.");
+
+        PendingCutout pending = pendingCutouts.get(player.getUniqueId());
+        BlockVector3 clickedPosition = BlockVector3.at(clicked.getX(), clicked.getY(), clicked.getZ());
+
+        if (isCutoutMarker(current)) {
+            if (pending != null && pending.worldId.equals(player.getWorld().getUID())
+                    && pending.plotId.equals(boundary.base.getId())
+                    && pending.side == boundary.side
+                    && pending.first.equals(clickedPosition)
+                    && current == Material.CRIMSON_SLAB) {
+                // Selecting the same slab twice deliberately creates a
+                // one-block cutout (START is its deterministic single marker).
+                pendingCutouts.remove(player.getUniqueId());
+                setSlabMaterial(clicked, Material.CRIMSON_SLAB);
+                player.sendMessage("Created a one-block cutout on the "
+                        + boundary.side.name().toLowerCase(Locale.ROOT) + " edge.");
+                return;
+            }
+            if (current == Material.BIRCH_SLAB) {
+                player.sendMessage("That is an interior MIDDLE marker. Right-click the crimson START or warped END to remove the whole cutout span.");
+                return;
+            }
+            if (pending != null) clearPendingCutout(player, pending);
+            if (current == Material.CRIMSON_SLAB || current == Material.WARPED_SLAB) {
+                int removed = removeCutoutRun(player.getWorld(), boundary, clickedPosition);
+                player.sendMessage("Removed the complete " + removed + "-block cutout span from the "
+                        + boundary.side.name().toLowerCase(Locale.ROOT) + " edge. Border slabs restored.");
+            }
+            return;
+        }
+
+        if (pending == null) {
+            PendingCutout selected = new PendingCutout(player.getWorld().getUID(),
+                    boundary.base.getId(), boundary.side, clickedPosition, current);
+            pendingCutouts.put(player.getUniqueId(), selected);
+            setSlabMaterial(clicked, Material.CRIMSON_SLAB);
+            player.sendMessage("Cutout first endpoint selected on the "
+                    + boundary.side.name().toLowerCase(Locale.ROOT)
+                    + " edge. Right-click the second endpoint on this same edge; the span will be filled automatically.");
+            return;
+        }
+
+        if (!pending.worldId.equals(player.getWorld().getUID())
+                || !pending.plotId.equals(boundary.base.getId())
+                || pending.side != boundary.side) {
+            player.sendMessage("The second endpoint must be on the same claimed plot edge as the first. Your first endpoint is still selected.");
+            return;
+        }
+
+        Set<CuboidRegion> regions = boundary.base.getRegions();
+        if (regions.size() != 1) {
+            clearPendingCutout(player, pending);
+            player.sendMessage("Cutout editing requires a single rectangular PlotSquared claim.");
+            return;
+        }
+        List<org.bukkit.block.Block> edge = cutoutEdgeBlocks(player.getWorld(),
+                regions.iterator().next(), boundary.side);
+        int firstIndex = indexOf(edge, pending.first);
+        int secondIndex = indexOf(edge, clickedPosition);
+        if (firstIndex < 0 || secondIndex < 0 || firstIndex == secondIndex) {
+            clearPendingCutout(player, pending);
+            player.sendMessage("Those blocks are not two distinct valid positions on this claim edge. The selection was cleared.");
+            return;
+        }
+
+        int low = Math.min(firstIndex, secondIndex);
+        int high = Math.max(firstIndex, secondIndex);
+        for (int i = low; i <= high; i++) {
+            org.bukkit.block.Block block = edge.get(i);
+            Material type = block.getType();
+            boolean isFirstSelection = block.getX() == pending.first.x()
+                    && block.getY() == pending.first.y() && block.getZ() == pending.first.z();
+            if (!isBorderSlab(type) && !(isFirstSelection && type == Material.CRIMSON_SLAB)) {
+                clearPendingCutout(player, pending);
+                player.sendMessage("The selected span crosses an existing cutout or a non-border block. The first endpoint was cleared; choose a clear section of border.");
+                return;
+            }
+        }
+
+        // The side traversal order is the same order used by CutoutMarkerLayout
+        // when serializing CONFIG startPoint/length values.
+        List<CutoutMarkerLayout.MarkerType> markerTypes = CutoutMarkerLayout.markersBetweenEndpoints(
+                edge.size(), firstIndex, secondIndex);
+        for (int i = low; i <= high; i++) {
+            Material role = switch (markerTypes.get(i - low)) {
+                case START -> Material.CRIMSON_SLAB;
+                case MIDDLE -> Material.BIRCH_SLAB;
+                case END -> Material.WARPED_SLAB;
+            };
+            setSlabMaterial(edge.get(i), role);
+        }
+        pendingCutouts.remove(player.getUniqueId());
+        player.sendMessage("Created a " + (high - low + 1) + "-block cutout on the "
+                + boundary.side.name().toLowerCase(Locale.ROOT)
+                + " edge. START/MIDDLE/END markers filled automatically.");
+    }
+
+    private boolean canAuthorCutout(Player player, Plot member, Plot base) {
+        if (member == null || base == null) return false;
+        UUID playerId = player.getUniqueId();
+        UUID owner = base.getOwner();
+        if (owner == null || DBFunc.SERVER.equals(owner)
+                || base.isDenied(playerId) || member.isDenied(playerId)) return false;
+        boolean ownerOrTrusted = owner.equals(playerId) || base.isAdded(playerId);
+        return ownerOrTrusted && (player.isOp() || editProtection.isEditingEnabled(player));
+    }
+
+    private void clearPendingCutout(Player player, PendingCutout pending) {
+        pendingCutouts.remove(player.getUniqueId());
+        World world = Bukkit.getWorld(pending.worldId);
+        if (world == null) return;
+        org.bukkit.block.Block block = world.getBlockAt(pending.first.x(), pending.first.y(), pending.first.z());
+        if (block.getType() == Material.CRIMSON_SLAB) setSlabMaterial(block, pending.originalMaterial);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCutoutAuthorQuit(PlayerQuitEvent event) {
+        PendingCutout pending = pendingCutouts.remove(event.getPlayer().getUniqueId());
+        if (pending == null) return;
+        World world = Bukkit.getWorld(pending.worldId);
+        if (world == null) return;
+        org.bukkit.block.Block block = world.getBlockAt(pending.first.x(), pending.first.y(), pending.first.z());
+        if (block.getType() == Material.CRIMSON_SLAB) setSlabMaterial(block, pending.originalMaterial);
+    }
+
+    private static int indexOf(List<org.bukkit.block.Block> edge, BlockVector3 position) {
+        for (int i = 0; i < edge.size(); i++) {
+            org.bukkit.block.Block block = edge.get(i);
+            if (block.getX() == position.x() && block.getY() == position.y()
+                    && block.getZ() == position.z()) return i;
+        }
+        return -1;
+    }
+
+    private static int removeCutoutRun(World world, PlotBoundary boundary, BlockVector3 clicked) {
+        Set<CuboidRegion> regions = boundary.base.getRegions();
+        if (regions.size() != 1) return 0;
+        List<org.bukkit.block.Block> edge = cutoutEdgeBlocks(world, regions.iterator().next(), boundary.side);
+        int index = indexOf(edge, clicked);
+        if (index < 0 || (edge.get(index).getType() != Material.CRIMSON_SLAB
+                && edge.get(index).getType() != Material.WARPED_SLAB)) return 0;
+        int start = index;
+        int end = index;
+        while (start > 0 && isCutoutMarker(edge.get(start - 1).getType())) start--;
+        while (end + 1 < edge.size() && isCutoutMarker(edge.get(end + 1).getType())) end++;
+        Material restore = borderMaterial(boundary.base, boundary.member);
+        for (int i = start; i <= end; i++) setSlabMaterial(edge.get(i), restore);
+        return end - start + 1;
+    }
+
+    private static List<org.bukkit.block.Block> cutoutEdgeBlocks(World world, CuboidRegion region, Direction side) {
+        int minX = region.getMinimumPoint().x();
+        int maxX = region.getMaximumPoint().x();
+        int minZ = region.getMinimumPoint().z();
+        int maxZ = region.getMaximumPoint().z();
+        int y = PluginConfig.getBuildHeight() + 1;
+        CutoutMarkerLayout.Side geometrySide = CutoutMarkerLayout.Side.valueOf(side.name());
+        return CutoutMarkerLayout.borderEdgePositions(geometrySide, minX, minZ, maxX, maxZ).stream()
+                .map(position -> world.getBlockAt(position.x(), y, position.z()))
+                .toList();
     }
 
     private static boolean isCutoutMarker(Material material) {
@@ -149,6 +303,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private static PlotBoundary findBoundary(PlotArea area,
                                              int blockX, int blockY, int blockZ) {
         int floorY = PluginConfig.getBuildHeight();
+        if (blockY != floorY + 1) return null;
         for (Direction side : List.of(Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH)) {
             int sampleX = switch (side) {
                 case WEST -> blockX + 1;
@@ -166,23 +321,20 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             if (member == null || member.isMerged(side)) continue;
             Plot base = member.getBasePlot(false);
             if (base == null) base = member;
-
-            com.plotsquared.core.location.Location bottom =
-                    area.getPlotManager().getPlotBottomLocAbs(member.getId());
-            com.plotsquared.core.location.Location top =
-                    area.getPlotManager().getPlotTopLocAbs(member.getId());
+            Set<CuboidRegion> regions = base.getRegions();
+            if (regions.size() != 1) continue;
+            CuboidRegion region = regions.iterator().next();
+            int minX = region.getMinimumPoint().x();
+            int maxX = region.getMaximumPoint().x();
+            int minZ = region.getMinimumPoint().z();
+            int maxZ = region.getMaximumPoint().z();
             boolean onSide = switch (side) {
-                case WEST -> blockX == bottom.getX() - 1
-                        && blockZ > bottom.getZ() && blockZ < top.getZ();
-                case EAST -> blockX == top.getX() + 1
-                        && blockZ > bottom.getZ() && blockZ < top.getZ();
-                case NORTH -> blockZ == bottom.getZ() - 1
-                        && blockX > bottom.getX() && blockX < top.getX();
-                case SOUTH -> blockZ == top.getZ() + 1
-                        && blockX > bottom.getX() && blockX < top.getX();
-                default -> false;
+                case WEST -> blockX == minX - 1 && blockZ > minZ && blockZ < maxZ;
+                case EAST -> blockX == maxX + 1 && blockZ > minZ && blockZ < maxZ;
+                case NORTH -> blockZ == minZ - 1 && blockX > minX && blockX < maxX;
+                case SOUTH -> blockZ == maxZ + 1 && blockX > minX && blockX < maxX;
             };
-            if (onSide && blockY == floorY + 1) return new PlotBoundary(member, base, side);
+            if (onSide) return new PlotBoundary(member, base, side);
         }
         return null;
     }
@@ -192,49 +344,6 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (owner == null) owner = member.getOwner();
         if (DBFunc.SERVER.equals(owner)) return Material.RESIN_BRICK_SLAB;
         return owner == null ? Material.SANDSTONE_SLAB : Material.SMOOTH_STONE_SLAB;
-    }
-
-    private static void relabelMarkerRuns(World world, PlotBoundary boundary) {
-        Set<CuboidRegion> regions = boundary.base.getRegions();
-        if (regions.size() != 1) return;
-        CuboidRegion region = regions.iterator().next();
-        int minX = region.getMinimumPoint().x();
-        int maxX = region.getMaximumPoint().x();
-        int minZ = region.getMinimumPoint().z();
-        int maxZ = region.getMaximumPoint().z();
-        int y = PluginConfig.getBuildHeight() + 1;
-
-        List<org.bukkit.block.Block> ordered = new ArrayList<>();
-        // Mirror CutoutMarkerLayout's source CONFIG traversal on all four sides.
-        switch (boundary.side) {
-            case NORTH -> {
-                for (int x = maxX - 1; x > minX; x--) ordered.add(world.getBlockAt(x, y, minZ - 1));
-            }
-            case EAST -> {
-                for (int z = maxZ - 1; z > minZ; z--) ordered.add(world.getBlockAt(maxX + 1, y, z));
-            }
-            case SOUTH -> {
-                for (int x = minX + 1; x < maxX; x++) ordered.add(world.getBlockAt(x, y, maxZ + 1));
-            }
-            case WEST -> {
-                for (int z = minZ + 1; z < maxZ; z++) ordered.add(world.getBlockAt(minX - 1, y, z));
-            }
-        }
-
-        int runStart = -1;
-        for (int i = 0; i <= ordered.size(); i++) {
-            boolean marked = i < ordered.size() && isCutoutMarker(ordered.get(i).getType());
-            if (marked && runStart < 0) runStart = i;
-            if (!marked && runStart >= 0) {
-                int runEnd = i - 1;
-                for (int j = runStart; j <= runEnd; j++) {
-                    Material role = j == runStart ? Material.CRIMSON_SLAB
-                            : j == runEnd ? Material.WARPED_SLAB : Material.BIRCH_SLAB;
-                    setSlabMaterial(ordered.get(j), role);
-                }
-                runStart = -1;
-            }
-        }
     }
 
     private static void setSlabMaterial(org.bukkit.block.Block block, Material target) {
@@ -250,6 +359,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private record PlotBoundary(Plot member, Plot base, Direction side) { }
+
+    private record PendingCutout(UUID worldId, PlotId plotId, Direction side,
+                                 BlockVector3 first, Material originalMaterial) { }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -449,8 +561,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 return;
             }
             CuboidRegion plotRegion = regions.iterator().next();
-            int minY = Math.min(PluginConfig.getBuildHeight() + 1, player.getWorld().getMaxHeight() - 2);
             int maxY = player.getWorld().getMaxHeight() - 2;
+            int minY = selectionMinimumY(player.getWorld(), plotRegion);
             BlockVector3 min = BlockVector3.at(plotRegion.getMinimumPoint().x(), minY,
                     plotRegion.getMinimumPoint().z());
             BlockVector3 max = BlockVector3.at(plotRegion.getMaximumPoint().x(), maxY,
@@ -464,7 +576,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + plotRegion.getWidth() + "×" + plotRegion.getLength() + " blocks; "
                     + (base.isMerged() ? "merged" : "single cell") + ").");
             player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
-            player.sendMessage("Build inside the selected region. Right-click your own claimed PlotSquared boundary slabs to toggle raw-stone cutout markers, then use /metroplot save <name>.");
+            player.sendMessage("Build inside the selected region. Right-click one eligible border slab, then a second slab on the same edge; the full cutout span is filled automatically. Right-click a crimson START or warped END to remove a span.");
+            player.sendMessage("New-plot saves calculate the occupied vertical bounds at save time, including authored structures below the generated floor; the generated grass/dirt/stone substrate is excluded.");
         } catch (Exception failure) {
             player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared selection failed for " + player.getName() + ": " + failure);
@@ -604,8 +717,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 throw new IOException("PlotSquared did not produce one rectangular merged region after resizing.");
             }
             CuboidRegion region = regions.iterator().next();
-            int minY = selection.min.y();
-            int maxY = selection.max.y();
+            int minY = selectionMinimumY(world, region);
+            int maxY = world.getMaxHeight() - 2;
             BlockVector3 min = BlockVector3.at(region.getMinimumPoint().x(), minY,
                     region.getMinimumPoint().z());
             BlockVector3 max = BlockVector3.at(region.getMaximumPoint().x(), maxY,
@@ -719,7 +832,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             configDestination = folder.resolve(safeName + ".json");
             if (Files.exists(destination) || Files.exists(configDestination)) {
                 player.sendMessage("Not saved: " + safeName
-                        + " already has a schematic or CONFIG.json in plugins/Metropolis/unincorporated-schematics. "
+                        + " already has a schematic or CONFIG.json in plugins/Metropolis/newimports. "
                         + "Choose another name; existing work is never overwritten.");
                 return;
             }
@@ -727,12 +840,19 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             // Marker slabs are authored on the outer edge of the plot at the
             // selection's bottom Y. They are removed from the exported .schem
             // but remain in the editable plotworld as visible authoring cues.
+            PendingCutout incomplete = pendingCutouts.get(player.getUniqueId());
+            if (incomplete != null) {
+                throw new IOException("A cutout endpoint is still pending. Right-click the second endpoint to finish it before saving.");
+            }
             CutoutScan cutouts = scanCutoutMarkers(player.getWorld(), plot);
-            Region region = new CuboidRegion(plot.min, plot.max);
+            Region region = plot.original
+                    ? new CuboidRegion(plot.min, plot.max)
+                    : deriveNewPlotExportRegion(player.getWorld(), plot);
+            BlockVector3 copyOrigin = region.getMinimumPoint();
             Clipboard clipboard = new BlockArrayClipboard(region);
-            clipboard.setOrigin(plot.min);
+            clipboard.setOrigin(copyOrigin);
             ForwardExtentCopy copy = new ForwardExtentCopy(
-                    BukkitAdapter.adapt(player.getWorld()), region, clipboard, plot.min);
+                    BukkitAdapter.adapt(player.getWorld()), region, clipboard, copyOrigin);
             copy.setCopyingEntities(false);
             copy.setCopyingBiomes(false);
             Operations.complete(copy);
@@ -752,14 +872,12 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             // can complete without discarding its detected cutout arrays.
             JsonObject savedConfig = null;
             if (plot.original) {
-                savedConfig = readJsonObject(findOriginalConfig(plot));
+                savedConfig = readJsonObject(findWorkingOriginalConfig(plot));
                 savedConfig.addProperty("buildName", safeName);
                 JsonArray names = new JsonArray();
                 names.add(destination.getFileName().toString());
                 savedConfig.add("schematics", names);
-                if (cutouts.hasMarkers()) {
-                    applyCutoutScan(savedConfig, cutouts, isLandmarkCutoutConfig(savedConfig));
-                }
+                applyCutoutScan(savedConfig, cutouts, isLandmarkCutoutConfig(savedConfig));
             } else if (cutouts.hasMarkers()) {
                 savedConfig = new JsonObject();
                 savedConfig.addProperty("buildName", safeName);
@@ -804,11 +922,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 player.sendMessage("Updated CONFIG cutouts: " + cutouts.summary()
                         + " in " + configDestination.toAbsolutePath());
             } else {
-                player.sendMessage("No cutout marker slabs were found; any existing CONFIG cutout fields were preserved.");
+                if (plot.original) player.sendMessage("No cutout marker slabs were found; all prior cutout fields were removed from the saved CONFIG copy.");
+                else player.sendMessage("No cutout marker slabs were found; the new CONFIG has no cutout fields.");
             }
             if (plot.original) {
-                player.sendMessage("A separate CONFIG.json copy was saved beside this unincorporated schematic; "
-                        + "the original import/done files and cache were not changed.");
+                player.sendMessage("A separate CONFIG.json copy was saved in newimports; the original import source and cache were not changed.");
             } else if (cutouts.hasMarkers()) {
                 player.sendMessage("A partial CONFIG.json was saved with the cutouts. Use /metroplot tag add <CONTEXT> "
                         + "to complete the schematic type and context.");
@@ -833,7 +951,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         int maxX = plot.max.x();
         int minZ = plot.min.z();
         int maxZ = plot.max.z();
-        int y = plot.min.y();
+        int y = PluginConfig.getBuildHeight() + 1;
 
         // PlotSquared places the wall slab one block outside each plot region.
         // The four corner cells are deliberately excluded because they do not
@@ -890,6 +1008,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
      */
     private static void applyCutoutScan(JsonObject config, CutoutScan scan,
                                         boolean landmark) throws IOException {
+        for (String key : List.of("cutouts", "cutoutN", "cutoutE", "cutoutS", "cutoutW")) {
+            config.remove(key);
+        }
         if (scan == null || !scan.hasMarkers()) return;
 
         if (!landmark && (!scan.east.isEmpty() || !scan.south.isEmpty() || !scan.west.isEmpty())) {
@@ -897,9 +1018,6 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + "For an ordinary build, place cutout marker slabs on its NORTH/front edge only.");
         }
 
-        for (String key : List.of("cutouts", "cutoutN", "cutoutE", "cutoutS", "cutoutW")) {
-            config.remove(key);
-        }
         if (landmark) {
             addCutoutField(config, "cutoutN", scan.north);
             addCutoutField(config, "cutoutE", scan.east);
@@ -981,7 +1099,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         try {
             Path configPath;
             if (plot.original && plot.savedName == null) {
-                configPath = findOriginalConfig(plot);
+                configPath = copyOriginalConfigForAuthoring(plot);
             } else {
                 configPath = unincorporatedFolder().resolve(plot.savedName + ".json");
                 if (!Files.isRegularFile(configPath)) {
@@ -1008,14 +1126,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             // but normalize every write to the documented spelling.
             root.remove("clear");
             root.addProperty("Clear", add);
-            byte[] previousConfigBytes = Files.readAllBytes(configPath);
             writeJsonAtomically(configPath, root);
-            if (plot.original && plot.savedName == null) {
-                syncMatchingCacheConfigs(previousConfigBytes, root);
-            }
 
             player.sendMessage((add ? "Added" : "Removed") + " custom build tag Clear: " + add
                     + " in " + configPath.toAbsolutePath());
+            if (plot.original && plot.savedName == null) player.sendMessage("The original import CONFIG was not modified; this edited copy is under plugins/Metropolis/newimports.");
             player.sendMessage("Road selection now prefers Clear variants per RoadType, with ordinary variants as per-type fallbacks after restart/reimport.");
             player.sendMessage("The active in-memory schematic index is unchanged until the next Metropolis restart/reimport.");
         } catch (Exception failure) {
@@ -1028,7 +1143,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         try {
             Path configPath;
             if (plot.original && plot.savedName == null) {
-                configPath = findOriginalConfig(plot);
+                configPath = copyOriginalConfigForAuthoring(plot);
             } else {
                 configPath = unincorporatedFolder().resolve(plot.savedName + ".json");
                 if (!Files.isRegularFile(configPath)) {
@@ -1067,14 +1182,11 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             JsonArray updated = new JsonArray();
             values.stream().sorted().forEach(updated::add);
             root.add("context", updated);
-            byte[] previousConfigBytes = Files.readAllBytes(configPath);
             writeJsonAtomically(configPath, root);
-            if (plot.original && plot.savedName == null) {
-                syncMatchingCacheConfigs(previousConfigBytes, root);
-            }
 
             player.sendMessage((add ? "Added " : "Removed ") + context.name()
                     + " in " + configPath.toAbsolutePath());
+            if (plot.original && plot.savedName == null) player.sendMessage("The original import CONFIG was not modified; this edited copy is under plugins/Metropolis/newimports.");
             player.sendMessage("The active in-memory schematic index is unchanged until the next Metropolis restart/reimport.");
         } catch (Exception failure) {
             player.sendMessage("Could not update the schematic config: " + failure.getMessage());
@@ -1215,40 +1327,40 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     private Path findOriginalConfig(SelectedPlot plot) throws IOException {
         Path recordedConfig = Path.of(plot.sourceConfigPath);
         Path cacheRoot = plugin.getDataFolder().toPath().resolve("cache").toAbsolutePath().normalize();
+        Path importRoot = plugin.getDataFolder().toPath().resolve("import").toAbsolutePath().normalize();
         Path recordedAbsolute = recordedConfig.toAbsolutePath().normalize();
 
         // R59+ PlotWorld indexes persist the original source JSON path. Earlier
         // R47-R58 indexes stored a cache/CONFIG.json copy and use the legacy
         // byte-match recovery below.
-        if (Files.isRegularFile(recordedConfig) && !recordedAbsolute.startsWith(cacheRoot)) {
+        if (Files.isRegularFile(recordedConfig) && recordedAbsolute.startsWith(importRoot)
+                && !recordedAbsolute.startsWith(cacheRoot)) {
             return recordedConfig;
         }
 
         Path cachedConfig = recordedConfig;
-        if (!Files.isRegularFile(cachedConfig)) {
-            throw new IOException("The recorded source/cache CONFIG.json for this plot no longer exists: " + cachedConfig);
-        }
-
         List<Path> matches = new ArrayList<>();
-        for (String rootName : List.of("import", "done")) {
-            Path root = plugin.getDataFolder().toPath().resolve(rootName);
-            if (!Files.isDirectory(root)) continue;
-            try (Stream<Path> files = Files.walk(root)) {
+        if (Files.isRegularFile(cachedConfig) && Files.isDirectory(importRoot)) {
+            try (Stream<Path> files = Files.walk(importRoot)) {
                 files.filter(Files::isRegularFile)
                         .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json"))
                         .filter(path -> sameBytes(path, cachedConfig))
                         .forEach(matches::add);
             }
         }
-        if (matches.isEmpty()) {
-            throw new IOException("Could not find the original CONFIG.json in plugins/Metropolis/import or done. "
-                    + "The cached copy was not edited in place.");
-        }
         if (matches.size() == 1) return matches.get(0);
 
-        // A shared config may have been copied to multiple folders. Prefer the
-        // original whose schematics array names this exact source schematic.
-        List<Path> namedMatches = matches.stream().filter(path -> {
+        // If an older index referred to done/ or cache/, recover by the source
+        // schematic name rather than ever treating those folders as inputs.
+        List<Path> candidates = matches;
+        if (candidates.isEmpty() && Files.isDirectory(importRoot)) {
+            try (Stream<Path> files = Files.walk(importRoot)) {
+                candidates = files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json"))
+                        .toList();
+            }
+        }
+        List<Path> namedMatches = candidates.stream().filter(path -> {
             try {
                 JsonObject json = readJsonObject(path);
                 JsonArray names = json.has("schematics") && json.get("schematics").isJsonArray()
@@ -1263,21 +1375,32 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return false;
         }).toList();
         if (namedMatches.size() == 1) return namedMatches.get(0);
-        throw new IOException("Multiple identical original CONFIG.json files match this schematic; refusing to guess which source config to edit.");
+        if (namedMatches.isEmpty()) {
+            throw new IOException("Could not locate the original CONFIG in the immutable plugins/Metropolis/import folder for schematic "
+                    + plot.schematicFileName + ". No done/ or cache/ source fallback is allowed.");
+        }
+        throw new IOException("Multiple original CONFIG files in import/ name this schematic; refusing to guess which source config to use.");
     }
 
-    private void syncMatchingCacheConfigs(byte[] previousConfigBytes, JsonObject updated) throws IOException {
-        Path cacheRoot = plugin.getDataFolder().toPath().resolve("cache");
-        if (!Files.isDirectory(cacheRoot)) return;
-        String serialized = JSON.toJson(updated) + System.lineSeparator();
-        try (Stream<Path> files = Files.walk(cacheRoot)) {
-            for (Path path : files.filter(Files::isRegularFile)
-                    .filter(file -> "CONFIG.json".equalsIgnoreCase(file.getFileName().toString())).toList()) {
-                if (Arrays.equals(Files.readAllBytes(path), previousConfigBytes)) {
-                    writeTextAtomically(path, serialized);
-                }
-            }
-        }
+    private Path originalAuthoringConfigPath(SelectedPlot plot, Path source) throws IOException {
+        String base = safeFileName(plot.sourceName == null ? plot.schematicFileName : plot.sourceName);
+        String sourceKey = Integer.toUnsignedString(source.toAbsolutePath().normalize().toString().hashCode(), 36);
+        return unincorporatedFolder().resolve(".authoring-configs")
+                .resolve(base + "-" + sourceKey + ".json");
+    }
+
+    private Path findWorkingOriginalConfig(SelectedPlot plot) throws IOException {
+        Path source = findOriginalConfig(plot);
+        Path authored = originalAuthoringConfigPath(plot, source);
+        return Files.isRegularFile(authored) ? authored : source;
+    }
+
+    private Path copyOriginalConfigForAuthoring(SelectedPlot plot) throws IOException {
+        Path source = findOriginalConfig(plot);
+        Path destination = originalAuthoringConfigPath(plot, source);
+        Files.createDirectories(destination.getParent());
+        if (!Files.isRegularFile(destination)) Files.copy(source, destination);
+        return destination;
     }
 
     private static boolean sameBytes(Path left, Path right) {
@@ -1366,6 +1489,72 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         validateRegion(player.getWorld(), current);
     }
 
+    private static int selectionMinimumY(World world, CuboidRegion footprint) throws IOException {
+        int maxY = world.getMaxHeight() - 2;
+        long horizontalArea = (long) footprint.getWidth() * footprint.getLength();
+        if (horizontalArea <= 0L) throw new IOException("The PlotSquared claim has invalid horizontal dimensions.");
+        long permittedHeight = MAX_SELECTION_VOLUME / horizontalArea;
+        if (permittedHeight < 1L) {
+            throw new IOException("This PlotSquared claim is too large for a safe WorldEdit selection. Reduce the claim size before selecting it.");
+        }
+        int minY = (int) Math.max(world.getMinHeight(), (long) maxY - permittedHeight + 1L);
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        if (minY > floorY) {
+            throw new IOException("This claim is too wide to include the generated floor and below-floor build space within the 16-million-block selection limit. Reduce its size before selecting it.");
+        }
+        return minY;
+    }
+
+    /**
+     * New plot selections are deliberately broad enough to build underground.
+     * At save time the clipboard is cropped to actual authored blocks, so the
+     * generated 200-stone/3-dirt/grass substrate is not exported as part of a
+     * building. Air below the generated floor is part of the authored extent:
+     * it preserves basements/tunnels and makes the copied cuboid retain their
+     * excavated volume along with the remaining stone walls and floors.
+     */
+    private static Region deriveNewPlotExportRegion(World world, SelectedPlot plot) throws IOException {
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        for (int x = plot.min.x(); x <= plot.max.x(); x++) {
+            for (int z = plot.min.z(); z <= plot.max.z(); z++) {
+                for (int y = world.getMinHeight(); y <= world.getMaxHeight() - 2; y++) {
+                    Material material = world.getBlockAt(x, y, z).getType();
+                    // PlotWorld's generated land substrate is solid below floorY.
+                    // Air below that plane can therefore only be a carved cave,
+                    // basement or tunnel; include it so the clipboard preserves
+                    // the void and the surrounding generated stone inside its bounds.
+                    if (material.isAir()) {
+                        if (y < floorY) {
+                            minY = Math.min(minY, y);
+                            maxY = Math.max(maxY, y);
+                        }
+                        continue;
+                    }
+                    if (isGeneratedPlotSubstrate(material, y, floorY)) continue;
+                    minY = Math.min(minY, y);
+                    maxY = Math.max(maxY, y);
+                }
+            }
+        }
+        if (minY == Integer.MAX_VALUE) {
+            throw new IOException("No authored structure blocks were found in this claim. Build the schematic first; generated grass/dirt/stone substrate alone is not exported.");
+        }
+        BlockVector3 min = BlockVector3.at(plot.min.x(), minY, plot.min.z());
+        BlockVector3 max = BlockVector3.at(plot.max.x(), maxY, plot.max.z());
+        CuboidRegion result = new CuboidRegion(min, max);
+        validateRegion(world, result);
+        return result;
+    }
+
+    private static boolean isGeneratedPlotSubstrate(Material material, int y, int floorY) {
+        if (y == floorY && material == Material.GRASS_BLOCK) return true;
+        if (y >= floorY - 3 && y < floorY && material == Material.DIRT) return true;
+        return y < floorY - 3 && (material == Material.STONE
+                || material == Material.DEEPSLATE || material == Material.BEDROCK);
+    }
+
     private static void validateRegion(World world, Region region) throws IOException {
         if (region.getMinimumPoint().y() < world.getMinHeight()
                 || region.getMaximumPoint().y() >= world.getMaxHeight()
@@ -1379,7 +1568,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     }
 
     private Path unincorporatedFolder() {
-        return plugin.getDataFolder().toPath().resolve("unincorporated-schematics");
+        return plugin.getDataFolder().toPath().resolve("newimports");
     }
 
     private static String safeFileName(String supplied) throws IOException {

@@ -112,6 +112,57 @@ public final class CutoutMarkerLayout {
     }
 
     /**
+     * Return every clickable slab position on one PlotSquared outer border row,
+     * in the same canonical order used by the CONFIG serializer. Bounds are
+     * inclusive plot-region block coordinates; the result is one block outside.
+     */
+    public static List<BlockPosition> borderEdgePositions(Side side,
+                                                           int minX, int minZ,
+                                                           int maxXInclusive, int maxZInclusive) {
+        if (side == null) throw new IllegalArgumentException("side is required");
+        if (maxXInclusive - minX < 2 || maxZInclusive - minZ < 2) {
+            throw new IllegalArgumentException("Plot border must have at least three blocks along each axis");
+        }
+        List<BlockPosition> result = new ArrayList<>();
+        switch (side) {
+            case NORTH -> {
+                for (int x = maxXInclusive - 1; x > minX; x--) result.add(new BlockPosition(x, minZ - 1));
+            }
+            case EAST -> {
+                for (int z = maxZInclusive - 1; z > minZ; z--) result.add(new BlockPosition(maxXInclusive + 1, z));
+            }
+            case SOUTH -> {
+                for (int x = minX + 1; x < maxXInclusive; x++) result.add(new BlockPosition(x, maxZInclusive + 1));
+            }
+            case WEST -> {
+                for (int z = minZ + 1; z < maxZInclusive; z++) result.add(new BlockPosition(minX - 1, z));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * Produce canonical endpoint/interior roles for two right-clicked indices.
+     * Reversing click order does not reverse the saved CONFIG direction. A
+     * one-block selection is represented by the single START role.
+     */
+    public static List<MarkerType> markersBetweenEndpoints(int edgeExtent,
+                                                           int firstIndex, int secondIndex) {
+        if (edgeExtent < 1 || firstIndex < 0 || firstIndex >= edgeExtent
+                || secondIndex < 0 || secondIndex >= edgeExtent) {
+            throw new IllegalArgumentException("Cutout endpoint is outside the selected plot edge");
+        }
+        int low = Math.min(firstIndex, secondIndex);
+        int high = Math.max(firstIndex, secondIndex);
+        List<MarkerType> result = new ArrayList<>(high - low + 1);
+        for (int index = low; index <= high; index++) {
+            result.add(index == low ? MarkerType.START
+                    : index == high ? MarkerType.END : MarkerType.MIDDLE);
+        }
+        return List.copyOf(result);
+    }
+
+    /**
      * Expand one saved CONFIG cutout span into the exact edge blocks it
      * represents in the unrotated source schematic. These are the same
      * local-side coordinate conventions used by ClipboardParcel.applyCutout.

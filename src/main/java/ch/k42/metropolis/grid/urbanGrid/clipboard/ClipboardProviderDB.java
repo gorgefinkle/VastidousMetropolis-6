@@ -112,17 +112,13 @@ public class ClipboardProviderDB implements ClipboardProvider {
       this.isLoaded = true;
    }
 
-   /**
-    * PlotWorld uses exactly the completed import folder named "Import" under
-    * plugins/Metropolis/done. It must not read the active import/ folder, any
-    * timestamped Import-* archive, or merge multiple import generations.
-    */
+   /** PlotWorld always indexes the user's immutable source catalogue under plugins/Metropolis/import. */
    @Override
    public List<SchematicSource> getInitialSchematicSources() {
-      File sourceRoot = findCompletedImportFolder();
+      File sourceRoot = findImportSourceFolder();
       List<File> schematics = listOriginalSchematics(sourceRoot);
       if (schematics.isEmpty()) {
-         throw new IllegalStateException("No original .schem files were found in the required completed import folder: "
+         throw new IllegalStateException("No original .schem files were found in the required immutable import folder: "
                  + sourceRoot.getAbsolutePath());
       }
 
@@ -203,29 +199,16 @@ public class ClipboardProviderDB implements ClipboardProvider {
               .thenComparing(source -> source.originalFileName().toLowerCase(java.util.Locale.ROOT))
               .thenComparing(source -> source.schematicFile().getAbsolutePath()));
       Minions.i("PlotWorld discovered " + result.size() + " original pre-rotation schematics and source configs "
-              + "from the single completed folder " + sourceRoot.getAbsolutePath()
-              + "; no cache or other import folders were consulted.");
+              + "directly from the immutable source folder " + sourceRoot.getAbsolutePath()
+              + "; generated cache/ variants were not used as source data.");
       return List.copyOf(result);
    }
 
-   private static File findCompletedImportFolder() {
-      File doneRoot = new File("plugins/Metropolis/done");
-      File[] folders = doneRoot.listFiles(File::isDirectory);
-      if (folders == null) {
-         throw new IllegalStateException("The required completed import folder is unavailable: "
-                 + new File(doneRoot, "Import").getAbsolutePath());
-      }
-      List<File> matches = java.util.Arrays.stream(folders)
-              .filter(folder -> folder.getName().equalsIgnoreCase("Import"))
-              .toList();
-      if (matches.size() != 1) {
-         throw new IllegalStateException("PlotWorld reads only plugins/Metropolis/done/Import. Found "
-                 + matches.size() + " folders with that exact name; no cache, active import/, or Import-* "
-                 + "fallback will be used.");
-      }
-      File sourceRoot = matches.get(0);
+   private static File findImportSourceFolder() {
+      File sourceRoot = new File("plugins/Metropolis/import");
       if (!sourceRoot.isDirectory() || !sourceRoot.canRead()) {
-         throw new IllegalStateException("The required completed import folder is not readable: " + sourceRoot);
+         throw new IllegalStateException("The PlotWorld source catalogue must be a readable directory: "
+                 + sourceRoot.getAbsolutePath());
       }
       return sourceRoot;
    }

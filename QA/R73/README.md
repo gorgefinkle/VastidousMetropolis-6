@@ -21,10 +21,10 @@ packer may optimize geometry within a tier, but it cannot break a family or
 interleave another context into its cluster. Boats form one cluster, with
 SHORE, MID and DEEP depth-tier families ordered within it.
 
-The immutable `plotworld-topology-v3.bin` records asset chunks and concrete
-separator chunks separately. Both classes of cells are marked as PlotSquared
-server plots before chunks are generated. Only the remaining cells are
-ordinary claimable grass plots. The topology is a fresh-world layout: R73 does
+The immutable `plotworld-topology-v4.bin` records asset chunks, water-only boat asset chunks, and concrete
+separator chunks separately. Asset and separator cells are marked as PlotSquared
+server plots before chunks are generated; water is a substrate role within boat asset cells. OCEAN BUILD boat footprint cells receive water instead of a land substrate. Only
+the remaining cells are ordinary claimable grass plots. The topology is a fresh-world layout: R73 does
 not migrate or rewrite an already-created R72 PlotWorld. Preserve the old
 world by moving/renaming its folder while the server is stopped before creating
 a fresh R73 workspace; Metropolis itself never deletes it.
@@ -32,15 +32,33 @@ a fresh R73 workspace; Metropolis itself never deletes it.
 ## Acceptance checks
 
 - `check_r73_plotworld_clusters.py`: static invariants for cell geometry,
-  grouping, separator reservation, generator material, and version metadata.
+  grouping, separator and boat-water reservation, generator material, and version metadata.
 - `SchematicPlotLayoutProbe`: deterministic exact-footprint and hierarchical
   2D family/context cluster probe.
-- `PlotworldTerrainMaskProbe`: topology v3 persistence and asset/separator/
+- `PlotworldTerrainMaskProbe`: topology v4 persistence and asset/separator/water/
   claimable-cell partition probe.
 - Existing independent R65 queue, R68 cutout geometry, R69 cutout border,
   and R71 edit-rule probes remain in the R73 CI job.
 
 A successful CI build does not replace a live Paper 26.2 + PlotSquared 7.6.1
 server test. R73 still requires a fresh PlotWorld generation, a server restart
-check, actual claim/edit/resize tests, and visual confirmation of chunk gutters
-and sign cutout markers.
+check, actual claim/edit/resize tests, and visual confirmation of chunk gutters, boat water, CraftEngine sign loading,
+and the two-click cutout endpoint/delete workflow. Right-click selects both cutout endpoints; the complete
+span is filled automatically, and right-clicking START/END removes that span.
+
+
+## Import and authoring source contract
+
+`plugins/Metropolis/import` is the immutable original schematic/CONFIG catalogue.
+The importer and PlotWorld index read from that directory directly and never move,
+delete, or rewrite its files. Rotated schematics and computed `groundLevelY` live
+under `cache/`; authored saves, renamed CONFIG copies, and new CONFIGs are written
+under `newimports/`. New claim selections include below-floor build space; save crops
+the export to authored solids plus below-floor excavated volume, rather than
+exporting the generated land substrate as an asset.
+
+## Boat substrate
+
+Boat BUILD assets in the OCEAN context occupy the same exact 16x16 PlotSquared
+chunk cells as all other assets. Their reserved asset cells are filled with water
+through the build floor, not generated as grass/dirt/stone claim substrate.

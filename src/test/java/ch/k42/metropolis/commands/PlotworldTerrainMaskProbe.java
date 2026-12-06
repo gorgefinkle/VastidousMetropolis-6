@@ -14,7 +14,9 @@ public final class PlotworldTerrainMaskProbe {
                 new SchematicPlotLayout.Request("asset-a", "a-variants", ContextType.FARM,
                         SchematicType.BUILD, 32, 20, 32, false, 0),
                 new SchematicPlotLayout.Request("asset-b", "b-variants", ContextType.RESIDENTIAL,
-                        SchematicType.BUILD, 48, 20, 16, false, 1));
+                        SchematicType.BUILD, 48, 20, 16, false, 1),
+                new SchematicPlotLayout.Request("boat-a", "boat-family", ContextType.OCEAN,
+                        SchematicType.BUILD, 48, 18, 32, false, 2));
         SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(sources);
         PlotworldTerrainMask generated = PlotworldTerrainMask.fromPlan(plan);
 
@@ -29,6 +31,15 @@ public final class PlotworldTerrainMaskProbe {
                     "all and only schematic footprint chunks are marked as assets");
             require(loaded.separatorCellCount() == plan.separatorPlotCells,
                     "all explicit concrete chunks survive persistence");
+            int expectedWaterCells = 0;
+            for (SchematicPlotLayout.Slot slot : plan.slots) {
+                if (slot.request.context == ContextType.OCEAN
+                        && slot.request.schematicType == SchematicType.BUILD) {
+                    expectedWaterCells += slot.plotWidth * slot.plotLength;
+                }
+            }
+            require(loaded.waterCellCount() == expectedWaterCells && expectedWaterCells > 0,
+                    "boat schematic footprint chunks are persisted as water cells");
 
             for (SchematicPlotLayout.Slot slot : plan.slots) {
                 for (int z = slot.plotZ - 1; z < slot.plotZ - 1 + slot.plotLength; z++) {
@@ -36,6 +47,10 @@ public final class PlotworldTerrainMaskProbe {
                         require(loaded.isReservedCell(x, z), "schematic footprint chunk is reserved as an asset");
                         require(!loaded.isSeparatorCell(x, z), "asset chunk cannot also be a concrete separator");
                         require(!loaded.isOrdinaryPlotChunk(x, z), "asset chunk cannot be mistaken for a claimable plot");
+                        boolean boatCell = slot.request.context == ContextType.OCEAN
+                                && slot.request.schematicType == SchematicType.BUILD;
+                        require(loaded.isWaterCell(x, z) == boatCell,
+                                "only boat asset cells receive water substrate");
                     }
                 }
             }
@@ -57,7 +72,7 @@ public final class PlotworldTerrainMaskProbe {
                     "no terrain topology extends beyond the finite grid");
             System.out.println("PASS R73 topology mask: " + loaded.reservedCellCount()
                     + " asset chunks, " + loaded.separatorCellCount() + " protected concrete chunks, "
-                    + ordinary + " claimable plots, format v3 persistence");
+                    + ordinary + " claimable plots, format v4 water-role persistence");
         } finally {
             Files.deleteIfExists(file);
         }
