@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""R69 acceptance audit: uniform PlotWorld, exact 2D sizing, border cutouts and Blockbench sign geometry."""
+from __future__ import annotations
+
+import json
+import math
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+POM = (ROOT / "pom.xml").read_text(encoding="utf-8")
+PLUGIN = (ROOT / "src/main/resources/plugin.yml").read_text(encoding="utf-8")
+LAYOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java").read_text(encoding="utf-8")
+GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java").read_text(encoding="utf-8")
+CUTOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java").read_text(encoding="utf-8")
+METRO = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text(encoding="utf-8")
+SIGN_PLACER = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(encoding="utf-8")
+SIGNS = (ROOT / "src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml").read_text(encoding="utf-8")
+MODEL = json.loads((ROOT / "src/main/resources/craftengine/metropolis_signs/model/blockbench_sign_geometry.json").read_text(encoding="utf-8"))
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("R69 acceptance audit failed: " + message)
+
+def number(value: str) -> float:
+    return float(value.strip())
+
+require("<version>R69</version>" in POM, "Maven version is not R69")
+require("<finalName>Metropolis_R69_DEV</finalName>" in POM, "JAR finalName is not R69")
+require("version: R69" in PLUGIN, "plugin.yml version is not R69")
+require("PLOT_WIDTH_BLOCKS = 16" in LAYOUT and "ROAD_WIDTH_BLOCKS = 16" in LAYOUT
+        and "PLOT_PERIOD_BLOCKS = PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS" in LAYOUT,
+        "the 16-block plot / 16-block road cadence changed")
+require("dimension % 16 != 0" in LAYOUT and "exact 16-block chunk multiple" in LAYOUT,
+        "the planner must reject non-chunk schematic dimensions rather than padding them")
+require("splitFreeRectangle(free, best.rectangle, allocation)" in LAYOUT
+        and "private static void splitFreeRectangle" in LAYOUT,
+        "the layout is not using the deterministic 2D rectangle packer")
+require("private static void splitFreeRectangles" not in LAYOUT
+        and "pruneFreeRectangles" not in LAYOUT,
+        "the packer retained the overlapping free-space / quadratic prune path")
+require("adjacencyPenalty" in LAYOUT and "groupingKey" in LAYOUT,
+        "category grouping is not a soft placement preference")
+require("private static int requiredCells" in LAYOUT and "Math.max(2" in LAYOUT,
+        "small chunk-exact assets no longer retain the minimum P2 clearance envelope")
+
+# Ground is uniform across every non-plot road and intersection tile.
+require("NON_PLOT_SURFACE = Material.GRAY_CONCRETE" in GENERATOR,
+        "non-plot ground is not one gray-concrete material")
+require("ROAD_LIGHT" not in GENERATOR and "ROAD_DARK" not in GENERATOR and "stripe(" not in GENERATOR,
+        "old striped/checker ground generation remains")
+for method in ("generateEastRoadChunk", "generateSouthRoadChunk", "generateRoadIntersection"):
+    start = GENERATOR.index("private void " + method)
+    end = GENERATOR.find("\n    private ", start + 20)
+    body = GENERATOR[start:end if end >= 0 else len(GENERATOR)]
+    require("NON_PLOT_SURFACE" in body, method + " does not paint the same uniform surface")
+require("drawVerticalWall(data" in GENERATOR and "drawHorizontalWall(data" in GENERATOR,
+        "straight plot-edge border slabs are missing")
+require("drawIntersectionPlotBorders(data, floorY, cellX, cellZ)" in GENERATOR
+        and "drawCornerBorder(data" in GENERATOR,
+        "border slabs do not continue onto intersection/checker tiles adjacent to plot cells")
+require("wallMaterial(adjacentCellX, adjacentCellZ)" in GENERATOR,
+        "intersection border slabs are not based on their actual adjacent plot cell")
+
+# Cutout START/MIDDLE/END markers overlay the existing outer border coordinates.
+for token in ("START, MIDDLE, END", "public static List<Marker> markers", "case NORTH", "case EAST", "case SOUTH", "case WEST"):
+    require(token in CUTOUT, "cutout geometry helper is missing " + token)
+for token in ("cutoutStartSlab", "cutoutMiddleSlab", "cutoutEndSlab"):
+    require(token in METRO, "missing border slab role " + token)
+for material in ("Material.CRIMSON_SLAB", "Material.BIRCH_SLAB", "Material.WARPED_SLAB"):
+    require(material in METRO, "missing cutout material " + material)
+require("CutoutMarkerLayout.markers(side" in METRO,
+        "the three marker materials are not mapped in CONFIG traversal order")
+require("PluginConfig.getBuildHeight() + 1" in METRO
+        and "setBlockData(slab, false)" in METRO,
+        "cutout markers are not written onto the existing outer border slab level")
+require("cutoutMarkerSlab" not in METRO and "Material.STONE_SLAB" not in METRO,
+        "the old inner single-slab indicator remains")
+
+# Validate the user-supplied Blockbench geometry record and every emitted CE display transform.
+elements = MODEL["elements"]
+require(len(elements) == 23, f"expected 23 exact Blockbench cuboids, found {len(elements)}")
+require([e["index"] for e in elements] == list(range(23)), "Blockbench element identity/order changed")
+require(MODEL["model_bounds"] == {"from": [6, 0, -16], "to": [9, 32, 32], "center": [7.5, 16, 8]},
+        "model extents/anchor changed")
+require(sum(e["material_group"] == "concrete_face" for e in elements) == 7,
+        "expected the seven user-grouped concrete pieces")
+require(sum(e["material_group"] == "iron_frame" for e in elements) == 16,
+        "expected the sixteen user-grouped iron frame pieces")
+face = elements[6]
+require(face["from"] == [7, 1, -12] and face["to"] == [8, 31, 28],
+        "single central concrete faceplate was replaced or reshaped")
+require(all(e["rotation"]["angle"] == 0 for e in elements),
+        "source cuboid rotations must remain zero as supplied")
+
+def renderer_section(block_id: str, axis: str) -> str:
+    block_start = SIGNS.index(f"  metropolis:{block_id}:")
+    block_end = SIGNS.find("\n  metropolis:", block_start + 1)
+    if block_end < 0:
+        block_end = len(SIGNS)
+    part = SIGNS[block_start:block_end]
+    marker = f"        {axis}:"
+    start = part.index(marker)
+    if axis == "axis_x":
+        end = part.index("        axis_z:", start + 1)
+    else:
+        end = part.index("      variants:", start + 1)
+    return part[start:end]
+
+entry_pattern = re.compile(
+    r"- type: block_display\s+"
+    r"block: ([^\n]+)\s+"
+    r"translation: ([^\n]+)\s+"
+    r"scale: ([^\n]+)\s+"
+    r"view_range: [^\n]+# Blockbench element (\d+)",
+    re.MULTILINE,
+)
+
+def expected_transform(element: dict, axis: str) -> tuple[list[float], list[float]]:
+    source_from = element["from"]
+    source_to = element["to"]
+    center = MODEL["model_bounds"]["center"]
+    dims = [source_to[i] - source_from[i] for i in range(3)]
+    mids = [(source_from[i] + source_to[i]) / 2 for i in range(3)]
+    relative = [(mids[i] - center[i]) / 16 for i in range(3)]
+    scale = [dims[i] / 16 for i in range(3)]
+    if axis == "axis_x":
+        relative = [relative[2], relative[1], -relative[0]]
+        scale = [scale[2], scale[1], scale[0]]
+    translation = [0.5 + relative[0], 0.5 + relative[1], 0.5 + relative[2]]
+    return translation, scale
+
+for block_id, face_material in (
+    ("road_sign_block", "minecraft:lime_concrete"),
+    ("highway_sign_block", "minecraft:yellow_concrete"),
+):
+    for axis in ("axis_x", "axis_z"):
+        section = renderer_section(block_id, axis)
+        entries = entry_pattern.findall(section)
+        require(len(entries) == 23,
+                f"{block_id} {axis} renderer must emit exactly 23 cuboids, found {len(entries)}")
+        by_index = {int(index): (block, translation, scale) for block, translation, scale, index in entries}
+        require(set(by_index) == set(range(23)), f"{block_id} {axis} lost or duplicated a source cuboid")
+        for element in elements:
+            index = element["index"]
+            block, translation_raw, scale_raw = by_index[index]
+            expected_block = face_material if element["material_group"] == "concrete_face" else "minecraft:iron_block"
+            require(block.strip() == expected_block,
+                    f"{block_id} {axis} element {index} has wrong material {block}")
+            actual_translation = [number(x) for x in translation_raw.split(",")]
+            actual_scale = [number(x) for x in scale_raw.split(",")]
+            expected_translation, expected_scale = expected_transform(element, axis)
+            for actual, expected in zip(actual_translation, expected_translation):
+                require(abs(actual - expected) <= 0.000001,
+                        f"{block_id} {axis} element {index} translation is not 1:1: {actual} != {expected}")
+            for actual, expected in zip(actual_scale, expected_scale):
+                require(abs(actual - expected) <= 0.000001,
+                        f"{block_id} {axis} element {index} size is not 1:1: {actual} != {expected}")
+
+require("LABEL_FACE_OFFSET = 0.035d" in SIGN_PLACER,
+        "lettering is not positioned on the single 1/16-block-thick faceplate")
+require("List<TextDisplay> created = new ArrayList<>(2)" in SIGN_PLACER
+        and "frontYaw" in SIGN_PLACER and "backYaw = frontYaw + 180.0f" in SIGN_PLACER,
+        "both sides of the one physical sign face do not receive face-aligned lettering")
+require("setCustomName" not in SIGN_PLACER and "customName(" not in SIGN_PLACER,
+        "sign lettering must not use entity nametags/nameplates")
+
+print("R69 acceptance audit passed: uniform concrete road ground; 2D chunk-exact layout; "
+      "outer-border crimson/birch/warped cutout sequence; all 23 Blockbench cuboids match 1:1 on X/Z axes.")
