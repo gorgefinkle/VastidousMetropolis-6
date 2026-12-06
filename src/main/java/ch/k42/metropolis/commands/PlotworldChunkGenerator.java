@@ -5,6 +5,7 @@ import ch.k42.metropolis.plugin.PluginConfig;
 import java.io.File;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -14,13 +15,15 @@ import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 
 /**
- * Base terrain provider for the Metropolis PlotSquared schematic workspace.
+ * Direct, one-pass PlotWorld chunk generator.
  *
- * PlotSquared owns plot floors, roads and perimeter wrappers. Metropolis
- * supplies the full 3D substrate only below ordinary, unreserved plot cells.
- * Roads and cells reserved/merged for schematic assets intentionally receive
- * no substrate; their visible surfaces and structures are supplied by
- * PlotSquared and the schematic pastes respectively.
+ * The complete schematic allocation and merge-edge map are persisted before
+ * Paper creates the world. Every new chunk is therefore generated with its
+ * final plot/road/asset topology: no PlotSquared clear-and-repaint populator,
+ * no post-generation road strips, and no full-height block queue.
+ *
+ * Only ordinary claimable plot interiors receive the requested simple
+ * substrate. Roads, walls and server-reserved asset footprints stay hollow.
  */
 public final class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
@@ -35,12 +38,21 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         }
     };
 
-    private final PlotworldTerrainMask terrainMask;
-    private final boolean invalidTerrainMask;
+    private static final int STONE_DEPTH = 200;
+    private static final Material ROAD_LIGHT = Material.LIGHT_GRAY_CONCRETE;
+    private static final Material ROAD_DARK = Material.GRAY_CONCRETE;
+
+    private final MetropolisPlugin plugin;
+    private final PlotworldTerrainMask topology;
+    private final boolean legacyFullSubstrate;
+    private final boolean invalidTopology;
+    private final AtomicBoolean depthWarningLogged = new AtomicBoolean();
 
     public PlotworldChunkGenerator() {
-        this.terrainMask = null;
-        this.invalidTerrainMask = false;
+        this.plugin = null;
+        this.topology = null;
+        this.legacyFullSubstrate = false;
+        this.invalidTopology = false;
     }
 
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
@@ -48,14 +60,17 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     /**
-     * Legacy R52/R55 worlds keep their original full-substrate behavior. They
-     * must never use an R58/R59 mask, because that mask describes a different
-     * finite grid and different asset reservations.
+     * The old R52/R55 world names remain isolated from the current topology
+     * file and keep their historical substrate behavior. Only the exact
+     * current PlotWorld uses the R64 direct topology generator.
      */
-    public PlotworldChunkGenerator(MetropolisPlugin plugin, boolean selectiveSubstrate) {
-        if (!selectiveSubstrate) {
-            this.terrainMask = null;
-            this.invalidTerrainMask = false;
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, boolean directTopology) {
+        this.plugin = plugin;
+        this.legacyFullSubstrate = !directTopology;
+
+        if (!directTopology) {
+            this.topology = null;
+            this.invalidTopology = false;
             return;
         }
 
@@ -65,21 +80,22 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         try {
             loaded = PlotworldTerrainMask.load(maskFile);
             if (loaded == null) {
-                // Compatibility for an older PlotWorld created before R58.
-                plugin.getLogger().warning("PlotWorld terrain mask is absent; using legacy full-substrate generation. "
-                        + "A new R59 plotworld build writes the selective mask before world creation.");
+                invalid = true;
+                plugin.getLogger().severe("R64 PlotWorld topology mask is missing. Refusing to generate an unplanned plot grid.");
             } else {
-                plugin.getLogger().info("Loaded PlotWorld terrain mask for "
+                plugin.getLogger().info("Loaded R64 PlotWorld topology: "
                         + loaded.widthPlots() + "x" + loaded.depthPlots()
-                        + " base plots; only ordinary unreserved plots receive substrate.");
+                        + " base plots; " + loaded.reservedCellCount() + " reserved cells; "
+                        + loaded.eastMergeCount() + " east merges; "
+                        + loaded.southMergeCount() + " south merges.");
             }
         } catch (Exception failure) {
             invalid = true;
-            plugin.getLogger().severe("PlotWorld terrain mask is unreadable; refusing to generate substrate "
-                    + "until the mask is repaired: " + failure.getMessage());
+            plugin.getLogger().severe("R64 PlotWorld topology is unreadable; refusing to generate "
+                    + "an unplanned grid: " + failure.getMessage());
         }
-        this.terrainMask = loaded;
-        this.invalidTerrainMask = invalid;
+        this.topology = loaded;
+        this.invalidTopology = invalid;
     }
 
     @Override
@@ -94,11 +110,157 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public void generateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData data) {
-        if (invalidTerrainMask) return;
-        if (terrainMask != null && !terrainMask.isOrdinaryPlotChunk(chunkX, chunkZ)) {
+        if (legacyFullSubstrate) {
+            generateLegacySubstrate(worldInfo, random, data);
+            return;
+        }
+        if (invalidTopology || topology == null) return;
+
+        int floorY = Math.min(PluginConfig.getBuildHeight(), data.getMaxHeight() - 2);
+        int minY = data.getMinHeight();
+        if (floorY < minY + 4 || floorY + 1 >= data.getMaxHeight()) return;
+
+        boolean plotX = Math.floorMod(chunkX, 2) == 0;
+        boolean plotZ = Math.floorMod(chunkZ, 2) == 0;
+        int cellX = Math.floorDiv(chunkX, 2);
+        int cellZ = Math.floorDiv(chunkZ, 2);
+
+        if (plotX && plotZ) {
+            if (!topology.containsCell(cellX, cellZ)) return;
+            generatePlotCell(data, floorY, minY, cellX, cellZ);
             return;
         }
 
+        if (!plotX && plotZ) {
+            if (cellZ < 0 || cellZ >= topology.depthPlots()
+                    || cellX < -1 || cellX >= topology.widthPlots()) return;
+            generateEastRoadChunk(data, floorY, minY, chunkX, cellX, cellZ);
+            return;
+        }
+
+        if (plotX) {
+            if (cellX < 0 || cellX >= topology.widthPlots()
+                    || cellZ < -1 || cellZ >= topology.depthPlots()) return;
+            generateSouthRoadChunk(data, floorY, minY, chunkZ, cellX, cellZ);
+            return;
+        }
+
+        if (cellX < -1 || cellX >= topology.widthPlots()
+                || cellZ < -1 || cellZ >= topology.depthPlots()) return;
+        generateRoadIntersection(data, floorY, minY, chunkX, chunkZ, cellX, cellZ);
+    }
+
+    private void generatePlotCell(ChunkData data, int floorY, int minY, int cellX, int cellZ) {
+        if (!topology.isReservedCell(cellX, cellZ)) {
+            int stoneTopExclusive = floorY - 3;
+            int stoneBottom = Math.max(minY, stoneTopExclusive - STONE_DEPTH);
+            int effectiveDepth = stoneTopExclusive - stoneBottom;
+            if (effectiveDepth > 0) {
+                data.setRegion(0, stoneBottom, 0, 16, stoneTopExclusive, 16, Material.STONE);
+            }
+            if (effectiveDepth < STONE_DEPTH && plugin != null
+                    && depthWarningLogged.compareAndSet(false, true)) {
+                plugin.getLogger().warning("PlotWorld requested " + STONE_DEPTH
+                        + " stone layers below its three dirt layers, but this dimension only has room for "
+                        + effectiveDepth + " stone layers below Y=" + floorY
+                        + ". The substrate is clipped at the world's minimum build height ("
+                        + minY + "); world height is not changed.");
+            }
+            data.setRegion(0, floorY - 3, 0, 16, floorY, 16, Material.DIRT);
+        }
+        // Asset-reserved cells and ordinary claimable cells share the same
+        // grass surface; only ordinary cells receive the dirt/stone substrate.
+        data.setRegion(0, floorY, 0, 16, floorY + 1, 16, Material.GRASS_BLOCK);
+    }
+
+    /** Road interval east of (cellX, cellZ). */
+    private void generateEastRoadChunk(ChunkData data, int floorY, int minY,
+                                       int chunkX, int cellX, int cellZ) {
+        if (topology.isMergedEastEdge(cellX, cellZ)) {
+            // This is an internal road inside one schematic's merged claim.
+            // The merged footprint is already final at first generation.
+            data.setRegion(0, floorY, 0, 16, floorY + 1, 16, Material.GRASS_BLOCK);
+            return;
+        }
+
+        int worldX = chunkX << 4;
+        for (int localX = 1; localX < 15; localX++) {
+            Material stripe = stripe(worldX + localX);
+            data.setRegion(localX, floorY, 0, localX + 1, floorY + 1, 16, stripe);
+        }
+
+        Material westWall = wallMaterial(cellX, cellZ);
+        Material eastWall = wallMaterial(cellX + 1, cellZ);
+        drawVerticalWall(data, floorY, 0, westWall);
+        drawVerticalWall(data, floorY, 15, eastWall);
+    }
+
+    /** Road interval south of (cellX, cellZ). */
+    private void generateSouthRoadChunk(ChunkData data, int floorY, int minY,
+                                        int chunkZ, int cellX, int cellZ) {
+        if (topology.isMergedSouthEdge(cellX, cellZ)) {
+            data.setRegion(0, floorY, 0, 16, floorY + 1, 16, Material.GRASS_BLOCK);
+            return;
+        }
+
+        int worldZ = chunkZ << 4;
+        for (int localZ = 1; localZ < 15; localZ++) {
+            Material stripe = stripe(worldZ + localZ);
+            data.setRegion(0, floorY, localZ, 16, floorY + 1, localZ + 1, stripe);
+        }
+
+        Material northWall = wallMaterial(cellX, cellZ);
+        Material southWall = wallMaterial(cellX, cellZ + 1);
+        drawHorizontalWall(data, floorY, 0, northWall);
+        drawHorizontalWall(data, floorY, 15, southWall);
+    }
+
+    /** Crossing between two road intervals; these chunks have no wall caps. */
+    private void generateRoadIntersection(ChunkData data, int floorY, int minY,
+                                          int chunkX, int chunkZ, int cellX, int cellZ) {
+        if (topology.isMergedSouthEastCorner(cellX, cellZ)) {
+            data.setRegion(0, floorY, 0, 16, floorY + 1, 16, Material.GRASS_BLOCK);
+            return;
+        }
+
+        int worldX = chunkX << 4;
+        int worldZ = chunkZ << 4;
+        for (int localX = 0; localX < 16; localX += 2) {
+            for (int localZ = 0; localZ < 16; localZ += 2) {
+                Material stripe = (Math.floorMod(
+                        Math.floorDiv(worldX + localX, 2) + Math.floorDiv(worldZ + localZ, 2), 2) == 0)
+                        ? ROAD_LIGHT : ROAD_DARK;
+                data.setRegion(localX, floorY, localZ,
+                        localX + 2, floorY + 1, localZ + 2, stripe);
+            }
+        }
+    }
+
+    private static Material stripe(int worldCoordinate) {
+        return Math.floorMod(Math.floorDiv(worldCoordinate, 2), 2) == 0
+                ? ROAD_LIGHT : ROAD_DARK;
+    }
+
+    private Material wallMaterial(int cellX, int cellZ) {
+        return topology.isReservedCell(cellX, cellZ)
+                ? Material.SMOOTH_STONE_SLAB
+                : Material.SANDSTONE_SLAB;
+    }
+
+    private static void drawVerticalWall(ChunkData data, int floorY, int localX, Material material) {
+        data.setBlock(localX, floorY + 1, 1, material);
+        data.setRegion(localX, floorY + 1, 2, localX + 1, floorY + 2, 15, material);
+    }
+
+    private static void drawHorizontalWall(ChunkData data, int floorY, int localZ, Material material) {
+        data.setRegion(1, floorY + 1, localZ, 15, floorY + 2, localZ + 1, material);
+    }
+
+    /**
+     * Compatibility path for the quarantined historical plotworld names.
+     * The current PlotWorld never calls this method.
+     */
+    private void generateLegacySubstrate(WorldInfo worldInfo, Random random, ChunkData data) {
         int buildHeight = Math.min(PluginConfig.getBuildHeight(), data.getMaxHeight() - 2);
         int minHeight = data.getMinHeight();
         boolean vanillaUnderworld = PluginConfig.isVanillaUnderworld()
@@ -106,9 +268,6 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 && minHeight < 0;
         int bedrockFloor = vanillaUnderworld ? minHeight : Math.max(minHeight, 0);
 
-        // The persisted R58 mask is chunk-aligned with PlotSquared's 16-block
-        // plot / 16-block road pattern. Therefore a selected chunk is entirely
-        // ordinary plot interior: all 256 columns need the same real substrate.
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 data.setBlock(x, bedrockFloor, z, Material.BEDROCK);
@@ -117,7 +276,6 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                         data.setBlock(x, bedrockFloor + layer, z, Material.BEDROCK);
                     }
                 }
-
                 for (int y = bedrockFloor + 5; y < buildHeight - 3; y++) {
                     Material substrate = vanillaUnderworld && y < 0
                             ? Material.DEEPSLATE : Material.STONE;
@@ -130,8 +288,6 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 for (int y = buildHeight - 3; y < buildHeight; y++) {
                     data.setBlock(x, y, z, Material.DIRT);
                 }
-                // PlotSquared paints the ordinary plot's configured green
-                // floor after this base terrain stage.
                 data.setBlock(x, buildHeight, z, Material.STONE_BRICKS);
             }
         }
@@ -139,8 +295,8 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public List<org.bukkit.generator.BlockPopulator> getDefaultPopulators(World world) {
-        // PlotSquared injects its own augmented plot generator here when it
-        // registers the finite PARTIAL area. Metro must not repaint it.
+        // The R64 PlotWorld must remain a direct ChunkData generator. PlotSquared's
+        // PARTIAL-area augmented populator is removed after area registration.
         return List.of();
     }
 
