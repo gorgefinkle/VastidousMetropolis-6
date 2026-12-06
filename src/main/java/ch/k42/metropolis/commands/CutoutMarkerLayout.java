@@ -67,6 +67,51 @@ public final class CutoutMarkerLayout {
     }
 
     /**
+     * Resolve a CONFIG span along the schematic edge, but place its blocks on
+     * the outer PlotSquared merge perimeter. The along-edge coordinates track
+     * the exact pasted schematic location; only the perpendicular coordinate
+     * is moved to the actual shared border-slab row.
+     */
+    public static List<Marker> markersOnBorder(
+            Side side,
+            int schematicX, int schematicZ,
+            int borderMinX, int borderMinZ,
+            int borderMaxXExclusive, int borderMaxZExclusive,
+            int width, int depth, int startPoint, int length) {
+        if (side == null) throw new IllegalArgumentException("side is required");
+        if (width < 1 || depth < 1) throw new IllegalArgumentException("schematic dimensions must be positive");
+        int edgeLength = (side == Side.EAST || side == Side.WEST) ? depth : width;
+        long lastPoint = (long) startPoint + (long) length - 1L;
+        if (startPoint < 1 || length < 1 || lastPoint > edgeLength) {
+            throw new IllegalArgumentException("Invalid cutout span: side=" + side
+                    + ", startPoint=" + startPoint + ", length=" + length
+                    + ", lastPoint=" + lastPoint + ", edgeLength=" + edgeLength
+                    + ", schematicWidth=" + width + ", schematicDepth=" + depth);
+        }
+        if (borderMaxXExclusive <= borderMinX || borderMaxZExclusive <= borderMinZ) {
+            throw new IllegalArgumentException("Plot border bounds must have positive width and depth");
+        }
+
+        List<Marker> result = new ArrayList<>(length);
+        for (int i = 0; i < length; i++) {
+            BlockPosition position = switch (side) {
+                case NORTH -> new BlockPosition(
+                        schematicX + width - startPoint - i, borderMinZ - 1);
+                case EAST -> new BlockPosition(
+                        borderMaxXExclusive, schematicZ + depth - startPoint - i);
+                case SOUTH -> new BlockPosition(
+                        schematicX + startPoint - 1 + i, borderMaxZExclusive);
+                case WEST -> new BlockPosition(
+                        borderMinX - 1, schematicZ + startPoint - 1 + i);
+            };
+            MarkerType type = i == 0 ? MarkerType.START
+                    : i == length - 1 ? MarkerType.END : MarkerType.MIDDLE;
+            result.add(new Marker(position, type));
+        }
+        return List.copyOf(result);
+    }
+
+    /**
      * Expand one saved CONFIG cutout span into the exact edge blocks it
      * represents in the unrotated source schematic. These are the same
      * local-side coordinate conventions used by ClipboardParcel.applyCutout.
