@@ -14,9 +14,10 @@ plugin_yml = read("src/main/resources/plugin.yml")
 
 # Windows: only an AccessDeniedException caused by opening a directory for
 # fsync is best-effort. File marker and non-Windows failures remain fatal.
-assert "import java.nio.file.AccessDeniedException;" in queue
-assert "catch (AccessDeniedException denied)" in queue
 assert "forceDirectory(path, System.getProperty(\"os.name\", \"\"), directory ->" in queue
+assert "forceFile(record);" in queue and "file.force(true);" in queue
+assert "if (isWindowsDirectoryForceUnsupported(path, osName))" in queue
+assert "catch (AccessDeniedException" not in queue, "do not suppress real file access errors broadly"
 assert "Files.isDirectory(path)" in queue
 assert "throw denied;" in queue
 assert "this.deferred.complete()" in generator
@@ -24,6 +25,7 @@ assert "Deferred populate of chunk [%d,%d] failed; job retained on disk" in gene
 assert "Windows 11" in probe and '"Linux"' in probe
 assert "regularFile" in probe and "queue.complete()" in probe
 assert "throw new AccessDeniedException(path.toString())" in probe
+assert "windowsSyncCalled" in probe and "must not attempt FileChannel directory fsync" in probe
 
 # Command contract: bare /metro plotworld returns to an existing completed
 # workspace; creation is always an explicit second token.
