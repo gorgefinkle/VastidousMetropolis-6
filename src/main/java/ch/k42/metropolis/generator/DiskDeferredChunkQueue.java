@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -161,9 +162,28 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
             dir.force(true);
         } catch (UnsupportedOperationException unsupported) {
             // Some filesystems do not expose directory handles. In that case
-            // the job file itself is still force-written by its creator and
-            // the platform's filesystem durability model applies.
+            // the job marker remains the durable source of truth and the
+            // platform's filesystem durability model applies.
+        } catch (AccessDeniedException denied) {
+            // Windows NIO does not permit opening a directory as a
+            // FileChannel using READ (CreateFile requires directory-specific
+            // flags that FileChannel does not expose). The directory entry
+            // operation itself may have succeeded; treating this unsupported
+            // fsync as a population failure would restore an acknowledged job
+            // and retry it forever. Do not hide AccessDeniedException for a
+            // file, or on other platforms: actual job/sidecar I/O failures
+            // must still propagate through the queue.
+            if (!isWindowsDirectoryForceUnsupported(path, System.getProperty("os.name", ""))) {
+                throw denied;
+            }
         }
+    }
+
+    static boolean isWindowsDirectoryForceUnsupported(Path path, String osName) {
+        return path != null
+                && Files.isDirectory(path)
+                && osName != null
+                && osName.toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
     private void addToWindow(long key) {
