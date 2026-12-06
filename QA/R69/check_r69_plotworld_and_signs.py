@@ -12,6 +12,7 @@ POM = (ROOT / "pom.xml").read_text(encoding="utf-8")
 PLUGIN = (ROOT / "src/main/resources/plugin.yml").read_text(encoding="utf-8")
 LAYOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/SchematicPlotLayout.java").read_text(encoding="utf-8")
 GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldChunkGenerator.java").read_text(encoding="utf-8")
+P2 = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java").read_text(encoding="utf-8")
 CUTOUT = (ROOT / "src/main/java/ch/k42/metropolis/commands/CutoutMarkerLayout.java").read_text(encoding="utf-8")
 METRO = (ROOT / "src/main/java/ch/k42/metropolis/commands/CommandMetro.java").read_text(encoding="utf-8")
 SIGN_PLACER = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(encoding="utf-8")
@@ -61,9 +62,12 @@ for method in ("generateEastRoadChunk", "generateSouthRoadChunk", "generateRoadI
     body = GENERATOR[start:end if end >= 0 else len(GENERATOR)]
     require("NON_PLOT_SURFACE" in body, method + " does not paint the same uniform surface")
 require("Material.RESIN_BRICK_SLAB" in GENERATOR
-        and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in
-        (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java").read_text(encoding="utf-8"),
+        and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in P2,
         "schematic plot wraps must use resin brick slabs, replacing smooth stone")
+require("resolveAndReserve(slot, plan.slots)" in P2
+        and "westNeighbor" in P2 and "eastNeighbor" in P2
+        and "northNeighbor" in P2 and "southNeighbor" in P2,
+        "schematic anchors must put any P2 rounding remainder away from the adjacent shared gap")
 require("drawVerticalWall(data" in GENERATOR and "drawHorizontalWall(data" in GENERATOR,
         "straight plot-edge border slabs are missing")
 require("drawIntersectionPlotBorders(data, floorY, cellX, cellZ)" in GENERATOR
@@ -170,6 +174,14 @@ for block_id, face_material in (
 require("FarmAbandonedSilo" not in FARM_LAYOUT and "rocket remnant" not in FARM_LAYOUT.lower()
         and "monumental silo" not in FARM_LAYOUT.lower(),
         "the retired abandoned missile-silo planner or its feature description remains")
+for retired_path in (
+    "src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSilo.java",
+    "src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmAbandonedSiloGeometry.java",
+    "DESIGN_R30_ABANDONED_DARK_ECO_SILO.md",
+    ".github/workflows/build-r30-abandoned-silo.yml",
+):
+    require(not (ROOT / retired_path).exists(),
+            f"retired missile-silo source/design must not ship: {retired_path}")
 require("LABEL_FACE_OFFSET = 0.035d" in SIGN_PLACER,
         "lettering is not positioned on the single 1/16-block-thick faceplate")
 require("List<TextDisplay> created = new ArrayList<>(2)" in SIGN_PLACER
