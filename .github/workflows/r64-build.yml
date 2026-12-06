@@ -48,6 +48,8 @@ jobs:
           java -cp target/classes:target/r64-qa PlotworldContextPriorityProbe
           javac --release 25 -cp target/classes -d target/r64-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
           java -cp target/classes:target/r64-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r64-qa QA/R64/PlotworldTopologyProbe.java
+          java -cp target/classes:target/r64-qa ch.k42.metropolis.commands.PlotworldTopologyProbe
 
       - name: Verify versioned JAR
         run: |
