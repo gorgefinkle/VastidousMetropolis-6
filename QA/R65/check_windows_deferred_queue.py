@@ -9,16 +9,30 @@ def read(path: str) -> str:
 queue = read("src/main/java/ch/k42/metropolis/generator/DiskDeferredChunkQueue.java")
 generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
 probe = read("QA/R65/DeferredQueueWindowsCompatibilityProbe.java")
+metro = read("src/main/java/ch/k42/metropolis/commands/CommandMetro.java")
+plugin_yml = read("src/main/resources/plugin.yml")
 
+# Windows: only an AccessDeniedException caused by opening a directory for
+# fsync is best-effort. File marker and non-Windows failures remain fatal.
 assert "import java.nio.file.AccessDeniedException;" in queue
 assert "catch (AccessDeniedException denied)" in queue
-assert "isWindowsDirectoryForceUnsupported(path, System.getProperty(\"os.name\", \"\"))" in queue
-assert 'osName.toLowerCase(Locale.ROOT).startsWith("windows")' in queue
+assert "forceDirectory(path, System.getProperty(\"os.name\", \"\"), directory ->" in queue
 assert "Files.isDirectory(path)" in queue
-assert "throw denied;" in queue, "non-Windows and file-level access failures must still propagate"
+assert "throw denied;" in queue
 assert "this.deferred.complete()" in generator
 assert "Deferred populate of chunk [%d,%d] failed; job retained on disk" in generator
-assert '"Windows 11"' in probe and '"Linux"' in probe
+assert "Windows 11" in probe and '"Linux"' in probe
 assert "regularFile" in probe and "queue.complete()" in probe
+assert "throw new AccessDeniedException(path.toString())" in probe
 
-print("PASS R65 deferred-populate audit: Windows directory-handle AccessDeniedException is treated as unsupported directory fsync only; real file access errors still propagate")
+# Command contract: bare /metro plotworld returns to an existing completed
+# workspace; creation is always an explicit second token.
+assert 'if (args.length == 1)' in metro
+assert 'teleportToPlotworld(sender, Bukkit.getWorld(PLOTWORLD_NAME), true)' in metro
+assert 'boolean create = "create".equalsIgnoreCase(args[1])' in metro
+assert 'startPlotworld(sender, forceTeleport)' in metro
+assert "PlotWorld has not been created yet. Run /metro plotworld create first." in metro
+assert "COMPLETE_MARKER" in metro
+assert "usage: /metro plotworld | /metro plotworld create [-f]" in plugin_yml
+
+print("PASS R65 audit: Windows deferred queue acknowledgement, strict file error handling, and /metro plotworld teleport vs explicit create command")
