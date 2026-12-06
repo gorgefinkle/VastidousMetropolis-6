@@ -219,6 +219,21 @@ public final class SchematicPlotLayout {
         return Math.toIntExact(cells);
     }
 
+    /**
+     * Select the 16-block-aligned schematic offset inside its merged P2 plot.
+     * A lower-coordinate neighbour (west/north) means the spare blocks belong
+     * on the high side; an upper-coordinate neighbour means they belong low.
+     * With no neighbour, split any complete 32-block remainder evenly.
+     */
+    static int anchorOffset(int freeBlocks, boolean lowerNeighbor, boolean upperNeighbor) {
+        if (freeBlocks < 0 || freeBlocks % 16 != 0) {
+            throw new IllegalArgumentException("P2 schematic remainder must be a non-negative 16-block multiple");
+        }
+        if (lowerNeighbor) return 0;
+        if (upperNeighbor) return freeBlocks;
+        return Math.floorDiv(freeBlocks, 32) * 16;
+    }
+
     private static int typeOrder(Request request) {
         if (request.schematicType == SchematicType.BUILD && request.context == ContextType.OCEAN) return 4;
         if (request.schematicType == SchematicType.BUILD) return 0;
