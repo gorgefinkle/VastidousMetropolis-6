@@ -68,16 +68,16 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             loaded = PlotworldTerrainMask.load(maskFile);
             if (loaded == null) {
                 invalid = true;
-                plugin.getLogger().severe("R73 PlotWorld topology mask is missing. Refusing to generate an unplanned grid.");
+                plugin.getLogger().severe("R74 PlotWorld topology mask is missing. Refusing to generate an unplanned grid.");
             } else {
-                plugin.getLogger().info("Loaded R73 PlotWorld topology: "
+                plugin.getLogger().info("Loaded R74 PlotWorld topology: "
                         + loaded.widthPlots() + "x" + loaded.depthPlots() + " one-chunk cells; "
                         + loaded.reservedCellCount() + " schematic chunks; "
                         + loaded.separatorCellCount() + " uniform concrete separator chunks.");
             }
         } catch (Exception failure) {
             invalid = true;
-            plugin.getLogger().severe("R73 PlotWorld topology is unreadable; refusing to generate "
+            plugin.getLogger().severe("R74 PlotWorld topology is unreadable; refusing to generate "
                     + "an unplanned grid: " + failure.getMessage());
         }
         this.topology = loaded;
