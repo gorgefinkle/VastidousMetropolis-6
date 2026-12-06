@@ -333,6 +333,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 case EAST -> blockX == maxX + 1 && blockZ > minZ && blockZ < maxZ;
                 case NORTH -> blockZ == minZ - 1 && blockX > minX && blockX < maxX;
                 case SOUTH -> blockZ == maxZ + 1 && blockX > minX && blockX < maxX;
+                default -> false;
             };
             if (onSide) return new PlotBoundary(member, base, side);
         }
