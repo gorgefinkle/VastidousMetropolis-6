@@ -1,6 +1,9 @@
 name: R73 exact one-chunk PlotWorld and hierarchical context clusters
 
 on:
+  push:
+    branches:
+      - feature/r73-one-chunk-plotworld-context-clusters
   workflow_dispatch:
 
 permissions:
@@ -73,6 +76,13 @@ jobs:
           java -cp target/classes:target/r73-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
           javac --release 25 -cp target/classes -d target/r73-qa QA/R71/PlotWorldEditRulesProbe.java
           java -cp target/classes:target/r73-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r73-qa QA/R73/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r73-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r73-qa QA/R73/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r73-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r73-qa QA/R73/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r73-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          python3 QA/R73/check_r73_runtime_safety.py
 
       - name: Verify versioned JAR, zero-road PlotSquared geometry and municipal signs
         shell: bash
@@ -83,6 +93,8 @@ jobs:
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotWorldEditProtection.class'
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
