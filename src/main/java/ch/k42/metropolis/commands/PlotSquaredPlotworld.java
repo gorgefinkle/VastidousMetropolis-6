@@ -497,9 +497,8 @@ public final class PlotSquaredPlotworld {
                         + slot.request.stableKey + ".");
             }
             // Include the complete merged rectangle and its one-block
-            // external edge. PlotSquared may place resin-brick wall/wrapper
-            // blocks just outside the merged region, in the neighboring road
-            // chunks; those must exist before the asset road cleanup/paste.
+            // external edge. Metropolis paints resin-brick slabs on the
+            // server-reserved schematic perimeter in adjacent road chunks.
             addBlockRectangle(chunks, slot.plotMinX - 1, slot.plotMinZ - 1,
                     Math.addExact(slot.plotWidthBlocks, 2),
                     Math.addExact(slot.plotLengthBlocks, 2));
@@ -759,7 +758,9 @@ public final class PlotSquaredPlotworld {
 
     /**
      * Verify the unclaimed spawn plot uses sandstone slabs on every exposed
-     * side. Server-owned asset plots use the resin-brick setting.
+     * side. Player-claimed plots use PlotSquared's smooth-stone claimed-wall
+     * setting; schematic reservations receive resin borders from Metropolis'
+     * direct topology generator instead of the global claimed-wall setting.
      */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.area == null
@@ -829,7 +830,10 @@ public final class PlotSquaredPlotworld {
         area.TOP_BLOCK = new BlockBucket("minecraft:grass_block");
         area.ROAD_BLOCK = new BlockBucket("minecraft:gray_concrete");
         area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab");
-        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab");
+        // Normal player-claimed plots retain the established smooth-stone
+        // border. The custom generator independently paints resin-brick slabs
+        // only along server-reserved schematic plot perimeters.
+        area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab");
         area.WALL_FILLING = new BlockBucket("minecraft:air");
     }
 

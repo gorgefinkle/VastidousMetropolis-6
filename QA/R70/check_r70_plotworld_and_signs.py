@@ -70,11 +70,14 @@ for method in ("generateEastRoadChunk", "generateSouthRoadChunk", "generateRoadI
     body = GENERATOR[start:end if end >= 0 else len(GENERATOR)]
     require("NON_PLOT_SURFACE" in body, method + " does not paint the same uniform surface")
 require("Material.RESIN_BRICK_SLAB" in GENERATOR
-        and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in P2,
-        "schematic plot wraps must use resin brick slabs, replacing smooth stone")
-require("reservedWall != Material.RESIN_BRICK_SLAB" in P2
-        and "SMOOTH_STONE_SLAB" not in P2,
-        "the runtime reserved-border verifier must expect resin-brick slabs, not stale smooth stone")
+        and "topology.isReservedCell(cellX, cellZ)" in GENERATOR
+        and "Material.SANDSTONE_SLAB" in GENERATOR,
+        "only server-reserved schematic perimeters use resin; ordinary unclaimed borders remain sandstone")
+require('area.WALL_BLOCK = new BlockBucket("minecraft:sandstone_slab")' in P2
+        and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:smooth_stone_slab")' in P2,
+        "PlotSquared must retain sandstone for unclaimed borders and smooth-stone slabs for ordinary player-claimed plots")
+require("reservedWall != Material.RESIN_BRICK_SLAB" in P2,
+        "the runtime schematic-perimeter verifier must expect resin-brick slabs on reserved schematic borders")
 require("resolveAndReserve(slot, plan.slots)" in P2
         and "westNeighbor" in P2 and "eastNeighbor" in P2
         and "northNeighbor" in P2 and "southNeighbor" in P2
