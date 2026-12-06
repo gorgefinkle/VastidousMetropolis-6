@@ -219,7 +219,7 @@ public final class SchematicPlotLayout {
         }
         int chunkAlignedRemainder = freeBlocks - Math.floorMod(freeBlocks, 16);
         if (lowerNeighbor) return 0;
-        if (upperNeighbor) return chunkAlignedRemainder;
+        if (upperNeighbor) return freeBlocks;
         int centered = Math.floorDiv(freeBlocks, 2);
         return centered - Math.floorMod(centered, 16);
     }
