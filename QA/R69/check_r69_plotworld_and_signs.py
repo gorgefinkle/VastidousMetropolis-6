@@ -60,6 +60,10 @@ for method in ("generateEastRoadChunk", "generateSouthRoadChunk", "generateRoadI
     end = GENERATOR.find("\n    private ", start + 20)
     body = GENERATOR[start:end if end >= 0 else len(GENERATOR)]
     require("NON_PLOT_SURFACE" in body, method + " does not paint the same uniform surface")
+require("Material.RESIN_BRICK_SLAB" in GENERATOR
+        and 'area.CLAIMED_WALL_BLOCK = new BlockBucket("minecraft:resin_brick_slab")' in
+        (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotSquaredPlotworld.java").read_text(encoding="utf-8"),
+        "schematic plot wraps must use resin brick slabs, replacing smooth stone")
 require("drawVerticalWall(data" in GENERATOR and "drawHorizontalWall(data" in GENERATOR,
         "straight plot-edge border slabs are missing")
 require("drawIntersectionPlotBorders(data, floorY, cellX, cellZ)" in GENERATOR
