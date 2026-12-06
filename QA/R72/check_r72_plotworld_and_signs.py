@@ -384,3 +384,19 @@ require("PlotWorldEditRulesProbe.java" in WORKFLOW,
         "the new permission policy probe must run in CI")
 
 print("PASS R72 additional security/layout/category/border acceptance checks.")
+
+# R72 regressions: install the complete held-item models into CraftEngine's
+# actual resource root, use a valid loot template, and never force chunk
+# population while Paper is choosing the world spawn.
+WORLD_GENERATOR = (ROOT / "src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java").read_text(encoding="utf-8")
+require('"assets/metropolis/models/item/road_sign.json"' in CONTRIBUTION
+        and '"assets/metropolis/models/item/highway_sign.json"' in CONTRIBUTION,
+        "CraftEngineContribution must copy both held-item model JSON files into the installed pack")
+require('"configuration/blocks/municipal_signs.yml"' in CONTRIBUTION
+        and '"pack.yml"' in CONTRIBUTION,
+        "CraftEngineContribution must install the pack manifest and block definitions")
+require("default:loot_table/self" in SIGNS and "default:loot_table/basic" not in SIGNS,
+        "municipal signs must use CraftEngine's supported self-drop loot template")
+require("Mats.firstAirAboveIfLoaded(world, spawnX, spawnZ, world.getSeaLevel() + 1)" in WORLD_GENERATOR
+        and "Mats.firstAirAbove(world, spawnX, spawnZ)" not in WORLD_GENERATOR,
+        "spawn selection must not force an ungenerated chunk to populate")
