@@ -442,7 +442,7 @@ public class MetropolisGenerator extends ChunkGenerator {
       // During initial world creation no chunks are loaded, so use sea level
       // as a deterministic safe fallback; once the column is loaded, use its
       // actual surface height.
-      int spawnY = Mats.firstAirAboveIfLoaded(world, spawnX, spawnZ, world.getSeaLevel() + 1);
+      int spawnY = Mats.firstAirAboveIfLoaded(world, spawnX, spawnZ, TERRAIN_TOP);
       return new Location(world, spawnX, spawnY, spawnZ);
    }
 
