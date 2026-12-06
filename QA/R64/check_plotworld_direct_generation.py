@@ -22,7 +22,7 @@ plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 
 # Revision identity. This baseline audit is intentionally reusable by
 # follow-on revisions that retain the R64 PlotWorld implementation.
-version_match = re.search(r"<version>(R\\d+)</version>", pom)
+version_match = re.search(r"<version>(R\d+)</version>", pom)
 must(version_match is not None, "Maven project version must use the Rxx revision format")
 revision = version_match.group(1)
 must(f"<finalName>Metropolis_{revision}_DEV</finalName>" in pom,
