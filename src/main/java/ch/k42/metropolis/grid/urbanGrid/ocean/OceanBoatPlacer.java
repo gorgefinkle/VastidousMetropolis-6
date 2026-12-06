@@ -170,7 +170,7 @@ public class OceanBoatPlacer {
 
             String tier = clip.getConfig().getDepthTier();
             DepthCheckKey depthKey = new DepthCheckKey(
-                    size.X, size.Z, Math.max(0, -clip.getBottom(0)), tier == null ? "" : tier.toLowerCase(java.util.Locale.ROOT));
+                    size.X, size.Z, Math.max(0, -clip.getBottom(0)), tier == null ? "" : tier);
             Boolean deepEnough = depthChecks.get(depthKey);
             if (deepEnough == null) {
                 deepEnough = depthAllows(chunkX, chunkZ, clip);
