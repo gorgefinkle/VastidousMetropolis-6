@@ -15,7 +15,7 @@ public final class PlotworldTopologyProbe {
     public static void main(String[] args) throws IOException {
         SchematicPlotLayout.Request megaMall = new SchematicPlotLayout.Request(
                 "megamallcut.schem", "MegaMall", ContextType.FARM,
-                SchematicType.BUILD, 16, 40, 81, false, 0);
+                SchematicType.BUILD, 16, 40, 112, false, 0);
         SchematicPlotLayout.Plan plan = new SchematicPlotLayout().plan(List.of(megaMall));
 
         require(plan.slots.size() == 1, "one MegaMall source must get one asset slot");
