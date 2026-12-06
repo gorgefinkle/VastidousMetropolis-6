@@ -60,6 +60,10 @@ import net.kyori.adventure.text.Component;
 public final class CommandMetro implements CommandExecutor {
     public static final String PLOTWORLD_NAME = "PlotWorld";
     private static final String COMPLETE_MARKER = ".metropolis-plotworld-complete";
+
+    static boolean hasCompletedWorkspaceMarker(File worldFolder) {
+        return worldFolder != null && new File(worldFolder, COMPLETE_MARKER).isFile();
+    }
     private static final String ACTIVE_MARKER = ".metropolis-plotworld-in-progress";
     // Deterministic asset order, fixed-size paste atoms, time-bounded tick batches.
     private static final long PLOTWORLD_TICK_BUDGET_NANOS = 4_000_000L;
