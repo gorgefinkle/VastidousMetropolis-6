@@ -28,7 +28,7 @@ checks = {
     "labels display the selected catalogue context": "return entry.context == null ? \"UNDEFINED\" : entry.context.name();" in command,
     "layout rejects duplicate per-catalogue stable keys": "if (!keys.add(request.stableKey))" in layout,
     "non-BUILD schematic types retain independent catalogues": "if (type != SchematicType.BUILD) return \"TYPE:\" + type.name();" in policy,
-    "OCEAN BUILD schematics remain in the boat catalogue": "contexts.contains(ContextType.OCEAN)) return BOAT;" in policy,
+    "OCEAN BUILD schematics remain in the boat catalogue": "contexts.contains(ContextType.OCEAN)" in policy and "return catalogueKey(type, contexts, null);" in policy and "depthTier != null && !depthTier.isBlank()" in policy,
     "PlotWorld direct paste bypasses generation-time chest/spawner conversion": "ForwardExtentCopy copy = new ForwardExtentCopy(" in command and "PluginConfig.isChestRenaming()" not in command and "PluginConfig.isSpawnerPlacing()" not in command,
     "same physical source can be distinct across catalogues": "source.stableKey()" in command and "catalogue=" in (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/SchematicSource.java").read_text(),
     "layout uses logical catalogue identity": "String key = entry.stableKey;" in command,
