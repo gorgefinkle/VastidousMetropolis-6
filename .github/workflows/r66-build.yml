@@ -1,0 +1,110 @@
+name: R66 directional municipal signage and full regression build
+
+on:
+  push:
+    branches:
+      - feature/r66-directional-municipal-signage
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pom.xml"
+      - "src/**"
+      - "QA/R60/**"
+      - "QA/R64/**"
+      - "QA/R65/**"
+      - "QA/R66/**"
+      - ".github/workflows/r66-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run PlotWorld source-selection audit
+        run: python3 QA/R60/check_plotworld_context_dedup.py
+
+      - name: Run PlotWorld topology and full direct-generation audit
+        run: python3 QA/R64/check_plotworld_direct_generation.py
+
+      - name: Run Windows deferred-queue regression audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Run municipal sign and orientation audit
+        run: python3 QA/R66/check_municipal_signs.py
+
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Run PlotWorld, queue and sign-axis runtime probes
+        run: |
+          mkdir -p target/r66-qa
+          javac --release 25 -cp target/classes -d target/r66-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r66-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r66-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r66-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r66-qa QA/R64/PlotworldTopologyProbe.java
+          java -cp target/classes:target/r66-qa ch.k42.metropolis.commands.PlotworldTopologyProbe
+          javac --release 25 -cp target/classes -d target/r66-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r66-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          PAPER_API="$HOME/.m2/repository/io/papermc/paper/paper-api/26.2.build.129-stable/paper-api-26.2.build.129-stable.jar"
+          javac --release 25 -cp "target/classes:$PAPER_API" -d target/r66-qa QA/R66/MunicipalSignAxisProbe.java
+          java -cp "target/classes:target/r66-qa:$PAPER_API" ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignAxisProbe
+
+      - name: Verify R66 JAR
+        run: |
+          test -s target/Metropolis_R66_DEV.jar
+          jar tf target/Metropolis_R66_DEV.jar | grep -q 'ch/k42/metropolis/commands/CommandMetro.class'
+          jar tf target/Metropolis_R66_DEV.jar | grep -q 'ch/k42/metropolis/commands/PlotSquaredPlotworld.class'
+          jar tf target/Metropolis_R66_DEV.jar | grep -q 'ch/k42/metropolis/generator/DiskDeferredChunkQueue.class'
+          jar tf target/Metropolis_R66_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignAxis.class'
+          unzip -p target/Metropolis_R66_DEV.jar plugin.yml | grep -q 'version: R66'
+
+      - name: Create one-JAR install ZIP
+        run: |
+          mkdir -p target/r66-install
+          cp target/Metropolis_R66_DEV.jar target/r66-install/
+          (cd target/r66-install && zip -q ../Metropolis_R66_DEV_Install.zip Metropolis_R66_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R66_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R66_DEV_Install.zip
+
+      - name: Create versioned source archive
+        run: |
+          git archive --format=zip --prefix=Metropolis_R66_Source/ HEAD -o target/Metropolis_R66_Source.zip
+          test -s target/Metropolis_R66_Source.zip
+          unzip -t target/Metropolis_R66_Source.zip
+
+      - name: Upload R66 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R66_DEV
+          path: target/Metropolis_R66_DEV.jar
+          if-no-files-found: error
+
+      - name: Upload R66 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R66_DEV_Install
+          path: target/Metropolis_R66_DEV_Install.zip
+          if-no-files-found: error
+
+      - name: Upload R66 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R66_Source
+          path: target/Metropolis_R66_Source.zip
+          if-no-files-found: error
