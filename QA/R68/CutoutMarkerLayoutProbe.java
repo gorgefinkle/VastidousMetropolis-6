@@ -24,8 +24,8 @@ public final class CutoutMarkerLayoutProbe {
 
         expectInvalid(CutoutMarkerLayout.Side.NORTH, 8, 5, 8, 2,
                 "side=NORTH", "startPoint=8", "length=2", "edgeLength=8", "schematicWidth=8");
-        expectInvalid(CutoutMarkerLayout.Side.EAST, 8, 5, 4, 2,
-                "side=EAST", "startPoint=4", "length=2", "edgeLength=5", "schematicDepth=5");
+        expectInvalid(CutoutMarkerLayout.Side.EAST, 8, 5, 5, 2,
+                "side=EAST", "startPoint=5", "length=2", "edgeLength=5", "schematicDepth=5");
         expectInvalid(CutoutMarkerLayout.Side.SOUTH, 8, 5, 0, 1,
                 "side=SOUTH", "startPoint=0", "length=1");
         expectInvalid(CutoutMarkerLayout.Side.WEST, 8, 5, 1, 0,
