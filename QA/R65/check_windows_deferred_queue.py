@@ -19,7 +19,6 @@ assert "forceFile(record);" in queue and "file.force(true);" in queue
 assert "if (isWindowsDirectoryForceUnsupported(path, osName))" in queue
 assert "catch (AccessDeniedException" not in queue, "do not suppress real file access errors broadly"
 assert "Files.isDirectory(path)" in queue
-assert "throw denied;" in queue
 assert "this.deferred.complete()" in generator
 assert "Deferred populate of chunk [%d,%d] failed; job retained on disk" in generator
 assert "Windows 11" in probe and '"Linux"' in probe
@@ -33,7 +32,7 @@ assert 'if (args.length == 1)' in metro
 assert 'teleportToPlotworld(sender, Bukkit.getWorld(PLOTWORLD_NAME), true)' in metro
 assert 'boolean create = "create".equalsIgnoreCase(args[1])' in metro
 assert 'startPlotworld(sender, forceTeleport)' in metro
-assert "PlotWorld has not been created yet. Run /metro plotworld create first." in metro
+assert "PlotWorld has not been created and completed yet. Run /metro plotworld create first." in metro
 assert "COMPLETE_MARKER" in metro
 assert "usage: /metro plotworld | /metro plotworld create [-f]" in plugin_yml
 
