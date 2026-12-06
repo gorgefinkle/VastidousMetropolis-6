@@ -125,11 +125,13 @@ public final class SchematicPlotLayout {
             Request request = requests.get(i);
             int cellsX = sizes.get(i)[0];
             int cellsZ = sizes.get(i)[1];
+            int reserveX = Math.addExact(cellsX, 1);
+            int reserveZ = Math.addExact(cellsZ, 1);
             Candidate best = null;
             for (FreeRect rectangle : free) {
-                if (cellsX > rectangle.width || cellsZ > rectangle.depth) continue;
-                int remainingX = rectangle.width - cellsX;
-                int remainingZ = rectangle.depth - cellsZ;
+                if (reserveX > rectangle.width || reserveZ > rectangle.depth) continue;
+                int remainingX = rectangle.width - reserveX;
+                int remainingZ = rectangle.depth - reserveZ;
                 int shortSide = Math.min(remainingX, remainingZ);
                 long freeArea = (long) rectangle.width * rectangle.depth;
                 long waste = freeArea - (long) reserveX * reserveZ;
@@ -176,8 +178,8 @@ public final class SchematicPlotLayout {
      */
     private static void splitFreeRectangle(List<FreeRect> free, FreeRect source, Placement used) {
         free.remove(source);
-        int remainingX = source.width - used.width;
-        int remainingZ = source.depth - used.depth;
+        int remainingX = source.width - used.reservedWidth;
+        int remainingZ = source.depth - used.reservedDepth;
         if (remainingX < 0 || remainingZ < 0) {
             throw new IllegalStateException("Packer selected a rectangle that cannot contain its asset");
         }
