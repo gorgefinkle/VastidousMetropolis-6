@@ -959,10 +959,8 @@ public final class PlotSquaredPlotworld {
                     southNeighbor |= slot.plotZ + slot.plotLength + 1 == other.plotZ;
                 }
             }
-            int marginX = westNeighbor ? 0
-                    : eastNeighbor ? freeX : Math.floorDiv(freeX, 32) * 16;
-            int marginZ = northNeighbor ? 0
-                    : southNeighbor ? freeZ : Math.floorDiv(freeZ, 32) * 16;
+            int marginX = SchematicPlotLayout.anchorOffset(freeX, westNeighbor, eastNeighbor);
+            int marginZ = SchematicPlotLayout.anchorOffset(freeZ, northNeighbor, southNeighbor);
             slot.x = regionMinX + marginX;
             slot.z = regionMinZ + marginZ;
             slot.plotMinX = regionMinX;
