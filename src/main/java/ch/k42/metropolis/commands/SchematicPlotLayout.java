@@ -135,8 +135,7 @@ public final class SchematicPlotLayout {
 
             Placement allocation = new Placement(request, best.rectangle.x, best.rectangle.z,
                     cellsX, cellsZ);
-            splitFreeRectangles(free, allocation);
-            pruneFreeRectangles(free);
+            splitFreeRectangle(free, best.rectangle, allocation);
             placed.add(allocation);
         }
         return placed;
@@ -163,73 +162,39 @@ public final class SchematicPlotLayout {
         return differentGroup ? 2 : 1;
     }
 
-    private static void splitFreeRectangles(List<FreeRect> free, Placement used) {
-        List<FreeRect> result = new ArrayList<>(free.size() + 4);
-        for (FreeRect rectangle : free) {
-            int right = rectangle.x + rectangle.width;
-            int bottom = rectangle.z + rectangle.depth;
-            int usedRight = used.x + used.width;
-            int usedBottom = used.z + used.depth;
-            boolean intersects = used.x < right && usedRight > rectangle.x
-                    && used.z < bottom && usedBottom > rectangle.z;
-            if (!intersects) {
-                result.add(rectangle);
-                continue;
-            }
-            if (used.x > rectangle.x) {
-                result.add(new FreeRect(rectangle.x, rectangle.z,
-                        used.x - rectangle.x, rectangle.depth));
-            }
-            if (usedRight < right) {
-                result.add(new FreeRect(usedRight, rectangle.z,
-                        right - usedRight, rectangle.depth));
-            }
-            if (used.z > rectangle.z) {
-                result.add(new FreeRect(rectangle.x, rectangle.z,
-                        rectangle.width, used.z - rectangle.z));
-            }
-            if (usedBottom < bottom) {
-                result.add(new FreeRect(rectangle.x, usedBottom,
-                        rectangle.width, bottom - usedBottom));
-            }
-        }
-        free.clear();
-        free.addAll(result);
-    }
-
-    private static void pruneFreeRectangles(List<FreeRect> rectangles) {
-        for (int i = 0; i < rectangles.size(); i++) {
-            FreeRect a = rectangles.get(i);
-            if (a.width <= 0 || a.depth <= 0) {
-                rectangles.remove(i--);
-                continue;
-            }
-            boolean contained = false;
-            for (int j = 0; j < rectangles.size(); j++) {
-                if (i == j) continue;
-                FreeRect b = rectangles.get(j);
-                if (b.x <= a.x && b.z <= a.z
-                        && b.x + b.width >= a.x + a.width
-                        && b.z + b.depth >= a.z + a.depth) {
-                    if (j < i || !sameRect(a, b)) {
-                        contained = true;
-                        break;
-                    }
-                }
-            }
-            if (contained) rectangles.remove(i--);
-        }
-    }
-
-    private static boolean sameRect(FreeRect a, FreeRect b) {
-        return a.x == b.x && a.z == b.z && a.width == b.width && a.depth == b.depth;
-    }
-
     /**
-     * A merged P2 rectangle is 16 + 32*(cells-1) blocks wide. Assets are
-     * authored to exact 16-block chunk multiples; the additional 32 blocks
-     * are exactly one 16-block floor margin on each side.
+     * Split only the selected free rectangle into two disjoint rectangles.
+     * This deterministic guillotine packer avoids overlapping free-space
+     * duplicates and quadratic containment-pruning passes.
      */
+    private static void splitFreeRectangle(List<FreeRect> free, FreeRect source, Placement used) {
+        free.remove(source);
+        int remainingX = source.width - used.width;
+        int remainingZ = source.depth - used.depth;
+        if (remainingX < 0 || remainingZ < 0) {
+            throw new IllegalStateException("Packer selected a rectangle that cannot contain its asset");
+        }
+
+        long splitAFirst = (long) remainingX * source.depth;
+        long splitASecond = (long) used.width * remainingZ;
+        long splitBFirst = (long) remainingX * used.depth;
+        long splitBSecond = (long) source.width * remainingZ;
+        long imbalanceA = Math.abs(splitAFirst - splitASecond);
+        long imbalanceB = Math.abs(splitBFirst - splitBSecond);
+
+        if (imbalanceA <= imbalanceB) {
+            if (remainingX > 0) free.add(new FreeRect(
+                    source.x + used.width, source.z, remainingX, source.depth));
+            if (remainingZ > 0) free.add(new FreeRect(
+                    source.x, source.z + used.depth, used.width, remainingZ));
+        } else {
+            if (remainingX > 0) free.add(new FreeRect(
+                    source.x + used.width, source.z, remainingX, used.depth));
+            if (remainingZ > 0) free.add(new FreeRect(
+                    source.x, source.z + used.depth, source.width, remainingZ));
+        }
+    }
+
     private static int requiredCells(int dimension) {
         if (dimension < 1) throw new IllegalArgumentException("Schematic dimensions must be positive");
         if (dimension % 16 != 0) {
