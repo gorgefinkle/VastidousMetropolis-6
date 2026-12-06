@@ -16,11 +16,11 @@ public final class SchematicPlotLayoutProbe {
         List<SchematicPlotLayout.Request> requests = List.of(
                 request("farm-large", "farm-variants", ContextType.FARM, SchematicType.BUILD, 96, 30, 64, 0),
                 request("farm-large-east", "farm-variants", ContextType.FARM, SchematicType.BUILD, 96, 30, 64, 1),
-                request("residential-small", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 24, 20, 28, 2),
-                request("residential-tall", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 24, 40, 28, 3),
-                request("park", "park", ContextType.PARK, SchematicType.BUILD, 220, 30, 180, 4),
-                request("filler-a", "filler-a", ContextType.RESIDENTIAL, SchematicType.FILLER, 24, 8, 24, 5),
-                request("filler-b", "filler-b", ContextType.RESIDENTIAL, SchematicType.FILLER, 64, 8, 24, 6),
+                request("residential-small", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 20, 32, 2),
+                request("residential-tall", "res-variants", ContextType.RESIDENTIAL, SchematicType.BUILD, 32, 40, 48, 3),
+                request("park", "park", ContextType.PARK, SchematicType.BUILD, 224, 30, 176, 4),
+                request("filler-a", "filler-a", ContextType.RESIDENTIAL, SchematicType.FILLER, 32, 8, 32, 5),
+                request("filler-b", "filler-b", ContextType.RESIDENTIAL, SchematicType.FILLER, 64, 8, 32, 6),
                 request("road-a", "road", ContextType.STREET, SchematicType.ROAD, 32, 8, 16, 7),
                 request("road-b", "road", ContextType.FOREST, SchematicType.ROAD, 32, 8, 16, 8),
                 request("highway-a", "highway", ContextType.HIGHWAY, SchematicType.HIGHWAY, 80, 8, 16, 9)
@@ -75,7 +75,7 @@ public final class SchematicPlotLayoutProbe {
         }
 
         // Variant families and major type/district groups retain stable order
-        // but are placed by row packing, not in separate full-height columns.
+        // but are placed by two-dimensional packing, not in separate full-height columns.
         List<String> stableKeys = plan.slots.stream().map(slot -> slot.request.stableKey).toList();
         require(stableKeys.indexOf("farm-large") < stableKeys.indexOf("farm-large-east"),
                 "rotations sharing a CONFIG family remain adjacent and in catalogue order");
@@ -92,6 +92,15 @@ public final class SchematicPlotLayoutProbe {
             duplicateRejected = true;
         }
         require(duplicateRejected, "duplicate stable asset keys are rejected");
+
+        boolean nonChunkSizeRejected = false;
+        try {
+            planner.plan(List.of(request("non-chunk", "x", ContextType.FARM,
+                    SchematicType.BUILD, 24, 8, 32, 0)));
+        } catch (IllegalArgumentException expected) {
+            nonChunkSizeRejected = expected.getMessage().contains("exact 16-block chunk multiple");
+        }
+        require(nonChunkSizeRejected, "non-16-block schematic dimensions are rejected rather than padded or resized");
 
         boolean oversizeRejected = false;
         try {
