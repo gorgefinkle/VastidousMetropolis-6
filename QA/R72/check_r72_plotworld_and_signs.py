@@ -313,7 +313,7 @@ CATALOG_POLICY = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldCata
 CONTEXT_PRIORITY = (ROOT / "src/main/java/ch/k42/metropolis/commands/PlotworldContextPriority.java").read_text(encoding="utf-8")
 LAYOUT_PROBE = (ROOT / "src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java").read_text(encoding="utf-8")
 CATEGORY_PROBE = (ROOT / "QA/R60/PlotworldContextPriorityProbe.java").read_text(encoding="utf-8")
-POLICY_PROBE = (ROOT / "QA/R72/PlotWorldEditRulesProbe.java").read_text(encoding="utf-8")
+POLICY_PROBE = (ROOT / "QA/R71/PlotWorldEditRulesProbe.java").read_text(encoding="utf-8")
 
 require("metropolis.plotworld.command" in PLUGIN and "default: true" in PLUGIN,
         "all players need access to PlotWorld edit-mode commands")
