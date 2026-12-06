@@ -1164,10 +1164,12 @@ public final class CommandMetro implements CommandExecutor {
 
         private List<Long> borderChunks(SchematicPlotLayout.Slot slot) {
             LinkedHashSet<Long> unique = new LinkedHashSet<>();
-            int minX = slot.x - 1;
-            int maxX = slot.x + slot.width;
-            int minZ = slot.z - 1;
-            int maxZ = slot.z + slot.length;
+            // Iterate the actual merged PlotSquared plot perimeter, not an
+            // inset ring around the schematic paste coordinates.
+            int minX = slot.plotMinX - 1;
+            int maxX = slot.plotMinX + slot.plotWidthBlocks;
+            int minZ = slot.plotMinZ - 1;
+            int maxZ = slot.plotMinZ + slot.plotLengthBlocks;
             for (int x = minX; x <= maxX; x++) {
                 unique.add(chunkKey(Math.floorDiv(x, 16), Math.floorDiv(minZ, 16)));
                 unique.add(chunkKey(Math.floorDiv(x, 16), Math.floorDiv(maxZ, 16)));
@@ -1238,8 +1240,12 @@ public final class CommandMetro implements CommandExecutor {
             for (AbstractSchematicConfig.RoadCutout cutout : cutouts) {
                 if (cutout == null) continue;
                 try {
-                    for (CutoutMarkerLayout.Marker marker : CutoutMarkerLayout.markers(side,
-                            slot.x, slot.z, slot.width, slot.length,
+                    for (CutoutMarkerLayout.Marker marker : CutoutMarkerLayout.markersOnBorder(side,
+                            slot.x, slot.z,
+                            slot.plotMinX, slot.plotMinZ,
+                            slot.plotMinX + slot.plotWidthBlocks,
+                            slot.plotMinZ + slot.plotLengthBlocks,
+                            slot.width, slot.length,
                             cutout.startPoint, cutout.length)) {
                         target.merge(marker.position(), marker.type(), (existing, incoming) -> {
                             if (existing == CutoutMarkerLayout.MarkerType.MIDDLE) return incoming;
