@@ -438,7 +438,11 @@ public class MetropolisGenerator extends ChunkGenerator {
       int spawnZ = random.nextInt(200) - 100;
       // The first free cell above the surface -- getHighestBlockYAt() is the
       // surface block itself now, and a spawn Location needs the cell above it.
-      int spawnY = Mats.firstAirAbove(world, spawnX, spawnZ);
+      // Spawn selection must never force an ungenerated chunk to populate.
+      // During initial world creation no chunks are loaded, so use sea level
+      // as a deterministic safe fallback; once the column is loaded, use its
+      // actual surface height.
+      int spawnY = Mats.firstAirAboveIfLoaded(world, spawnX, spawnZ, world.getSeaLevel() + 1);
       return new Location(world, spawnX, spawnY, spawnZ);
    }
 
