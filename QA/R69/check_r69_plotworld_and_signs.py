@@ -204,9 +204,9 @@ for item_id, model_path in (
     ("metropolis:highway_sign", "metropolis:item/highway_sign"),
 ):
     item_start = SIGNS.index(f"  {item_id}:")
-    item_end = SIGNS.find("\\n  metropolis:", item_start + 1)
+    item_end = SIGNS.find("\n  metropolis:", item_start + 1)
     if item_end < 0:
-        item_end = SIGNS.find("\\nblocks:", item_start)
+        item_end = SIGNS.find("\nblocks:", item_start)
     item_section = SIGNS[item_start:item_end]
     require("material: paper" in item_section and f"model: {model_path}" in item_section,
             f"{item_id} does not bind its actual Blockbench geometry to the held item")
