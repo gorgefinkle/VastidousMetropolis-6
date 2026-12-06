@@ -23,7 +23,7 @@ require("<artifactId>craft-engine-core</artifactId>" in POM, "CraftEngine core A
 require("<artifactId>craft-engine-bukkit</artifactId>" in POM, "CraftEngine Bukkit API dependency is missing")
 require("<scope>provided</scope>" in POM[POM.index("<artifactId>craft-engine-core</artifactId>"):], "CraftEngine API must not be shaded")
 require("depend: [CraftEngine, PlotSquared, WorldEdit]" in PLUGIN, "CraftEngine is not a hard runtime dependency")
-require("version: R67" in PLUGIN or "version: R68" in PLUGIN, "plugin.yml must retain the R67/R68 CraftEngine sign integration")
+require("version: R67" in PLUGIN or "version: R68" in PLUGIN or "version: R69" in PLUGIN, "plugin.yml must retain the R67/R68 CraftEngine sign integration")
 require("CraftEngineContribution.install(this);" in MAIN, "CraftEngine pack installation is not wired at enable")
 require("ResourcePackContribution.install(this);" not in MAIN, "legacy resource-pack installation is still active")
 require("CraftEngineBlocks.place(" in PLACER, "schematic markers are not converted to CraftEngine blocks")
