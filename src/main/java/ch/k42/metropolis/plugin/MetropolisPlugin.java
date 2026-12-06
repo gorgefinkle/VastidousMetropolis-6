@@ -190,6 +190,7 @@ public class MetropolisPlugin extends JavaPlugin {
       ch.k42.metropolis.commands.PlotSquaredPlotworld.warnAboutPlotWorldNameCollision(this);
       CraftEngineContribution.install(this);
       this.municipalSignPlacer = new MunicipalSignPlacer(this);
+      new ch.k42.metropolis.commands.PlotWorldBoundaryProtection(this);
       this.cityNameExporter = new CityNameExporter(this.getLogger());
       this.buildFlagExporter = new MetropolisBuildFlagExporter(this.getDataFolder().toPath(), this.getLogger());
       this.getServer().getScheduler().runTaskTimer(this, () -> this.cityNameExporter.flush(), 200L, 200L);
