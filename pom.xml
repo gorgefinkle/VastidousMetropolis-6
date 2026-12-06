@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R74</version>
+    <version>R75</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R74 PlotWorld and generation hotfix)</name>
-    <description>R74 carries forward the exact chunk-rounded PlotSquared footprint and 2D context/variant clusters, with corrected water validation, ocean block-entity handling, and a 32-layer PlotWorld foundation.</description>
+    <description>R75 carries forward R74's PlotWorld and generation work, fixes Paper 26.2 ocean block-entity cleanup, and self-contains municipal sign loot templates.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R74_DEV</finalName>
+        <finalName>Metropolis_R75_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
