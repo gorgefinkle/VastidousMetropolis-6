@@ -4,7 +4,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.file.AccessDeniedException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -153,8 +152,18 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         lastCompleteScanAtMillis = 0L; // invalidate an earlier disk sweep
         earliestRetryAtMillis = 0L;
         addToWindow(key);
+        // Force the marker file itself before attempting a directory fsync.
+        // This preserves the job record even on Windows, where Java cannot
+        // portably open a directory handle for FileChannel.force().
+        forceFile(record);
         forceDirectory(record.getParent());
         return true;
+    }
+
+    private static void forceFile(Path path) throws IOException {
+        try (FileChannel file = FileChannel.open(path, StandardOpenOption.WRITE)) {
+            file.force(true);
+        }
     }
 
     private static void forceDirectory(Path path) throws IOException {
@@ -166,32 +175,28 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
     }
 
     /**
-     * Directory fsync is best-effort on platforms where Java cannot open a
-     * directory handle. The injected operation keeps the Windows failure mode
-     * testable on Linux CI without weakening handling of real marker-file I/O.
+     * Directory fsync is best-effort only where the JVM cannot open directory
+     * handles. The job marker is forced separately. The injectable sync
+     * operation makes the Windows path testable on non-Windows CI.
      */
     static void forceDirectory(Path path, String osName, DirectorySync sync) throws IOException {
+        if (isWindowsDirectoryForceUnsupported(path, osName)) {
+            return;
+        }
         try {
             sync.force(path);
         } catch (UnsupportedOperationException unsupported) {
             // Some filesystems do not expose directory handles. In that case
             // the job marker remains the durable source of truth and the
             // platform's filesystem durability model applies.
-        } catch (AccessDeniedException denied) {
-            // Windows NIO does not permit opening a directory as a
-            // FileChannel using READ (CreateFile requires directory-specific
-            // flags that FileChannel does not expose). The directory entry
-            // operation itself may have succeeded; treating this unsupported
-            // fsync as a population failure would restore an acknowledged job
-            // and retry it forever. Do not hide AccessDeniedException for a
-            // file, or on other platforms: actual job/sidecar I/O failures
-            // must still propagate through the queue.
-            if (path == null || !Files.isDirectory(path)
-                    || osName == null
-                    || !osName.toLowerCase(Locale.ROOT).startsWith("windows")) {
-                throw denied;
-            }
         }
+    }
+
+    static boolean isWindowsDirectoryForceUnsupported(Path path, String osName) {
+        return path != null
+                && Files.isDirectory(path)
+                && osName != null
+                && osName.toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
     @FunctionalInterface
