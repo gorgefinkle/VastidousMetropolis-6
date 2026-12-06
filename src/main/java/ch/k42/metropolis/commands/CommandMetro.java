@@ -895,8 +895,8 @@ public final class CommandMetro implements CommandExecutor {
         }
 
         /**
-         * Overlay a resin-brick slab on every authored CONFIG cutout span.
-         * PlotSquared supplies the smooth-stone perimeter wrapper everywhere else. Ordinary
+         * Overlay a raw stone slab on every authored CONFIG cutout span.
+         * PlotSquared supplies sandstone unclaimed and smooth-stone claimed borders everywhere else. Ordinary
          * cutouts map to the source NORTH/front edge; LANDMARK configs may
          * additionally define fixed NORTH/EAST/SOUTH/WEST spans.
          */
