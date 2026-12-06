@@ -6,7 +6,7 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R71</version>
+    <version>R72</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R71 PlotWorld permissions, border markers, and placement corrections)</name>
     <description>R71 adds opt-in PlotWorld editing, operator road safeguards, integrated cutout border slabs, and aligned schematic placement.</description>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R71_DEV</finalName>
+        <finalName>Metropolis_R72_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
