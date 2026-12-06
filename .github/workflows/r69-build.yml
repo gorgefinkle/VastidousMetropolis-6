@@ -1,4 +1,4 @@
-name: R69 PlotWorld layout, borders and exact municipal-sign build
+name: R69 PlotWorld layout, resin borders and exact municipal-sign build
 
 on:
   push:
@@ -17,6 +17,7 @@ on:
       - "QA/R69/**"
       - ".github/workflows/r69-build.yml"
 
+ # Full R69 acceptance runs only against this isolated revision branch.
 permissions:
   contents: read
 
