@@ -1,6 +1,7 @@
 items:
   metropolis:road_sign:
-    material: lime_dye
+    material: paper
+    model: metropolis:item/road_sign
     data:
       item_name: <!i><green>Metropolis Road Sign</green>
     behavior:
@@ -8,7 +9,8 @@ items:
       block: metropolis:road_sign_block
 
   metropolis:highway_sign:
-    material: yellow_dye
+    material: paper
+    model: metropolis:item/highway_sign
     data:
       item_name: <!i><yellow>Metropolis Highway Sign</yellow>
     behavior:
