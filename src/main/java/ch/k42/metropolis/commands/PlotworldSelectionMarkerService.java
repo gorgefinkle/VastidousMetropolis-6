@@ -27,6 +27,7 @@ import org.joml.Vector3f;
  */
 final class PlotworldSelectionMarkerService {
     private static final String OWNER = "metropolis-plotworld-selection-marker-v1";
+    private final Plugin plugin;
     private final NamespacedKey ownerKey;
     private final NamespacedKey roleKey;
     private final NamespacedKey identityKey;
@@ -40,6 +41,7 @@ final class PlotworldSelectionMarkerService {
     private final NamespacedKey maxZKey;
 
     PlotworldSelectionMarkerService(Plugin plugin) {
+        this.plugin = plugin;
         ownerKey = new NamespacedKey(plugin, "plot_selection_marker_owner");
         roleKey = new NamespacedKey(plugin, "plot_selection_marker_role");
         identityKey = new NamespacedKey(plugin, "plot_selection_marker_plot");
@@ -79,20 +81,50 @@ final class PlotworldSelectionMarkerService {
     MarkerRef find(World world, int minX, int minY, int minZ,
                    int maxX, int maxY, int maxZ, String role) {
         String identity = identity(world, minX, minY, minZ, maxX, maxY, maxZ);
-        MarkerRef found = null;
-        for (Chunk chunk : chunksFor(world, minX, minZ, maxX, maxZ)) {
+        Chunk anchor = world.getChunkAt(minX >> 4, minZ >> 4);
+        PersistentDataContainer registry = anchor.getPersistentDataContainer();
+        String storedIdentity = registry.get(registryKey(identity, role, "identity"), PersistentDataType.STRING);
+        String storedId = registry.get(registryKey(identity, role, "entity"), PersistentDataType.STRING);
+        String storedPosition = registry.get(registryKey(identity, role, "position"), PersistentDataType.STRING);
+        if (identity.equals(storedIdentity) && storedId != null && storedPosition != null) {
+            try {
+                String[] xyz = storedPosition.split(",", -1);
+                int x = Integer.parseInt(xyz[0]);
+                int y = Integer.parseInt(xyz[1]);
+                int z = Integer.parseInt(xyz[2]);
+                world.getChunkAt(x >> 4, z >> 4);
+                Entity entity = Bukkit.getEntity(UUID.fromString(storedId));
+                if (entity instanceof Interaction interaction && owned(interaction)) {
+                    MarkerRef marker = markerRef(interaction);
+                    if (marker != null && identity.equals(marker.identity) && role.equals(marker.role)) return marker;
+                }
+            } catch (RuntimeException staleRegistry) {
+                // A missing/corrupt entry is repaired from the marker entities below.
+            }
+        }
+
+        // Normally the registry is authoritative. This fallback is limited to
+        // the two original plot-corner chunks; it never loads every chunk in a
+        // large schematic footprint merely to find two marker entities.
+        int[][] cornerChunks = {
+            {minX >> 4, minZ >> 4},
+            {maxX >> 4, maxZ >> 4}
+        };
+        for (int[] coordinate : cornerChunks) {
+            Chunk chunk = world.getChunkAt(coordinate[0], coordinate[1]);
             for (Entity entity : chunk.getEntities()) {
                 if (!(entity instanceof Interaction interaction) || !owned(interaction)) continue;
                 PersistentDataContainer data = interaction.getPersistentDataContainer();
                 if (!identity.equals(data.get(identityKey, PersistentDataType.STRING))
                         || !role.equals(data.get(roleKey, PersistentDataType.STRING))) continue;
-                MarkerRef candidate = markerRef(interaction);
-                if (candidate == null) continue;
-                if (found == null) found = candidate;
-                else remove(candidate);
+                MarkerRef marker = markerRef(interaction);
+                if (marker != null) {
+                    saveRegistry(marker);
+                    return marker;
+                }
             }
         }
-        return found;
+        return null;
     }
 
     MarkerRef fromEntity(Entity entity) {
@@ -139,6 +171,7 @@ final class PlotworldSelectionMarkerService {
         Location target = new Location(world, x + 0.5d, y + 0.5d, z + 0.5d);
         marker.interaction.teleport(target);
         marker.visual.teleport(target);
+        saveRegistry(marker);
     }
 
     Bounds bounds(World world, int minX, int minY, int minZ,
@@ -233,7 +266,14 @@ final class PlotworldSelectionMarkerService {
         writeMetadata(visual, role, identity, minX, minY, minZ, maxX, maxY, maxZ, null);
         writeMetadata(hitbox, role, identity, minX, minY, minZ, maxX, maxY, maxZ, savedName);
         hitbox.getPersistentDataContainer().set(visualIdKey, PersistentDataType.STRING, visual.getUniqueId().toString());
-        return markerRef(hitbox);
+        MarkerRef created = markerRef(hitbox);
+        if (created == null) {
+            hitbox.remove();
+            visual.remove();
+            throw new IllegalStateException("Could not register the new " + role.toUpperCase() + " marker entities.");
+        }
+        saveRegistry(created);
+        return created;
     }
 
     private void writeMetadata(Entity entity, String role, String identity,
@@ -255,22 +295,44 @@ final class PlotworldSelectionMarkerService {
 
     private void remove(MarkerRef marker) {
         if (marker == null) return;
+        World world = marker.interaction.getWorld();
+        Chunk anchor = world.getChunkAt(marker.minX >> 4, marker.minZ >> 4);
+        PersistentDataContainer registry = anchor.getPersistentDataContainer();
+        NamespacedKey idKey = registryKey(marker.identity, marker.role, "identity");
+        if (marker.identity.equals(registry.get(idKey, PersistentDataType.STRING))) {
+            registry.remove(idKey);
+            registry.remove(registryKey(marker.identity, marker.role, "entity"));
+            registry.remove(registryKey(marker.identity, marker.role, "position"));
+        }
         marker.interaction.remove();
         marker.visual.remove();
     }
 
-    private boolean owned(Entity entity) {
-        return OWNER.equals(entity.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING));
+    private void saveRegistry(MarkerRef marker) {
+        World world = marker.interaction.getWorld();
+        Chunk anchor = world.getChunkAt(marker.minX >> 4, marker.minZ >> 4);
+        PersistentDataContainer registry = anchor.getPersistentDataContainer();
+        Location location = marker.interaction.getLocation();
+        registry.set(registryKey(marker.identity, marker.role, "identity"),
+                PersistentDataType.STRING, marker.identity);
+        registry.set(registryKey(marker.identity, marker.role, "entity"),
+                PersistentDataType.STRING, marker.interaction.getUniqueId().toString());
+        registry.set(registryKey(marker.identity, marker.role, "position"),
+                PersistentDataType.STRING, location.getBlockX() + "," + location.getBlockY() + "," + location.getBlockZ());
     }
 
-    private static List<Chunk> chunksFor(World world, int minX, int minZ, int maxX, int maxZ) {
-        List<Chunk> chunks = new ArrayList<>();
-        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
-            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
-                chunks.add(world.getChunkAt(chunkX, chunkZ));
-            }
+    private NamespacedKey registryKey(String identity, String role, String suffix) {
+        long hash = 0xcbf29ce484222325L;
+        for (int i = 0; i < identity.length(); i++) {
+            hash ^= identity.charAt(i);
+            hash *= 0x100000001b3L;
         }
-        return chunks;
+        return new NamespacedKey(this.plugin,
+                "plot_sel_" + Long.toUnsignedString(hash, 36) + "_" + role + "_" + suffix);
+    }
+
+    private boolean owned(Entity entity) {
+        return OWNER.equals(entity.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING));
     }
 
     private static void validateBounds(World world, int minX, int minY, int minZ,
