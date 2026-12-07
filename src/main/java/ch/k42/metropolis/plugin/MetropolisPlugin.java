@@ -98,7 +98,7 @@ public class MetropolisPlugin extends JavaPlugin {
       }
       if ("plotworld".equalsIgnoreCase(worldName)
               || "plotworld-r55".equalsIgnoreCase(worldName)) {
-         return new ch.k42.metropolis.commands.PlotworldChunkGenerator(this, false);
+         return new ch.k42.plotworld.PlotworldChunkGenerator(this, false);
       }
       MetropolisGenerator generator = new MetropolisGenerator(this, worldName, this.clipboardProvider);
       this.generators.add(generator);
