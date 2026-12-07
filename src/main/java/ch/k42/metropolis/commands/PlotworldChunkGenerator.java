@@ -84,13 +84,41 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         this.invalidTopology = invalid;
     }
 
+    // PlotWorld is entirely authored by Metropolis. Suppress every vanilla
+    // terrain/feature stage; otherwise Paper adds ordinary noise terrain to
+    // chunks beyond the finite mask before our generator leaves those chunks blank.
     @Override
     public boolean shouldGenerateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
-        return true;
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateSurface(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateBedrock(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateCaves(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
     }
 
     @Override
     public boolean shouldGenerateDecorations(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateMobs(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateStructures(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
         return false;
     }
 
