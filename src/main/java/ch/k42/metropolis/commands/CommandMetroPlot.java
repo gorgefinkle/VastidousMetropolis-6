@@ -146,6 +146,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 // one-block cutout (START is its deterministic single marker).
                 pendingCutouts.remove(player.getUniqueId());
                 setSlabMaterial(clicked, Material.CRIMSON_SLAB);
+                persistCutoutConfig(player, boundary, clickedPosition);
                 player.sendMessage("Created a one-block cutout on the "
                         + boundary.side.name().toLowerCase(Locale.ROOT) + " edge.");
                 return;
@@ -157,6 +158,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             if (pending != null) clearPendingCutout(player, pending);
             if (current == Material.CRIMSON_SLAB || current == Material.WARPED_SLAB) {
                 int removed = removeCutoutRun(player.getWorld(), boundary, clickedPosition);
+                if (removed > 0) persistCutoutConfig(player, boundary, clickedPosition);
                 player.sendMessage("Removed the complete " + removed + "-block cutout span from the "
                         + boundary.side.name().toLowerCase(Locale.ROOT) + " edge. Border slabs restored.");
             }
@@ -224,6 +226,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             setSlabMaterial(edge.get(i), role);
         }
         pendingCutouts.remove(player.getUniqueId());
+        persistCutoutConfig(player, boundary, clickedPosition);
         player.sendMessage("Created a " + (high - low + 1) + "-block cutout on the "
                 + boundary.side.name().toLowerCase(Locale.ROOT)
                 + " edge. START/MIDDLE/END markers filled automatically.");
@@ -281,7 +284,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         int end = index;
         while (start > 0 && isCutoutMarker(edge.get(start - 1).getType())) start--;
         while (end + 1 < edge.size() && isCutoutMarker(edge.get(end + 1).getType())) end++;
-        Material restore = borderMaterial(boundary.base, boundary.member);
+        Material restore = borderMaterial(world, boundary, clicked);
         for (int i = start; i <= end; i++) setSlabMaterial(edge.get(i), restore);
         return end - start + 1;
     }
@@ -350,11 +353,111 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         return null;
     }
 
-    private static Material borderMaterial(Plot base, Plot member) {
-        UUID owner = base.getOwner();
-        if (owner == null) owner = member.getOwner();
-        if (DBFunc.SERVER.equals(owner)) return Material.RESIN_BRICK_SLAB;
-        return owner == null ? Material.SANDSTONE_SLAB : Material.SMOOTH_STONE_SLAB;
+    private static BlockVector3 insidePlotBorder(PlotBoundary boundary, BlockVector3 border) {
+        return switch (boundary.side) {
+            case NORTH -> border.add(0, 0, 1);
+            case SOUTH -> border.add(0, 0, -1);
+            case WEST -> border.add(1, 0, 0);
+            case EAST -> border.add(-1, 0, 0);
+        };
+    }
+
+    private static Material borderMaterial(World world, PlotBoundary boundary, BlockVector3 clicked) {
+        BlockVector3 inside = insidePlotBorder(boundary, clicked);
+        try {
+            PlotworldPlotIndex.Plot indexed = PlotworldPlotIndex.atHorizontal(world, inside.x(), inside.z());
+            // Resin is exclusive to source schematics. Empty/unclaimed plots
+            // (including their server-owned outer border cells) always restore
+            // to smooth stone, never resin or sandstone.
+            return indexed != null && !indexed.unclaimed
+                    ? Material.RESIN_BRICK_SLAB : Material.SMOOTH_STONE_SLAB;
+        } catch (IOException failure) {
+            return Material.SMOOTH_STONE_SLAB;
+        }
+    }
+
+    /**
+     * Every completed cutout edit updates its matching CONFIG immediately.
+     * The immutable import tree remains untouched. A standalone sidecar in
+     * newimports preserves this exact placed-schematic/source-config mapping,
+     * so /metroplot save can reuse the visible schematic name without asking
+     * for a new one.
+     */
+    private void persistCutoutConfig(Player player, PlotBoundary boundary, BlockVector3 borderPosition) {
+        if (player == null || boundary == null || borderPosition == null) return;
+        World world = player.getWorld();
+        BlockVector3 inside = insidePlotBorder(boundary, borderPosition);
+        try {
+            PlotworldPlotIndex.Plot indexed = PlotworldPlotIndex.atHorizontal(world, inside.x(), inside.z());
+            if (indexed == null || indexed.unclaimed) return;
+
+            SelectedPlot original = SelectedPlot.original(world, indexed);
+            CutoutScan cutouts = scanCutoutMarkers(world, original);
+            Path workingConfig = copyOriginalConfigForAuthoring(original);
+            JsonObject config = readJsonObject(workingConfig);
+            applyCutoutScan(config, cutouts, isLandmarkCutoutConfig(config));
+
+            String requested = original.savedName == null || original.savedName.isBlank()
+                    ? safeFileName(original.sourceName) : safeFileName(original.savedName);
+            Path folder = unincorporatedFolder();
+            Files.createDirectories(folder);
+            Path sidecar = folder.resolve(requested + ".json");
+            if (Files.isRegularFile(sidecar)) {
+                JsonObject existing = readJsonObject(sidecar);
+                boolean sameSource = existing.has("_metropolisSourceConfigPath")
+                        && original.sourceConfigPath.equals(
+                                existing.get("_metropolisSourceConfigPath").getAsString());
+                if (!sameSource && existing.has("schematics") && existing.get("schematics").isJsonArray()) {
+                    for (JsonElement name : existing.getAsJsonArray("schematics")) {
+                        if (!name.isJsonPrimitive()) continue;
+                        String value = new File(name.getAsString()).getName();
+                        if (value.equalsIgnoreCase(original.schematicFileName)
+                                || value.equalsIgnoreCase(requested + ".schem")) {
+                            sameSource = true;
+                            break;
+                        }
+                    }
+                }
+                if (!sameSource) {
+                    requested = requested + "-" + Integer.toUnsignedString(
+                            original.sourceConfigPath.hashCode(), 36);
+                    sidecar = folder.resolve(requested + ".json");
+                    if (Files.isRegularFile(sidecar)) {
+                        JsonObject collision = readJsonObject(sidecar);
+                        boolean collisionOwned = collision.has("_metropolisSourceConfigPath")
+                                && original.sourceConfigPath.equals(
+                                        collision.get("_metropolisSourceConfigPath").getAsString());
+                        if (!collisionOwned) {
+                            throw new IOException("A different schematic already owns CONFIG "
+                                    + sidecar.getFileName());
+                        }
+                    }
+                }
+            }
+
+            JsonArray schematics = new JsonArray();
+            Path savedSchematic = folder.resolve(requested + ".schem");
+            schematics.add(Files.isRegularFile(savedSchematic)
+                    ? savedSchematic.getFileName().toString() : original.schematicFileName);
+            config.addProperty("buildName", requested);
+            config.add("schematics", schematics);
+            config.addProperty("_metropolisSourceConfigPath", original.sourceConfigPath);
+            config.addProperty("_metropolisSourceSchematic", original.schematicFileName);
+            writeJsonAtomically(workingConfig, config);
+            writeJsonAtomically(sidecar, config);
+
+            original.savedName = requested;
+            selectionMarkers.setSavedName(world,
+                    original.min.x(), original.min.y(), original.min.z(),
+                    original.max.x(), original.max.y(), original.max.z(), requested);
+            selected.put(player.getUniqueId(), original);
+            player.sendMessage("Saved the cutout CONFIG for '" + original.sourceName
+                    + "' automatically as " + sidecar.getFileName() + ".");
+        } catch (Exception failure) {
+            plugin.getLogger().warning("Could not auto-save PlotWorld cutout CONFIG: " + failure);
+            player.sendMessage("The cutout slabs changed, but their CONFIG could not be saved: "
+                    + failure.getMessage());
+        }
     }
 
     private static void setSlabMaterial(org.bukkit.block.Block block, Material target) {
@@ -1437,6 +1540,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 }
             }
             if (savedConfig != null) {
+                savedConfig.remove("_metropolisSourceConfigPath");
+                savedConfig.remove("_metropolisSourceSchematic");
                 savedConfig.addProperty("buildName", safeName);
                 JsonArray names = new JsonArray();
                 names.add(destination.getFileName().toString());
