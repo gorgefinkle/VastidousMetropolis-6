@@ -1,6 +1,8 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
+import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
+import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
@@ -11,6 +13,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -108,6 +112,7 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey autoPostPartKey;
 
     private final Map<String, PendingChunk> pendingChunks = new LinkedHashMap<>();
+    private final Set<String> warnedPlacementConditions = ConcurrentHashMap.newKeySet();
     private boolean ready;
     private boolean reloadEventSeen;
     private String readinessDiagnostic = "CraftEngine reload has not completed yet";
@@ -181,20 +186,34 @@ public final class MunicipalSignPlacer implements Listener {
         refreshCraftEngineDefinitions(true);
     }
 
-    /** Called after road schematic placement and post-population. */
+    /** Called after road schematic placement and post-population for a new chunk. */
     public int populate(Chunk chunk, UrbanGrid grid) {
         if (chunk == null || grid == null || !this.plugin.isEnabled()
                 || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) return 0;
-        if (!this.ready) {
-            queueChunk(chunk, grid);
-            return 0;
-        }
-        return placePlannedIntersectionSignPosts(chunk, grid);
+        return populatePlannedChunk(chunk, grid.roadShapes());
     }
 
-    private void queueChunk(Chunk chunk, UrbanGrid grid) {
+    /** Topology-only catch-up for previously generated chunks when they load. */
+    public int populateLoadedChunk(Chunk chunk) {
+        if (chunk == null || !this.plugin.isEnabled()
+                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
+                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
+        return populatePlannedChunk(chunk, WorldLayouts.roadShapesFor(chunk.getWorld().getSeed()));
+    }
+
+    private int populatePlannedChunk(Chunk chunk, RoadShapes shapes) {
+        if (chunk == null || shapes == null || !this.plugin.isEnabled()
+                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) return 0;
+        if (!this.ready) {
+            queueChunk(chunk, shapes);
+            return 0;
+        }
+        return placePlannedIntersectionSignPosts(chunk, shapes);
+    }
+
+    private void queueChunk(Chunk chunk, RoadShapes shapes) {
         String key = chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
-        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ(), grid));
+        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ(), shapes));
     }
 
     private void processPendingChunks() {
@@ -207,7 +226,7 @@ public final class MunicipalSignPlacer implements Listener {
                 if (!this.plugin.isEnabled() || !this.ready
                         || !request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) return;
                 placePlannedIntersectionSignPosts(
-                        request.world().getChunkAt(request.chunkX(), request.chunkZ()), request.grid());
+                        request.world().getChunkAt(request.chunkX(), request.chunkZ()), request.shapes());
             }, 1L);
         }
     }
@@ -218,11 +237,9 @@ public final class MunicipalSignPlacer implements Listener {
      * marker signs, or scan a chunk for placement candidates. Each sign is a
      * post assembly with its own one- or two-block-tall route boards.
      */
-    private int placePlannedIntersectionSignPosts(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.ready
+    private int placePlannedIntersectionSignPosts(Chunk chunk, RoadShapes shapes) {
+        if (chunk == null || shapes == null || !this.ready
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
-        var shapes = grid.roadShapes();
-        if (shapes == null) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
         RoadType piece = shapes.roadTypeAt(chunkX, chunkZ);
@@ -232,7 +249,18 @@ public final class MunicipalSignPlacer implements Listener {
         if (!highway && !street) return 0;
 
         List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece, highway);
-        if (plans.isEmpty()) return 0;
+        if (plans.isEmpty()) {
+            int openness = PieceOpenness.sides(piece);
+            if (Integer.bitCount(openness) >= 3 || hasPerpendicularPair(openness)
+                    || Integer.bitCount(openness) == 1) {
+                warnPlacementOnce("missing-route-" + (highway ? "highway" : "street"),
+                        "A planned " + (highway ? "highway" : "street")
+                        + " junction has no route-name labels in the deterministic route index; "
+                        + "no sign assembly was placed. First occurrence: chunk "
+                        + chunkX + "," + chunkZ + " piece " + piece + ".");
+            }
+            return 0;
+        }
         SignKind kind = highway ? SignKind.HIGHWAY : SignKind.ROAD;
         int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
         int placed = 0;
@@ -367,18 +395,35 @@ public final class MunicipalSignPlacer implements Listener {
                                     String assembly, SignKind kind, List<RouteLabel> labels) {
         World world = chunk.getWorld();
         Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
-        if (!support.getType().isSolid()) return 0;
+        if (!support.getType().isSolid()) {
+            warnPlacementOnce("missing-support", "A planned sign-post anchor has no solid support at "
+                    + locationString(support) + "; the exact topology anchor was skipped.");
+            return 0;
+        }
         if (!world.getBlockAt(worldX, baseY, worldZ).isPassable()
-                || !world.getBlockAt(worldX, baseY + 1, worldZ).isPassable()) return 0;
+                || !world.getBlockAt(worldX, baseY + 1, worldZ).isPassable()) {
+            warnPlacementOnce("blocked-mast-base", "A planned sign-post anchor is obstructed at "
+                    + locationString(world.getBlockAt(worldX, baseY, worldZ))
+                    + "; the exact topology anchor was skipped.");
+            return 0;
+        }
 
         int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
         int boardCount = labels.size();
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
-            if (!isMunicipalSignBlock(board) && !board.isPassable()) return 0;
+            if (!isMunicipalSignBlock(board) && !board.isPassable()) {
+                warnPlacementOnce("blocked-board-position", "A planned sign-board position is obstructed at "
+                        + locationString(board) + "; the exact topology anchor was skipped.");
+                return 0;
+            }
             if (boardSpacing > 1 && !isMunicipalSignBlock(board)
-                    && !board.getRelative(org.bukkit.block.BlockFace.UP).isPassable()) return 0;
+                    && !board.getRelative(org.bukkit.block.BlockFace.UP).isPassable()) {
+                warnPlacementOnce("blocked-highway-board-clearance", "A planned highway sign-board position lacks clearance at "
+                        + locationString(board) + "; the exact topology anchor was skipped.");
+                return 0;
+            }
         }
 
         int alreadyPresent = 0;
@@ -405,6 +450,12 @@ public final class MunicipalSignPlacer implements Listener {
                     assembly + ":board:" + i)) placed++;
         }
         return placed;
+    }
+
+    private void warnPlacementOnce(String key, String message) {
+        if (this.warnedPlacementConditions.add(key)) {
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] " + message);
+        }
     }
 
     private boolean hasAutomaticPost(Chunk chunk, String assembly) {
@@ -735,7 +786,7 @@ public final class MunicipalSignPlacer implements Listener {
     private record RouteLabel(String id, String name, boolean axisX, int direction) { }
     private record SignPlan(int corner, List<RouteLabel> labels) { }
 
-    private record PendingChunk(World world, int chunkX, int chunkZ, UrbanGrid grid) { }
+    private record PendingChunk(World world, int chunkX, int chunkZ, RoadShapes shapes) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }

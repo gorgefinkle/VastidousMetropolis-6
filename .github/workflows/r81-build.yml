@@ -37,6 +37,9 @@ jobs:
       - name: Audit centred PlotWorld selection markers
         run: python3 QA/R81/check_r81_marker_center.py
 
+      - name: Audit existing-chunk municipal sign backfill
+        run: python3 QA/R81/check_r81_sign_backfill.py
+
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 
