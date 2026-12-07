@@ -651,7 +651,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + (base.isMerged() ? "merged" : "single cell") + ").");
             player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
             player.sendMessage("Build inside the selected region. Right-click two eligible border slabs on one edge; the full cutout span is filled automatically. Right-click a crimson START or warped END to remove a span.");
-            player.sendMessage("Use /metroplot height lower or /metroplot height upper while standing at the desired vertical level to place/reposition the small labeled slime bounds. They control the saved schematic's depth and height and are never copied into the .schem.");
+            player.sendMessage("Use /metroplot height lower or /metroplot height upper while standing at the desired vertical level to place/reposition the labeled sign block-entity bounds in the reserved gutter. They control the saved schematic's depth and height and are never copied into the .schem.");
             player.sendMessage("Without explicit markers, the first save infers occupied bounds and creates the two markers for later adjustment/resaves.");
         } catch (Exception failure) {
             player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
@@ -1059,7 +1059,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
             player.sendMessage("Saved " + destination.toAbsolutePath());
             player.sendMessage("Vertical schematic bounds: LOWER Y=" + vertical.minY()
-                    + ", UPPER Y=" + vertical.maxY() + ". The two small slime markers remain in PlotWorld only.");
+                    + ", UPPER Y=" + vertical.maxY() + ". The two sign block-entity markers remain in the reserved PlotWorld gutter, outside the schematic copy bounds.");
             if (cutouts.hasMarkers()) {
                 player.sendMessage("Detected " + cutouts.markerPositions.size()
                         + " START/MIDDLE/END cutout border slabs. Marker blocks were removed from the exported .schem.");
