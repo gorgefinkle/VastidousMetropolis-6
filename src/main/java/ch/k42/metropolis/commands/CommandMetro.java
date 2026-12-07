@@ -75,7 +75,7 @@ public final class CommandMetro implements CommandExecutor {
     private static final int MAX_ASYNC_GRID_CHUNKS = 8;
 
     private final MetropolisPlugin plugin;
-    private final PlotworldHeightMarkerService heightMarkers;
+    private final PlotworldSelectionMarkerService selectionMarkers;
     private boolean building;
     private PlotworldBuild activePlotworldBuild;
     private final Set<UUID> pendingForceTeleportPlayers = new LinkedHashSet<>();
@@ -83,7 +83,7 @@ public final class CommandMetro implements CommandExecutor {
 
     public CommandMetro(MetropolisPlugin plugin) {
         this.plugin = plugin;
-        this.heightMarkers = new PlotworldHeightMarkerService(plugin);
+        this.selectionMarkers = new PlotworldSelectionMarkerService(plugin);
     }
 
     @Override
@@ -1340,9 +1340,9 @@ public final class CommandMetro implements CommandExecutor {
             // schematic dimensions. The entity markers are not source CONFIG
             // fields and never enter the clipboard or exported .schem.
             try {
-                heightMarkers.ensureForPlacedSchematic(world, placedPlot);
+                selectionMarkers.ensureForPlacedSchematic(world, placedPlot);
             } catch (RuntimeException markerFailure) {
-                throw new IOException("Could not create LOWER/UPPER PlotWorld markers for "
+                throw new IOException("Could not create POS1/POS2 PlotWorld markers for "
                         + originalFileName + ": " + markerFailure.getMessage(), markerFailure);
             }
             PlotworldPlotIndex.append(world, placedPlot);
