@@ -62,7 +62,7 @@ require("isSeparatorCell(chunkX, chunkZ)" in GENERATOR
 require("topology.isPlotCell(chunkX - 1, chunkZ - 1)" in GENERATOR
         and "topology.isPlotCell(chunkX + 1, chunkZ + 1)" in GENERATOR,
         "diagonal slab caps must close all plotfloor border corners")
-require("for (SchematicPlotLayout.Cell cell : handle.plan.unclaimedCells)" in PLOTSQUARED
+require("handle.plan.unclaimedCells.get(i)" in PLOTSQUARED
         and "complete eight-cell concrete buffer" in PLOTSQUARED,
         "runtime verification must inspect every claimable grass plot and all eight buffer cells")
 require("ServerPlotFlag.SERVER_PLOT_TRUE" in PLOTSQUARED
