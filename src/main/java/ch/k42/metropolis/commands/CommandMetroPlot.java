@@ -845,7 +845,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         for (int x = minX; x <= maxX; x++) {
                             Plot inner = area.getPlotAbs(PlotId.of(x, "south".equals(direction) ? maxZ : minZ));
                             Plot added = area.getPlotAbs(PlotId.of(x, edgeZ));
-                            mergeAddedCell(player, world, inner, added);
+                            mergeAddedCell(player, world, area, inner, added);
                         }
                         if ("south".equals(direction)) maxZ = edgeZ;
                         else minZ = edgeZ;
