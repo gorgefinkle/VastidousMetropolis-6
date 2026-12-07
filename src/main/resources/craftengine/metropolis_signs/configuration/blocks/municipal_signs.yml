@@ -3,19 +3,19 @@ items:
     material: paper
     model: metropolis:item/road_sign
     data:
-      item_name: <!i><green>Metropolis Road Sign</green>
+      item_name: <!i><green>Metropolis Street Name Sign</green>
     behavior:
       type: block_item
       block: metropolis:road_sign_block
 
-  metropolis:highway_sign:
+  metropolis:stop_sign:
     material: paper
-    model: metropolis:item/highway_sign
+    model: metropolis:item/stop_sign
     data:
-      item_name: <!i><yellow>Metropolis Highway Sign</yellow>
+      item_name: <!i><red>Metropolis STOP Sign</red>
     behavior:
       type: block_item
-      block: metropolis:highway_sign_block
+      block: metropolis:stop_sign_block
 
 blocks:
   metropolis:road_sign_block:
@@ -70,9 +70,9 @@ blocks:
         axis=z:
           appearance: axis_z
 
-  metropolis:highway_sign_block:
+  metropolis:stop_sign_block:
     settings:
-      item: metropolis:highway_sign
+      item: metropolis:stop_sign
       hardness: 0.8
       resistance: 0.8
       tags:
@@ -86,12 +86,12 @@ blocks:
     loot:
       template: metropolis:loot_table/municipal_sign
       arguments:
-        item: metropolis:highway_sign
+        item: metropolis:stop_sign
     states:
       properties:
         axis:
           type: axis
-          default: x
+          default: z
       appearances:
         axis_x:
           auto_state:
@@ -100,7 +100,7 @@ blocks:
           transparent: true
           entity_renderer:
             type: item_display
-            item: metropolis:highway_sign
+            item: metropolis:stop_sign
             position: 0.5,0.5,0.5
             rotation: 0,90,0
             display_transform: none
@@ -112,7 +112,7 @@ blocks:
           transparent: true
           entity_renderer:
             type: item_display
-            item: metropolis:highway_sign
+            item: metropolis:stop_sign
             position: 0.5,0.5,0.5
             display_transform: none
             view_range: 1.0
