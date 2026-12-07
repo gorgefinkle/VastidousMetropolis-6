@@ -641,6 +641,29 @@ public final class PlanRegions {
       return this.regionsOf(this.layout.domainOf(x, z)).get(root);
    }
 
+   
+   /**
+    * Fallback painter for a street deliberately dissolved by Morphomos but
+    * with no block root in its own domain. Such a cell is natural ground, not
+    * a surviving road. A missing root most commonly occurs where a creek-side
+    * street only touches ZONE/NATURAL cells and therefore cannot join a
+    * rectangle-backed Forest region.
+    */
+   public synchronized ContextType dissolvedStreetFallbackContextAt(int x, int z) {
+      if (this.layout.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)) return null;
+      int family = 0;
+      for (int dx = -1; dx <= 1; dx++) {
+         for (int dz = -1; dz <= 1; dz++) {
+            if (dx == 0 && dz == 0) continue;
+            int neighbour = this.boundaryFamilyAt(x + dx, z + dz);
+            if (neighbour == 0) continue;
+            if (family == 0) family = neighbour;
+            else if (family != neighbour) return ContextType.FOREST;
+         }
+      }
+      return family == MorphomosBoundaryFamily.FARM ? ContextType.FARM : ContextType.FOREST;
+   }
+
    /** The region objects of a domain, built once: blocks as rectangles, dissolved streets as bridge cells. */
    private Map<WorldLayout.Rect, MorphomosRegion> regionsOf(WorldLayout.Domain d) {
       Map<WorldLayout.Rect, MorphomosRegion> done = this.regionsByDomain.get(d.id);
