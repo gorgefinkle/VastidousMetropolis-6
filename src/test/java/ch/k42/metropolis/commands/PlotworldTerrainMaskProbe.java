@@ -44,6 +44,7 @@ public final class PlotworldTerrainMaskProbe {
                 for (int z = slot.plotZ - 1; z < slot.plotZ - 1 + slot.plotLength; z++) {
                     for (int x = slot.plotX - 1; x < slot.plotX - 1 + slot.plotWidth; x++) {
                         require(loaded.isReservedCell(x, z), "schematic footprint chunk is reserved as an asset");
+                        require(loaded.isPlotCell(x, z), "schematic assets remain plot cells within the zero-road grid");
                         require(!loaded.isSeparatorCell(x, z), "asset chunk cannot also be a concrete separator");
                         require(!loaded.isOrdinaryPlotChunk(x, z), "asset chunk cannot be mistaken for a claimable plot");
                         boolean boatCell = SchematicPlotLayout.isWaterSlot(slot.request);
@@ -56,9 +57,10 @@ public final class PlotworldTerrainMaskProbe {
                 require(loaded.isSeparatorCell(cell.x(), cell.z()), "separator chunk survives serialization");
                 require(!loaded.isReservedCell(cell.x(), cell.z()), "separator is not part of an asset merge");
                 require(!loaded.isOrdinaryPlotChunk(cell.x(), cell.z()), "separator cannot be claimed as a normal plot");
+                require(!loaded.isPlotCell(cell.x(), cell.z()), "plotfloor is never classified as a plot cell");
             }
 
-            require(loaded.isPlotCell(0, 0) == loaded.isSeparatorCell(0, 0) ? false : true,
+            require(loaded.isSeparatorCell(0, 0) && !loaded.isPlotCell(0, 0),
                     "finite outer plotfloor cells do not masquerade as grass plots");
             for (SchematicPlotLayout.Cell cell : plan.unclaimedCells) {
                 require(loaded.isOrdinaryPlotChunk(cell.x(), cell.z()),
