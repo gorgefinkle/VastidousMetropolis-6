@@ -4573,6 +4573,14 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (isolated) {
             long key = cellKey(x,z);
             RoadParcel orphan = (RoadParcel) tip;
+            boolean adjacentBuilding = false;
+            for (int d = 0; d < 4; d++) {
+               if (this.peekParcel(x + dx[d], z + dz[d]) instanceof ClipboardParcel) {
+                  adjacentBuilding = true;
+                  break;
+               }
+            }
+            if (adjacentBuilding) continue;
             boolean acceptedAndConnected = this.isAcceptedCreekLocalRoad(x,z)
                     && orphan.resolveRoadType() != null;
             if (!CreekRoadOwnership.mayReclaimIsolatedRoad(
