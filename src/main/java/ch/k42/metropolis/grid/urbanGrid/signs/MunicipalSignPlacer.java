@@ -378,10 +378,13 @@ public final class MunicipalSignPlacer implements Listener {
             int boardY = baseY + 2 + i * boardSpacing;
             if (isMunicipalSignBlock(world.getBlockAt(worldX, boardY, worldZ))) alreadyPresent++;
         }
+        // A fully populated sign position is already complete. Do not
+        // create a new mast beneath externally placed or previously migrated
+        // boards merely because the old post-display assembly is absent.
+        if (alreadyPresent == boardCount) return 0;
         if (!hasAutomaticPost(chunk, assembly)) {
             spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, kind, boardCount);
         }
-        if (alreadyPresent == boardCount) return 0;
 
         int placed = 0;
         for (int i = 0; i < boardCount; i++) {
