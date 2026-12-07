@@ -6,9 +6,9 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R78</version>
+    <version>R79</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R78 native item-display municipal signs)</name>
+    <name>Metropolis for Paper 26.2 (R79 intersection pillar signage and 3D PlotWorld markers)</name>
     <description>R78 carries forward the R77 Paper 26.2 candidate and renders placed municipal road and highway signs from the exact same custom item models used in hand, replacing the separate 23-element block-display reconstruction.</description>
 
     <properties>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R78_DEV</finalName>
+        <finalName>Metropolis_R79_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
