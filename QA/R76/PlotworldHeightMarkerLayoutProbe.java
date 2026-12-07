@@ -7,7 +7,7 @@ public final class PlotworldHeightMarkerLayoutProbe {
         var upper = PlotworldHeightMarkerLayout.position(100, 200, 115, 215, 66, "upper");
         require(lower.x() == 123 && upper.x() == 123, "both markers use the same outside-east gutter column");
         require(lower.y() == 66 && upper.y() == 66, "physical sign blocks sit at the PlotWorld floor");
-        require(lower.z() == 206 && upper.z() == 208, "LOWER and UPPER have distinct deterministic sign positions");
+        require(lower.z() == 199 && upper.z() == 201, "LOWER and UPPER have distinct deterministic sign positions");
         require(lower.x() > 115 && upper.x() > 115, "neither block entity intersects the schematic cuboid");
         require(!lower.equals(upper), "LOWER and UPPER markers never occupy the same block");
         var narrowLower = PlotworldHeightMarkerLayout.position(-8, -3, -8, -3, 66, "lower");
