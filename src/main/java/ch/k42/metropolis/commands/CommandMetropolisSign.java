@@ -13,7 +13,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** Gives a CraftEngine directional road or highway block item. */
+/** Gives a CraftEngine street-name or STOP sign item. */
 public final class CommandMetropolisSign implements CommandExecutor, TabCompleter {
     private final MetropolisPlugin plugin;
 
@@ -28,7 +28,7 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
             return true;
         }
         if (args.length > 2) {
-            sender.sendMessage("Usage: /metrosign [road|highway] [player]");
+            sender.sendMessage("Usage: /metrosign [road|stop] [player]");
             return true;
         }
 
@@ -36,7 +36,7 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
         int next = 0;
         if (args.length > 0) {
             String first = args[0].toLowerCase(Locale.ROOT);
-            if (first.equals("road") || first.equals("street") || first.equals("highway")) {
+            if (first.equals("road") || first.equals("street") || first.equals("stop")) {
                 kind = first;
                 next = 1;
             }
@@ -52,13 +52,13 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
         } else if (next == 0 && args.length == 1) {
             target = Bukkit.getPlayerExact(args[0]);
             if (target == null) {
-                sender.sendMessage("Unknown sign type or offline player. Use /metrosign [road|highway] [player].");
+                sender.sendMessage("Unknown sign type or offline player. Use /metrosign [road|stop] [player].");
                 return true;
             }
         } else if (sender instanceof Player player) {
             target = player;
         } else {
-            sender.sendMessage("Console usage: /metrosign [road|highway] <player>");
+            sender.sendMessage("Console usage: /metrosign [road|stop] <player>");
             return true;
         }
 
@@ -80,7 +80,7 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
         leftovers.values().forEach(leftover ->
                 target.getWorld().dropItemNaturally(target.getLocation(), leftover));
 
-        String displayKind = kind.equalsIgnoreCase("highway") ? "highway" : "road";
+        String displayKind = kind.equalsIgnoreCase("stop") ? "STOP" : "street-name";
         target.sendMessage("Received a Metropolis " + displayKind
                 + " block. Place it like a normal block; breaking it returns the same sign type and label.");
         if (target != sender) sender.sendMessage("Gave a Metropolis " + displayKind + " block to " + target.getName() + ".");
@@ -91,7 +91,7 @@ public final class CommandMetropolisSign implements CommandExecutor, TabComplete
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            List<String> choices = new ArrayList<>(List.of("road", "highway", "street"));
+            List<String> choices = new ArrayList<>(List.of("road", "stop", "street"));
             for (Player player : Bukkit.getOnlinePlayers()) choices.add(player.getName());
             return choices.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }
