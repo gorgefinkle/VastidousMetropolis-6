@@ -79,7 +79,7 @@ require("BlockDisplay" in SELECTION and "Interaction" in SELECTION
         and "visual.setGlowing(true)" in SELECTION
         and "hitbox.setResponsive(true)" in SELECTION,
         "POS markers must be visual-only glowing displays with non-physical click targets")
-require("marker.interaction.teleport(target)" in SELECTION
+require("marker.interaction.teleport(hitboxCenter)" in SELECTION
         and "x < marker.minX" in SELECTION and "z < marker.minZ" in SELECTION,
         "POS movement must remain inside the schematic X/Z footprint")
 require('"pos1".equalsIgnoreCase(args[0])' in PLOT_COMMAND
