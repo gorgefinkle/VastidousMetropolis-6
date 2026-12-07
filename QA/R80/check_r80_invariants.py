@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import json
 """R80 contract checks for zero-road PlotSquared bounds, signs, and resizing."""
+import json
 from pathlib import Path
 import re
 
