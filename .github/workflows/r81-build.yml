@@ -3,7 +3,7 @@ name: R81 zero-road PlotWorld and sign-post-only municipal signage
 on:
   push:
     branches:
-      - feature/r81-signpost-only
+      - feature/r81-worldgen-repair-bundle
   workflow_dispatch:
 
 permissions:
