@@ -144,14 +144,14 @@ require("ensureGeneratedPost(" in SIGNS and "spawnAutomaticPost(" in SIGNS,
         "planned intersections must use the generated sign-post assembly")
 require("boardSpacing = kind == SignKind.ROAD ? 1 : 2" in SIGNS,
         "street boards are one block tall while highway boards retain their original spacing")
-require("STREET_FACE_WIDTH_MODEL_UNITS = 40.0d" in SIGNS
-        and "STREET_FACE_HEIGHT_MODEL_UNITS = 10.75d" in SIGNS,
-        "street text placement must be driven by the updated 40x10.75 Blockbench face panel")
+require("STREET_FACE_WIDTH_MODEL_UNITS = 42.0d" in SIGNS
+        and "STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d" in SIGNS,
+        "street text placement must be driven by the updated 42x8.25 Blockbench face panel")
 require("STREET_TEXT_LINE_WIDTH =" in SIGNS
         and "STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE" in SIGNS
         and "STREET_TEXT_MAX_LINES =" in SIGNS
         and "STREET_FACE_HEIGHT_MODEL_UNITS /" in SIGNS,
-        "street text wrapping and scale must fit the panel's 40x14 model-unit face")
+        "street text wrapping and scale must fit the panel's 42x8.25 model-unit face")
 require("lineWidth = street ? STREET_TEXT_LINE_WIDTH : HIGHWAY_TEXT_LINE_WIDTH" in SIGNS
         and "display.setLineWidth(lineWidth)" in SIGNS,
         "each street-name display must use the panel-fitted width while preserving highway text sizing")

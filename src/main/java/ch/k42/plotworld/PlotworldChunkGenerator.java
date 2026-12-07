@@ -17,4 +17,9 @@ public final class PlotworldChunkGenerator extends ch.k42.metropolis.commands.Pl
     public PlotworldChunkGenerator(MetropolisPlugin plugin) {
         super(plugin);
     }
+
+    /** Preserve the legacy full-substrate mode for quarantined old PlotWorld names. */
+    public PlotworldChunkGenerator(MetropolisPlugin plugin, boolean directTopology) {
+        super(plugin, directTopology);
+    }
 }
