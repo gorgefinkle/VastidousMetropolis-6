@@ -90,7 +90,11 @@ public class MetropolisPlugin extends JavaPlugin {
       // behavior, so a stale PlotSquared world can never start generating a
       // city or consume a mask belonging to a different layout.
       if (ch.k42.metropolis.commands.CommandMetro.PLOTWORLD_NAME.equals(worldName)) {
-         return new ch.k42.metropolis.commands.PlotworldChunkGenerator(this);
+         // Compatibility hook: LOSTLootz's metropolisOnly gate identifies city worlds by
+         // the runtime generator class name. Keep PlotWorld's runtime type outside
+         // the metropolis namespace so its vehicle module cannot mistake this world
+         // for a generated city.
+         return new ch.k42.plotworld.PlotworldChunkGenerator(this);
       }
       if ("plotworld".equalsIgnoreCase(worldName)
               || "plotworld-r55".equalsIgnoreCase(worldName)) {
