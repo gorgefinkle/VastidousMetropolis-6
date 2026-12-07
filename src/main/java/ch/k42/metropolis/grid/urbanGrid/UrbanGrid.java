@@ -3651,6 +3651,29 @@ public class UrbanGrid extends Grid implements DistrictHost {
       return p instanceof RiverParcel ? ((RiverParcel) p).getCarrier() : null;
    }
 
+   /** A carrier in this tile's bounded-creek plan is owned by the creek crossing pass, not the main-river pass. */
+   private boolean isBoundedCreekCarrier(RiverProvider carrier) {
+      if (carrier == null) return false;
+      for (CreekBand band : this.creekBands) {
+         if (band.creek == carrier) return true;
+      }
+      return false;
+   }
+
+   private boolean isBoundedCreekWater(Parcel parcel) {
+      return parcel instanceof RiverParcel
+              && this.isBoundedCreekCarrier(((RiverParcel) parcel).getCarrier());
+   }
+
+   /** Cells already reserved by a creek ring or approach are not independent public-road landings. */
+   private Set<Long> creekOwnedRoadExclusions() {
+      Set<Long> excluded = new HashSet<Long>();
+      excluded.addAll(this.creekRoadCells);
+      excluded.addAll(this.creekApproachCells);
+      excluded.addAll(this.creekPerimeterCells);
+      return excluded;
+   }
+
    /** The creek carrier of whichever flank is a creek cell, or null if neither is (the deck then spans a main river). */
    private RiverProvider firstCarrier(Parcel a, Parcel b) {
       RiverProvider c = this.carrierOf(a);
@@ -4362,7 +4385,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
                // a bridge deck it has nothing to do with -- only cells
                // that are STILL open river at this point actually need a
                // bridge.
-               if (!(this.getParcel(x, z) instanceof RiverParcel)) {
+               Parcel corridorCell = this.getParcel(x, z);
+               if (!(corridorCell instanceof RiverParcel)
+                       || this.isBoundedCreekWater(corridorCell)) {
                   continue;
                }
                this.placeBridge(x, z, false, wasHighway, null, placed, replaced);
@@ -4400,7 +4425,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
                xEnd = this.zCorridorMaxX;
             }
             for (int x = xStart; x <= xEnd; x++) {
-               if (!(this.getParcel(x, z) instanceof RiverParcel)) {
+               Parcel corridorCell = this.getParcel(x, z);
+               if (!(corridorCell instanceof RiverParcel)
+                       || this.isBoundedCreekWater(corridorCell)) {
                   continue;
                }
                // deckAxisX=true: the street runs east-west across a river
@@ -4572,10 +4599,19 @@ public class UrbanGrid extends Grid implements DistrictHost {
             // simply hasn't been generated yet correctly reads as "no
             // river there" -- there's nothing to bridge over until that
             // tile actually exists.
-            boolean riverEW = this.peekParcel(worldX - 1, worldZ) instanceof RiverParcel
-                    && this.peekParcel(worldX + 1, worldZ) instanceof RiverParcel;
-            boolean riverNS = this.peekParcel(worldX, worldZ - 1) instanceof RiverParcel
-                    && this.peekParcel(worldX, worldZ + 1) instanceof RiverParcel;
+            Parcel westWater = this.peekParcel(worldX - 1, worldZ);
+            Parcel eastWater = this.peekParcel(worldX + 1, worldZ);
+            Parcel northWater = this.peekParcel(worldX, worldZ - 1);
+            Parcel southWater = this.peekParcel(worldX, worldZ + 1);
+            // Bounded-creek crossings have their own atomic planner below.
+            // Letting this generic fallback bridge the same carrier creates
+            // duplicate decks/road joins beside creek highways.
+            if (this.isBoundedCreekWater(westWater) || this.isBoundedCreekWater(eastWater)
+                    || this.isBoundedCreekWater(northWater) || this.isBoundedCreekWater(southWater)) {
+               continue;
+            }
+            boolean riverEW = westWater instanceof RiverParcel && eastWater instanceof RiverParcel;
+            boolean riverNS = northWater instanceof RiverParcel && southWater instanceof RiverParcel;
             if (!riverEW && !riverNS) {
                continue;
             }
@@ -4978,11 +5014,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
       Parcel parcel = this.peekParcel(x, z);
       if (!(parcel instanceof RoadParcel || parcel instanceof HighwayParcel)) return null;
       if (parcel instanceof RoadParcel && this.isDissolvedPlannedStreet(x, z)) return null;
-      if (this.creekRoadCells.contains(cellKey(x, z))
-              && !this.creekOriginJunctionRoad(band, x, z)) return null;
-      boolean connected = this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
-              || this.hasReciprocalPlannedRoadNeighbour(x, z)
-              || this.creekOriginJunctionRoad(band, x, z);
+      long anchorKey = cellKey(x, z);
+      boolean originJunction = this.creekOriginJunctionRoad(band, x, z);
+      if ((this.creekRoadCells.contains(anchorKey) || this.creekApproachCells.contains(anchorKey)
+              || this.creekPerimeterCells.contains(anchorKey)) && !originJunction) return null;
+      // A creek-owned ring/approach is not proof that a landing reaches a
+      // public road. Exclude all such cells while walking the ordinary road
+      // graph; only an independent street/highway network can retain the deck.
+      Set<Long> creekOwned = this.creekOwnedRoadExclusions();
+      boolean connected = this.roadLeadsSomewhere(x, z, creekOwned)
+              || this.hasReciprocalPlannedRoadNeighbour(x, z, creekOwned);
       if (!connected) return null;
       java.util.List<int[]> path = new java.util.ArrayList<int[]>(1);
       path.add(new int[]{x, z});
@@ -5323,6 +5364,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
       while (!queue.isEmpty()) {
          int[] c = queue.poll();
          Parcel p = this.peekParcel(c[0], c[1]);
+         if (p instanceof BridgeParcel bridge && this.isBoundedCreekCarrier(bridge.getCarrier())) {
+            continue;
+         }
          if (p instanceof HighwayParcel) {
             return true;
          }
@@ -5340,6 +5384,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             Parcel q = this.peekParcel(nx, nz);
             if (q instanceof RoadParcel && this.isDissolvedPlannedStreet(nx,nz)) continue;
             if (!inTile) {
+               if (q instanceof BridgeParcel bridge && this.isBoundedCreekCarrier(bridge.getCarrier())) continue;
                if (q == null || q instanceof RoadParcel || q instanceof HighwayParcel || q instanceof BridgeParcel) {
                   return true;
                }
