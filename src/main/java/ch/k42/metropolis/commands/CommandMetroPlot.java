@@ -750,8 +750,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             player.sendMessage("Enter a signed whole-number chunk change from -32 to 32 (not zero).");
             return;
         }
-        if (chunks == 0 || chunks < -32 || chunks > 32) {
-            player.sendMessage("Use a positive or negative whole number from 1 to 32 chunks.");
+        if (chunks == 0 || chunks == Integer.MIN_VALUE || Math.abs((long) chunks) > 250_000L) {
+            player.sendMessage("Enter a non-zero signed whole-number chunk change within the finite PlotSquared grid limit.");
             return;
         }
         boolean shrinking = chunks < 0;
