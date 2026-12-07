@@ -49,6 +49,9 @@ require("separatorCells.add(neighbour)" in LAYOUT
         "every grass plot and schematic footprint must have an eight-cell plotfloor collar")
 require("occupied != totalGridCells" in LAYOUT,
         "every finite cell must be classified as schematic, claimable grass, or concrete plotfloor")
+require("new RectItem(entry.getKey(), familyWidth, familyDepth, family)" in LAYOUT
+        and "new RectItem(cluster.key, cluster.width, cluster.depth, cluster)" in LAYOUT,
+        "packing tiers must carry the source's single gutter forward without adding second or third concrete chunks")
 require('FILE_NAME = "plotworld-topology-v5.bin"' in MASK
         and "FORMAT_VERSION = 5" in MASK,
         "the changed complete topology must have a new persisted mask version")
