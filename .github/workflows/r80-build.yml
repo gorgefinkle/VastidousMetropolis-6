@@ -1,4 +1,4 @@
-name: R80 zero-road bounded PlotWorld and pillar-first signage
+name: R80 zero-road PlotWorld and sign-post-only municipal signage
 
 on:
   push:
@@ -44,29 +44,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r79-qa
-          javac --release 25 -cp target/classes -d target/r79-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-          javac --release 25 -cp target/classes -d target/r79-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R60/PlotworldContextPriorityProbe.java
-          java -cp target/classes:target/r79-qa PlotworldContextPriorityProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R68/CutoutMarkerLayoutProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R69/CutoutBorderMarkerProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R71/PlotWorldEditRulesProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R74/PlotworldStoneDepthProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R74/SpawnerMarkerPolicyProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R76/OceanBlockEntityCleanupProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
-          javac --release 25 -cp target/classes -d target/r79-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
-          java -cp target/classes:target/r79-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+          mkdir -p target/r80-qa
+          javac --release 25 -cp target/classes -d target/r80-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r80-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r80-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r80-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r80-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
 
       - name: Verify the versioned JAR and unbundled runtime dependencies
         shell: bash
