@@ -11,6 +11,7 @@ import com.plotsquared.core.database.DBFunc;
 import com.plotsquared.core.plot.Plot;
 import com.plotsquared.core.plot.PlotArea;
 import com.plotsquared.core.plot.PlotId;
+import com.plotsquared.core.plot.flag.implementations.ServerPlotFlag;
 import com.plotsquared.core.location.Direction;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -889,33 +890,382 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
+    private static void preflightExpansion(Player player, World world, PlotArea area,
+                                           int minX, int maxX, int minZ, int maxZ,
+                                           String direction, int cells) throws IOException {
+        int newMinX = minX, newMaxX = maxX, newMinZ = minZ, newMaxZ = maxZ;
+        switch (direction) {
+            case "east" -> newMaxX = Math.addExact(maxX, cells);
+            case "west" -> newMinX = Math.subtractExact(minX, cells);
+            case "north" -> newMinZ = Math.subtractExact(minZ, cells);
+            case "south" -> newMaxZ = Math.addExact(maxZ, cells);
+            default -> throw new IOException("Choose north, south, east, or west.");
+        }
+        if (newMinX < area.getMin().getX() || newMaxX > area.getMax().getX()
+                || newMinZ < area.getMin().getY() || newMaxZ > area.getMax().getY()) {
+            throw new IOException("That resize would leave the finite PlotSquared area.");
+        }
+
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        for (int step = 1; step <= cells; step++) {
+            int x = switch (direction) {
+                case "east" -> maxX + step;
+                case "west" -> minX - step;
+                default -> Integer.MIN_VALUE;
+            };
+            int z = switch (direction) {
+                case "south" -> maxZ + step;
+                case "north" -> minZ - step;
+                default -> Integer.MIN_VALUE;
+            };
+            if ("east".equals(direction) || "west".equals(direction)) {
+                for (int row = minZ; row <= maxZ; row++) {
+                    validateExpandableCell(player, world, area, x, row, floorY);
+                }
+            } else {
+                for (int column = minX; column <= maxX; column++) {
+                    validateExpandableCell(player, world, area, column, z, floorY);
+                }
+            }
+        }
+
+        // The entire new eight-neighbour perimeter is checked before any
+        // ownership or merge metadata is changed. The concrete cells may be
+        // consumed by the expanded claim; the next perimeter is reserved
+        // after the merge succeeds.
+        for (int z = newMinZ - 1; z <= newMaxZ + 1; z++) {
+            for (int x = newMinX - 1; x <= newMaxX + 1; x++) {
+                if (x >= newMinX && x <= newMaxX && z >= newMinZ && z <= newMaxZ) continue;
+                validateReservablePlotfloor(player, world, area, x, z, floorY);
+            }
+        }
+    }
+
+    private static void validateExpandableCell(Player player, World world, PlotArea area,
+                                                int plotX, int plotZ, int floorY) throws IOException {
+        Plot cell = area.getPlotAbs(PlotId.of(plotX, plotZ));
+        if (cell == null) throw new IOException("PlotSquared could not resolve adjacent cell " + plotX + ";" + plotZ + ".");
+        Material surface = plotCellSurface(world, plotX, plotZ, floorY);
+        UUID owner = cell.getOwner();
+        if (DBFunc.SERVER.equals(owner)) {
+            if (surface != Material.GRAY_CONCRETE
+                    || !cell.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                throw new IOException("That direction touches a server-owned schematic plot, not an expendable plotfloor chunk.");
+            }
+        } else if (owner != null && !player.getUniqueId().equals(owner)) {
+            throw new IOException("That direction touches another player's claim.");
+        }
+        if (surface != Material.GRAY_CONCRETE && surface != Material.GRASS_BLOCK) {
+            throw new IOException("That direction is not an empty plot or concrete plotfloor buffer (found "
+                    + surface + " at " + plotX + ";" + plotZ + ").");
+        }
+        if (surface == Material.GRASS_BLOCK) {
+            CuboidRegion region = onlyPlotRegion(cell);
+            if (hasPlacedBlocksAboveFloor(world,
+                    BlockVector3.at(region.getMinimumPoint().x(), floorY + 1, region.getMinimumPoint().z()),
+                    BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2,
+                            region.getMaximumPoint().z()))) {
+                throw new IOException("The adjacent grass plot already contains blocks and cannot be absorbed.");
+            }
+        }
+    }
+
+    private static void validateReservablePlotfloor(Player player, World world, PlotArea area,
+                                                     int plotX, int plotZ, int floorY) throws IOException {
+        if (plotX < area.getMin().getX() || plotX > area.getMax().getX()
+                || plotZ < area.getMin().getY() || plotZ > area.getMax().getY()) {
+            throw new IOException("The expanded plot would not have a complete plotfloor border inside the finite map.");
+        }
+        Plot cell = area.getPlotAbs(PlotId.of(plotX, plotZ));
+        if (cell == null) throw new IOException("PlotSquared could not resolve perimeter cell " + plotX + ";" + plotZ + ".");
+        UUID owner = cell.getOwner();
+        Material surface = plotCellSurface(world, plotX, plotZ, floorY);
+        if (DBFunc.SERVER.equals(owner)) {
+            if (surface != Material.GRAY_CONCRETE
+                    || !cell.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                throw new IOException("A schematic-owned cell blocks the required plotfloor border at "
+                        + plotX + ";" + plotZ + ".");
+            }
+            return;
+        }
+        if (owner != null) {
+            throw new IOException("The required plotfloor border would overlap a player-owned plot at "
+                    + plotX + ";" + plotZ + ".");
+        }
+        if (surface != Material.GRAY_CONCRETE && surface != Material.GRASS_BLOCK) {
+            throw new IOException("The required plotfloor border is not empty at "
+                    + plotX + ";" + plotZ + " (found " + surface + ").");
+        }
+        if (surface == Material.GRASS_BLOCK) {
+            CuboidRegion region = onlyPlotRegion(cell);
+            if (hasPlacedBlocksAboveFloor(world,
+                    BlockVector3.at(region.getMinimumPoint().x(), floorY + 1, region.getMinimumPoint().z()),
+                    BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2,
+                            region.getMaximumPoint().z()))) {
+                throw new IOException("A future plot contains player blocks and cannot become the new plotfloor border.");
+            }
+        }
+    }
+
+    private static CuboidRegion onlyPlotRegion(Plot plot) throws IOException {
+        Set<CuboidRegion> regions = plot.getRegions();
+        if (regions.size() != 1) {
+            throw new IOException("PlotSquared cell " + plot.getId() + " is not one rectangular 16x16 cell.");
+        }
+        CuboidRegion region = regions.iterator().next();
+        if (region.getWidth() != 16 || region.getLength() != 16) {
+            throw new IOException("PlotSquared cell " + plot.getId() + " is not exactly one 16x16 chunk.");
+        }
+        return region;
+    }
+
+    private static Material plotCellSurface(World world, int plotX, int plotZ, int floorY) {
+        return world.getBlockAt((plotX - 1) * 16 + 8, floorY, (plotZ - 1) * 16 + 8).getType();
+    }
+
+    private static void shrinkClaimToPlotfloor(Player player, World world, PlotArea area,
+                                                int minX, int maxX, int minZ, int maxZ,
+                                                String direction, int cells) throws IOException {
+        List<Plot> removed = new ArrayList<>();
+        if ("east".equals(direction) || "west".equals(direction)) {
+            int first = "east".equals(direction) ? maxX - cells + 1 : minX;
+            int last = "east".equals(direction) ? maxX : minX + cells - 1;
+            for (int x = first; x <= last; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    Plot plot = area.getPlotAbs(PlotId.of(x, z));
+                    validateShrinkCell(player, world, plot, x, z);
+                    removed.add(plot);
+                }
+            }
+        } else {
+            int first = "south".equals(direction) ? maxZ - cells + 1 : minZ;
+            int last = "south".equals(direction) ? maxZ : minZ + cells - 1;
+            for (int z = first; z <= last; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    Plot plot = area.getPlotAbs(PlotId.of(x, z));
+                    validateShrinkCell(player, world, plot, x, z);
+                    removed.add(plot);
+                }
+            }
+        }
+
+        // Disconnect all four sides of the cells being released. This breaks
+        // both the retained/released boundary and internal edges of the strip
+        // before any P2 unclaim changes its cached base plot.
+        for (Plot plot : removed) {
+            for (Direction directionValue : Direction.values()) {
+                Plot neighbour = plot.getRelative(directionValue);
+                if (neighbour == null) continue;
+                if (plot.isMerged(directionValue)) plot.setMerged(directionValue, false);
+                if (neighbour.isMerged(directionValue.opposite())) {
+                    neighbour.setMerged(directionValue.opposite(), false);
+                }
+            }
+        }
+
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        for (Plot old : removed) {
+            PlotId id = old.getId();
+            if (old.hasOwner() && !old.unclaim()) {
+                throw new IOException("PlotSquared refused to release cell " + id + ".");
+            }
+            Plot fresh = area.getPlotAbs(id);
+            if (fresh == null) throw new IOException("PlotSquared did not recreate released cell " + id + ".");
+            if (fresh.hasOwner()) {
+                throw new IOException("Released cell " + id + " still has an owner after unclaim.");
+            }
+            fresh.setOwner(DBFunc.SERVER);
+            if (!fresh.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                throw new IOException("Could not reserve released cell " + id + " as concrete plotfloor.");
+            }
+            paintPlotfloorCell(world, id.getX() - 1, id.getY() - 1,
+                    floorY, minX, maxX, minZ, maxZ);
+        }
+    }
+
+    private static void validateShrinkCell(Player player, World world, Plot plot,
+                                           int plotX, int plotZ) throws IOException {
+        if (plot == null) throw new IOException("PlotSquared could not resolve cell " + plotX + ";" + plotZ + ".");
+        UUID owner = plot.getOwner();
+        if (!player.isOp() && !player.getUniqueId().equals(owner)) {
+            throw new IOException("Only your own claim can be shrunk; the released edge contains a cell you do not own.");
+        }
+        if (DBFunc.SERVER.equals(owner)) {
+            throw new IOException("A server-owned schematic or plotfloor cell cannot be removed from this claim.");
+        }
+        Material surface = plotCellSurface(world, plotX, plotZ,
+                Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2));
+        if (surface != Material.GRASS_BLOCK) {
+            throw new IOException("Only empty grass plot cells can be released (found " + surface + ").");
+        }
+        CuboidRegion region = onlyPlotRegion(plot);
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        if (hasPlacedBlocksAboveFloor(world,
+                BlockVector3.at(region.getMinimumPoint().x(), floorY + 1, region.getMinimumPoint().z()),
+                BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2,
+                        region.getMaximumPoint().z()))) {
+            throw new IOException("The edge cell contains placed blocks and cannot be released.");
+        }
+    }
+
+    private static void reserveNewClaimBuffer(Player player, World world, PlotArea area,
+                                               int minX, int maxX, int minZ, int maxZ,
+                                               String direction) throws IOException {
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        for (int z = minZ - 1; z <= maxZ + 1; z++) {
+            for (int x = minX - 1; x <= maxX + 1; x++) {
+                if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) continue;
+                if (x < area.getMin().getX() || x > area.getMax().getX()
+                        || z < area.getMin().getY() || z > area.getMax().getY()) {
+                    throw new IOException("The resized claim cannot have a full plotfloor border beyond the finite map.");
+                }
+                reserveConcretePlotCell(player, world, area, x, z, floorY, minX, maxX, minZ, maxZ);
+            }
+        }
+    }
+
+    private static void reserveConcretePlotCell(Player player, World world, PlotArea area,
+                                                 int plotX, int plotZ, int floorY,
+                                                 int minX, int maxX, int minZ, int maxZ) throws IOException {
+        Plot cell = area.getPlotAbs(PlotId.of(plotX, plotZ));
+        if (cell == null) throw new IOException("PlotSquared could not resolve perimeter cell " + plotX + ";" + plotZ + ".");
+        UUID owner = cell.getOwner();
+        Material surface = plotCellSurface(world, plotX, plotZ, floorY);
+        if (owner != null && !DBFunc.SERVER.equals(owner)) {
+            throw new IOException("The resized plotfloor perimeter would overwrite a player-owned plot at "
+                    + plotX + ";" + plotZ + ".");
+        }
+        if (DBFunc.SERVER.equals(owner) && surface != Material.GRAY_CONCRETE) {
+            throw new IOException("A server-owned schematic blocks the required plotfloor perimeter at "
+                    + plotX + ";" + plotZ + ".");
+        }
+        if (surface != Material.GRAY_CONCRETE && surface != Material.GRASS_BLOCK) {
+            throw new IOException("Cannot convert a non-empty cell into plotfloor at " + plotX + ";" + plotZ + ".");
+        }
+        if (surface == Material.GRASS_BLOCK) {
+            CuboidRegion region = onlyPlotRegion(cell);
+            if (hasPlacedBlocksAboveFloor(world,
+                    BlockVector3.at(region.getMinimumPoint().x(), floorY + 1, region.getMinimumPoint().z()),
+                    BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2,
+                            region.getMaximumPoint().z()))) {
+                throw new IOException("A player has built in the cell needed for the new plotfloor perimeter.");
+            }
+        }
+        if (!DBFunc.SERVER.equals(owner)) cell.setOwner(DBFunc.SERVER);
+        if (!cell.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+            throw new IOException("Could not reserve plotfloor perimeter cell " + plotX + ";" + plotZ + ".");
+        }
+        paintPlotfloorCell(world, plotX - 1, plotZ - 1, floorY, minX, maxX, minZ, maxZ);
+    }
+
+    private static void paintPlotfloorCell(World world, int cellX, int cellZ, int floorY,
+                                           int minPlotX, int maxPlotX, int minPlotZ, int maxPlotZ) {
+        int minX = cellX * 16;
+        int minZ = cellZ * 16;
+        int stoneDepth = PlotworldStoneDepth.effectiveStoneDepth(floorY, world.getMinHeight());
+        for (int x = minX; x < minX + 16; x++) {
+            for (int z = minZ; z < minZ + 16; z++) {
+                for (int y = floorY - 3 - stoneDepth; y < floorY; y++) {
+                    world.getBlockAt(x, y, z).setType(Material.AIR, false);
+                }
+                world.getBlockAt(x, floorY, z).setType(Material.GRAY_CONCRETE, false);
+                world.getBlockAt(x, floorY + 1, z).setType(Material.AIR, false);
+            }
+        }
+        // The raised resin slab is placed on the concrete side of every
+        // cardinal edge that meets the resized grass claim.
+        if (cellX + 1 == minPlotX) {
+            for (int z = minZ; z < minZ + 16; z++) {
+                world.getBlockAt(minX + 15, floorY + 1, z).setType(Material.RESIN_BRICK_SLAB, false);
+            }
+        }
+        if (cellX - 1 == maxPlotX) {
+            for (int z = minZ; z < minZ + 16; z++) {
+                world.getBlockAt(minX, floorY + 1, z).setType(Material.RESIN_BRICK_SLAB, false);
+            }
+        }
+        if (cellZ + 1 == minPlotZ) {
+            for (int x = minX; x < minX + 16; x++) {
+                world.getBlockAt(x, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
+            }
+        }
+        if (cellZ - 1 == maxPlotZ) {
+            for (int x = minX; x < minX + 16; x++) {
+                world.getBlockAt(x, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
+            }
+        }
+        // Diagonal corner caps connect the two raised slab lines at each
+        // concrete buffer corner, rather than leaving a visual square gap.
+        if (cellX + 1 == minPlotX && cellZ + 1 == minPlotZ) {
+            world.getBlockAt(minX + 15, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
+        }
+        if (cellX - 1 == maxPlotX && cellZ + 1 == minPlotZ) {
+            world.getBlockAt(minX, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
+        }
+        if (cellX + 1 == minPlotX && cellZ - 1 == maxPlotZ) {
+            world.getBlockAt(minX + 15, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
+        }
+        if (cellX - 1 == maxPlotX && cellZ - 1 == maxPlotZ) {
+            world.getBlockAt(minX, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
+        }
+    }
+
     private static void mergeAddedCell(Player player, World world, Plot inner, Plot added) throws IOException {
         if (inner == null || added == null) {
             throw new IOException("PlotSquared could not resolve an adjacent base plot cell.");
         }
         UUID owner = added.getOwner();
-        if (DBFunc.SERVER.equals(owner)) {
-            throw new IOException("That direction touches a Metropolis schematic plot and cannot be merged into your claim.");
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        Material surface = plotCellSurface(world, added.getId().getX(), added.getId().getY(), floorY);
+        boolean protectedPlotfloor = DBFunc.SERVER.equals(owner)
+                && surface == Material.GRAY_CONCRETE
+                && added.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE);
+        if (DBFunc.SERVER.equals(owner) && !protectedPlotfloor) {
+            throw new IOException("That direction touches a server-owned schematic plot, not an expendable plotfloor chunk.");
         }
-        if (owner != null && !owner.equals(player.getUniqueId())) {
+        if (owner != null && !DBFunc.SERVER.equals(owner) && !owner.equals(player.getUniqueId())) {
             throw new IOException("That direction touches another player's claim.");
         }
 
-        Set<CuboidRegion> addedRegions = added.getRegions();
-        if (addedRegions.size() != 1) throw new IOException("The adjacent PlotSquared cell is not a single rectangular plot.");
-        CuboidRegion region = addedRegions.iterator().next();
-        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        CuboidRegion region = onlyPlotRegion(added);
         if (hasPlacedBlocksAboveFloor(world,
                 BlockVector3.at(region.getMinimumPoint().x(), floorY + 1, region.getMinimumPoint().z()),
-                BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2, region.getMaximumPoint().z()))) {
+                BlockVector3.at(region.getMaximumPoint().x(), world.getMaxHeight() - 2,
+                        region.getMaximumPoint().z()))) {
             throw new IOException("The adjacent plot cell already contains blocks; it cannot be absorbed.");
         }
 
+        if (protectedPlotfloor) {
+            // The server-owned cell is a reversible plotfloor buffer, not a
+            // native PlotSquared road or schematic. Remove its server role so
+            // the same exact 16x16 P2 cell can join the player's claim.
+            added.removeFlag(ServerPlotFlag.class);
+            added.setOwnerAbs(null);
+            added.setOwner(player.getUniqueId());
+            fillGrassPlotCell(world, added.getId().getX() - 1, added.getId().getY() - 1, floorY);
+        } else if (!added.hasOwner()) {
+            added.setOwner(player.getUniqueId());
+        }
         if (!inner.hasOwner()) inner.setOwner(player.getUniqueId());
-        if (!added.hasOwner()) added.setOwner(player.getUniqueId());
-        // R74 has no native road strip between adjacent one-chunk cells.
-        // Merge the P2 claim metadata without asking HybridGen to remove a road.
         PlotSquaredPlotworld.mergeAdjacentPlots(inner, added, false);
+    }
+
+    private static void fillGrassPlotCell(World world, int cellX, int cellZ, int floorY) {
+        int minX = cellX * 16;
+        int minZ = cellZ * 16;
+        int stoneDepth = PlotworldStoneDepth.effectiveStoneDepth(floorY, world.getMinHeight());
+        for (int x = minX; x < minX + 16; x++) {
+            for (int z = minZ; z < minZ + 16; z++) {
+                for (int y = floorY - 3 - stoneDepth; y < floorY - 3; y++) {
+                    world.getBlockAt(x, y, z).setType(Material.STONE, false);
+                }
+                for (int y = floorY - 3; y < floorY; y++) {
+                    world.getBlockAt(x, y, z).setType(Material.DIRT, false);
+                }
+                world.getBlockAt(x, floorY, z).setType(Material.GRASS_BLOCK, false);
+                world.getBlockAt(x, floorY + 1, z).setType(Material.AIR, false);
+            }
+        }
     }
 
     private static boolean hasPlacedBlocksAboveFloor(World world, BlockVector3 min, BlockVector3 max) {
