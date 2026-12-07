@@ -116,7 +116,7 @@ public final class MunicipalSignPlacer implements Listener {
         this.autoPostPartKey = new NamespacedKey(plugin, "municipal_auto_sign_post_part");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         refreshCraftEngineDefinitions(false);
-        plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine directional blocks; axis X/Z only; schematic flags are temporary.");
+        plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine directional blocks; sign posts are placed from the generated road-topology plan.");
     }
 
     public boolean isReady() {
