@@ -70,11 +70,11 @@ public final class SchematicPlotLayout {
 
         List<RectItem> clusterRectangles = new ArrayList<>(clusters.size());
         for (Cluster cluster : clusters) {
-            // The cluster bounds already include the east/south gutter carried
-            // by their final variant-family rectangles. Packing these bounds as
-            // atomic rectangles keeps contexts adjacent without creating bands.
-            clusterRectangles.add(new RectItem(cluster.key,
-                    Math.addExact(cluster.width, 1), Math.addExact(cluster.depth, 1), cluster));
+            // Each cluster's bounds already include the one-cell east/south
+            // gutters carried from its source schematic rectangles. Do not add
+            // another border here: that would create a two-cell gap between
+            // context clusters instead of the required single concrete chunk.
+            clusterRectangles.add(new RectItem(cluster.key, cluster.width, cluster.depth, cluster));
         }
         clusterRectangles.sort(Comparator.comparingLong(RectItem::area).reversed()
                 .thenComparing(Comparator.comparingInt(RectItem::longestSide).reversed())
@@ -300,9 +300,11 @@ public final class SchematicPlotLayout {
                 familyDepth = Math.max(familyDepth,
                         Math.addExact(placement.z, placement.item.depth));
             }
+            // familyWidth/familyDepth already include each source rectangle's
+            // one-chunk east/south gutter. Carry that padding with the family;
+            // adding another cell here would double the inter-family gap.
             Family family = new Family(entry.getKey(), familyWidth, familyDepth, assets);
-            familyItems.add(new RectItem(entry.getKey(), Math.addExact(familyWidth, 1),
-                    Math.addExact(familyDepth, 1), family));
+            familyItems.add(new RectItem(entry.getKey(), familyWidth, familyDepth, family));
         }
 
         // Next pack the variant-family rectangles into one compact 2D context
