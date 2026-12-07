@@ -1,0 +1,50 @@
+name: Morphomos isolated creek-road reclaim
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build complete plugin
+        run: mvn --batch-mode --no-transfer-progress clean package
+
+      - name: Run isolated-road ownership regression probe
+        run: |
+          mkdir -p qa-classes
+          javac --release 25 -cp target/classes -d qa-classes \
+            QA/R14_20/CreekIsolatedRoadReclaimProbe.java
+          java -cp target/classes:qa-classes \
+            ch.k42.metropolis.grid.urbanGrid.CreekIsolatedRoadReclaimProbe
+
+      - name: Assemble test delivery
+        run: |
+          mkdir -p delivery
+          cp target/Metropolis_R14_5_RoadCornerOrder_DEV.jar delivery/
+          zip -qr delivery/Metropolis_R14_20_FullSource.zip \
+            pom.xml src QA README_*.md compile_summary.txt .gitattributes .gitignore
+          (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
+
+      - name: Upload JAR and source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R14_20_Isolated_Creek_Road_Reclaim
+          path: delivery/*
+          if-no-files-found: error
+          retention-days: 14
