@@ -4,7 +4,6 @@ import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
-import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,7 +15,6 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
@@ -33,10 +31,6 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
-import org.bukkit.block.Sign;
-import org.bukkit.block.sign.Side;
-import org.bukkit.block.sign.SignSide;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
@@ -46,7 +40,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -69,8 +62,6 @@ import org.joml.Vector3f;
  * both faces of the board.
  */
 public final class MunicipalSignPlacer implements Listener {
-    private static final String ROAD_MARKER = "METRO_SIGN_ROAD_V1";
-    private static final String HIGHWAY_MARKER = "METRO_SIGN_HIGHWAY_V1";
     private static final String ITEM_OWNER_VALUE = "metropolis-craftengine-municipal-sign-item-v1";
     private static final String LABEL_OWNER_VALUE = "metropolis-craftengine-municipal-sign-label-v1";
     private static final String AUTO_POST_OWNER_VALUE = "metropolis-auto-municipal-sign-post-v1";
@@ -184,110 +175,88 @@ public final class MunicipalSignPlacer implements Listener {
 
     /** Called after road schematic placement and post-population. */
     public int populate(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || !this.plugin.isEnabled()) return 0;
+        if (chunk == null || grid == null || !this.plugin.isEnabled()
+                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) return 0;
         if (!this.ready) {
-            queueChunk(chunk);
+            queueChunk(chunk, grid);
             return 0;
         }
-        int changed = replaceMarkedSignBlocks(chunk);
-        if (grid != null && this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) {
-            changed += placeAutomaticIntersectionSigns(chunk, grid);
-        }
-        return changed;
+        return placePlannedIntersectionSignPosts(chunk, grid);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMetropolisChunkLoad(ChunkLoadEvent event) {
-        if (this.plugin.generatorForWorld(event.getWorld()) == null) return;
-        if (!this.ready) {
-            queueChunk(event.getChunk());
-            return;
-        }
-        scheduleChunkScan(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ());
-    }
-
-    private void queueChunk(Chunk chunk) {
+    private void queueChunk(Chunk chunk, UrbanGrid grid) {
         String key = chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
-        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ()));
+        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ(), grid));
     }
 
     private void processPendingChunks() {
         if (!this.ready || this.pendingChunks.isEmpty()) return;
         List<PendingChunk> pending = new ArrayList<>(this.pendingChunks.values());
         this.pendingChunks.clear();
-        for (PendingChunk chunk : pending) {
-            if (chunk.world().isChunkLoaded(chunk.chunkX(), chunk.chunkZ())) {
-                scheduleChunkScan(chunk.world(), chunk.chunkX(), chunk.chunkZ());
-            }
+        for (PendingChunk request : pending) {
+            if (!request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) continue;
+            Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
+                if (!this.plugin.isEnabled() || !this.ready
+                        || !request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) return;
+                placePlannedIntersectionSignPosts(
+                        request.world().getChunkAt(request.chunkX(), request.chunkZ()), request.grid());
+            }, 1L);
         }
     }
 
-    private void scheduleChunkScan(World world, int chunkX, int chunkZ) {
-        Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
-            if (!this.plugin.isEnabled() || !this.ready || !world.isChunkLoaded(chunkX, chunkZ)) return;
-            Chunk chunk = world.getChunkAt(chunkX, chunkZ);
-            replaceMarkedSignBlocks(chunk);
-            purgeOrphanLabels(chunk);
-            MetropolisGenerator generator = this.plugin.generatorForWorld(world);
-            if (generator != null && generator.getGridProvider() != null) {
-                try {
-                    Object grid = generator.getGridProvider().getGrid(chunkX, chunkZ);
-                    if (grid instanceof UrbanGrid urban) placeAutomaticIntersectionSigns(chunk, urban);
-                } catch (RuntimeException failure) {
-                    this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not restore planned signs in chunk "
-                            + chunkX + "," + chunkZ + ": " + failure.getMessage());
-                }
-            }
-        }, 1L);
-    }
+    /**
+     * Builds sign posts only at positions derived from the road-shape plan.
+     * This does not inspect road blocks, search for wall/fence pillars, convert
+     * marker signs, or scan a chunk for placement candidates. Each sign is a
+     * post assembly with its own one- or two-block-tall route boards.
+     */
+    private int placePlannedIntersectionSignPosts(Chunk chunk, UrbanGrid grid) {
+        if (chunk == null || grid == null || !this.ready
+                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
+        var shapes = grid.roadShapes();
+        if (shapes == null) return 0;
+        int chunkX = chunk.getX();
+        int chunkZ = chunk.getZ();
+        RoadType piece = shapes.roadTypeAt(chunkX, chunkZ);
+        if (piece == null) return 0;
+        boolean highway = piece.name().startsWith("HIGHWAY_");
+        boolean street = piece.name().startsWith("STREET_");
+        if (!highway && !street) return 0;
 
-    private int replaceMarkedSignBlocks(Chunk chunk) {
-        if (chunk == null || !this.plugin.isEnabled() || !this.ready) return 0;
-        int converted = 0;
-        World world = chunk.getWorld();
-        for (int localX = 0; localX < 16; localX++) {
-            for (int localZ = 0; localZ < 16; localZ++) {
-                for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++) {
-                    Block markerBlock = chunk.getBlock(localX, y, localZ);
-                    if (!isWallSign(markerBlock.getType()) || !(markerBlock.getState() instanceof Sign marker)) continue;
+        List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece, highway);
+        if (plans.isEmpty()) return 0;
+        SignKind kind = highway ? SignKind.HIGHWAY : SignKind.ROAD;
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        int placed = 0;
 
-                    SignKind kind = markerKind(marker);
-                    if (kind == null) continue;
-
-                    MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromFacing(signFacing(markerBlock.getBlockData()));
-                    String front = readSide(marker.getSide(Side.FRONT), true);
-                    String back = readSide(marker.getSide(Side.BACK), false);
-                    if (front.isBlank()) front = kind.defaultText;
-                    if (back.isBlank()) back = front;
-
-                    if (replaceMarker(markerBlock, kind, axis, front, back)) converted++;
-                }
-            }
+        for (SignPlan plan : plans) {
+            int localX = CORNER_X[plan.corner()];
+            int localZ = CORNER_Z[plan.corner()];
+            int worldX = (chunkX << 4) + localX;
+            int worldZ = (chunkZ << 4) + localZ;
+            String assembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ,
+                    plan.corner(), localX, localZ, -1);
+            placed += ensureGeneratedPost(chunk, worldX, baseY, worldZ,
+                    assembly, kind, plan.labels());
         }
-        if (converted > 0) {
-            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] converted " + converted
-                    + " CraftEngine ROAD/HIGHWAY sign block(s) in chunk "
-                    + chunk.getX() + "," + chunk.getZ());
-        }
-        return converted;
-    }
 
-    private boolean replaceMarker(Block markerBlock, SignKind kind, MunicipalSignAxis.Axis axis,
-                                  String front, String back) {
-        return placeCraftEngineSign(markerBlock.getLocation(), kind, axis, front, back,
-                assemblyId(markerBlock), true);
+        if (placed > 0) {
+            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] placed " + placed
+                    + " planned " + (highway ? "HIGHWAY" : "ROAD")
+                    + " sign board(s) on generated sign posts in chunk " + chunkX + "," + chunkZ + ".");
+        }
+        return placed;
     }
 
     private boolean placeCraftEngineSign(Location location, SignKind kind, MunicipalSignAxis.Axis axis,
-                                         String front, String back, String assembly, boolean allowOccupiedMarker) {
-        Block markerBlock = location.getBlock();
-        if (isMunicipalSignBlock(markerBlock)) return false;
-        if (!allowOccupiedMarker && !markerBlock.isPassable()) return false;
+                                         String front, String back, String assembly) {
+        Block signBlock = location.getBlock();
+        if (isMunicipalSignBlock(signBlock) || !signBlock.isPassable()) return false;
         List<TextDisplay> labels = spawnLabelDisplays(location, kind, axis, front, back, assembly);
         if (labels.size() != 2) {
             for (TextDisplay label : labels) label.remove();
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] could not create text labels; position retained at "
-                    + locationString(markerBlock));
+                    + locationString(signBlock));
             return false;
         }
 
@@ -304,82 +273,15 @@ public final class MunicipalSignPlacer implements Listener {
         } catch (RuntimeException failure) {
             placed = false;
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] CraftEngine placement threw at "
-                    + locationString(markerBlock) + ": " + failure.getMessage());
+                    + locationString(signBlock) + ": " + failure.getMessage());
         }
         if (!placed) {
             for (TextDisplay label : labels) label.remove();
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] CraftEngine refused sign placement; position retained at "
-                    + locationString(markerBlock));
+                    + locationString(signBlock));
             return false;
         }
         return true;
-    }
-
-    private int placeAutomaticIntersectionSigns(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.ready
-                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
-        var shapes = grid.roadShapes();
-        if (shapes == null) return 0;
-        int chunkX = chunk.getX(), chunkZ = chunk.getZ();
-        RoadType piece = shapes.roadTypeAt(chunkX, chunkZ);
-        if (piece == null) return 0;
-        boolean highway = piece.name().startsWith("HIGHWAY_");
-        boolean street = piece.name().startsWith("STREET_");
-        if (!highway && !street) return 0;
-
-        List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece, highway);
-        if (plans.isEmpty()) return 0;
-        List<PillarCandidate> pillars = findPillarCandidates(chunk);
-        boolean[] usedPillars = new boolean[pillars.size()];
-        SignKind kind = highway ? SignKind.HIGHWAY : SignKind.ROAD;
-        int placed = 0;
-
-        for (SignPlan plan : plans) {
-            int localX = CORNER_X[plan.corner()];
-            int localZ = CORNER_Z[plan.corner()];
-            int worldX = (chunkX << 4) + localX;
-            int worldZ = (chunkZ << 4) + localZ;
-            PillarCandidate candidate = nearestUnusedPillar(pillars, usedPillars, localX, localZ);
-            if (candidate != null) {
-                usedPillars[candidate.index()] = true;
-                int onPillar = 0;
-                for (int index = 0; index < plan.labels().size(); index++) {
-                    RouteLabel label = plan.labels().get(index);
-                    int signY = candidate.topY() + 1 + index * 2;
-                    Block target = chunk.getWorld().getBlockAt((chunkX << 4) + candidate.localX(),
-                            signY, (chunkZ << 4) + candidate.localZ());
-                    if (isMunicipalSignBlock(target)) {
-                        onPillar++;
-                        continue;
-                    }
-                    if (!target.isPassable() || !target.getRelative(BlockFace.UP).isPassable()) break;
-                    String assembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ,
-                            plan.corner(), candidate.localX(), candidate.localZ(), index);
-                    MunicipalSignAxis.Axis axis = label.axisX() ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
-                    if (placeCraftEngineSign(target.getLocation(), kind, axis, label.name(), label.name(),
-                            assembly, false)) onPillar++;
-                }
-                if (onPillar > 0) {
-                    placed += onPillar;
-                    continue;
-                }
-            }
-
-            int surfaceY = findRoadSurface(chunk, localX, localZ);
-            if (surfaceY == Integer.MIN_VALUE) continue;
-            int baseY = surfaceY + 1;
-            String assembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ, plan.corner(),
-                    localX, localZ, -1);
-            placed += ensureGeneratedPost(chunk, worldX, baseY, worldZ, assembly, kind, plan.labels());
-        }
-
-        if (placed > 0) {
-            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] placed " + placed
-                    + " automatic " + (highway ? "HIGHWAY" : "ROAD")
-                    + " sign board(s) in intersection chunk " + chunkX + "," + chunkZ
-                    + " (pillar candidates=" + pillars.size() + ").");
-        }
-        return placed;
     }
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ,
@@ -453,77 +355,6 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-    private List<PillarCandidate> findPillarCandidates(Chunk chunk) {
-        List<PillarCandidate> candidates = new ArrayList<>();
-        World world = chunk.getWorld();
-        int reference = StreetParcel.ROAD_SURFACE_Y;
-        int minY = Math.max(world.getMinHeight() + 1, reference - 4);
-        int maxY = Math.min(world.getMaxHeight() - 3, reference + 10);
-        for (int localX = 0; localX < 16; localX++) {
-            for (int localZ = 0; localZ < 16; localZ++) {
-                for (int y = maxY; y >= minY; y--) {
-                    Block top = chunk.getBlock(localX, y, localZ);
-                    Material material = top.getType();
-                    if (!isSignPillar(material) || isSamePillar(top.getRelative(BlockFace.UP), material)) continue;
-                    int bottomY = y;
-                    while (bottomY > minY
-                            && isSamePillar(chunk.getBlock(localX, bottomY - 1, localZ), material)) bottomY--;
-                    if (y - bottomY + 1 < 2) continue;
-                    Block support = chunk.getBlock(localX, bottomY - 1, localZ);
-                    if (!support.getType().isSolid()) continue;
-                    boolean clearBoardStack = true;
-                    // An intersection may carry two route names above one
-                    // pillar. Check the entire two-board stack before choosing
-                    // this candidate, so a partly blocked pillar does not
-                    // leave a half-complete direction assembly.
-                    for (int offset = 1; offset <= 4; offset++) {
-                        Block occupied = chunk.getBlock(localX, y + offset, localZ);
-                        // On a repeat populate/chunk-load pass, our own
-                        // CraftEngine board blocks occupy offsets +1 and +3.
-                        // Keep the pillar eligible so the existing assembly
-                        // is recognized instead of incorrectly generating a
-                        // second fallback post at the schematic corner.
-                        boolean existingBoard = (offset == 1 || offset == 3)
-                                && isMunicipalSignBlock(occupied);
-                        if (!occupied.isPassable() && !existingBoard) {
-                            clearBoardStack = false;
-                            break;
-                        }
-                    }
-                    if (!clearBoardStack) continue;
-                    candidates.add(new PillarCandidate(candidates.size(), localX, y, localZ, material));
-                    break;
-                }
-            }
-        }
-        return candidates;
-    }
-
-    private static boolean isSignPillar(Material material) {
-        return material == Material.COBBLESTONE_WALL || material == Material.NETHER_BRICK_FENCE;
-    }
-
-    private static boolean isSamePillar(Block block, Material material) {
-        return block.getType() == material;
-    }
-
-    private static PillarCandidate nearestUnusedPillar(List<PillarCandidate> candidates,
-                                                        boolean[] used, int localX, int localZ) {
-        PillarCandidate best = null;
-        int bestDistance = Integer.MAX_VALUE;
-        for (PillarCandidate candidate : candidates) {
-            if (used[candidate.index()]) continue;
-            int dx = candidate.localX() - localX;
-            int dz = candidate.localZ() - localZ;
-            int distance = dx * dx + dz * dz;
-            if (distance < bestDistance) {
-                best = candidate;
-                bestDistance = distance;
-            }
-        }
-        return best;
-    }
-
     private int ensureGeneratedPost(Chunk chunk, int worldX, int baseY, int worldZ,
                                     String assembly, SignKind kind, List<RouteLabel> labels) {
         World world = chunk.getWorld();
@@ -531,35 +362,36 @@ public final class MunicipalSignPlacer implements Listener {
         if (!support.getType().isSolid()) return 0;
         if (!world.getBlockAt(worldX, baseY, worldZ).isPassable()
                 || !world.getBlockAt(worldX, baseY + 1, worldZ).isPassable()) return 0;
+
+        int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
         int boardCount = labels.size();
         for (int i = 0; i < boardCount; i++) {
-            int boardY = baseY + 2 + i * 2;
+            int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
-            if (!isMunicipalSignBlock(board) && (!board.isPassable()
-                    || !board.getRelative(BlockFace.UP).isPassable())) return 0;
+            if (!isMunicipalSignBlock(board) && !board.isPassable()) return 0;
+            if (boardSpacing > 1 && !isMunicipalSignBlock(board)
+                    && !board.getRelative(org.bukkit.block.BlockFace.UP).isPassable()) return 0;
         }
 
         int alreadyPresent = 0;
         for (int i = 0; i < boardCount; i++) {
-            int boardY = baseY + 2 + i * 2;
+            int boardY = baseY + 2 + i * boardSpacing;
             if (isMunicipalSignBlock(world.getBlockAt(worldX, boardY, worldZ))) alreadyPresent++;
         }
-        // A legacy or previous-generation sign at every planned board position
-        // is already a valid sign assembly; do not create a second mast below it.
-        if (alreadyPresent == boardCount) return 0;
         if (!hasAutomaticPost(chunk, assembly)) {
-            spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, boardCount);
+            spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, kind, boardCount);
         }
+        if (alreadyPresent == boardCount) return 0;
 
         int placed = 0;
         for (int i = 0; i < boardCount; i++) {
             RouteLabel label = labels.get(i);
-            int boardY = baseY + 2 + i * 2;
+            int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
             if (isMunicipalSignBlock(board)) continue;
             MunicipalSignAxis.Axis axis = label.axisX() ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
             if (placeCraftEngineSign(board.getLocation(), kind, axis, label.name(), label.name(),
-                    assembly + ":board:" + i, false)) placed++;
+                    assembly + ":board:" + i)) placed++;
         }
         return placed;
     }
@@ -574,12 +406,13 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private void spawnAutomaticPost(World world, int x, int baseY, int z,
-                                    String assembly, int boardCount) {
+                                    String assembly, SignKind kind, int boardCount) {
         Location base = new Location(world, x, baseY, z);
         // Match the earlier generated iron mast/footing/clamp sign post. The
         // road post remains a display-only assembly; no schematic marker blocks
         // or physical fence/wall blocks are inserted into the road.
-        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.5f;
+        int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
+        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * boardSpacing;
         BlockDisplay footing = world.spawn(base, BlockDisplay.class);
         footing.setBlock(Material.STONE_SLAB.createBlockData());
         footing.setTransformation(new Transformation(new Vector3f(0.075f, 0f, 0.075f),
@@ -612,53 +445,10 @@ public final class MunicipalSignPlacer implements Listener {
         data.set(this.autoPostPartKey, PersistentDataType.STRING, part);
     }
 
-    private int findRoadSurface(Chunk chunk, int localX, int localZ) {
-        int reference = StreetParcel.ROAD_SURFACE_Y;
-        for (int y = reference + 3; y >= reference - 3; y--) {
-            Block support = chunk.getBlock(localX, y, localZ);
-            Block above = chunk.getBlock(localX, y + 1, localZ);
-            Block above2 = chunk.getBlock(localX, y + 2, localZ);
-            if (support.getType().isSolid() && above.isPassable() && above2.isPassable()) return y;
-        }
-        return Integer.MIN_VALUE;
-    }
-
     private static String autoAssemblyId(World world, int chunkX, int chunkZ,
                                          int corner, int localX, int localZ, int board) {
         return world.getUID() + ":auto-sign:" + chunkX + ":" + chunkZ + ":"
                 + corner + ":" + localX + ":" + localZ + ":" + board;
-    }
-
-    private static boolean isWallSign(Material material) {
-        return material.name().endsWith("_WALL_SIGN");
-    }
-
-    private static BlockFace signFacing(org.bukkit.block.data.BlockData data) {
-        if (data instanceof org.bukkit.block.data.Directional directional) return directional.getFacing();
-        return BlockFace.SOUTH;
-    }
-
-    private static SignKind markerKind(Sign sign) {
-        String marker = PlainTextComponentSerializer.plainText()
-                .serialize(sign.getSide(Side.FRONT).line(0)).trim().toUpperCase(Locale.ROOT);
-        return switch (marker) {
-            case ROAD_MARKER -> SignKind.ROAD;
-            case HIGHWAY_MARKER -> SignKind.HIGHWAY;
-            default -> null;
-        };
-    }
-
-    private static String readSide(SignSide side, boolean skipMarkerLine) {
-        int first = skipMarkerLine ? 1 : 0;
-        List<String> lines = new ArrayList<>(3);
-        for (int i = first; i < 4; i++) {
-            String line = PlainTextComponentSerializer.plainText().serialize(side.line(i))
-                    .replace('\r', ' ').replace('\n', ' ').trim();
-            lines.add(line);
-        }
-        while (!lines.isEmpty() && lines.get(0).isBlank()) lines.remove(0);
-        while (!lines.isEmpty() && lines.get(lines.size() - 1).isBlank()) lines.remove(lines.size() - 1);
-        return boundedText(String.join("\n", lines), "");
     }
 
     private List<TextDisplay> spawnLabelDisplays(Location blockLocation, SignKind kind,
@@ -832,24 +622,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private void purgeOrphanLabels(Chunk chunk) {
-        if (!this.ready) return;
-        for (Entity entity : chunk.getEntities()) {
-            if (!(entity instanceof TextDisplay)) continue;
-            PersistentDataContainer data = entity.getPersistentDataContainer();
-            if (!LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))) continue;
-            Integer x = data.get(this.labelBlockXKey, PersistentDataType.INTEGER);
-            Integer y = data.get(this.labelBlockYKey, PersistentDataType.INTEGER);
-            Integer z = data.get(this.labelBlockZKey, PersistentDataType.INTEGER);
-            if (x == null || y == null || z == null) {
-                entity.remove();
-                continue;
-            }
-            Block owner = chunk.getWorld().getBlockAt(x, y, z);
-            if (!isMunicipalSignBlock(owner)) entity.remove();
-        }
-    }
-
     private static boolean isMunicipalSignBlock(Block block) {
         var state = CraftEngineBlocks.getCustomBlockState(block);
         return state != null && kindFromBlockId(state.owner().value().id().toString()) != null;
@@ -933,9 +705,8 @@ public final class MunicipalSignPlacer implements Listener {
 
     private record RouteLabel(String id, String name, boolean axisX, int direction) { }
     private record SignPlan(int corner, List<RouteLabel> labels) { }
-    private record PillarCandidate(int index, int localX, int topY, int localZ, Material material) { }
 
-    private record PendingChunk(World world, int chunkX, int chunkZ) { }
+    private record PendingChunk(World world, int chunkX, int chunkZ, UrbanGrid grid) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
