@@ -477,7 +477,15 @@ public final class MunicipalSignPlacer implements Listener {
                     // this candidate, so a partly blocked pillar does not
                     // leave a half-complete direction assembly.
                     for (int offset = 1; offset <= 4; offset++) {
-                        if (!chunk.getBlock(localX, y + offset, localZ).isPassable()) {
+                        Block occupied = chunk.getBlock(localX, y + offset, localZ);
+                        // On a repeat populate/chunk-load pass, our own
+                        // CraftEngine board blocks occupy offsets +1 and +3.
+                        // Keep the pillar eligible so the existing assembly
+                        // is recognized instead of incorrectly generating a
+                        // second fallback post at the schematic corner.
+                        boolean existingBoard = (offset == 1 || offset == 3)
+                                && isMunicipalSignBlock(occupied);
+                        if (!occupied.isPassable() && !existingBoard) {
                             clearBoardStack = false;
                             break;
                         }
