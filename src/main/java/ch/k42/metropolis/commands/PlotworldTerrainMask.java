@@ -15,9 +15,9 @@ import java.util.BitSet;
 
 /** Immutable one-chunk-per-cell topology shared by PlotWorld generation and protection. */
 final class PlotworldTerrainMask {
-    static final String FILE_NAME = "plotworld-topology-v4.bin";
+    static final String FILE_NAME = "plotworld-topology-v5.bin";
     private static final int MAGIC = 0x4D50544D; // MPTM
-    private static final int FORMAT_VERSION = 4;
+    private static final int FORMAT_VERSION = 5;
     private static final int MAX_GRID_CELLS = 250_000;
 
     private final int widthPlots;
