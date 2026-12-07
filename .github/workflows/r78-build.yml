@@ -44,30 +44,30 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r78-qa
-          javac --release 25 -cp target/classes -d target/r77-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-          javac --release 25 -cp target/classes -d target/r77-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R60/PlotworldContextPriorityProbe.java
-          java -cp target/classes:target/r77-qa PlotworldContextPriorityProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R68/CutoutMarkerLayoutProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R69/CutoutBorderMarkerProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R71/PlotWorldEditRulesProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R74/PlotworldStoneDepthProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R74/SpawnerMarkerPolicyProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R76/OceanBlockEntityCleanupProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
-          javac --release 25 -cp target/classes -d target/r77-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
-          javac --release 25 -cp target/classes -d target/r77-qa src/main/java/ch/k42/metropolis/commands/PlotworldHeightMarkerLayout.java QA/R77/PlotworldHeightMarkerLayoutProbe.java
-          java -cp target/classes:target/r77-qa ch.k42.metropolis.commands.PlotworldHeightMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r78-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r78-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r78-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r78-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+          javac --release 25 -cp target/classes -d target/r78-qa src/main/java/ch/k42/metropolis/commands/PlotworldHeightMarkerLayout.java QA/R77/PlotworldHeightMarkerLayoutProbe.java
+          java -cp target/classes:target/r78-qa ch.k42.metropolis.commands.PlotworldHeightMarkerLayoutProbe
           python3 QA/R74/check_r74_runtime_safety.py
           python3 QA/R77/check_r77_runtime_safety.py
 
@@ -100,35 +100,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r77-install
-          cp target/Metropolis_R77_DEV.jar target/r77-install/
-          (cd target/r77-install && zip -q ../Metropolis_R77_DEV_Install.zip Metropolis_R77_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R77_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R77_DEV_Install.zip
+          mkdir -p target/r78-install
+          cp target/Metropolis_R78_DEV.jar target/r78-install/
+          (cd target/r78-install && zip -q ../Metropolis_R78_DEV_Install.zip Metropolis_R78_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R78_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R78_DEV_Install.zip
 
       - name: Create full versioned source ZIP
         run: |
-          git archive --format=zip --prefix=Metropolis_R78_Source/ HEAD -o target/Metropolis_R77_Source.zip
-          test -s target/Metropolis_R77_Source.zip
-          unzip -t target/Metropolis_R77_Source.zip
+          git archive --format=zip --prefix=Metropolis_R78_Source/ HEAD -o target/Metropolis_R78_Source.zip
+          test -s target/Metropolis_R78_Source.zip
+          unzip -t target/Metropolis_R78_Source.zip
 
       - name: Upload R78 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R77_DEV
-          path: target/Metropolis_R77_DEV.jar
+          name: Metropolis_R78_DEV
+          path: target/Metropolis_R78_DEV.jar
           if-no-files-found: error
 
       - name: Upload R78 one-JAR install ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R77_DEV_Install
-          path: target/Metropolis_R77_DEV_Install.zip
+          name: Metropolis_R78_DEV_Install
+          path: target/Metropolis_R78_DEV_Install.zip
           if-no-files-found: error
 
       - name: Upload R78 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R77_Source
-          path: target/Metropolis_R77_Source.zip
+          name: Metropolis_R78_Source
+          path: target/Metropolis_R78_Source.zip
           if-no-files-found: error
