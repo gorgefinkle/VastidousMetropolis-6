@@ -181,7 +181,7 @@ public final class FarmPainter {
          int bottom = Math.max(world.getMinHeight(), ground - deep);
          int top = Math.min(world.getMaxHeight() - 1, ground + PANE_SCAN_HEIGHT);
          if (thisGround != null && otherGround != null) {
-            bottom = Math.max(world.getMinHeight(), Math.min(thisGround, otherGround) - deep)
+            bottom = Math.max(world.getMinHeight(), Math.min(thisGround, otherGround) - deep);
             top = Math.min(world.getMaxHeight() - 1, Math.max(thisGround, otherGround) + PANE_SCAN_HEIGHT);
          }
          for (int edge = 0; edge < 16; edge++) for (int y = bottom; y <= top; y++) {
