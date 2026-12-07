@@ -96,9 +96,12 @@ require("if (player.isOp()) return true;" in PLOT_COMMAND,
         "operators must be able to edit server-owned schematic cutout borders")
 
 # Signed resizing must alter P2 merge ownership, not just the editor selection.
-require("chunks == 0 || chunks < -32 || chunks > 32" in PLOT_COMMAND
-        and "boolean shrinking = chunks < 0" in PLOT_COMMAND,
-        "resize must accept positive and negative whole-chunk values")
+require("chunks == 0 || chunks == Integer.MIN_VALUE" in PLOT_COMMAND
+        and "Math.abs((long) chunks) > 250_000L" in PLOT_COMMAND
+        and "boolean shrinking = chunks < 0" in PLOT_COMMAND
+        and "cells >= currentWidth" in PLOT_COMMAND
+        and "cells >= currentDepth" in PLOT_COMMAND,
+        "resize must accept affordable signed whole-chunk values without an arbitrary +/-32 cap, while retaining one chunk")
 require("shrinkClaimToPlotfloor(" in PLOT_COMMAND
         and "preflightExpansion(" in PLOT_COMMAND
         and "reserveNewClaimBuffer(" in PLOT_COMMAND,
@@ -107,6 +110,29 @@ require("plot.setMerged(directionValue, false)" in PLOT_COMMAND
         and "neighbour.setMerged(directionValue.opposite(), false)" in PLOT_COMMAND
         and "old.unclaim()" in PLOT_COMMAND,
         "shrinking must disconnect and release exactly the removed P2 cells")
+
+# Both horizontal and vertical expansion paths must use the current PlotArea
+# after releasing a server-owned separator through PlotSquared's own unclaim
+# lifecycle. A stale four-argument invocation does not compile.
+require(PLOT_COMMAND.count("mergeAddedCell(player, world, area, inner, added);") == 2,
+        "all four-direction expansion paths must pass PlotArea to the merge helper")
+
+# A repeat chunk-load after mounting a board on a wall/fence pillar must still
+# recognize that pillar. Otherwise the CraftEngine block at +1/+3 hides the
+# mounting point and triggers the fallback sign post a second time.
+PILLAR_SCAN = SIGNS[SIGNS.index("private List<PillarCandidate> findPillarCandidates"):
+                    SIGNS.index("private static boolean isSignPillar")]
+require("boolean existingBoard" in PILLAR_SCAN
+        and "isMunicipalSignBlock(occupied)" in PILLAR_SCAN
+        and "(offset == 1 || offset == 3)" in PILLAR_SCAN,
+        "repeat scans must accept existing CraftEngine boards above a discovered pillar")
+
+POST_FALLBACK = SIGNS[SIGNS.index("private int ensureGeneratedPost"):
+                      SIGNS.index("private boolean hasAutomaticPost")]
+require(POST_FALLBACK.index("alreadyPresent == boardCount")
+        < POST_FALLBACK.index("spawnAutomaticPost"),
+        "existing complete fallback sign assemblies must not receive a second generated mast")
+
 require("added.unclaim()" in PLOT_COMMAND
         and "fillGrassPlotCell(" in PLOT_COMMAND,
         "expansion must consume an empty concrete buffer through P2's claim lifecycle")
