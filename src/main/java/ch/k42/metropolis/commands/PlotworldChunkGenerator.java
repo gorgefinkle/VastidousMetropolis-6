@@ -19,7 +19,7 @@ import org.bukkit.generator.WorldInfo;
  * explicitly reserved one-chunk separators use one uniform gray-concrete
  * surface. There are no alternating road/intersection chunk patterns.
  */
-public final class PlotworldChunkGenerator extends ChunkGenerator {
+public class PlotworldChunkGenerator extends ChunkGenerator {
     private static final BiomeProvider BIOMES = new BiomeProvider() {
         @Override
         public Biome getBiome(WorldInfo worldInfo, int x, int y, int z) {
