@@ -147,6 +147,22 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
         if (topology.isPlotCell(chunkX, chunkZ + 1)) {
             data.setRegion(0, borderY, 15, 16, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
         }
+
+        // The four diagonal buffer cells close each corner of the raised
+        // slab outline. Cardinal neighbours carry full 16-block slab runs;
+        // these corner caps join those runs without creating extra road cells.
+        if (topology.isPlotCell(chunkX - 1, chunkZ - 1)) {
+            data.setBlock(0, borderY, 0, Material.RESIN_BRICK_SLAB);
+        }
+        if (topology.isPlotCell(chunkX + 1, chunkZ - 1)) {
+            data.setBlock(15, borderY, 0, Material.RESIN_BRICK_SLAB);
+        }
+        if (topology.isPlotCell(chunkX - 1, chunkZ + 1)) {
+            data.setBlock(0, borderY, 15, Material.RESIN_BRICK_SLAB);
+        }
+        if (topology.isPlotCell(chunkX + 1, chunkZ + 1)) {
+            data.setBlock(15, borderY, 15, Material.RESIN_BRICK_SLAB);
+        }
     }
 
     /** Number of stone layers available below the three dirt layers, capped at the configured substrate depth. */
