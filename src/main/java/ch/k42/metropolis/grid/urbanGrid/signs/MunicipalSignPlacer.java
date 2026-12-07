@@ -79,13 +79,13 @@ public final class MunicipalSignPlacer implements Listener {
     private static final String ROAD_ITEM_ID = "metropolis:road_sign";
     private static final String HIGHWAY_ITEM_ID = "metropolis:highway_sign";
 
-    private static final float TEXT_SCALE = 0.50f;
+    private static final float TEXT_SCALE = 0.40f;
     private static final int HIGHWAY_TEXT_LINE_WIDTH = 96;
-    // The R82 street panel spans [7.5,3,-12]..[8.5,13.75,28]. Its 40-unit
-    // usable width remains 80px at 0.5 text scale; its 10.75-unit height
-    // fits two complete lines. The two face planes sit at X=7.49 and X=8.5.
-    private static final double STREET_FACE_WIDTH_MODEL_UNITS = 40.0d;
-    private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 10.75d;
+    // The supplied R82 sign has opposing face planes spanning 42 x 8.25
+    // model units. At 0.4 scale this gives 105px of line width and two lines
+    // (7.2 model units total) inside the 8.25-unit face height.
+    private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
+    private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final int STREET_TEXT_LINE_WIDTH =
             (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE);
@@ -518,7 +518,7 @@ public final class MunicipalSignPlacer implements Listener {
         if (world == null) return List.of();
         boolean street = kind == SignKind.ROAD;
         Location center = blockLocation.clone().add(0.5,
-                street ? 8.375d / MODEL_UNITS_PER_BLOCK : 0.5d, 0.5);
+                street ? 8.125d / MODEL_UNITS_PER_BLOCK : 0.5d, 0.5);
         int lineWidth = street ? STREET_TEXT_LINE_WIDTH : HIGHWAY_TEXT_LINE_WIDTH;
 
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
