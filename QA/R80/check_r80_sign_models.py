@@ -70,6 +70,24 @@ for item_name, (expected_min, expected_max) in expected_bounds.items():
     if mins != expected_min or maxs != expected_max:
         raise AssertionError(f"{item_name} source model bounds changed: {mins}..{maxs}")
 
+# The uploaded street model deliberately contains one broad green panel whose
+# opposite east/west faces are the exact text-placement guides.
+road = json.loads((ASSETS / "road_sign.json").read_text(encoding="utf-8"))
+panel = next((element for element in road["elements"]
+              if element["from"] == [7, 1, -12] and element["to"] == [8, 15, 28]), None)
+if panel is None:
+    raise AssertionError("Street sign lost its two authored text-face panel")
+if "east" not in panel["faces"] or "west" not in panel["faces"]:
+    raise AssertionError("Street sign must retain both opposite text faces")
+if panel["faces"]["east"]["uv"] != [0, 0, 1, 1] or panel["faces"]["west"]["uv"] != [0, 0, 1, 1]:
+    raise AssertionError("Street sign's front/back panel UVs changed")
+face_width = panel["to"][2] - panel["from"][2]
+face_height = panel["to"][1] - panel["from"][1]
+face_thickness = panel["to"][0] - panel["from"][0]
+if (face_width, face_height, face_thickness) != (40, 14, 1):
+    raise AssertionError("Street sign face dimensions changed; update text layout to match the Blockbench model")
+
+
 if text.count("type: item_display") != 4:
     raise AssertionError("Expected exactly four native item-display appearances")
 if "type: block_display" in text:
