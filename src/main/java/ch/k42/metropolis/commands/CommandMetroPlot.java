@@ -1247,12 +1247,19 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
         if (protectedPlotfloor) {
             // The server-owned cell is a reversible plotfloor buffer, not a
-            // native PlotSquared road or schematic. Remove its server role so
-            // the same exact 16x16 P2 cell can join the player's claim.
+            // native PlotSquared road or schematic. Unclaim it through P2 so
+            // its owned-plot cache entry is removed before recreating it as a
+            // player claim; a raw owner UUID change would leave the stale
+            // SERVER_PLOT row in PlotArea's owned-plot map.
+            PlotId releasedId = added.getId();
             added.removeFlag(ServerPlotFlag.class);
-            added.setOwnerAbs(null);
+            if (!added.unclaim()) {
+                throw new IOException("PlotSquared refused to release concrete plotfloor cell " + releasedId + ".");
+            }
+            added = area.getPlotAbs(releasedId);
+            if (added == null) throw new IOException("PlotSquared did not recreate plotfloor cell " + releasedId + ".");
             added.setOwner(player.getUniqueId());
-            fillGrassPlotCell(world, added.getId().getX() - 1, added.getId().getY() - 1, floorY);
+            fillGrassPlotCell(world, releasedId.getX() - 1, releasedId.getY() - 1, floorY);
         } else if (!added.hasOwner()) {
             added.setOwner(player.getUniqueId());
         }
