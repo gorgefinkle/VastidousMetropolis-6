@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Headless persistence and cell-role regression test for the one-chunk R73 grid. */
+/** Headless persistence and cell-role regression test for the one-chunk R79 grid. */
 public final class PlotworldTerrainMaskProbe {
     public static void main(String[] args) throws Exception {
         List<SchematicPlotLayout.Request> sources = List.of(
@@ -58,6 +58,20 @@ public final class PlotworldTerrainMaskProbe {
                 require(!loaded.isOrdinaryPlotChunk(cell.x(), cell.z()), "separator cannot be claimed as a normal plot");
             }
 
+            require(loaded.isPlotCell(0, 0) == loaded.isSeparatorCell(0, 0) ? false : true,
+                    "finite outer plotfloor cells do not masquerade as grass plots");
+            for (SchematicPlotLayout.Cell cell : plan.unclaimedCells) {
+                require(loaded.isOrdinaryPlotChunk(cell.x(), cell.z()),
+                        "each planned empty grass plot is a claimable P2 cell");
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        if (dx == 0 && dz == 0) continue;
+                        require(loaded.isSeparatorCell(cell.x() + dx, cell.z() + dz),
+                                "every claimable plot persists its full concrete plotfloor ring");
+                    }
+                }
+            }
+
             int ordinary = 0;
             for (int z = 0; z < plan.depthPlots; z++) {
                 for (int x = 0; x < plan.widthPlots; x++) {
@@ -70,7 +84,7 @@ public final class PlotworldTerrainMaskProbe {
                     "no terrain topology extends beyond the finite grid");
             System.out.println("PASS R73 topology mask: " + loaded.reservedCellCount()
                     + " asset chunks, " + loaded.separatorCellCount() + " protected concrete chunks, "
-                    + ordinary + " claimable plots, format v4 water-role persistence");
+                    + ordinary + " claimable plots, format v5 water-role persistence");
         } finally {
             Files.deleteIfExists(file);
         }
