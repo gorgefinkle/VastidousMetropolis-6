@@ -64,11 +64,15 @@ final class PlotworldSelectionMarkerService {
     }
 
     void ensure(World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        ensureAt(world, minX, minY, minZ, maxX, maxY, maxZ,
+                new Position(minX, minY, minZ), new Position(maxX, maxY, maxZ));
+    }
+
+    void ensureAt(World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                  Position pos1, Position pos2) {
         validateBounds(world, minX, minY, minZ, maxX, maxY, maxZ);
-        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos1",
-                new Position(minX, minY, minZ));
-        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos2",
-                new Position(maxX, maxY, maxZ));
+        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos1", pos1);
+        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos2", pos2);
     }
 
     private void ensureRole(World world, int minX, int minY, int minZ,
