@@ -49,17 +49,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Converts schematic-only flag signs into CraftEngine directional custom blocks.
+ * Places municipal road and highway signs from the generated road-shape plan.
  *
- * The schematic flag is the first line on the FRONT side of a wall sign:
- *   METRO_SIGN_ROAD_V1
- *   METRO_SIGN_HIGHWAY_V1
- *
- * The flag block is replaced in-place by a CraftEngine block. Players receive a
- * CraftEngine block item, never a vanilla sign item or a display-entity token.
- * CraftEngine owns the block's placement, mining, and default drop mechanics;
- * this class only carries the per-placement label and renders that label on
- * both faces of the board.
+ * Sign positions are calculated from the road topology and fixed intersection
+ * anchors. No road-block, pillar, vanilla-sign, or chunk-load discovery pass is
+ * used. Every automatic sign is a generated post with one or more CraftEngine
+ * directional sign boards.
  */
 public final class MunicipalSignPlacer implements Listener {
     private static final String ITEM_OWNER_VALUE = "metropolis-craftengine-municipal-sign-item-v1";
