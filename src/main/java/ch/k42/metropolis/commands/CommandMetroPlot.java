@@ -857,6 +857,12 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 // are repainted so their resin edging faces the enlarged plot.
                 reserveNewClaimBuffer(player, world, area, minX, maxX, minZ, maxZ, direction);
             }
+            if (shrinking) {
+                // Existing separator cells already form the ring; this pass
+                // reasserts server ownership and repairs every slab edge after
+                // the released cells have become plotfloor.
+                reserveNewClaimBuffer(player, world, area, minX, maxX, minZ, maxZ, direction);
+            }
 
             Plot updatedBase = area.getPlotAbs(PlotId.of(minX, minZ));
             if (updatedBase == null) throw new IOException("PlotSquared could not resolve the resized claim.");
@@ -1057,7 +1063,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         // both the retained/released boundary and internal edges of the strip
         // before any P2 unclaim changes its cached base plot.
         for (Plot plot : removed) {
-            for (Direction directionValue : Direction.values()) {
+            for (Direction directionValue : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
                 Plot neighbour = plot.getRelative(directionValue);
                 if (neighbour == null) continue;
                 if (plot.isMerged(directionValue)) plot.setMerged(directionValue, false);
