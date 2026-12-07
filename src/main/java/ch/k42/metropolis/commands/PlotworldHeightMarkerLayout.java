@@ -16,7 +16,8 @@ final class PlotworldHeightMarkerLayout {
         }
         int x = Math.addExact(maxX, 8);
         int centerZ = minZ + (maxZ - minZ) / 2;
-        int z = Math.addExact(centerZ, "lower".equals(role) ? -1 : 1);
+        int chunkBaseZ = Math.multiplyExact(Math.floorDiv(centerZ, 16), 16);
+        int z = Math.addExact(chunkBaseZ, "lower".equals(role) ? 7 : 9);
         return new Position(x, markerBlockY, z);
     }
 
