@@ -22,8 +22,8 @@ import org.bukkit.plugin.Plugin;
 /**
  * PlotWorld-owned LOWER/UPPER bounds stored in standing-sign block entities.
  *
- * The signs are placed in the reserved one-chunk gutter immediately beyond
- * the source schematic's east edge, at the PlotWorld floor. Their block-entity
+ * The signs are placed in the explicit one-chunk concrete separator immediately
+ * beyond the source schematic's final occupied chunk, at the PlotWorld floor. Their block-entity
  * PDC stores the actual target Y, plot identity, role and saved filename.
  * This keeps marker blocks outside the schematic cuboid and does not depend on
  * monster spawning or world difficulty.
@@ -127,8 +127,9 @@ final class PlotworldHeightMarkerService {
             }
             Block support = block.getRelative(BlockFace.DOWN);
             if (!support.getType().isSolid()) {
-                throw new IllegalStateException("LOWER/UPPER sign marker has no solid PlotWorld floor support at "
-                        + support.getX() + "," + support.getY() + "," + support.getZ());
+                throw new IllegalStateException("LOWER/UPPER sign marker is not supported by the reserved concrete gutter at "
+                        + support.getX() + "," + support.getY() + "," + support.getZ()
+                        + " (found " + support.getType() + "). The marker position must never be placed over a water-backed asset cell.");
             }
             block.setType(Material.OAK_SIGN, false);
             BlockState placed = block.getState();
