@@ -49,12 +49,16 @@ public final class CompanionTreeGeometry {
             leaves="minecraft:"+species+"_leaves[persistent=true]";
         }
         void put(int x,int y,int z,boolean trunk,String axis) {
-            if (!valid || y<=land.groundAt(x,z)) return;
+            if (!valid) return;
+            // Test the complete generated footprint before clipping blocks
+            // hidden below local terrain. A trunk crossing out of Bloomlands
+            // is rejected as a whole, never shortened by per-column terrain.
             if (!land.allows(x,z) || !land.allowsY(y)) {
                 valid = false;
                 vox.clear();
                 return;
             }
+            if (y<=land.groundAt(x,z)) return;
             Pos key=new Pos(x,y,z);
             if (trunk || !vox.containsKey(key)) vox.put(key,trunk?(axis.equals("none")?bark:wood+"[axis="+axis+"]"):leaves);
         }
