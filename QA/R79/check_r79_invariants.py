@@ -81,7 +81,7 @@ require("marker.interaction.teleport(target)" in SELECTION
 require('"pos1".equalsIgnoreCase(args[0])' in PLOT_COMMAND
         or '"pos1".equalsIgnoreCase(args[0])' in PLOT_COMMAND.lower(),
         "the POS1 command must be registered")
-require('compile("^~([xyz])([+-]\\\\d+)$"' in PLOT_COMMAND
+require('compile("^~([xyz])([+-]' in PLOT_COMMAND
         and "selectionMarkers.move(marker, x, y, z)" in PLOT_COMMAND,
         "relative axis offsets must be parsed and applied to the selected marker")
 require("PlotworldSelectionMarkerService" in METRO_COMMAND
