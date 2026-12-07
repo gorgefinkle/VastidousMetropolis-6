@@ -23,6 +23,24 @@ layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/farm/FarmLayout.ja
 pom = read("pom.xml")
 plugin_yml = read("src/main/resources/plugin.yml")
 
+# Third-party compatibility hook: the runtime generator FQCN for every
+# PlotWorld name must not contain "metropolis", which LOSTLootz uses as its
+# metropolisOnly discriminator. The underlying Metropolis generator remains
+# the implementation via inheritance.
+plotworld_hook = read("src/main/java/ch/k42/plotworld/PlotworldChunkGenerator.java")
+require("return new ch.k42.plotworld.PlotworldChunkGenerator(this);" in plugin
+        and "return new ch.k42.plotworld.PlotworldChunkGenerator(this, false);" in plugin,
+        "current and legacy PlotWorld worlds must use the neutral runtime generator identity")
+require("package ch.k42.plotworld;" in plotworld_hook
+        and "extends ch.k42.metropolis.commands.PlotworldChunkGenerator" in plotworld_hook
+        and '"metropolis"' in plotworld_hook,
+        "PlotWorld compatibility wrapper must preserve Metropolis generation outside the metropolis package")
+require("public class PlotworldChunkGenerator" in generator
+        and "public final class PlotworldChunkGenerator" not in generator,
+        "base PlotWorld generator must allow the neutral compatibility wrapper")
+require("LOSTLootz" not in plugin_yml and "LOSTLootz" not in pom,
+        "Metropolis must not add a LOSTLootz dependency or plugin implementation")
+
 # Route text is passed once and rendered twice at opposite yaws.
 require("String routeText, String assembly" in signs, "sign helper must accept one route string")
 require(signs.count("frontYaw, routeText, assembly") == 1
