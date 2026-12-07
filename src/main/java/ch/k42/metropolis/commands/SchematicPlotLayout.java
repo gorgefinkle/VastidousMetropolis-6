@@ -136,6 +136,29 @@ public final class SchematicPlotLayout {
             separatorCells.add(cellKey(x, depth - 1));
         }
 
+        // Enforce a complete one-chunk plotfloor collar around every authored
+        // schematic footprint, not just the east/south packing remainder. In
+        // particular this protects exposed north/west walls and the outside
+        // edges of the outermost context cluster from opening directly onto
+        // ordinary claimable grass plots. The ring itself remains server-owned
+        // concrete; plots beyond it remain ordinary grass claim plots.
+        Set<Long> schematicBufferCells = new LinkedHashSet<>();
+        for (long assetKey : assetCells) {
+            int assetX = (int) (assetKey >> 32);
+            int assetZ = (int) assetKey;
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dz == 0) continue;
+                    int bufferX = assetX + dx;
+                    int bufferZ = assetZ + dz;
+                    if (bufferX < 0 || bufferZ < 0 || bufferX >= width || bufferZ >= depth) continue;
+                    long bufferKey = cellKey(bufferX, bufferZ);
+                    if (!assetCells.contains(bufferKey)) schematicBufferCells.add(bufferKey);
+                }
+            }
+        }
+        separatorCells.addAll(schematicBufferCells);
+
         for (long key : assetCells) {
             if (separatorCells.contains(key)) {
                 throw new IllegalStateException("A concrete separator overlaps a schematic cell");
