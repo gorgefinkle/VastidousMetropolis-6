@@ -544,7 +544,10 @@ public final class MunicipalSignPlacer implements Listener {
     private void spawnAutomaticPost(World world, int x, int baseY, int z,
                                     String assembly, int boardCount) {
         Location base = new Location(world, x, baseY, z);
-        float mastHeight = 3.0f + Math.max(0, boardCount - 1) * 2.0f;
+        // Match the earlier generated iron mast/footing/clamp sign post. The
+        // road post remains a display-only assembly; no schematic marker blocks
+        // or physical fence/wall blocks are inserted into the road.
+        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * 1.5f;
         BlockDisplay footing = world.spawn(base, BlockDisplay.class);
         footing.setBlock(Material.STONE_SLAB.createBlockData());
         footing.setTransformation(new Transformation(new Vector3f(0.075f, 0f, 0.075f),
