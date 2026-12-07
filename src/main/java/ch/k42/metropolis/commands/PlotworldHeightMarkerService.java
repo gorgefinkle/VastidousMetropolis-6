@@ -287,7 +287,8 @@ final class PlotworldHeightMarkerService {
 
     private PlotworldHeightMarkerLayout.Position markerPosition(World world, int minX, int minZ,
                                                                   int maxX, int maxZ, String role) {
-        int markerY = Math.addExact(PluginConfig.getBuildHeight(), 1);
+        int floorY = Math.min(PluginConfig.getBuildHeight(), world.getMaxHeight() - 2);
+        int markerY = Math.addExact(floorY, 1);
         if (markerY < world.getMinHeight() || markerY >= world.getMaxHeight()) {
             throw new IllegalStateException("PlotWorld floor sign marker Y is outside build limits: " + markerY);
         }
