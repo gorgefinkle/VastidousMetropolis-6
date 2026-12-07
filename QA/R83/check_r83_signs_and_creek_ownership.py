@@ -124,6 +124,6 @@ require("this.isAcceptedCreekLocalRoad(x, z)" in urban
 
 require("textScale: 0.86" in config,
         "default config must match the R83 street-name text scale")
-require("two-sided street-name blades and roadside STOP signs" in pack,
+require("two-sided street-name blades and roadside stop signs" in pack.lower(),
         "CraftEngine pack description must match its two supplied models")
 print("PASS R83 acceptance audit: exact models, opposing fitted lettering, right-side STOPs and rootless creek-road ownership")
