@@ -87,6 +87,9 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final int STREET_TEXT_LINE_WIDTH =
             (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE);
+    private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
+    private static final int STREET_TEXT_MAX_LINES = (int) Math.floor(
+            STREET_FACE_HEIGHT_MODEL_UNITS / (DEFAULT_FONT_LINE_HEIGHT_PIXELS * TEXT_SCALE));
     private static final double LABEL_FACE_OFFSET = 0.035d;
 
     private final MetropolisPlugin plugin;
@@ -540,7 +543,9 @@ public final class MunicipalSignPlacer implements Listener {
         String safe = value == null ? "" : value.replace('\r', ' ').trim();
         if (safe.isBlank()) safe = fallback;
         String[] lines = safe.split("\n", -1);
-        if (lines.length > 3) safe = String.join("\n", lines[0], lines[1], lines[2]);
+        if (lines.length > STREET_TEXT_MAX_LINES) {
+            safe = String.join("\n", java.util.Arrays.copyOf(lines, STREET_TEXT_MAX_LINES));
+        }
         return safe.length() > 96 ? safe.substring(0, 96) : safe;
     }
 
