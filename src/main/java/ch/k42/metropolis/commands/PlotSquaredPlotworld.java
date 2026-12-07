@@ -599,46 +599,129 @@ public final class PlotSquaredPlotworld {
         }
     }
 
-    /** Verify that every non-plot cell is an explicitly reserved concrete chunk. */
+    /**
+     * Verify every vacant PlotSquared cell is a bounded grass plot, and every
+     * other non-schematic cell is an explicitly protected concrete plotfloor
+     * chunk. Both schematic and claimable plot edges use resin-brick slabs.
+     */
     static void verifyOuterBoundaryWrappers(AreaHandle handle) throws IOException {
         if (handle == null || handle.world == null || handle.plan == null
                 || !(handle.area instanceof ClassicPlotWorld classic)) {
-            throw new IOException("PlotSquared area is unavailable during concrete-separator verification.");
+            throw new IOException("PlotSquared area is unavailable during plotfloor verification.");
         }
         int floorY = classic.PLOT_HEIGHT;
-        if (handle.plan.separatorCells.isEmpty()) {
-            throw new IOException("The one-chunk topology has no reserved concrete separator cells.");
+        if (handle.plan.separatorCells.isEmpty() || handle.plan.unclaimedCells.isEmpty()) {
+            throw new IOException("The finite workspace must contain both protected plotfloor and claimable grass plots.");
         }
-        // Verify a deterministic spread across the separator list. The full
-        // chunk grid has already been generated; this checks corners and edges
-        // without adding a second full-grid block-read pass.
+
+        Set<Long> separators = new java.util.HashSet<>();
+        for (SchematicPlotLayout.Cell cell : handle.plan.separatorCells) {
+            separators.add(cellKey(cell.x(), cell.z()));
+        }
+
+        // All designated claim cells must remain individually claimable
+        // 16x16 plots. Each of their eight surrounding cells is server-owned
+        // concrete, so no grass area can merge visually into a giant field.
+        int sampleStride = Math.max(1, handle.plan.unclaimedCells.size() / 32);
+        for (int i = 0; i < handle.plan.unclaimedCells.size(); i++) {
+            SchematicPlotLayout.Cell cell = handle.plan.unclaimedCells.get(i);
+            Plot plot = handle.area.getPlotAbs(PlotId.of(cell.x() + 1, cell.z() + 1));
+            if (plot == null || plot.hasOwner() || plot.getRegions().size() != 1) {
+                throw new IOException("Planned empty plot [" + cell.x() + "," + cell.z()
+                        + "] is not one unclaimed PlotSquared cell.");
+            }
+            CuboidRegion region = plot.getRegions().iterator().next();
+            if (region.getWidth() != 16 || region.getLength() != 16) {
+                throw new IOException("An empty PlotSquared plot is not exactly one 16x16 chunk at ["
+                        + cell.x() + "," + cell.z() + "].");
+            }
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dz == 0) continue;
+                    int nx = cell.x() + dx;
+                    int nz = cell.z() + dz;
+                    if (!separators.contains(cellKey(nx, nz))) {
+                        throw new IOException("Empty plot [" + cell.x() + "," + cell.z()
+                                + "] is missing its complete eight-cell concrete buffer at [" + nx + "," + nz + "].");
+                    }
+                    Plot buffer = handle.area.getPlotAbs(PlotId.of(nx + 1, nz + 1));
+                    if (buffer == null || !DBFunc.SERVER.equals(buffer.getOwnerAbs())
+                            || !buffer.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
+                        throw new IOException("Plotfloor cell [" + nx + "," + nz
+                                + "] is not protected from player claims.");
+                    }
+                }
+            }
+
+            // Verify visible resin edging across a deterministic sample of
+            // vacant plots; the same immutable generator path paints every one.
+            if (i % sampleStride == 0 || i == handle.plan.unclaimedCells.size() - 1) {
+                int minX = cell.x() * 16;
+                int minZ = cell.z() * 16;
+                int centerX = minX + 8;
+                int centerZ = minZ + 8;
+                Material west = handle.world.getBlockAt(minX - 1, floorY + 1, centerZ).getType();
+                Material east = handle.world.getBlockAt(minX + 16, floorY + 1, centerZ).getType();
+                Material north = handle.world.getBlockAt(centerX, floorY + 1, minZ - 1).getType();
+                Material south = handle.world.getBlockAt(centerX, floorY + 1, minZ + 16).getType();
+                if (west != Material.RESIN_BRICK_SLAB || east != Material.RESIN_BRICK_SLAB
+                        || north != Material.RESIN_BRICK_SLAB || south != Material.RESIN_BRICK_SLAB) {
+                    throw new IOException("An unclaimed grass plot is missing its resin-brick slab wrap at ["
+                            + cell.x() + "," + cell.z() + "] (west=" + west + ", east=" + east
+                            + ", north=" + north + ", south=" + south + ").");
+                }
+            }
+        }
+
+        // Check every schematic allocation, not just the first one. The
+        // source bounds stay exact; each surrounding plotfloor edge is outside
+        // the clipboard and receives the resin-brick slab indicator.
+        for (SchematicPlotLayout.Slot slot : handle.plan.slots) {
+            int westX = slot.plotMinX - 1;
+            int eastX = slot.plotMinX + slot.plotWidthBlocks;
+            int northZ = slot.plotMinZ - 1;
+            int southZ = slot.plotMinZ + slot.plotLengthBlocks;
+            int centerX = slot.plotMinX + slot.plotWidthBlocks / 2;
+            int centerZ = slot.plotMinZ + slot.plotLengthBlocks / 2;
+            Material west = handle.world.getBlockAt(westX, floorY + 1, centerZ).getType();
+            Material east = handle.world.getBlockAt(eastX, floorY + 1, centerZ).getType();
+            Material north = handle.world.getBlockAt(centerX, floorY + 1, northZ).getType();
+            Material south = handle.world.getBlockAt(centerX, floorY + 1, southZ).getType();
+            if (west != Material.RESIN_BRICK_SLAB || east != Material.RESIN_BRICK_SLAB
+                    || north != Material.RESIN_BRICK_SLAB || south != Material.RESIN_BRICK_SLAB) {
+                throw new IOException("Schematic '" + slot.request.stableKey
+                        + "' does not have a complete resin-brick slab perimeter (west=" + west
+                        + ", east=" + east + ", north=" + north + ", south=" + south + ").");
+            }
+        }
+
+        // Check a deterministic spread of separator surfaces and their P2
+        // protection state, including the outer perimeter and internal gaps.
         int checks = Math.min(32, handle.plan.separatorCells.size());
         for (int i = 0; i < checks; i++) {
-            int index = checks == 1 ? 0 : (int) ((long) i * (handle.plan.separatorCells.size() - 1) / (checks - 1));
+            int index = checks == 1 ? 0
+                    : (int) ((long) i * (handle.plan.separatorCells.size() - 1) / (checks - 1));
             SchematicPlotLayout.Cell cell = handle.plan.separatorCells.get(index);
             int x = cell.x() * 16 + 8;
             int z = cell.z() * 16 + 8;
             Material surface = handle.world.getBlockAt(x, floorY, z).getType();
             Material underside = handle.world.getBlockAt(x, floorY - 1, z).getType();
             if (surface != Material.GRAY_CONCRETE || !underside.isAir()) {
-                throw new IOException("A reserved concrete separator is not uniform at chunk ["
-                        + cell.x() + "," + cell.z() + "] (surface=" + surface + ", below=" + underside + ").");
+                throw new IOException("Plotfloor chunk [" + cell.x() + "," + cell.z()
+                        + "] is not a full hollow gray-concrete pad (surface=" + surface
+                        + ", below=" + underside + ").");
             }
             Plot plot = handle.area.getPlotAbs(PlotId.of(cell.x() + 1, cell.z() + 1));
             if (plot == null || !DBFunc.SERVER.equals(plot.getOwnerAbs())
                     || !plot.getFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
-                throw new IOException("Concrete separator chunk [" + cell.x() + "," + cell.z()
+                throw new IOException("Plotfloor chunk [" + cell.x() + "," + cell.z()
                         + "] is not protected as a server-reserved PlotSquared cell.");
             }
         }
-        SchematicPlotLayout.Slot firstAsset = handle.plan.slots.get(0);
-        int westBorderX = firstAsset.plotMinX - 1;
-        int westBorderZ = firstAsset.plotMinZ + firstAsset.plotLengthBlocks / 2;
-        Material assetBorder = handle.world.getBlockAt(westBorderX, floorY + 1, westBorderZ).getType();
-        if (assetBorder != Material.RESIN_BRICK_SLAB) {
-            throw new IOException("The outer schematic border row is missing its resin-brick slab "
-                    + "(found " + assetBorder + ").");
-        }
+    }
+
+    private static long cellKey(int x, int z) {
+        return ((long) x << 32) | (z & 0xffffffffL);
     }
 
     private static void validateArea(PlotArea area, SchematicPlotLayout.Plan plan) throws IOException {
