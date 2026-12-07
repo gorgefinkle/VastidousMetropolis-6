@@ -161,6 +161,20 @@ public final class SchematicPlotLayoutProbe {
             }
         }
 
+        // Every schematic edge and corner must have a full one-chunk concrete
+        // collar. This catches exposed walls that previously faced claimable grass.
+        for (SchematicPlotLayout.Slot slot : plan.slots) {
+            for (int z = slot.plotZ - 2; z <= slot.plotZ + slot.plotLength - 1; z++) {
+                for (int x = slot.plotX - 2; x <= slot.plotX + slot.plotWidth - 1; x++) {
+                    boolean insideAsset = x >= slot.plotX - 1 && x < slot.plotX - 1 + slot.plotWidth
+                            && z >= slot.plotZ - 1 && z < slot.plotZ - 1 + slot.plotLength;
+                    if (insideAsset || x < 0 || z < 0 || x >= plan.widthPlots || z >= plan.depthPlots) continue;
+                    require(separators.contains(key(x, z)),
+                            "every schematic side and corner is surrounded by a concrete one-chunk plotfloor collar");
+                }
+            }
+        }
+
         // This was the regression: 32 blocks must be a two-chunk footprint,
         // not a three-chunk PlotSquared merge caused by a hidden road interval.
         SchematicPlotLayout.Plan twoChunkPlan = planner.plan(List.of(
