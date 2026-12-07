@@ -1609,8 +1609,75 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private int groundFallbackSuppressed = 0;
    // Shared natural owner for any creek-side ground that cannot be reclaimed.
    private ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion creekNaturalGround;
+   // Tile-local owners for dissolved streets whose natural frame has no block
+   // root in its domain. These replace stale RoadParcels during the same
+   // pre-paint ownership pass; they are not post-generation cleanup.
+   private MorphomosRegion rootlessDissolvedForest;
+   private MorphomosRegion rootlessDissolvedFarm;
    // Final owner for any dry ground that escapes every planned parcel.
    private MorphomosRegion ultimateFallbackForest;
+
+   /**
+    * A dissolved street with no domain-local Morphomos root still needs a
+    * real terrain owner. The old fallback called placeGroundFallback(), whose
+    * null-only guard silently kept the already-installed RoadParcel. That
+    * left a road parcel whose planned road shape was null (the R83 creek-edge
+    * orphan). Transfer only a genuinely dissolved STREET; never steal a live
+    * road, accepted creek bridge, building, or wet-water parcel.
+    */
+   private void handoffRootlessDissolvedStreet(int x, int z, PlanRegions plan,
+                                                Set<MorphomosRegion> seen) {
+      WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      if (layout == null || layout.kindAt(x, z) != WorldLayout.STREET
+              || !plan.dissolvedAt(x, z) || this.isAcceptedCreekLocalRoad(x, z)
+              || this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
+
+      Parcel existing = this.peekParcel(x, z);
+      if (existing != null && !(existing instanceof RoadParcel)) return;
+
+      WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
+      WaterField.Kind wet = water == null ? WaterField.Kind.NONE : water.kindAt(x, z);
+      if (wet == WaterField.Kind.CREEK) {
+         RiverProvider carrier = this.activeCreekCarrierAt(x, z);
+         if (carrier != null) {
+            this.setParcel(x, z, new RiverParcel(this, new Cartesian2D(x, z), carrier));
+         } else {
+            Minions.w("[R83-DISSOLVED-STREET-OWNER] wet creek cell has no accepted carrier at (%d,%d); not painting forest over water", x, z);
+         }
+         return;
+      }
+      if (wet == WaterField.Kind.RIVER) {
+         RiverProvider carrier = this.getRiverProviderAt(x, z);
+         if (carrier != null) this.setParcel(x, z, new RiverParcel(this, new Cartesian2D(x, z), carrier));
+         return;
+      }
+      if (wet == WaterField.Kind.OCEAN) {
+         this.setParcel(x, z, new OceanParcel(this, new Cartesian2D(x, z)));
+         return;
+      }
+
+      ContextType context = plan.dissolvedStreetFallbackContextAt(x, z);
+      if (context == null || !context.isMorphomos()) context = ContextType.FOREST;
+      MorphomosRegion owner;
+      if (context == ContextType.FARM) {
+         if (this.rootlessDissolvedFarm == null) {
+            this.rootlessDissolvedFarm = new MorphomosRegion(
+                    (this.root.X * 31) ^ this.root.Y ^ 0x524f4f46, ContextType.FARM);
+         }
+         owner = this.rootlessDissolvedFarm;
+      } else {
+         if (this.rootlessDissolvedForest == null) {
+            this.rootlessDissolvedForest = new MorphomosRegion(
+                    (this.root.X * 31) ^ this.root.Y ^ 0x524f4f52, ContextType.FOREST);
+         }
+         owner = this.rootlessDissolvedForest;
+      }
+      owner.addRect(x, z, x, z);
+      this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x, z), context, this, owner));
+      if (!seen.contains(owner)) seen.add(owner);
+      if (!this.morphomosRegions.contains(owner)) this.morphomosRegions.add(owner);
+      Minions.dRiver("%s", "[R83-DISSOLVED-STREET-OWNER] chunk=(" + x + "," + z + ") old=RoadParcel new=" + context);
+   }
 
    private void assignCreekNaturalGround(int x, int z) {
       // Never disguise an unresolved BUILD district as wilderness. The
@@ -3212,7 +3279,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                seen.add(region);
                dissolved += street ? 1 : 0;
             } else if (street) {
-               this.placeGroundFallback(x, z, "dissolved-street-no-region");
+               this.handoffRootlessDissolvedStreet(x, z, plan, seen);
             }
          }
       }
