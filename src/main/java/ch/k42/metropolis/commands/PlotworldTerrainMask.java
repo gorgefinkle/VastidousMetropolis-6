@@ -82,6 +82,24 @@ final class PlotworldTerrainMask {
             separators.set(index);
         }
 
+        BitSet claimable = new BitSet((int) cellCount);
+        for (SchematicPlotLayout.Cell cell : plan.unclaimedCells) {
+            if (cell.x() < 0 || cell.z() < 0
+                    || cell.x() >= plan.widthPlots || cell.z() >= plan.depthPlots) {
+                throw new IOException("A claimable plot is outside the finite PlotSquared grid: "
+                        + cell.x() + ";" + cell.z());
+            }
+            int index = index(plan.widthPlots, cell.x(), cell.z());
+            if (assets.get(index) || separators.get(index) || claimable.get(index)) {
+                throw new IOException("A claimable plot overlaps another topology role at "
+                        + cell.x() + ";" + cell.z());
+            }
+            claimable.set(index);
+        }
+        if ((long) assets.cardinality() + separators.cardinality() + claimable.cardinality() != cellCount) {
+            throw new IOException("PlotWorld topology does not classify every cell as asset, plotfloor, or claimable grass.");
+        }
+
         return new PlotworldTerrainMask(plan.widthPlots, plan.depthPlots, assets, separators, water);
     }
 
