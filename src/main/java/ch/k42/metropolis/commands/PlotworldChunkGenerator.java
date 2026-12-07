@@ -70,14 +70,14 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
                 invalid = true;
                 plugin.getLogger().severe("R79 PlotWorld topology mask is missing. Refusing to generate an unplanned grid.");
             } else {
-                plugin.getLogger().info("Loaded R79 PlotWorld topology: "
+                plugin.getLogger().info("Loaded R74 PlotWorld topology: "
                         + loaded.widthPlots() + "x" + loaded.depthPlots() + " one-chunk cells; "
                         + loaded.reservedCellCount() + " schematic chunks; "
                         + loaded.separatorCellCount() + " uniform concrete separator chunks.");
             }
         } catch (Exception failure) {
             invalid = true;
-            plugin.getLogger().severe("R79 PlotWorld topology is unreadable; refusing to generate "
+            plugin.getLogger().severe("R74 PlotWorld topology is unreadable; refusing to generate "
                     + "an unplanned grid: " + failure.getMessage());
         }
         this.topology = loaded;
@@ -111,7 +111,7 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
             // No edge stripes, corner caps, direction-specific road chunks,
             // or checkerboard intersections are generated.
             data.setRegion(0, floorY, 0, 16, floorY + 1, 16, NON_PLOT_SURFACE);
-            drawAssetPerimeter(data, floorY, chunkX, chunkZ);
+            drawPlotPerimeter(data, floorY, chunkX, chunkZ);
             return;
         }
 
@@ -128,23 +128,23 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     /**
-     * Paint the single external border row on the concrete separator side of
-     * a server schematic. Ground remains uniform gray concrete across every
+     * Paint the full resin-slab border on the concrete plotfloor side of
+     * every schematic or ordinary grass plot. Ground remains uniform gray concrete across every
      * non-plot chunk; only the one-block raised perimeter is a slab line, and
      * CONFIG cutout markers replace its slabs in-place after schematic paste.
      */
-    private void drawAssetPerimeter(ChunkData data, int floorY, int chunkX, int chunkZ) {
+    private void drawPlotPerimeter(ChunkData data, int floorY, int chunkX, int chunkZ) {
         int borderY = floorY + 1;
-        if (topology.isReservedCell(chunkX - 1, chunkZ)) {
+        if (topology.isPlotCell(chunkX - 1, chunkZ)) {
             data.setRegion(0, borderY, 0, 1, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
         }
-        if (topology.isReservedCell(chunkX + 1, chunkZ)) {
+        if (topology.isPlotCell(chunkX + 1, chunkZ)) {
             data.setRegion(15, borderY, 0, 16, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
         }
-        if (topology.isReservedCell(chunkX, chunkZ - 1)) {
+        if (topology.isPlotCell(chunkX, chunkZ - 1)) {
             data.setRegion(0, borderY, 0, 16, borderY + 1, 1, Material.RESIN_BRICK_SLAB);
         }
-        if (topology.isReservedCell(chunkX, chunkZ + 1)) {
+        if (topology.isPlotCell(chunkX, chunkZ + 1)) {
             data.setRegion(0, borderY, 15, 16, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
         }
     }
