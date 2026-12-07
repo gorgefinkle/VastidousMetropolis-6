@@ -187,9 +187,9 @@ require('"plot_height_marker_role"' in HEIGHT_MARKERS and '"plot_height_marker_p
         and 'world.spawn(destination, Slime.class)' not in HEIGHT_MARKERS,
         "LOWER/UPPER bounds must be persistent sign block entities and must not spawn monsters in Peaceful")
 require('Math.addExact(maxX, 8)' in HEIGHT_LAYOUT and '"lower".equals(role) ? -1 : 1' in HEIGHT_LAYOUT
-        and 'lower.x()' not in HEIGHT_PROBE and 'LOWER' not in HEIGHT_PROBE,
+        and 'lower.x() > 115' in HEIGHT_PROBE and 'lower.z() == 206' in HEIGHT_PROBE,
         "marker block entities must occupy distinct deterministic positions outside the schematic X bounds")
-require('MUNICIPAL_BLOCKS.count("type: tripwire") == 4' in __import__("builtins").repr(MUNICIPAL_BLOCKS)
+require(MUNICIPAL_BLOCKS.count("type: tripwire") == 4
         and 'type: sugar_cane' not in MUNICIPAL_BLOCKS
         and MUNICIPAL_BLOCKS.count('id: transparent') == 4,
         "all four sign appearances must use one transparent tripwire carrier instead of the exhausted sugar-cane pool")
