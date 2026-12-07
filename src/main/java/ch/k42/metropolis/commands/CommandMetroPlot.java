@@ -227,12 +227,16 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private boolean canAuthorCutout(Player player, Plot member, Plot base) {
         if (member == null || base == null) return false;
+        // Original schematic footprints are deliberately server-owned. An
+        // operator standing at their border must still be able to author the
+        // cutout that the schematic exporter writes back to CONFIG.
+        if (player.isOp()) return true;
         UUID playerId = player.getUniqueId();
         UUID owner = base.getOwner();
         if (owner == null || DBFunc.SERVER.equals(owner)
                 || base.isDenied(playerId) || member.isDenied(playerId)) return false;
         boolean ownerOrTrusted = owner.equals(playerId) || base.isAdded(playerId);
-        return ownerOrTrusted && (player.isOp() || editProtection.isEditingEnabled(player));
+        return ownerOrTrusted && editProtection.isEditingEnabled(player);
     }
 
     private void clearPendingCutout(Player player, PendingCutout pending) {
@@ -1594,8 +1598,30 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return null;
         }
         SelectedPlot plot = this.selected.get(player.getUniqueId());
+        if (plot == null && player.isOp() && isPlotworld(player.getWorld())) {
+            // Operators can work on an original schematic simply by standing
+            // inside its indexed footprint. /metroplot select is not a
+            // prerequisite for marker positioning or saving.
+            try {
+                PlotworldPlotIndex.Plot asset = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
+                if (asset != null && !asset.unclaimed) {
+                    plot = SelectedPlot.original(player.getWorld(), asset);
+                    plot.savedName = heightMarkers.savedName(player.getWorld(),
+                            plot.min.x(), plot.min.z(), plot.max.x(), plot.max.z());
+                    setWorldEditSelection(player, plot.min, plot.max);
+                    this.selected.put(player.getUniqueId(), plot);
+                    ensureHeightMarkers(player.getWorld(), plot, plot.min.y(), plot.max.y());
+                    player.sendMessage("Automatically selected schematic plot '" + asset.sourceName
+                            + "' from your standing position.");
+                }
+            } catch (Exception failure) {
+                player.sendMessage("Could not automatically select the schematic plot under you: "
+                        + failure.getMessage());
+                return null;
+            }
+        }
         if (plot == null) {
-            player.sendMessage("Select a plot first with /metroplot select.");
+            player.sendMessage("Stand inside a schematic plot or use /metroplot select.");
             return null;
         }
         if (plot.worldId == null || !plot.worldId.equals(player.getWorld().getUID())
