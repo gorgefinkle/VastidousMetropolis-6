@@ -34,12 +34,16 @@ public final class BloomUnderstoryGeometry {
             leaves="minecraft:"+name+"_leaves[persistent=true]";
         }
         void put(int x,int y,int z,boolean log,String axis) {
-            if (!valid || y <= terrain.groundAt(x,z)) return;
+            if (!valid) return;
+            // Biome/footprint validation must happen before terrain clipping.
+            // Otherwise below-ground trunk voxels in a foreign biome are
+            // silently discarded and the pasted tree is left in fragments.
             if (!terrain.allows(x,z) || !terrain.allowsY(y)) {
                 valid = false;
                 voxels.clear();
                 return;
             }
+            if (y <= terrain.groundAt(x,z)) return;
             voxels.put(new Pos(x,y,z), log ? wood+"[axis="+axis+"]" : leaves);
         }
         boolean flush() {
