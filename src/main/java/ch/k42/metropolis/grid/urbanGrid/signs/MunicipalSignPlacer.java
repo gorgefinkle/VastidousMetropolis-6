@@ -76,7 +76,17 @@ public final class MunicipalSignPlacer implements Listener {
     private static final String HIGHWAY_ITEM_ID = "metropolis:highway_sign";
 
     private static final float TEXT_SCALE = 0.50f;
-    private static final int TEXT_LINE_WIDTH = 96;
+    private static final int HIGHWAY_TEXT_LINE_WIDTH = 96;
+    // The uploaded street-sign Blockbench model's green panel is the cuboid
+    // [7,1,-12]..[8,15,28]: 40 model units wide, 14 high, and 1 unit thick.
+    // TextDisplay line width is pixel-based, so 80px at 0.5 scale occupies
+    // exactly the panel's 40 model units (2.5 blocks).
+    private static final double STREET_FACE_WIDTH_MODEL_UNITS = 40.0d;
+    private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 14.0d;
+    private static final double STREET_FACE_THICKNESS_MODEL_UNITS = 1.0d;
+    private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
+    private static final int STREET_TEXT_LINE_WIDTH =
+            (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE);
     private static final double LABEL_FACE_OFFSET = 0.035d;
 
     private final MetropolisPlugin plugin;
@@ -455,16 +465,32 @@ public final class MunicipalSignPlacer implements Listener {
         World world = blockLocation.getWorld();
         if (world == null) return List.of();
         Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
+        boolean street = kind == SignKind.ROAD;
+        int lineWidth = street ? STREET_TEXT_LINE_WIDTH : HIGHWAY_TEXT_LINE_WIDTH;
+
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
-        double normalZ = axis == MunicipalSignAxis.Axis.X ? 1.0d : 0.0d;
-        float frontYaw = axis == MunicipalSignAxis.Axis.X ? 0.0f : -90.0f;
+        double normalZ = axis == MunicipalSignAxis.Axis.X ? (street ? -1.0d : 1.0d) : 0.0d;
+        float frontYaw = axis == MunicipalSignAxis.Axis.X ? (street ? 180.0f : 0.0f) : -90.0f;
         float backYaw = frontYaw + 180.0f;
+
+        // On the street model the source panel is not centered on the item
+        // model's X origin: it spans X=7..8, while the model origin is X=8.
+        // Put each text face just outside its actual panel plane. The front
+        // plane is X=8; the rear plane is X=7 (one model unit behind it).
+        double frontOffset = LABEL_FACE_OFFSET;
+        double backOffset = LABEL_FACE_OFFSET;
+        if (street) {
+            backOffset += STREET_FACE_THICKNESS_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
+        }
+
         List<TextDisplay> created = new ArrayList<>(2);
         try {
-            created.add(spawnLabel(center.clone().add(normalX * LABEL_FACE_OFFSET, 0.0d,
-                    normalZ * LABEL_FACE_OFFSET), frontYaw, front, front, back, assembly, blockLocation));
-            created.add(spawnLabel(center.clone().add(-normalX * LABEL_FACE_OFFSET, 0.0d,
-                    -normalZ * LABEL_FACE_OFFSET), backYaw, back, front, back, assembly, blockLocation));
+            created.add(spawnLabel(center.clone().add(normalX * frontOffset, 0.0d,
+                    normalZ * frontOffset), frontYaw, front, front, back, assembly,
+                    blockLocation, lineWidth));
+            created.add(spawnLabel(center.clone().add(-normalX * backOffset, 0.0d,
+                    -normalZ * backOffset), backYaw, back, front, back, assembly,
+                    blockLocation, lineWidth));
             return created;
         } catch (RuntimeException failure) {
             for (TextDisplay label : created) label.remove();
@@ -477,14 +503,14 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private TextDisplay spawnLabel(Location location, float yaw, String textValue, String front, String back,
-                                   String assembly, Location blockLocation) {
+                                   String assembly, Location blockLocation, int lineWidth) {
         TextDisplay display = location.getWorld().spawn(location, TextDisplay.class);
         display.text(Component.text(boundedText(textValue, "ROAD"))
                 .color(NamedTextColor.WHITE)
                 .decoration(TextDecoration.BOLD, true)
                 .decoration(TextDecoration.ITALIC, false));
         display.setAlignment(TextDisplay.TextAlignment.CENTER);
-        display.setLineWidth(TEXT_LINE_WIDTH);
+        display.setLineWidth(lineWidth);
         display.setDefaultBackground(false);
         display.setTextOpacity((byte) 255);
         display.setShadowed(true);
