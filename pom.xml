@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R81</version>
+    <version>R82</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R80 one-block street signs and sign-post-only generation)</name>
-    <description>R81 carries the bounded zero-road PlotSquared workspace and signed claim resizing, with one-block street sign boards and sign-post-only municipal signage.</description>
+    <name>Metropolis for Paper 26.2 (R82 integrated worldgen and PlotWorld corrections)</name>
+    <description>R82 repairs creek bridge ownership, Bloomlands footprint safety, two-face municipal signs, and PlotWorld generation, markers, cutouts and boat waterlines.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R81_DEV</finalName>
+        <finalName>Metropolis_R82_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->

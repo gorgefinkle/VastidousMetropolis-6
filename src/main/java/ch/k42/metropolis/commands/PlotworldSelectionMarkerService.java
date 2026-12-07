@@ -148,16 +148,19 @@ final class PlotworldSelectionMarkerService {
         }
         Entity entity = Bukkit.getEntity(visualId);
         if (!(entity instanceof BlockDisplay visual) || !owned(visual)) return null;
-        // Legacy markers were spawned at block-centre coordinates and then
-        // given a block-origin inset transform. Re-anchor their visual entity
-        // to the selected block's lower corner whenever we resolve the marker.
-        // The separate Interaction remains centred and keeps the same hitbox.
+        // Both entities are anchored at the selected block's centre. Reapply
+        // the centred display transform when resolving legacy markers too.
         Location selectedBlock = interaction.getLocation();
-        Location visualOrigin = new Location(interaction.getWorld(),
-                selectedBlock.getBlockX(), selectedBlock.getBlockY(), selectedBlock.getBlockZ());
-        if (visual.getLocation().distanceSquared(visualOrigin) > 1.0e-8d) {
-            visual.teleport(visualOrigin);
+        Location visualCenter = new Location(interaction.getWorld(),
+                selectedBlock.getBlockX() + 0.5d, selectedBlock.getBlockY() + 0.5d,
+                selectedBlock.getBlockZ() + 0.5d);
+        if (visual.getLocation().distanceSquared(visualCenter) > 1.0e-8d) {
+            visual.teleport(visualCenter);
         }
+        final float displayScale = 0.36f;
+        visual.setTransformation(new Transformation(new Vector3f(-displayScale / 2f,
+                -displayScale / 2f, -displayScale / 2f), new Quaternionf(),
+                new Vector3f(displayScale, displayScale, displayScale), new Quaternionf()));
         Integer minX = data.get(minXKey, PersistentDataType.INTEGER);
         Integer minY = data.get(minYKey, PersistentDataType.INTEGER);
         Integer minZ = data.get(minZKey, PersistentDataType.INTEGER);
@@ -184,7 +187,11 @@ final class PlotworldSelectionMarkerService {
         }
         Location hitboxCenter = new Location(world, x + 0.5d, y + 0.5d, z + 0.5d);
         marker.interaction.teleport(hitboxCenter);
-        marker.visual.teleport(new Location(world, x, y, z));
+        marker.visual.teleport(hitboxCenter);
+        final float displayScale = 0.36f;
+        marker.visual.setTransformation(new Transformation(new Vector3f(-displayScale / 2f,
+                -displayScale / 2f, -displayScale / 2f), new Quaternionf(),
+                new Vector3f(displayScale, displayScale, displayScale), new Quaternionf()));
         saveRegistry(marker);
     }
 
@@ -258,18 +265,16 @@ final class PlotworldSelectionMarkerService {
             throw new IllegalArgumentException(role.toUpperCase() + " marker position must be inside the plot footprint and world height.");
         }
         String identity = identity(world, minX, minY, minZ, maxX, maxY, maxZ);
-        // BlockDisplay model coordinates are based on the block's lower corner.
-        // The inset plus half the scaled cube puts its visual centre exactly at
-        // (x+0.5,y+0.5,z+0.5), while the Interaction entity stays at that centre.
+        // The display entity itself is centred in its positional block. The
+        // negative half-scale translation centres the visible cube on that origin.
         final float displayScale = 0.36f;
-        final float displayInset = (1.0f - displayScale) * 0.5f;
-        Location visualOrigin = new Location(world, position.x, position.y, position.z);
         Location hitboxCenter = new Location(world,
                 position.x + 0.5d, position.y + 0.5d, position.z + 0.5d);
-        BlockDisplay visual = world.spawn(visualOrigin, BlockDisplay.class);
+        BlockDisplay visual = world.spawn(hitboxCenter, BlockDisplay.class);
         visual.setBlock(("pos1".equals(role) ? Material.EMERALD_BLOCK : Material.AMETHYST_BLOCK).createBlockData());
-        visual.setTransformation(new Transformation(new Vector3f(displayInset, displayInset, displayInset),
-                new Quaternionf(), new Vector3f(displayScale, displayScale, displayScale), new Quaternionf()));
+        visual.setTransformation(new Transformation(new Vector3f(-displayScale / 2f,
+                -displayScale / 2f, -displayScale / 2f), new Quaternionf(),
+                new Vector3f(displayScale, displayScale, displayScale), new Quaternionf()));
         visual.setGlowing(true);
         visual.setPersistent(true);
         visual.setGravity(false);

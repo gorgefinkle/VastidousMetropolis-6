@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R81
+version: R82
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R81 signage, creek crossing, Bloomlands and PlotWorld marker corrections
+description: Metropolis (1927) — R82 integrated worldgen and PlotWorld corrections
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]

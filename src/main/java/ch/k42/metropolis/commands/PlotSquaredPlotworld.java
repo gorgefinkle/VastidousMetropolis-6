@@ -653,8 +653,8 @@ public final class PlotSquaredPlotworld {
                 }
             }
 
-            // Verify visible resin edging across a deterministic sample of
-            // vacant plots; the same immutable generator path paints every one.
+            // Unclaimed plots use smooth-stone indicator edging. Schematic
+            // footprints retain resin-brick edging in the separate check below.
             if (i % sampleStride == 0 || i == handle.plan.unclaimedCells.size() - 1) {
                 int minX = cell.x() * 16;
                 int minZ = cell.z() * 16;
@@ -664,9 +664,9 @@ public final class PlotSquaredPlotworld {
                 Material east = handle.world.getBlockAt(minX + 16, floorY + 1, centerZ).getType();
                 Material north = handle.world.getBlockAt(centerX, floorY + 1, minZ - 1).getType();
                 Material south = handle.world.getBlockAt(centerX, floorY + 1, minZ + 16).getType();
-                if (west != Material.RESIN_BRICK_SLAB || east != Material.RESIN_BRICK_SLAB
-                        || north != Material.RESIN_BRICK_SLAB || south != Material.RESIN_BRICK_SLAB) {
-                    throw new IOException("An unclaimed grass plot is missing its resin-brick slab wrap at ["
+                if (west != Material.SMOOTH_STONE_SLAB || east != Material.SMOOTH_STONE_SLAB
+                        || north != Material.SMOOTH_STONE_SLAB || south != Material.SMOOTH_STONE_SLAB) {
+                    throw new IOException("An unclaimed grass plot is missing its smooth-stone slab indicator ring at ["
                             + cell.x() + "," + cell.z() + "] (west=" + west + ", east=" + east
                             + ", north=" + north + ", south=" + south + ").");
                 }

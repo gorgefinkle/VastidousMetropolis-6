@@ -936,7 +936,10 @@ public final class CommandMetro implements CommandExecutor {
                             throw new IOException("Could not determine pre-rotation groundLevelY for "
                                     + entry.file.getName());
                         }
-                        int bottomY = PluginConfig.getBuildHeight() + 2 - groundLevel;
+                        // The water surface occupies buildHeight. Boat schematics
+                        // must sit one block lower than land assets so the hull meets it.
+                        int groundAnchorOffset = SchematicPlotLayout.isWaterSlot(entry.slot.request) ? 1 : 2;
+                        int bottomY = PluginConfig.getBuildHeight() + groundAnchorOffset - groundLevel;
                         List<ChunkSlice> slices = buildChunkSlices(entry.slot, sourceMin,
                                 entry.width, entry.height, entry.length, bottomY);
                         SourceOccupancyAudit occupancyAudit = isMegaMall(entry)

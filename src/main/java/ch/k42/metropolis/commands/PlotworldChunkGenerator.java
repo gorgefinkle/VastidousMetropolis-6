@@ -86,7 +86,29 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
 
     @Override
     public boolean shouldGenerateNoise(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
-        return true;
+        // PlotWorld owns its finite footprint. Never delegate Vanilla noise,
+        // including outside the planned grid where chunks must remain void.
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateSurface(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateCaves(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateStructures(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldGenerateMobs(WorldInfo worldInfo, Random random, int chunkX, int chunkZ) {
+        return false;
     }
 
     @Override
@@ -128,40 +150,48 @@ public final class PlotworldChunkGenerator extends ChunkGenerator {
     }
 
     /**
-     * Paint the full resin-slab border on the concrete plotfloor side of
-     * every schematic or ordinary grass plot. Ground remains uniform gray concrete across every
+     * Paint a type-specific raised indicator border on the concrete plotfloor side
+     * of every schematic or ordinary grass plot. Ground remains uniform gray concrete across every
      * non-plot chunk; only the one-block raised perimeter is a slab line, and
      * CONFIG cutout markers replace its slabs in-place after schematic paste.
      */
+    private Material indicatorSlabForPlot(int plotChunkX, int plotChunkZ) {
+        // Only the raised perimeter indicator changes: schematic assets use
+        // resin-brick slabs, while future claimable plots use smooth-stone slabs.
+        // Gray-concrete separators and plotfloor top surfaces stay untouched.
+        return topology.isReservedCell(plotChunkX, plotChunkZ)
+                ? Material.RESIN_BRICK_SLAB : Material.SMOOTH_STONE_SLAB;
+    }
+
     private void drawPlotPerimeter(ChunkData data, int floorY, int chunkX, int chunkZ) {
         int borderY = floorY + 1;
         if (topology.isPlotCell(chunkX - 1, chunkZ)) {
-            data.setRegion(0, borderY, 0, 1, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
+            data.setRegion(0, borderY, 0, 1, borderY + 1, 16, indicatorSlabForPlot(chunkX - 1, chunkZ));
         }
         if (topology.isPlotCell(chunkX + 1, chunkZ)) {
-            data.setRegion(15, borderY, 0, 16, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
+            data.setRegion(15, borderY, 0, 16, borderY + 1, 16, indicatorSlabForPlot(chunkX + 1, chunkZ));
         }
         if (topology.isPlotCell(chunkX, chunkZ - 1)) {
-            data.setRegion(0, borderY, 0, 16, borderY + 1, 1, Material.RESIN_BRICK_SLAB);
+            data.setRegion(0, borderY, 0, 16, borderY + 1, 1, indicatorSlabForPlot(chunkX, chunkZ - 1));
         }
         if (topology.isPlotCell(chunkX, chunkZ + 1)) {
-            data.setRegion(0, borderY, 15, 16, borderY + 1, 16, Material.RESIN_BRICK_SLAB);
+            data.setRegion(0, borderY, 15, 16, borderY + 1, 16, indicatorSlabForPlot(chunkX, chunkZ + 1));
         }
 
         // The four diagonal buffer cells close each corner of the raised
         // slab outline. Cardinal neighbours carry full 16-block slab runs;
         // these corner caps join those runs without creating extra road cells.
         if (topology.isPlotCell(chunkX - 1, chunkZ - 1)) {
-            data.setBlock(0, borderY, 0, Material.RESIN_BRICK_SLAB);
+            data.setBlock(0, borderY, 0, indicatorSlabForPlot(chunkX - 1, chunkZ - 1));
         }
         if (topology.isPlotCell(chunkX + 1, chunkZ - 1)) {
-            data.setBlock(15, borderY, 0, Material.RESIN_BRICK_SLAB);
+            data.setBlock(15, borderY, 0, indicatorSlabForPlot(chunkX + 1, chunkZ - 1));
         }
         if (topology.isPlotCell(chunkX - 1, chunkZ + 1)) {
-            data.setBlock(0, borderY, 15, Material.RESIN_BRICK_SLAB);
+            data.setBlock(0, borderY, 15, indicatorSlabForPlot(chunkX - 1, chunkZ + 1));
         }
         if (topology.isPlotCell(chunkX + 1, chunkZ + 1)) {
-            data.setBlock(15, borderY, 15, Material.RESIN_BRICK_SLAB);
+            data.setBlock(15, borderY, 15, indicatorSlabForPlot(chunkX + 1, chunkZ + 1));
         }
     }
 

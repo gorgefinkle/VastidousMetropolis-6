@@ -81,13 +81,11 @@ public final class MunicipalSignPlacer implements Listener {
 
     private static final float TEXT_SCALE = 0.50f;
     private static final int HIGHWAY_TEXT_LINE_WIDTH = 96;
-    // The uploaded street-sign Blockbench model's green panel is the cuboid
-    // [7,1,-12]..[8,15,28]: 40 model units wide, 14 high, and 1 unit thick.
-    // TextDisplay line width is pixel-based, so 80px at 0.5 scale occupies
-    // exactly the panel's 40 model units (2.5 blocks).
+    // The R82 street panel spans [7.5,3,-12]..[8.5,13.75,28]. Its 40-unit
+    // usable width remains 80px at 0.5 text scale; its 10.75-unit height
+    // fits two complete lines. The two face planes sit at X=7.49 and X=8.5.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 40.0d;
-    private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 14.0d;
-    private static final double STREET_FACE_THICKNESS_MODEL_UNITS = 1.0d;
+    private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 10.75d;
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final int STREET_TEXT_LINE_WIDTH =
             (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE);
@@ -285,10 +283,10 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private boolean placeCraftEngineSign(Location location, SignKind kind, MunicipalSignAxis.Axis axis,
-                                         String front, String back, String assembly) {
+                                         String routeText, String assembly) {
         Block signBlock = location.getBlock();
         if (isMunicipalSignBlock(signBlock) || !signBlock.isPassable()) return false;
-        List<TextDisplay> labels = spawnLabelDisplays(location, kind, axis, front, back, assembly);
+        List<TextDisplay> labels = spawnLabelDisplays(location, kind, axis, routeText, assembly);
         if (labels.size() != 2) {
             for (TextDisplay label : labels) label.remove();
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] could not create text labels; position retained at "
@@ -446,7 +444,7 @@ public final class MunicipalSignPlacer implements Listener {
             Block board = world.getBlockAt(worldX, boardY, worldZ);
             if (isMunicipalSignBlock(board)) continue;
             MunicipalSignAxis.Axis axis = label.axisX() ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
-            if (placeCraftEngineSign(board.getLocation(), kind, axis, label.name(), label.name(),
+            if (placeCraftEngineSign(board.getLocation(), kind, axis, label.name(),
                     assembly + ":board:" + i)) placed++;
         }
         return placed;
@@ -482,7 +480,7 @@ public final class MunicipalSignPlacer implements Listener {
         configureAutomaticPost(footing, assembly, "post-footing");
 
         BlockDisplay mast = world.spawn(base, BlockDisplay.class);
-        mast.setBlock(Material.IRON_BLOCK.createBlockData());
+        mast.setBlock(Material.IRON_BARS.createBlockData());
         mast.setTransformation(new Transformation(new Vector3f(0.42f, 0.25f, 0.42f),
                 new Quaternionf(), new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
         configureAutomaticPost(mast, assembly, "post-mast");
@@ -514,12 +512,13 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private List<TextDisplay> spawnLabelDisplays(Location blockLocation, SignKind kind,
-                                                  MunicipalSignAxis.Axis axis, String front,
-                                                  String back, String assembly) {
+                                                  MunicipalSignAxis.Axis axis, String routeText,
+                                                  String assembly) {
         World world = blockLocation.getWorld();
         if (world == null) return List.of();
-        Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
         boolean street = kind == SignKind.ROAD;
+        Location center = blockLocation.clone().add(0.5,
+                street ? 8.375d / MODEL_UNITS_PER_BLOCK : 0.5d, 0.5);
         int lineWidth = street ? STREET_TEXT_LINE_WIDTH : HIGHWAY_TEXT_LINE_WIDTH;
 
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
@@ -527,23 +526,19 @@ public final class MunicipalSignPlacer implements Listener {
         float frontYaw = axis == MunicipalSignAxis.Axis.X ? (street ? 180.0f : 0.0f) : -90.0f;
         float backYaw = frontYaw + 180.0f;
 
-        // On the street model the source panel is not centered on the item
-        // model's X origin: it spans X=7..8, while the model origin is X=8.
-        // Put each text face just outside its actual panel plane. The front
-        // plane is X=8; the rear plane is X=7 (one model unit behind it).
+        // The updated street model puts its two text planes at X=7.49 and
+        // X=8.5 around the iron-bar mast centreline X=8. Both labels sit just
+        // outside their own face plane by the same small clearance.
         double frontOffset = LABEL_FACE_OFFSET;
         double backOffset = LABEL_FACE_OFFSET;
-        if (street) {
-            backOffset += STREET_FACE_THICKNESS_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        }
 
         List<TextDisplay> created = new ArrayList<>(2);
         try {
             created.add(spawnLabel(center.clone().add(normalX * frontOffset, 0.0d,
-                    normalZ * frontOffset), frontYaw, front, front, back, assembly,
+                    normalZ * frontOffset), frontYaw, routeText, assembly,
                     blockLocation, lineWidth));
             created.add(spawnLabel(center.clone().add(-normalX * backOffset, 0.0d,
-                    -normalZ * backOffset), backYaw, back, front, back, assembly,
+                    -normalZ * backOffset), backYaw, routeText, assembly,
                     blockLocation, lineWidth));
             return created;
         } catch (RuntimeException failure) {
@@ -556,10 +551,10 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private TextDisplay spawnLabel(Location location, float yaw, String textValue, String front, String back,
+    private TextDisplay spawnLabel(Location location, float yaw, String routeText,
                                    String assembly, Location blockLocation, int lineWidth) {
         TextDisplay display = location.getWorld().spawn(location, TextDisplay.class);
-        display.text(Component.text(boundedText(textValue, "ROAD"))
+        display.text(Component.text(boundedText(routeText, "ROAD"))
                 .color(NamedTextColor.WHITE)
                 .decoration(TextDecoration.BOLD, true)
                 .decoration(TextDecoration.ITALIC, false));
@@ -585,8 +580,9 @@ public final class MunicipalSignPlacer implements Listener {
         data.set(this.labelBlockXKey, PersistentDataType.INTEGER, blockLocation.getBlockX());
         data.set(this.labelBlockYKey, PersistentDataType.INTEGER, blockLocation.getBlockY());
         data.set(this.labelBlockZKey, PersistentDataType.INTEGER, blockLocation.getBlockZ());
-        data.set(this.labelFrontTextKey, PersistentDataType.STRING, boundedText(front, "ROAD"));
-        data.set(this.labelBackTextKey, PersistentDataType.STRING, boundedText(back, "ROAD"));
+        String identicalFaceText = boundedText(routeText, "ROAD");
+        data.set(this.labelFrontTextKey, PersistentDataType.STRING, identicalFaceText);
+        data.set(this.labelBackTextKey, PersistentDataType.STRING, identicalFaceText);
         return display;
     }
 

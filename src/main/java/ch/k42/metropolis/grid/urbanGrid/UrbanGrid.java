@@ -4505,20 +4505,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
             this.commitCreekRouteEdges(positive);
             this.commitCreekRouteEdge(lowBankX, lowBankZ, lowDeckX, lowDeckZ);
             this.commitCreekRouteEdge(highBankX, highBankZ, highDeckX, highDeckZ);
-            // Both approaches are checked before any mutation. Reserve the
-            // complete connected route, retaining ordinary road on dry banks.
-            for (java.util.List<int[]> path : new java.util.List[]{negative, positive}) {
-               for (int[] point : path) {
-                  Parcel existing = this.peekParcel(point[0], point[1]);
-                  if (existing == null || existing instanceof RiverParcel || existing instanceof MorphomosParcel) {
-                     long key = cellKey(point[0], point[1]);
-                     rollback.originalApproachParcels.put(key, existing);
-                     if (this.creekApproachCells.add(key)) rollback.newlyMarkedApproachCells.add(key);
-                     this.setParcel(point[0], point[1],
-                             new RoadParcel(this, new Cartesian2D(point[0], point[1])));
-                  }
-               }
-            }
+            // The checked shore cells are already ordinary RoadParcels.
+            // No dry terrain is reserved, rewritten or newly painted for this bridge.
             for (int c = firstWet; c <= lastWet; c++) {
                int x = band.alongZ ? c : a, z = band.alongZ ? a : c;
                // Even when open water narrows between bends, its dry chunk
@@ -4976,17 +4964,29 @@ public class UrbanGrid extends Grid implements DistrictHost {
       int z = band.alongZ ? along : across;
       if (x < this.root.X || x >= this.root.X + 64 || z < this.root.Y || z >= this.root.Y + 64) return null;
       Parcel parcel = this.peekParcel(x, z);
-      if (!(parcel instanceof RoadParcel || parcel instanceof HighwayParcel)) return null;
-      if (parcel instanceof RoadParcel && this.isDissolvedPlannedStreet(x, z)) return null;
-      if (this.creekRoadCells.contains(cellKey(x, z))
-              && !this.creekOriginJunctionRoad(band, x, z)) return null;
+      // Landings must be pre-existing ordinary streets. A highway, creek-owned
+      // road, or natural/null cell is never converted into a bridge approach.
+      // Reject even adjacent highway cells to prevent duplicate parallel roads.
+      long key = cellKey(x, z);
+      if (!(parcel instanceof RoadParcel) || this.isDissolvedPlannedStreet(x, z)
+              || this.creekRoadCells.contains(key) || this.creekPerimeterCells.contains(key)
+              || this.creekApproachCells.contains(key) || this.hasAdjacentHighway(x, z)) return null;
       boolean connected = this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
-              || this.hasReciprocalPlannedRoadNeighbour(x, z)
-              || this.creekOriginJunctionRoad(band, x, z);
+              || this.hasReciprocalPlannedRoadNeighbour(x, z);
       if (!connected) return null;
       java.util.List<int[]> path = new java.util.ArrayList<int[]>(1);
       path.add(new int[]{x, z});
       return path;
+   }
+
+   private boolean hasAdjacentHighway(int x, int z) {
+      for (int dx = -1; dx <= 1; dx++) {
+         for (int dz = -1; dz <= 1; dz++) {
+            if (dx == 0 && dz == 0) continue;
+            if (this.peekParcel(x + dx, z + dz) instanceof HighwayParcel) return true;
+         }
+      }
+      return false;
    }
 
    /**

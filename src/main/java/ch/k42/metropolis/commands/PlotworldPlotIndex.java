@@ -126,12 +126,43 @@ final class PlotworldPlotIndex {
         int x = location.getBlockX();
         int y = location.getBlockY();
         int z = location.getBlockZ();
-        for (Plot plot : read(world)) {
+        List<Plot> plots = read(world);
+        // An exact schematic footprint always takes precedence over its label.
+        for (Plot plot : plots) {
             if (x >= plot.minX && x < plot.minX + plot.width
                     && z >= plot.minZ && z < plot.minZ + plot.length
                     && y >= plot.minY - 2 && y <= plot.minY + plot.height + 5) {
                 return plot;
             }
+        }
+        // The visible title is intentionally three blocks north of the source
+        // footprint. Treat its narrow standing pad as the same indexed asset,
+        // not as the PlotSquared buffer claim between assets.
+        int labelFloorY = ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() - 2;
+        int labelCeilingY = ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 5;
+        if (y < labelFloorY || y > labelCeilingY) return null;
+        for (Plot plot : plots) {
+            if (plot.unclaimed) continue;
+            if (x >= plot.minX - 4 && x <= plot.minX + plot.width + 3
+                    && z >= plot.minZ - 5 && z <= plot.minZ - 1) return plot;
+        }
+        return null;
+    }
+
+    /** Resolve a right-click on the one-block PlotSquared border around an indexed schematic. */
+    static Plot atBorder(World world, Location location) throws IOException {
+        int x = location.getBlockX(), y = location.getBlockY(), z = location.getBlockZ();
+        int markerY = ch.k42.metropolis.plugin.PluginConfig.getBuildHeight() + 1;
+        if (y < markerY - 1 || y > markerY + 1) return null;
+        for (Plot plot : read(world)) {
+            if (plot.unclaimed) continue;
+            int maxX = plot.minX + plot.width - 1;
+            int maxZ = plot.minZ + plot.length - 1;
+            boolean north = z == plot.minZ - 1 && x >= plot.minX && x <= maxX;
+            boolean south = z == maxZ + 1 && x >= plot.minX && x <= maxX;
+            boolean west = x == plot.minX - 1 && z >= plot.minZ && z <= maxZ;
+            boolean east = x == maxX + 1 && z >= plot.minZ && z <= maxZ;
+            if (north || south || west || east) return plot;
         }
         return null;
     }

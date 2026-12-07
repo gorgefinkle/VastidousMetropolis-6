@@ -146,6 +146,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 // one-block cutout (START is its deterministic single marker).
                 pendingCutouts.remove(player.getUniqueId());
                 setSlabMaterial(clicked, Material.CRIMSON_SLAB);
+                persistPlacedSchematicCutouts(player, clicked.getLocation());
                 player.sendMessage("Created a one-block cutout on the "
                         + boundary.side.name().toLowerCase(Locale.ROOT) + " edge.");
                 return;
@@ -159,6 +160,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 int removed = removeCutoutRun(player.getWorld(), boundary, clickedPosition);
                 player.sendMessage("Removed the complete " + removed + "-block cutout span from the "
                         + boundary.side.name().toLowerCase(Locale.ROOT) + " edge. Border slabs restored.");
+                persistPlacedSchematicCutouts(player, clicked.getLocation());
             }
             return;
         }
@@ -224,9 +226,36 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             setSlabMaterial(edge.get(i), role);
         }
         pendingCutouts.remove(player.getUniqueId());
+        persistPlacedSchematicCutouts(player, clicked.getLocation());
         player.sendMessage("Created a " + (high - low + 1) + "-block cutout on the "
                 + boundary.side.name().toLowerCase(Locale.ROOT)
                 + " edge. START/MIDDLE/END markers filled automatically.");
+    }
+
+    /**
+     * Persist CONFIG cutout metadata immediately after a completed marker edit.
+     * The world index supplies the source identity, so operators never have to
+     * invent a name for a schematic that already has a visible title.
+     * The immutable import CONFIG remains untouched; save reuses this authoring copy.
+     */
+    private void persistPlacedSchematicCutouts(Player player, Location borderLocation) {
+        if (player == null || borderLocation == null || !player.isOp()) return;
+        try {
+            PlotworldPlotIndex.Plot indexed = PlotworldPlotIndex.atBorder(player.getWorld(), borderLocation);
+            if (indexed == null || indexed.unclaimed) return;
+            SelectedPlot plot = SelectedPlot.original(player.getWorld(), indexed);
+            Path configPath = copyOriginalConfigForAuthoring(plot);
+            JsonObject config = readJsonObject(configPath);
+            CutoutScan scan = scanCutoutMarkers(player.getWorld(), plot);
+            applyCutoutScan(config, scan, isLandmarkCutoutConfig(config));
+            writeJsonAtomically(configPath, config);
+            player.sendMessage("Automatically saved cutout CONFIG for '" + indexed.sourceName + "'.");
+        } catch (Exception failure) {
+            String message = "Could not automatically persist this schematic's cutout CONFIG: "
+                    + failure.getMessage();
+            player.sendMessage(message);
+            plugin.getLogger().warning(message);
+        }
     }
 
     private boolean canAuthorCutout(Player player, Plot member, Plot base) {
