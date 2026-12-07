@@ -1,4 +1,4 @@
-name: R76 Peaceful PlotWorld block-entity bounds and municipal sign registration
+name: R76 Peaceful gutter block entities and CraftEngine sign registration
 
 on:
   push:
