@@ -837,7 +837,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                         for (int z = minZ; z <= maxZ; z++) {
                             Plot inner = area.getPlotAbs(PlotId.of("east".equals(direction) ? maxX : minX, z));
                             Plot added = area.getPlotAbs(PlotId.of(edgeX, z));
-                            mergeAddedCell(player, world, inner, added);
+                            mergeAddedCell(player, world, area, inner, added);
                         }
                         if ("east".equals(direction)) maxX = edgeX;
                         else minX = edgeX;
@@ -1220,7 +1220,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
     }
 
-    private static void mergeAddedCell(Player player, World world, Plot inner, Plot added) throws IOException {
+    private static void mergeAddedCell(Player player, World world, PlotArea area, Plot inner, Plot added) throws IOException {
         if (inner == null || added == null) {
             throw new IOException("PlotSquared could not resolve an adjacent base plot cell.");
         }
