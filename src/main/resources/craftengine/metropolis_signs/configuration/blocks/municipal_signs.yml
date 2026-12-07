@@ -43,7 +43,7 @@ blocks:
       appearances:
         axis_x:
           auto_state:
-            type: tripwire
+            type: sugar_cane
             id: transparent
           transparent: true
           entity_renderer:
@@ -164,7 +164,7 @@ blocks:
               view_range: 1.0 # Blockbench element 22
         axis_z:
           auto_state:
-            type: tripwire
+            type: sugar_cane
             id: transparent
           transparent: true
           entity_renderer:
@@ -314,7 +314,7 @@ blocks:
       appearances:
         axis_x:
           auto_state:
-            type: tripwire
+            type: sugar_cane
             id: transparent
           transparent: true
           entity_renderer:
@@ -435,7 +435,7 @@ blocks:
               view_range: 1.0 # Blockbench element 22
         axis_z:
           auto_state:
-            type: tripwire
+            type: sugar_cane
             id: transparent
           transparent: true
           entity_renderer:
