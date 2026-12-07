@@ -1,0 +1,303 @@
+package ch.k42.metropolis.commands;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * Non-physical, glowing POS1/POS2 selection points stored inside each schematic
+ * footprint. A small BlockDisplay is purely visual; an invisible Interaction
+ * entity supplies the right-click target and persists the same plot metadata.
+ */
+final class PlotworldSelectionMarkerService {
+    private static final String OWNER = "metropolis-plotworld-selection-marker-v1";
+    private final NamespacedKey ownerKey;
+    private final NamespacedKey roleKey;
+    private final NamespacedKey identityKey;
+    private final NamespacedKey visualIdKey;
+    private final NamespacedKey savedNameKey;
+    private final NamespacedKey minXKey;
+    private final NamespacedKey minYKey;
+    private final NamespacedKey minZKey;
+    private final NamespacedKey maxXKey;
+    private final NamespacedKey maxYKey;
+    private final NamespacedKey maxZKey;
+
+    PlotworldSelectionMarkerService(Plugin plugin) {
+        ownerKey = new NamespacedKey(plugin, "plot_selection_marker_owner");
+        roleKey = new NamespacedKey(plugin, "plot_selection_marker_role");
+        identityKey = new NamespacedKey(plugin, "plot_selection_marker_plot");
+        visualIdKey = new NamespacedKey(plugin, "plot_selection_marker_visual");
+        savedNameKey = new NamespacedKey(plugin, "plot_selection_marker_saved_name");
+        minXKey = new NamespacedKey(plugin, "plot_selection_marker_min_x");
+        minYKey = new NamespacedKey(plugin, "plot_selection_marker_min_y");
+        minZKey = new NamespacedKey(plugin, "plot_selection_marker_min_z");
+        maxXKey = new NamespacedKey(plugin, "plot_selection_marker_max_x");
+        maxYKey = new NamespacedKey(plugin, "plot_selection_marker_max_y");
+        maxZKey = new NamespacedKey(plugin, "plot_selection_marker_max_z");
+    }
+
+    void ensureForPlacedSchematic(World world, PlotworldPlotIndex.Plot plot) {
+        if (plot == null || plot.unclaimed) return;
+        int maxX = Math.addExact(plot.minX, plot.width - 1);
+        int maxY = Math.addExact(plot.minY, plot.height - 1);
+        int maxZ = Math.addExact(plot.minZ, plot.length - 1);
+        ensure(world, plot.minX, plot.minY, plot.minZ, maxX, maxY, maxZ);
+    }
+
+    void ensure(World world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        validateBounds(world, minX, minY, minZ, maxX, maxY, maxZ);
+        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos1",
+                new Position(minX, minY, minZ));
+        ensureRole(world, minX, minY, minZ, maxX, maxY, maxZ, "pos2",
+                new Position(maxX, maxY, maxZ));
+    }
+
+    private void ensureRole(World world, int minX, int minY, int minZ,
+                            int maxX, int maxY, int maxZ, String role, Position fallback) {
+        MarkerRef existing = find(world, minX, minY, minZ, maxX, maxY, maxZ, role);
+        if (existing != null) return;
+        spawn(world, minX, minY, minZ, maxX, maxY, maxZ, role, fallback, null);
+    }
+
+    MarkerRef find(World world, int minX, int minY, int minZ,
+                   int maxX, int maxY, int maxZ, String role) {
+        String identity = identity(world, minX, minY, minZ, maxX, maxY, maxZ);
+        MarkerRef found = null;
+        for (Chunk chunk : chunksFor(world, minX, minZ, maxX, maxZ)) {
+            for (Entity entity : chunk.getEntities()) {
+                if (!(entity instanceof Interaction interaction) || !owned(interaction)) continue;
+                PersistentDataContainer data = interaction.getPersistentDataContainer();
+                if (!identity.equals(data.get(identityKey, PersistentDataType.STRING))
+                        || !role.equals(data.get(roleKey, PersistentDataType.STRING))) continue;
+                MarkerRef candidate = markerRef(interaction);
+                if (candidate == null) continue;
+                if (found == null) found = candidate;
+                else remove(candidate);
+            }
+        }
+        return found;
+    }
+
+    MarkerRef fromEntity(Entity entity) {
+        if (!(entity instanceof Interaction interaction) || !owned(interaction)) return null;
+        return markerRef(interaction);
+    }
+
+    private MarkerRef markerRef(Interaction interaction) {
+        PersistentDataContainer data = interaction.getPersistentDataContainer();
+        String rawVisual = data.get(visualIdKey, PersistentDataType.STRING);
+        if (rawVisual == null) return null;
+        UUID visualId;
+        try {
+            visualId = UUID.fromString(rawVisual);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+        Entity entity = Bukkit.getEntity(visualId);
+        if (!(entity instanceof BlockDisplay visual) || !owned(visual)) return null;
+        Integer minX = data.get(minXKey, PersistentDataType.INTEGER);
+        Integer minY = data.get(minYKey, PersistentDataType.INTEGER);
+        Integer minZ = data.get(minZKey, PersistentDataType.INTEGER);
+        Integer maxX = data.get(maxXKey, PersistentDataType.INTEGER);
+        Integer maxY = data.get(maxYKey, PersistentDataType.INTEGER);
+        Integer maxZ = data.get(maxZKey, PersistentDataType.INTEGER);
+        String role = data.get(roleKey, PersistentDataType.STRING);
+        String identity = data.get(identityKey, PersistentDataType.STRING);
+        if (minX == null || minY == null || minZ == null || maxX == null || maxY == null
+                || maxZ == null || role == null || identity == null) return null;
+        return new MarkerRef(interaction, visual, role, identity,
+                minX, minY, minZ, maxX, maxY, maxZ,
+                data.get(savedNameKey, PersistentDataType.STRING));
+    }
+
+    void move(MarkerRef marker, int x, int y, int z) {
+        if (marker == null) throw new IllegalArgumentException("No POS marker is selected.");
+        World world = marker.interaction.getWorld();
+        if (x < marker.minX || x > marker.maxX || z < marker.minZ || z > marker.maxZ) {
+            throw new IllegalArgumentException("POS markers must remain inside the schematic plot's X/Z footprint.");
+        }
+        if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+            throw new IllegalArgumentException("POS marker Y must remain inside the world's build-height limits.");
+        }
+        Location target = new Location(world, x + 0.5d, y + 0.5d, z + 0.5d);
+        marker.interaction.teleport(target);
+        marker.visual.teleport(target);
+    }
+
+    Bounds bounds(World world, int minX, int minY, int minZ,
+                  int maxX, int maxY, int maxZ) {
+        MarkerRef one = find(world, minX, minY, minZ, maxX, maxY, maxZ, "pos1");
+        MarkerRef two = find(world, minX, minY, minZ, maxX, maxY, maxZ, "pos2");
+        if (one == null || two == null) return null;
+        Position a = position(one.interaction.getLocation());
+        Position b = position(two.interaction.getLocation());
+        return new Bounds(new Position(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)),
+                new Position(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)));
+    }
+
+    String savedName(World world, int minX, int minY, int minZ,
+                     int maxX, int maxY, int maxZ) {
+        for (String role : List.of("pos1", "pos2")) {
+            MarkerRef marker = find(world, minX, minY, minZ, maxX, maxY, maxZ, role);
+            if (marker != null && marker.savedName != null && !marker.savedName.isBlank()) {
+                return marker.savedName;
+            }
+        }
+        return null;
+    }
+
+    void setSavedName(World world, int minX, int minY, int minZ,
+                      int maxX, int maxY, int maxZ, String name) {
+        boolean found = false;
+        for (String role : List.of("pos1", "pos2")) {
+            MarkerRef marker = find(world, minX, minY, minZ, maxX, maxY, maxZ, role);
+            if (marker == null) continue;
+            found = true;
+            PersistentDataContainer data = marker.interaction.getPersistentDataContainer();
+            if (name == null || name.isBlank()) data.remove(savedNameKey);
+            else data.set(savedNameKey, PersistentDataType.STRING, name);
+        }
+        if (!found) throw new IllegalStateException("No POS1/POS2 markers exist for the selected schematic plot.");
+    }
+
+    void rebind(World world, int oldMinX, int oldMinY, int oldMinZ,
+                int oldMaxX, int oldMaxY, int oldMaxZ,
+                int newMinX, int newMinY, int newMinZ,
+                int newMaxX, int newMaxY, int newMaxZ) {
+        validateBounds(world, newMinX, newMinY, newMinZ, newMaxX, newMaxY, newMaxZ);
+        for (String role : List.of("pos1", "pos2")) {
+            MarkerRef old = find(world, oldMinX, oldMinY, oldMinZ, oldMaxX, oldMaxY, oldMaxZ, role);
+            Position fallback = "pos1".equals(role)
+                    ? new Position(newMinX, newMinY, newMinZ)
+                    : new Position(newMaxX, newMaxY, newMaxZ);
+            if (old == null) {
+                spawn(world, newMinX, newMinY, newMinZ, newMaxX, newMaxY, newMaxZ, role, fallback, null);
+                continue;
+            }
+            Position was = position(old.interaction.getLocation());
+            int x = clamp(was.x, newMinX, newMaxX);
+            int y = Math.max(world.getMinHeight(), Math.min(world.getMaxHeight() - 1, was.y));
+            int z = clamp(was.z, newMinZ, newMaxZ);
+            String savedName = old.savedName;
+            remove(old);
+            spawn(world, newMinX, newMinY, newMinZ, newMaxX, newMaxY, newMaxZ,
+                    role, new Position(x, y, z), savedName);
+        }
+    }
+
+    private MarkerRef spawn(World world, int minX, int minY, int minZ,
+                            int maxX, int maxY, int maxZ, String role,
+                            Position position, String savedName) {
+        validateBounds(world, minX, minY, minZ, maxX, maxY, maxZ);
+        if (position.x < minX || position.x > maxX || position.z < minZ || position.z > maxZ
+                || position.y < world.getMinHeight() || position.y >= world.getMaxHeight()) {
+            throw new IllegalArgumentException(role.toUpperCase() + " marker position must be inside the plot footprint and world height.");
+        }
+        String identity = identity(world, minX, minY, minZ, maxX, maxY, maxZ);
+        Location location = new Location(world, position.x + 0.5d, position.y + 0.5d, position.z + 0.5d);
+        BlockDisplay visual = world.spawn(location, BlockDisplay.class);
+        visual.setBlock(("pos1".equals(role) ? Material.EMERALD_BLOCK : Material.AMETHYST_BLOCK).createBlockData());
+        visual.setTransformation(new Transformation(new Vector3f(0.32f, 0.32f, 0.32f),
+                new Quaternionf(), new Vector3f(0.36f, 0.36f, 0.36f), new Quaternionf()));
+        visual.setGlowing(true);
+        visual.setPersistent(true);
+        visual.setGravity(false);
+        visual.setInvulnerable(true);
+        visual.setSilent(true);
+        visual.setViewRange(1.0f);
+        Interaction hitbox = world.spawn(location, Interaction.class);
+        hitbox.setInteractionWidth(0.72f);
+        hitbox.setInteractionHeight(0.72f);
+        hitbox.setResponsive(true);
+        hitbox.setPersistent(true);
+        hitbox.setGravity(false);
+        hitbox.setInvulnerable(true);
+        hitbox.setSilent(true);
+        writeMetadata(visual, role, identity, minX, minY, minZ, maxX, maxY, maxZ, null);
+        writeMetadata(hitbox, role, identity, minX, minY, minZ, maxX, maxY, maxZ, savedName);
+        hitbox.getPersistentDataContainer().set(visualIdKey, PersistentDataType.STRING, visual.getUniqueId().toString());
+        return markerRef(hitbox);
+    }
+
+    private void writeMetadata(Entity entity, String role, String identity,
+                               int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                               String savedName) {
+        PersistentDataContainer data = entity.getPersistentDataContainer();
+        data.set(ownerKey, PersistentDataType.STRING, OWNER);
+        data.set(roleKey, PersistentDataType.STRING, role);
+        data.set(identityKey, PersistentDataType.STRING, identity);
+        data.set(minXKey, PersistentDataType.INTEGER, minX);
+        data.set(minYKey, PersistentDataType.INTEGER, minY);
+        data.set(minZKey, PersistentDataType.INTEGER, minZ);
+        data.set(maxXKey, PersistentDataType.INTEGER, maxX);
+        data.set(maxYKey, PersistentDataType.INTEGER, maxY);
+        data.set(maxZKey, PersistentDataType.INTEGER, maxZ);
+        if (savedName == null || savedName.isBlank()) data.remove(savedNameKey);
+        else data.set(savedNameKey, PersistentDataType.STRING, savedName);
+    }
+
+    private void remove(MarkerRef marker) {
+        if (marker == null) return;
+        marker.interaction.remove();
+        marker.visual.remove();
+    }
+
+    private boolean owned(Entity entity) {
+        return OWNER.equals(entity.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING));
+    }
+
+    private static List<Chunk> chunksFor(World world, int minX, int minZ, int maxX, int maxZ) {
+        List<Chunk> chunks = new ArrayList<>();
+        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+                chunks.add(world.getChunkAt(chunkX, chunkZ));
+            }
+        }
+        return chunks;
+    }
+
+    private static void validateBounds(World world, int minX, int minY, int minZ,
+                                       int maxX, int maxY, int maxZ) {
+        if (world == null || minX > maxX || minY > maxY || minZ > maxZ
+                || minY < world.getMinHeight() || maxY >= world.getMaxHeight()) {
+            throw new IllegalArgumentException("Invalid 3D PlotWorld selection bounds.");
+        }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static Position position(Location location) {
+        return new Position(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    private static String identity(World world, int minX, int minY, int minZ,
+                                   int maxX, int maxY, int maxZ) {
+        return world.getUID() + ":" + minX + ":" + minY + ":" + minZ + ":"
+                + maxX + ":" + maxY + ":" + maxZ;
+    }
+
+    record Position(int x, int y, int z) { }
+    record Bounds(Position min, Position max) { }
+    record MarkerRef(Interaction interaction, BlockDisplay visual, String role, String identity,
+                      int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                      String savedName) { }
+}
