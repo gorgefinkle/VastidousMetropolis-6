@@ -746,17 +746,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         try {
             chunks = Integer.parseInt(rawChunks);
         } catch (NumberFormatException invalid) {
-            player.sendMessage("Enter a whole-number chunk increase from 1 to 32.");
+            player.sendMessage("Enter a signed whole-number chunk change from -32 to 32 (not zero).");
             return;
         }
-        // R74 uses one 16x16 PlotSquared cell per physical chunk. There is no
-        // hidden road chunk inside a merged claim, so every requested chunk
-        // corresponds to exactly one added PlotSquared cell.
-        if (chunks < 1 || chunks > 32) {
-            player.sendMessage("PlotSquared expands in one-chunk steps. Use any whole number from 1 to 32.");
+        if (chunks == 0 || chunks < -32 || chunks > 32) {
+            player.sendMessage("Use a positive or negative whole number from 1 to 32 chunks.");
             return;
         }
-        int cells = chunks;
+        boolean shrinking = chunks < 0;
+        int cells = Math.abs(chunks);
         String direction = rawDirection.toLowerCase(Locale.ROOT);
         if (!List.of("north", "south", "east", "west").contains(direction)) {
             player.sendMessage("Choose north, south, east, or west.");
@@ -791,63 +789,69 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             int minZ = connected.stream().mapToInt(plot -> plot.getId().getY()).min().orElse(base.getId().getY());
             int maxZ = connected.stream().mapToInt(plot -> plot.getId().getY()).max().orElse(base.getId().getY());
 
-            // Never take over another player's cell or a server-owned asset
-            // plot. Empty cells are claimed for the player as they join the merge.
-            for (Plot cell : connected) {
-                UUID owner = cell.getOwner();
-                if (DBFunc.SERVER.equals(owner)) {
-                    throw new IOException("This merge includes a server-reserved Metropolis schematic plot.");
-                }
-                if (owner != null && !owner.equals(player.getUniqueId())) {
-                    throw new IOException("This merge includes a plot owned by another player.");
-                }
-            }
-
             if (hasPlacedBlocksAboveFloor(world, selection.min, selection.max)) {
                 throw new IOException("Resize must happen before building; blocks already exist above this plot's grass floor.");
             }
-            // A resize claims the entire pre-existing empty merge for its
-            // player before joining adjacent P2 cells. This is a real P2 claim,
-            // persisted by PlotSquared, not a Metro sidecar permission.
-            for (Plot cell : connected) {
-                if (!cell.hasOwner()) cell.setOwner(player.getUniqueId());
-            }
 
-            for (int step = 0; step < cells; step++) {
-                int edgeX = switch (direction) {
-                    case "east" -> maxX + 1;
-                    case "west" -> minX - 1;
-                    default -> Integer.MIN_VALUE;
-                };
-                int edgeZ = switch (direction) {
-                    case "south" -> maxZ + 1;
-                    case "north" -> minZ - 1;
-                    default -> Integer.MIN_VALUE;
-                };
-
-                if ("east".equals(direction) || "west".equals(direction)) {
-                    if (edgeX < area.getMin().getX() || edgeX > area.getMax().getX()) {
-                        throw new IOException("That resize would leave the finite PlotSquared area. This plotworld's outer boundary cannot be expanded.");
-                    }
-                    for (int z = minZ; z <= maxZ; z++) {
-                        Plot inner = area.getPlotAbs(PlotId.of("east".equals(direction) ? maxX : minX, z));
-                        Plot added = area.getPlotAbs(PlotId.of(edgeX, z));
-                        mergeAddedCell(player, world, inner, added);
-                    }
-                    if ("east".equals(direction)) maxX = edgeX;
-                    else minX = edgeX;
-                } else {
-                    if (edgeZ < area.getMin().getY() || edgeZ > area.getMax().getY()) {
-                        throw new IOException("That resize would leave the finite PlotSquared area. This plotworld's outer boundary cannot be expanded.");
-                    }
-                    for (int x = minX; x <= maxX; x++) {
-                        Plot inner = area.getPlotAbs(PlotId.of(x, "south".equals(direction) ? maxZ : minZ));
-                        Plot added = area.getPlotAbs(PlotId.of(x, edgeZ));
-                        mergeAddedCell(player, world, inner, added);
-                    }
-                    if ("south".equals(direction)) maxZ = edgeZ;
-                    else minZ = edgeZ;
+            if (shrinking) {
+                int currentWidth = maxX - minX + 1;
+                int currentDepth = maxZ - minZ + 1;
+                if (("east".equals(direction) || "west".equals(direction)) && cells >= currentWidth) {
+                    throw new IOException("The plot cannot shrink by " + cells
+                            + " chunks from " + direction + "; at least one chunk must remain.");
                 }
+                if (("north".equals(direction) || "south".equals(direction)) && cells >= currentDepth) {
+                    throw new IOException("The plot cannot shrink by " + cells
+                            + " chunks from " + direction + "; at least one chunk must remain.");
+                }
+                shrinkClaimToPlotfloor(player, world, area, minX, maxX, minZ, maxZ, direction, cells);
+                if ("east".equals(direction)) maxX -= cells;
+                else if ("west".equals(direction)) minX += cells;
+                else if ("north".equals(direction)) minZ += cells;
+                else maxZ -= cells;
+            } else {
+                // Validate the entire expansion and its new outer plotfloor
+                // before changing PlotSquared ownership or merge edges.
+                preflightExpansion(player, world, area, minX, maxX, minZ, maxZ, direction, cells);
+                for (Plot cell : connected) {
+                    if (!cell.hasOwner()) cell.setOwner(player.getUniqueId());
+                }
+
+                for (int step = 0; step < cells; step++) {
+                    int edgeX = switch (direction) {
+                        case "east" -> maxX + 1;
+                        case "west" -> minX - 1;
+                        default -> Integer.MIN_VALUE;
+                    };
+                    int edgeZ = switch (direction) {
+                        case "south" -> maxZ + 1;
+                        case "north" -> minZ - 1;
+                        default -> Integer.MIN_VALUE;
+                    };
+
+                    if ("east".equals(direction) || "west".equals(direction)) {
+                        for (int z = minZ; z <= maxZ; z++) {
+                            Plot inner = area.getPlotAbs(PlotId.of("east".equals(direction) ? maxX : minX, z));
+                            Plot added = area.getPlotAbs(PlotId.of(edgeX, z));
+                            mergeAddedCell(player, world, inner, added);
+                        }
+                        if ("east".equals(direction)) maxX = edgeX;
+                        else minX = edgeX;
+                    } else {
+                        for (int x = minX; x <= maxX; x++) {
+                            Plot inner = area.getPlotAbs(PlotId.of(x, "south".equals(direction) ? maxZ : minZ));
+                            Plot added = area.getPlotAbs(PlotId.of(x, edgeZ));
+                            mergeAddedCell(player, world, inner, added);
+                        }
+                        if ("south".equals(direction)) maxZ = edgeZ;
+                        else minZ = edgeZ;
+                    }
+                }
+
+                // The former empty plot just beyond the new claim becomes its
+                // new concrete buffer. Existing server-owned plotfloor cells
+                // are repainted so their resin edging faces the enlarged plot.
+                reserveNewClaimBuffer(player, world, area, minX, maxX, minZ, maxZ, direction);
             }
 
             Plot updatedBase = area.getPlotAbs(PlotId.of(minX, minZ));
@@ -874,8 +878,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             resized.savedName = selectionMarkers.savedName(world, min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
             selected.put(player.getUniqueId(), resized);
             setWorldEditSelection(player, min, max);
-            player.sendMessage("PlotSquared claim resized by " + chunks + " whole chunks (" + cells + " plot-grid cell(s)) toward " + direction + ".");
-            player.sendMessage("The merged claim now spans exactly " + chunks + " additional 16x16 chunk cell(s). Concrete separator chunks remain outside the claim.");
+            player.sendMessage("PlotSquared claim " + (shrinking ? "reduced by " : "expanded by ")
+                    + cells + " whole 16x16 chunk cell(s) toward " + direction + ".");
+            player.sendMessage("The claim remains a rectangular PlotSquared region. Its newly exposed edge is wrapped by concrete plotfloor and resin-brick slabs.");
         } catch (Exception failure) {
             player.sendMessage("Could not resize the PlotSquared claim: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared claim resize failed for " + player.getName() + ": " + failure);
