@@ -348,7 +348,10 @@ public final class MunicipalSignPlacer implements Listener {
                     int signY = candidate.topY() + 1 + index * 2;
                     Block target = chunk.getWorld().getBlockAt((chunkX << 4) + candidate.localX(),
                             signY, (chunkZ << 4) + candidate.localZ());
-                    if (isMunicipalSignBlock(target)) continue;
+                    if (isMunicipalSignBlock(target)) {
+                        onPillar++;
+                        continue;
+                    }
                     if (!target.isPassable() || !target.getRelative(BlockFace.UP).isPassable()) break;
                     String assembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ,
                             plan.corner(), candidate.localX(), candidate.localZ(), index);
@@ -468,8 +471,18 @@ public final class MunicipalSignPlacer implements Listener {
                     if (y - bottomY + 1 < 2) continue;
                     Block support = chunk.getBlock(localX, bottomY - 1, localZ);
                     if (!support.getType().isSolid()) continue;
-                    Block signBase = chunk.getBlock(localX, y + 1, localZ);
-                    if (!signBase.isPassable() || !signBase.getRelative(BlockFace.UP).isPassable()) continue;
+                    boolean clearBoardStack = true;
+                    // An intersection may carry two route names above one
+                    // pillar. Check the entire two-board stack before choosing
+                    // this candidate, so a partly blocked pillar does not
+                    // leave a half-complete direction assembly.
+                    for (int offset = 1; offset <= 4; offset++) {
+                        if (!chunk.getBlock(localX, y + offset, localZ).isPassable()) {
+                            clearBoardStack = false;
+                            break;
+                        }
+                    }
+                    if (!clearBoardStack) continue;
                     candidates.add(new PillarCandidate(candidates.size(), localX, y, localZ, material));
                     break;
                 }
@@ -519,6 +532,18 @@ public final class MunicipalSignPlacer implements Listener {
         }
 
         if (!hasAutomaticPost(chunk, assembly)) spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, boardCount);
+        int alreadyPresent = 0;
+        for (int i = 0; i < boardCount; i++) {
+            int boardY = baseY + 2 + i * 2;
+            if (isMunicipalSignBlock(world.getBlockAt(worldX, boardY, worldZ))) alreadyPresent++;
+        }
+        // A legacy or previous-generation sign at every planned board position
+        // is already a valid sign assembly; do not create a second mast below it.
+        if (alreadyPresent == boardCount) return 0;
+        if (!hasAutomaticPost(chunk, assembly)) {
+            spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, boardCount);
+        }
+
         int placed = 0;
         for (int i = 0; i < boardCount; i++) {
             RouteLabel label = labels.get(i);
