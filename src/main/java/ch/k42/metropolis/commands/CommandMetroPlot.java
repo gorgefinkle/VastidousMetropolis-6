@@ -718,8 +718,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     + (base.isMerged() ? "merged" : "single cell") + ").");
             player.sendMessage("This selection follows PlotSquared's actual plot boundaries. Use /metroplot resize <north|south|east|west> <chunks> to merge more PlotSquared cells before building.");
             player.sendMessage("Build inside the selected region. Right-click two eligible border slabs on one edge; the full cutout span is filled automatically. Right-click a crimson START or warped END to remove a span.");
-            player.sendMessage("Use /metroplot height lower or /metroplot height upper while standing at the desired vertical level to place/reposition the labeled sign block-entity bounds in the reserved gutter. They control the saved schematic's depth and height and are never copied into the .schem.");
-            player.sendMessage("Without explicit markers, the first save infers occupied bounds and creates the two markers for later adjustment/resaves.");
+            player.sendMessage("Right-click POS1/POS2 inside this schematic, or use /metroplot pos1 and /metroplot pos2 while standing in it. Enter a relative axis offset such as ~Y +4 or ~X -7; the markers stay inside the plot and are never copied into the .schem.");
+            player.sendMessage("If no POS markers exist yet, Metropolis creates them at the schematic's opposing 3D corners.");
         } catch (Exception failure) {
             player.sendMessage("Could not select the PlotSquared plot under you: " + failure.getMessage());
             plugin.getLogger().warning("PlotSquared selection failed for " + player.getName() + ": " + failure);
@@ -805,11 +805,14 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     throw new IOException("The plot cannot shrink by " + cells
                             + " chunks from " + direction + "; at least one chunk must remain.");
                 }
-                shrinkClaimToPlotfloor(player, world, area, minX, maxX, minZ, maxZ, direction, cells);
-                if ("east".equals(direction)) maxX -= cells;
-                else if ("west".equals(direction)) minX += cells;
-                else if ("north".equals(direction)) minZ += cells;
-                else maxZ -= cells;
+                int newMinX = minX, newMaxX = maxX, newMinZ = minZ, newMaxZ = maxZ;
+                if ("east".equals(direction)) newMaxX -= cells;
+                else if ("west".equals(direction)) newMinX += cells;
+                else if ("north".equals(direction)) newMinZ += cells;
+                else newMaxZ -= cells;
+                shrinkClaimToPlotfloor(player, world, area, minX, maxX, minZ, maxZ,
+                        newMinX, newMaxX, newMinZ, newMaxZ, direction, cells);
+                minX = newMinX; maxX = newMaxX; minZ = newMinZ; maxZ = newMaxZ;
             } else {
                 // Validate the entire expansion and its new outer plotfloor
                 // before changing PlotSquared ownership or merge edges.
@@ -1025,6 +1028,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private static void shrinkClaimToPlotfloor(Player player, World world, PlotArea area,
                                                 int minX, int maxX, int minZ, int maxZ,
+                                                int newMinX, int newMaxX, int newMinZ, int newMaxZ,
                                                 String direction, int cells) throws IOException {
         List<Plot> removed = new ArrayList<>();
         if ("east".equals(direction) || "west".equals(direction)) {
@@ -1078,8 +1082,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             if (!fresh.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
                 throw new IOException("Could not reserve released cell " + id + " as concrete plotfloor.");
             }
-            paintPlotfloorCell(world, id.getX() - 1, id.getY() - 1,
-                    floorY, minX, maxX, minZ, maxZ);
+            paintPlotfloorCell(world, id.getX(), id.getY(),
+                    floorY, newMinX, newMaxX, newMinZ, newMaxZ);
         }
     }
 
@@ -1155,13 +1159,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         if (!cell.setFlag(ServerPlotFlag.SERVER_PLOT_TRUE)) {
             throw new IOException("Could not reserve plotfloor perimeter cell " + plotX + ";" + plotZ + ".");
         }
-        paintPlotfloorCell(world, plotX - 1, plotZ - 1, floorY, minX, maxX, minZ, maxZ);
+        paintPlotfloorCell(world, plotX, plotZ, floorY, minX, maxX, minZ, maxZ);
     }
 
-    private static void paintPlotfloorCell(World world, int cellX, int cellZ, int floorY,
+    private static void paintPlotfloorCell(World world, int plotX, int plotZ, int floorY,
                                            int minPlotX, int maxPlotX, int minPlotZ, int maxPlotZ) {
-        int minX = cellX * 16;
-        int minZ = cellZ * 16;
+        int minX = (plotX - 1) * 16;
+        int minZ = (plotZ - 1) * 16;
         int stoneDepth = PlotworldStoneDepth.effectiveStoneDepth(floorY, world.getMinHeight());
         for (int x = minX; x < minX + 16; x++) {
             for (int z = minZ; z < minZ + 16; z++) {
@@ -1174,38 +1178,38 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         }
         // The raised resin slab is placed on the concrete side of every
         // cardinal edge that meets the resized grass claim.
-        if (cellX + 1 == minPlotX) {
+        if (plotX + 1 == minPlotX) {
             for (int z = minZ; z < minZ + 16; z++) {
                 world.getBlockAt(minX + 15, floorY + 1, z).setType(Material.RESIN_BRICK_SLAB, false);
             }
         }
-        if (cellX - 1 == maxPlotX) {
+        if (plotX - 1 == maxPlotX) {
             for (int z = minZ; z < minZ + 16; z++) {
                 world.getBlockAt(minX, floorY + 1, z).setType(Material.RESIN_BRICK_SLAB, false);
             }
         }
-        if (cellZ + 1 == minPlotZ) {
+        if (plotZ + 1 == minPlotZ) {
             for (int x = minX; x < minX + 16; x++) {
                 world.getBlockAt(x, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
             }
         }
-        if (cellZ - 1 == maxPlotZ) {
+        if (plotZ - 1 == maxPlotZ) {
             for (int x = minX; x < minX + 16; x++) {
                 world.getBlockAt(x, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
             }
         }
         // Diagonal corner caps connect the two raised slab lines at each
         // concrete buffer corner, rather than leaving a visual square gap.
-        if (cellX + 1 == minPlotX && cellZ + 1 == minPlotZ) {
+        if (plotX + 1 == minPlotX && plotZ + 1 == minPlotZ) {
             world.getBlockAt(minX + 15, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
         }
-        if (cellX - 1 == maxPlotX && cellZ + 1 == minPlotZ) {
+        if (plotX - 1 == maxPlotX && plotZ + 1 == minPlotZ) {
             world.getBlockAt(minX, floorY + 1, minZ + 15).setType(Material.RESIN_BRICK_SLAB, false);
         }
-        if (cellX + 1 == minPlotX && cellZ - 1 == maxPlotZ) {
+        if (plotX + 1 == minPlotX && plotZ - 1 == maxPlotZ) {
             world.getBlockAt(minX + 15, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
         }
-        if (cellX - 1 == maxPlotX && cellZ - 1 == maxPlotZ) {
+        if (plotX - 1 == maxPlotX && plotZ - 1 == maxPlotZ) {
             world.getBlockAt(minX, floorY + 1, minZ).setType(Material.RESIN_BRICK_SLAB, false);
         }
     }
