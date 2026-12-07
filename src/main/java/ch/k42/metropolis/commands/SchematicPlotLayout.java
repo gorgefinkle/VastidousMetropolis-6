@@ -74,7 +74,7 @@ public final class SchematicPlotLayout {
             // by their final variant-family rectangles. Packing these bounds as
             // atomic rectangles keeps contexts adjacent without creating bands.
             clusterRectangles.add(new RectItem(cluster.key,
-                    cluster.width, cluster.depth, cluster));
+                    Math.addExact(cluster.width, 1), Math.addExact(cluster.depth, 1), cluster));
         }
         clusterRectangles.sort(Comparator.comparingLong(RectItem::area).reversed()
                 .thenComparing(Comparator.comparingInt(RectItem::longestSide).reversed())
@@ -301,7 +301,8 @@ public final class SchematicPlotLayout {
                         Math.addExact(placement.z, placement.item.depth));
             }
             Family family = new Family(entry.getKey(), familyWidth, familyDepth, assets);
-            familyItems.add(new RectItem(entry.getKey(), familyWidth, familyDepth, family));
+            familyItems.add(new RectItem(entry.getKey(), Math.addExact(familyWidth, 1),
+                    Math.addExact(familyDepth, 1), family));
         }
 
         // Next pack the variant-family rectangles into one compact 2D context
@@ -317,9 +318,9 @@ public final class SchematicPlotLayout {
         for (RectPlacement placement : familyPack.placements) {
             Family family = (Family) placement.item.payload;
             clusterWidth = Math.max(clusterWidth,
-                    Math.addExact(placement.x, family.width));
+                    Math.addExact(placement.x, placement.item.width));
             clusterDepth = Math.max(clusterDepth,
-                    Math.addExact(placement.z, family.depth));
+                    Math.addExact(placement.z, placement.item.depth));
             for (AssetPlacement asset : family.assets) {
                 assets.add(new AssetPlacement(asset.request,
                         Math.addExact(placement.x, asset.x),
