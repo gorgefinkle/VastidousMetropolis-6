@@ -144,6 +144,21 @@ require("ensureGeneratedPost(" in SIGNS and "spawnAutomaticPost(" in SIGNS,
         "planned intersections must use the generated sign-post assembly")
 require("boardSpacing = kind == SignKind.ROAD ? 1 : 2" in SIGNS,
         "street boards are one block tall while highway boards retain their original spacing")
+require("STREET_FACE_WIDTH_MODEL_UNITS = 40.0d" in SIGNS
+        and "STREET_FACE_HEIGHT_MODEL_UNITS = 14.0d" in SIGNS
+        and "STREET_FACE_THICKNESS_MODEL_UNITS = 1.0d" in SIGNS,
+        "street text placement must be driven by the actual two-sided Blockbench face panel")
+require("STREET_TEXT_LINE_WIDTH =" in SIGNS
+        and "STREET_FACE_WIDTH_MODEL_UNITS / TEXT_SCALE" in SIGNS
+        and "STREET_TEXT_MAX_LINES =" in SIGNS
+        and "STREET_FACE_HEIGHT_MODEL_UNITS /" in SIGNS,
+        "street text wrapping and scale must fit the panel's 40x14 model-unit face")
+require("lineWidth = street ? STREET_TEXT_LINE_WIDTH : HIGHWAY_TEXT_LINE_WIDTH" in SIGNS
+        and "display.setLineWidth(lineWidth)" in SIGNS,
+        "each street-name display must use the panel-fitted width while preserving highway text sizing")
+require("backOffset += STREET_FACE_THICKNESS_MODEL_UNITS / MODEL_UNITS_PER_BLOCK" in SIGNS
+        and "(street ? -1.0d : 1.0d)" in SIGNS,
+        "front/back street-name labels must sit outside their respective panel surfaces after axis rotation")
 require("PendingChunk(World world, int chunkX, int chunkZ, UrbanGrid grid)" in SIGNS,
         "deferred CraftEngine readiness must replay the original road plan, not inspect blocks")
 require("item_display" in read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml"),
