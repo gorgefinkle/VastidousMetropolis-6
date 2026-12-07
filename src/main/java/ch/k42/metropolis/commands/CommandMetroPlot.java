@@ -67,6 +67,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -90,16 +91,17 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
 
     private final MetropolisPlugin plugin;
     private final PlotWorldEditProtection editProtection;
-    private final PlotworldHeightMarkerService heightMarkers;
+    private final PlotworldSelectionMarkerService selectionMarkers;
     private final Map<UUID, SelectedPlot> selected = new ConcurrentHashMap<>();
     private final Map<UUID, PendingInput> pending = new ConcurrentHashMap<>();
     private final Map<UUID, PendingCutout> pendingCutouts = new ConcurrentHashMap<>();
+    private final Map<UUID, PendingMarkerEdit> pendingMarkerEdits = new ConcurrentHashMap<>();
     private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
     public CommandMetroPlot(MetropolisPlugin plugin, PlotWorldEditProtection editProtection) {
         this.plugin = plugin;
         this.editProtection = editProtection;
-        this.heightMarkers = new PlotworldHeightMarkerService(plugin);
+        this.selectionMarkers = new PlotworldSelectionMarkerService(plugin);
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
@@ -377,7 +379,7 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | height <lower|upper> | save [name] | tag <add|remove> [CONTEXT]");
+            sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | pos1 | pos2 | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
             return true;
         }
         if ("edit".equalsIgnoreCase(args[0]) && args.length <= 2) {
@@ -396,8 +398,16 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             resize(sender, args[1], args[2]);
             return true;
         }
+        if (("pos1".equalsIgnoreCase(args[0]) || "pos2".equalsIgnoreCase(args[0])) && args.length == 1) {
+            selectPositionMarker(sender, args[0].toLowerCase(Locale.ROOT));
+            return true;
+        }
+        // Backward-compatible aliases for R74-R78 operator muscle memory.
         if ("height".equalsIgnoreCase(args[0]) && args.length == 2) {
-            setHeightMarker(sender, args[1]);
+            String role = "lower".equalsIgnoreCase(args[1]) ? "pos1"
+                    : "upper".equalsIgnoreCase(args[1]) ? "pos2" : null;
+            if (role == null) sender.sendMessage("Usage: /metroplot pos1 | /metroplot pos2");
+            else selectPositionMarker(sender, role);
             return true;
         }
         if ("save".equalsIgnoreCase(args[0])) {
@@ -410,13 +420,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             tag(sender, "add".equalsIgnoreCase(args[1]), args.length == 3 ? args[2] : null);
             return true;
         }
-        sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | resize <north|south|east|west> <chunks> | height <lower|upper> | save [name] | tag <add|remove> [CONTEXT]");
+        sender.sendMessage("Usage: /metroplot edit [on|off|status] | road-destructible <on|off|status> | select | pos1 | pos2 | resize <north|south|east|west> <chunks> | save [name] | tag <add|remove> [CONTEXT]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return matching(List.of("edit", "road-destructible", "select", "resize", "height", "save", "tag"), args[0]);
+        if (args.length == 1) return matching(List.of("edit", "road-destructible", "select", "pos1", "pos2", "resize", "save", "tag"), args[0]);
         if (args.length == 2 && "edit".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
         if (args.length == 2 && "road-destructible".equalsIgnoreCase(args[0])) return matching(List.of("on", "off", "status"), args[1]);
         if (args.length == 2 && "height".equalsIgnoreCase(args[0])) return matching(List.of("lower", "upper"), args[1]);
@@ -447,59 +457,108 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         return values.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(lower)).toList();
     }
 
-    /** Place or reposition one persistent vertical-bound marker at the player's current block Y. */
-    private void setHeightMarker(CommandSender sender, String requestedRole) {
+    /** Select a non-physical POS marker for a relative X/Y/Z coordinate edit. */
+    private void selectPositionMarker(CommandSender sender, String role) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only a player can position PlotWorld height markers.");
+            sender.sendMessage("Only a player can select a PlotWorld POS marker.");
             return;
         }
         SelectedPlot plot = requireSelected(player);
         if (plot == null) return;
-        String role = requestedRole.toLowerCase(Locale.ROOT);
-        if (!role.equals("lower") && !role.equals("upper")) {
-            player.sendMessage("Usage: /metroplot height <lower|upper>");
-            return;
-        }
-        int blockX = player.getLocation().getBlockX();
-        int blockY = player.getLocation().getBlockY();
-        int blockZ = player.getLocation().getBlockZ();
-        if (blockX < plot.min.x() || blockX > plot.max.x()
-                || blockZ < plot.min.z() || blockZ > plot.max.z()) {
-            player.sendMessage("Stand inside the currently selected plot to position its height markers.");
+        selectMarkerForEditing(player, plot, role);
+    }
+
+    private void selectMarkerForEditing(Player player, SelectedPlot plot, String role) {
+        if (!"pos1".equals(role) && !"pos2".equals(role)) {
+            player.sendMessage("Choose POS1 or POS2.");
             return;
         }
         World world = player.getWorld();
-        if (blockY < world.getMinHeight() || blockY >= world.getMaxHeight() - 1) {
-            player.sendMessage("The marker position must be inside the world's build-height limits.");
+        try {
+            selectionMarkers.ensure(world, plot.min.x(), plot.min.y(), plot.min.z(),
+                    plot.max.x(), plot.max.y(), plot.max.z());
+            PlotworldSelectionMarkerService.MarkerRef marker = selectionMarkers.find(world,
+                    plot.min.x(), plot.min.y(), plot.min.z(),
+                    plot.max.x(), plot.max.y(), plot.max.z(), role);
+            if (marker == null) throw new IllegalStateException("The " + role.toUpperCase() + " display marker could not be found.");
+            beginMarkerEdit(player, plot, marker);
+        } catch (RuntimeException failure) {
+            player.sendMessage("Could not select " + role.toUpperCase() + ": " + failure.getMessage());
+        }
+    }
+
+    private void beginMarkerEdit(Player player, SelectedPlot plot,
+                                 PlotworldSelectionMarkerService.MarkerRef marker) {
+        if (!markerMatchesPlot(marker, plot)) {
+            player.sendMessage("That POS marker does not belong to the schematic plot under you.");
             return;
         }
+        pendingMarkerEdits.put(player.getUniqueId(), new PendingMarkerEdit(plot, marker));
+        Location location = marker.interaction().getLocation();
+        player.sendMessage(marker.role().toUpperCase(Locale.ROOT) + " selected at "
+                + location.getBlockX() + "," + location.getBlockY() + "," + location.getBlockZ() + ".");
+        player.sendMessage("Enter one relative axis offset, such as ~Y +4 or ~X -7. The other two coordinates stay unchanged. Type 'cancel' to stop.");
+    }
 
-        String oppositeRole = role.equals("lower") ? "upper" : "lower";
-        Integer oppositeY = findHeightMarkerY(world, plot, oppositeRole);
-        if (oppositeY != null && ((role.equals("lower") && blockY > oppositeY)
-                || (role.equals("upper") && blockY < oppositeY))) {
-            player.sendMessage("The LOWER marker must not be above the UPPER marker. The existing marker was left unchanged.");
+    private static boolean markerMatchesPlot(PlotworldSelectionMarkerService.MarkerRef marker, SelectedPlot plot) {
+        return marker.minX() == plot.min.x() && marker.minY() == plot.min.y()
+                && marker.minZ() == plot.min.z() && marker.maxX() == plot.max.x()
+                && marker.maxY() == plot.max.y() && marker.maxZ() == plot.max.z();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSelectionMarkerInteract(PlayerInteractAtEntityEvent event) {
+        PlotworldSelectionMarkerService.MarkerRef marker = selectionMarkers.fromEntity(event.getRightClicked());
+        if (marker == null) return;
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        SelectedPlot plot = requireSelected(player);
+        if (plot == null) return;
+        beginMarkerEdit(player, plot, marker);
+    }
+
+    private void continueMarkerEdit(Player player, String answer) {
+        PendingMarkerEdit pendingEdit = pendingMarkerEdits.get(player.getUniqueId());
+        if (pendingEdit == null) return;
+        if ("cancel".equalsIgnoreCase(answer)) {
+            pendingMarkerEdits.remove(player.getUniqueId());
+            player.sendMessage("POS marker edit cancelled; its position was not changed.");
             return;
         }
-
-        placeOrMoveHeightMarker(world, plot, role, blockY);
-        player.sendMessage((role.equals("lower") ? "LOWER" : "UPPER")
-                + " schematic bound set to Y=" + blockY + ". Use /metroplot save to resave with this vertical extent.");
-    }
-
-    private Integer findHeightMarkerY(World world, SelectedPlot plot, String role) {
-        return heightMarkers.findY(world, plot.min.x(), plot.min.z(),
-                plot.max.x(), plot.max.z(), role);
-    }
-
-    private void ensureHeightMarkers(World world, SelectedPlot plot, int lowerY, int upperY) {
-        heightMarkers.ensure(world, plot.min.x(), plot.min.z(),
-                plot.max.x(), plot.max.z(), lowerY, upperY);
-    }
-
-    private void placeOrMoveHeightMarker(World world, SelectedPlot plot, String role, int y) {
-        heightMarkers.placeOrMove(world, plot.min.x(), plot.min.z(),
-                plot.max.x(), plot.max.z(), role, y);
+        String compact = answer.replaceAll("\\s+", "");
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("^~([xyz])([+-]\\d+)$", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(compact);
+        if (!matcher.matches()) {
+            player.sendMessage("Use one relative offset such as ~Y +4 or ~X -7, or type 'cancel'.");
+            return;
+        }
+        PlotworldSelectionMarkerService.MarkerRef marker = pendingEdit.marker();
+        Location current = marker.interaction().getLocation();
+        int x = current.getBlockX();
+        int y = current.getBlockY();
+        int z = current.getBlockZ();
+        int delta;
+        try {
+            delta = Integer.parseInt(matcher.group(2));
+            switch (matcher.group(1).toLowerCase(Locale.ROOT)) {
+                case "x" -> x = Math.addExact(x, delta);
+                case "y" -> y = Math.addExact(y, delta);
+                case "z" -> z = Math.addExact(z, delta);
+                default -> throw new IllegalArgumentException("Use X, Y, or Z.");
+            }
+            selectionMarkers.move(marker, x, y, z);
+            pendingMarkerEdits.remove(player.getUniqueId());
+            player.sendMessage(marker.role().toUpperCase(Locale.ROOT) + " moved to "
+                    + x + "," + y + "," + z + ". Use /metroplot save to export these 3D bounds.");
+        } catch (ArithmeticException overflow) {
+            player.sendMessage("That relative offset is outside the supported coordinate range. The marker was not moved.");
+        } catch (IllegalArgumentException invalid) {
+            player.sendMessage(invalid.getMessage() + " The marker was not moved.");
+        } catch (RuntimeException failure) {
+            pendingMarkerEdits.remove(player.getUniqueId());
+            player.sendMessage("Could not move the POS marker: " + failure.getMessage());
+        }
     }
 
     private void toggleEditing(CommandSender sender, String requested) {
@@ -575,13 +634,15 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     return;
                 }
                 SelectedPlot selectedPlot = SelectedPlot.original(player.getWorld(), asset);
-                selectedPlot.savedName = heightMarkers.savedName(player.getWorld(),
-                        selectedPlot.min.x(), selectedPlot.min.z(), selectedPlot.max.x(), selectedPlot.max.z());
+                selectedPlot.savedName = selectionMarkers.savedName(player.getWorld(),
+                        selectedPlot.min.x(), selectedPlot.min.y(), selectedPlot.min.z(),
+                        selectedPlot.max.x(), selectedPlot.max.y(), selectedPlot.max.z());
                 setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
                 this.selected.put(player.getUniqueId(), selectedPlot);
                 try {
-                    ensureHeightMarkers(player.getWorld(), selectedPlot,
-                            selectedPlot.min.y(), selectedPlot.max.y());
+                    selectionMarkers.ensure(player.getWorld(),
+                            selectedPlot.min.x(), selectedPlot.min.y(), selectedPlot.min.z(),
+                            selectedPlot.max.x(), selectedPlot.max.y(), selectedPlot.max.z());
                 } catch (RuntimeException markerFailure) {
                     plugin.getLogger().warning("Could not restore PlotWorld height markers for "
                             + asset.sourceName + ": " + markerFailure.getMessage());
@@ -644,8 +705,8 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             BlockVector3 max = BlockVector3.at(plotRegion.getMaximumPoint().x(), maxY,
                     plotRegion.getMaximumPoint().z());
             SelectedPlot selectedPlot = SelectedPlot.plotSquared(player.getWorld(), min, max, base.getId());
-            selectedPlot.savedName = heightMarkers.savedName(player.getWorld(),
-                    min.x(), min.z(), max.x(), max.z());
+            selectedPlot.savedName = selectionMarkers.savedName(player.getWorld(),
+                    min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
             validateRegion(player.getWorld(), new CuboidRegion(min, max));
             setWorldEditSelection(player, selectedPlot.min, selectedPlot.max);
             this.selected.put(player.getUniqueId(), selectedPlot);
@@ -804,11 +865,12 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                     region.getMaximumPoint().z());
             validateRegion(world, new CuboidRegion(min, max));
 
-            heightMarkers.rebind(world,
-                    selection.min.x(), selection.min.z(), selection.max.x(), selection.max.z(),
-                    min.x(), min.z(), max.x(), max.z());
+            selectionMarkers.rebind(world,
+                    selection.min.x(), selection.min.y(), selection.min.z(),
+                    selection.max.x(), selection.max.y(), selection.max.z(),
+                    min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
             SelectedPlot resized = SelectedPlot.plotSquared(world, min, max, updatedBase.getId());
-            resized.savedName = heightMarkers.savedName(world, min.x(), min.z(), max.x(), max.z());
+            resized.savedName = selectionMarkers.savedName(world, min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
             selected.put(player.getUniqueId(), resized);
             setWorldEditSelection(player, min, max);
             player.sendMessage("PlotSquared claim resized by " + chunks + " whole chunks (" + cells + " plot-grid cell(s)) toward " + direction + ".");
@@ -935,27 +997,35 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 throw new IOException("A cutout endpoint is still pending. Right-click the second endpoint to finish it before saving.");
             }
             CutoutScan cutouts = scanCutoutMarkers(player.getWorld(), plot);
-            Integer lowerMarkerY = findHeightMarkerY(player.getWorld(), plot, "lower");
-            Integer upperMarkerY = findHeightMarkerY(player.getWorld(), plot, "upper");
-            int inferredMinY;
-            int inferredMaxY;
-            if (plot.original) {
-                inferredMinY = plot.min.y();
-                inferredMaxY = plot.max.y();
-            } else if (lowerMarkerY != null && upperMarkerY != null) {
-                // Both bounds are explicit, so there is no need to scan the
-                // entire claim merely to recover fallback coordinates.
-                inferredMinY = Math.min(lowerMarkerY, upperMarkerY);
-                inferredMaxY = Math.max(lowerMarkerY, upperMarkerY);
-            } else {
-                Region inferredRegion = deriveNewPlotExportRegion(player.getWorld(), plot);
-                inferredMinY = inferredRegion.getMinimumPoint().y();
-                inferredMaxY = inferredRegion.getMaximumPoint().y();
+            PlotworldSelectionMarkerService.Bounds positionBounds = selectionMarkers.bounds(player.getWorld(),
+                    plot.min.x(), plot.min.y(), plot.min.z(), plot.max.x(), plot.max.y(), plot.max.z());
+            if (positionBounds == null) {
+                if (plot.original) {
+                    selectionMarkers.ensure(player.getWorld(),
+                            plot.min.x(), plot.min.y(), plot.min.z(),
+                            plot.max.x(), plot.max.y(), plot.max.z());
+                } else {
+                    Region inferred = deriveNewPlotExportRegion(player.getWorld(), plot);
+                    BlockVector3 inferredMin = inferred.getMinimumPoint();
+                    BlockVector3 inferredMax = inferred.getMaximumPoint();
+                    selectionMarkers.ensureAt(player.getWorld(),
+                            plot.min.x(), plot.min.y(), plot.min.z(),
+                            plot.max.x(), plot.max.y(), plot.max.z(),
+                            new PlotworldSelectionMarkerService.Position(plot.min.x(), inferredMin.y(), plot.min.z()),
+                            new PlotworldSelectionMarkerService.Position(plot.max.x(), inferredMax.y(), plot.max.z()));
+                }
+                positionBounds = selectionMarkers.bounds(player.getWorld(),
+                        plot.min.x(), plot.min.y(), plot.min.z(), plot.max.x(), plot.max.y(), plot.max.z());
             }
-            PlotworldHeightBounds.Bounds vertical = PlotworldHeightBounds.resolve(
-                    inferredMinY, inferredMaxY, lowerMarkerY, upperMarkerY);
-            BlockVector3 min = BlockVector3.at(plot.min.x(), vertical.minY(), plot.min.z());
-            BlockVector3 max = BlockVector3.at(plot.max.x(), vertical.maxY(), plot.max.z());
+            if (positionBounds == null) throw new IOException("Both POS1 and POS2 markers must exist before saving.");
+            BlockVector3 min = BlockVector3.at(positionBounds.min().x(),
+                    positionBounds.min().y(), positionBounds.min().z());
+            BlockVector3 max = BlockVector3.at(positionBounds.max().x(),
+                    positionBounds.max().y(), positionBounds.max().z());
+            if (min.x() < plot.min.x() || max.x() > plot.max.x()
+                    || min.z() < plot.min.z() || max.z() > plot.max.z()) {
+                throw new IOException("POS1/POS2 must remain inside the selected schematic plot footprint.");
+            }
             Region region = new CuboidRegion(min, max);
             validateRegion(player.getWorld(), region);
 
@@ -1053,17 +1123,18 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             plot.savedName = safeName;
             plot.cutoutScan = cutouts;
             try {
-                ensureHeightMarkers(player.getWorld(), plot, vertical.minY(), vertical.maxY());
-                heightMarkers.setSavedName(player.getWorld(), plot.min.x(), plot.min.z(),
-                        plot.max.x(), plot.max.z(), safeName);
+                selectionMarkers.setSavedName(player.getWorld(),
+                        plot.min.x(), plot.min.y(), plot.min.z(),
+                        plot.max.x(), plot.max.y(), plot.max.z(), safeName);
             } catch (RuntimeException markerFailure) {
                 plugin.getLogger().warning("Schematic was saved, but PlotWorld marker metadata could not be restored: "
                         + markerFailure.getMessage());
             }
 
             player.sendMessage("Saved " + destination.toAbsolutePath());
-            player.sendMessage("Vertical schematic bounds: LOWER Y=" + vertical.minY()
-                    + ", UPPER Y=" + vertical.maxY() + ". The two sign block-entity markers remain in the reserved PlotWorld gutter, outside the schematic copy bounds.");
+            player.sendMessage("3D schematic bounds: POS1=" + min.x() + "," + min.y() + "," + min.z()
+                    + " POS2=" + max.x() + "," + max.y() + "," + max.z()
+                    + ". The glowing non-physical marker entities remain inside the plot and are never copied into the .schem.");
             if (cutouts.hasMarkers()) {
                 player.sendMessage("Detected " + cutouts.markerPositions.size()
                         + " START/MIDDLE/END cutout border slabs. Marker blocks were removed from the exported .schem.");
@@ -1365,6 +1436,13 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onWizardChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
+        PendingMarkerEdit markerEdit = this.pendingMarkerEdits.get(player.getUniqueId());
+        if (markerEdit != null) {
+            event.setCancelled(true);
+            String markerAnswer = PLAIN.serialize(event.message()).trim();
+            Bukkit.getScheduler().runTask(plugin, () -> continueMarkerEdit(player, markerAnswer));
+            return;
+        }
         PendingInput input = this.pending.get(player.getUniqueId());
         if (input == null) return;
         event.setCancelled(true);
@@ -1606,11 +1684,14 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
                 PlotworldPlotIndex.Plot asset = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
                 if (asset != null && !asset.unclaimed) {
                     plot = SelectedPlot.original(player.getWorld(), asset);
-                    plot.savedName = heightMarkers.savedName(player.getWorld(),
-                            plot.min.x(), plot.min.z(), plot.max.x(), plot.max.z());
+                    plot.savedName = selectionMarkers.savedName(player.getWorld(),
+                            plot.min.x(), plot.min.y(), plot.min.z(),
+                            plot.max.x(), plot.max.y(), plot.max.z());
                     setWorldEditSelection(player, plot.min, plot.max);
                     this.selected.put(player.getUniqueId(), plot);
-                    ensureHeightMarkers(player.getWorld(), plot, plot.min.y(), plot.max.y());
+                    selectionMarkers.ensure(player.getWorld(),
+                            plot.min.x(), plot.min.y(), plot.min.z(),
+                            plot.max.x(), plot.max.y(), plot.max.z());
                     player.sendMessage("Automatically selected schematic plot '" + asset.sourceName
                             + "' from your standing position.");
                 }
@@ -1861,6 +1942,9 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
         CONTEXTS,
         ROAD_TYPE
     }
+
+    private record PendingMarkerEdit(SelectedPlot plot,
+                                     PlotworldSelectionMarkerService.MarkerRef marker) { }
 
     private static final class PendingInput {
         WizardStep step;
