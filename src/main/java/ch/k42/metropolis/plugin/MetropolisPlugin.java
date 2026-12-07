@@ -233,7 +233,7 @@ public class MetropolisPlugin extends JavaPlugin {
                schedulePendingGrowth(generator, event.getWorld(), x, z);
                if (municipalSignPlacer != null) {
                   World loadedWorld = event.getWorld();
-                  this.getServer().getScheduler().runTaskLater(MetropolisPlugin.this, () -> {
+                  MetropolisPlugin.this.getServer().getScheduler().runTaskLater(MetropolisPlugin.this, () -> {
                      if (MetropolisPlugin.this.isEnabled() && loadedWorld.isChunkLoaded(x, z)) {
                         municipalSignPlacer.populateLoadedChunk(loadedWorld.getChunkAt(x, z));
                      }

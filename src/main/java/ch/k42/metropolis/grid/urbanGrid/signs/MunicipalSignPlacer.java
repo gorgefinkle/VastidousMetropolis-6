@@ -614,12 +614,14 @@ public final class MunicipalSignPlacer implements Listener {
             }
         }
         if (front == null || front.isBlank()) front = kind.defaultText;
-        if (back == null || back.isBlank()) back = front;
+        // Municipal sign boards are intentionally two-faced copies of one
+        // route label. Ignore legacy/hand-authored divergent back-face values.
+        back = front;
 
         MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromProperties(event.blockState().getPropertiesAsString());
         String assembly = assemblyId(event.bukkitBlock());
         List<TextDisplay> labels = spawnLabelDisplays(event.bukkitBlock().getLocation(), kind,
-                axis, front, back, assembly);
+                axis, front, assembly);
         if (labels.size() != 2) {
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] custom block placed without both text faces at "
                     + locationString(event.bukkitBlock()));
