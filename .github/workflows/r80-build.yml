@@ -96,9 +96,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r79-install
-          cp target/Metropolis_R80_DEV.jar target/r79-install/
-          (cd target/r79-install && zip -q ../Metropolis_R80_DEV_Install.zip Metropolis_R80_DEV.jar)
+          mkdir -p target/r80-install
+          cp target/Metropolis_R80_DEV.jar target/r80-install/
+          (cd target/r80-install && zip -q ../Metropolis_R80_DEV_Install.zip Metropolis_R80_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R80_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R80_DEV_Install.zip
 
