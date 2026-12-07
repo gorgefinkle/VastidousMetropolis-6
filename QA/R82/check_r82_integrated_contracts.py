@@ -33,7 +33,8 @@ require("return new ch.k42.plotworld.PlotworldChunkGenerator(this);" in plugin
         "current and legacy PlotWorld worlds must use the neutral runtime generator identity")
 require("package ch.k42.plotworld;" in plotworld_hook
         and "extends ch.k42.metropolis.commands.PlotworldChunkGenerator" in plotworld_hook
-        and '"metropolis"' in plotworld_hook,
+        and '"metropolis"' in plotworld_hook
+        and "PlotworldChunkGenerator(MetropolisPlugin plugin, boolean directTopology)" in plotworld_hook,
         "PlotWorld compatibility wrapper must preserve Metropolis generation outside the metropolis package")
 require("public class PlotworldChunkGenerator" in generator
         and "public final class PlotworldChunkGenerator" not in generator,
@@ -53,8 +54,8 @@ require("String identicalFaceText = boundedText(routeText, \"ROAD\")" in signs
 require("mast.setBlock(Material.IRON_BARS.createBlockData())" in signs,
         "automatic post mast must use straight vertical iron bars")
 require("Material.CHAIN" not in signs, "sign mast must not use chains")
-require("STREET_FACE_HEIGHT_MODEL_UNITS = 10.75d" in signs
-        and "8.375d / MODEL_UNITS_PER_BLOCK" in signs,
+require("STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d" in signs
+        and "8.125d / MODEL_UNITS_PER_BLOCK" in signs,
         "street text layout must be vertically centred in the new shorter panel")
 require("double backOffset = LABEL_FACE_OFFSET;" in signs
         and "STREET_FACE_THICKNESS_MODEL_UNITS" not in signs,
