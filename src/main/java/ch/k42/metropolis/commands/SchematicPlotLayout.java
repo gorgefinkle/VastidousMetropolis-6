@@ -225,10 +225,11 @@ public final class SchematicPlotLayout {
                 .thenComparing(slot -> safe(slot.request.stableKey)));
 
         long totalGridCells = Math.multiplyExact((long) width, depth);
-        long occupied = Math.addExact(usedCells, separatorCells.size());
-        if (totalGridCells > MAX_GRID_CELLS || occupied >= totalGridCells) {
-            throw new IllegalArgumentException("The planned PlotSquared area is too large or has no claimable cells ("
-                    + totalGridCells + " base plot cells)");
+        long occupied = Math.addExact(Math.addExact(usedCells, separatorCells.size()), unclaimedCells.size());
+        if (totalGridCells > MAX_GRID_CELLS || occupied != totalGridCells) {
+            throw new IllegalArgumentException("The PlotSquared layout must classify every cell as schematic, "
+                    + "claimable grass, or concrete plotfloor (classified=" + occupied
+                    + ", total=" + totalGridCells + ").");
         }
 
         List<Cell> separators = separatorCells.stream()
