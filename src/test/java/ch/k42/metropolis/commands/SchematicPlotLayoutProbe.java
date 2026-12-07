@@ -175,6 +175,37 @@ public final class SchematicPlotLayoutProbe {
             }
         }
 
+        Set<Long> emptyPlotCells = new HashSet<>();
+        for (SchematicPlotLayout.Cell cell : plan.unclaimedCells) {
+            require(cell.x() > 0 && cell.z() > 0 && cell.x() < plan.widthPlots - 1
+                            && cell.z() < plan.depthPlots - 1,
+                    "every claimable grass plot has room for a complete perimeter inside the finite map");
+            require(emptyPlotCells.add(key(cell.x(), cell.z())), "claimable plot cells are unique");
+            require(!separators.contains(key(cell.x(), cell.z())),
+                    "claimable grass plot cannot overlap concrete plotfloor");
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dz == 0) continue;
+                    long neighbour = key(cell.x() + dx, cell.z() + dz);
+                    require(separators.contains(neighbour),
+                            "every empty grass plot has a complete eight-cell concrete plotfloor ring");
+                    require(!emptyPlotCells.contains(neighbour),
+                            "empty grass plots cannot touch directly; one full plotfloor chunk separates them");
+                }
+            }
+        }
+        for (SchematicPlotLayout.Slot slot : plan.slots) {
+            for (int z = slot.plotZ - 2; z <= slot.plotZ + slot.plotLength - 1; z++) {
+                for (int x = slot.plotX - 2; x <= slot.plotX + slot.plotWidth - 1; x++) {
+                    boolean insideAsset = x >= slot.plotX - 1 && x < slot.plotX - 1 + slot.plotWidth
+                            && z >= slot.plotZ - 1 && z < slot.plotZ - 1 + slot.plotLength;
+                    if (insideAsset || x < 0 || z < 0 || x >= plan.widthPlots || z >= plan.depthPlots) continue;
+                    require(separators.contains(key(x, z)),
+                            "every schematic plot has a full one-chunk concrete perimeter on all sides and corners");
+                }
+            }
+        }
+
         // This was the regression: 32 blocks must be a two-chunk footprint,
         // not a three-chunk PlotSquared merge caused by a hidden road interval.
         SchematicPlotLayout.Plan twoChunkPlan = planner.plan(List.of(
@@ -236,7 +267,7 @@ public final class SchematicPlotLayoutProbe {
         }
         require(negativeRemainderRejected, "negative fit remainder is rejected");
 
-        System.out.println("PASS PlotWorld R73 layout: exact chunk footprints, one-chunk concrete gutters, "
+        System.out.println("PASS PlotWorld R79 bounded zero-road layout: exact chunk footprints, one-chunk concrete gutters, "
                 + clusters.size() + " isolated 2D context/type clusters, " + plan.separatorPlotCells
                 + " reserved uniform separator chunks, " + plan.unclaimedPlotCells + " claimable plots");
     }
