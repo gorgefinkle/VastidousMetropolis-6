@@ -3,7 +3,7 @@ name: R76 Peaceful PlotWorld block-entity bounds and municipal sign registration
 on:
   push:
     branches:
-      - feature/r76-paper26-craftengine-hotfix
+      - feature/r76-peaceful-plot-markers
   workflow_dispatch:
 
 permissions:
