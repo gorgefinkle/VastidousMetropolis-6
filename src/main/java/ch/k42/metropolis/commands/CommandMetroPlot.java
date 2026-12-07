@@ -2049,13 +2049,18 @@ public final class CommandMetroPlot implements CommandExecutor, TabCompleter, Li
             return null;
         }
         SelectedPlot plot = this.selected.get(player.getUniqueId());
-        if (plot == null && player.isOp() && isPlotworld(player.getWorld())) {
-            // Operators can work on an original schematic simply by standing
-            // inside its indexed footprint. /metroplot select is not a
-            // prerequisite for marker positioning or saving.
+        if (player.isOp() && isPlotworld(player.getWorld())) {
+            // Operators can work on a schematic simply by standing inside its
+            // indexed footprint. Prefer the asset directly under the player
+            // even when another plot was selected earlier in the session.
             try {
                 PlotworldPlotIndex.Plot asset = PlotworldPlotIndex.at(player.getWorld(), player.getLocation());
-                if (asset != null && !asset.unclaimed) {
+                boolean sameAsset = asset != null && !asset.unclaimed && plot != null && plot.original
+                        && plot.min.x() == asset.minX && plot.min.y() == asset.minY && plot.min.z() == asset.minZ
+                        && plot.max.x() == asset.minX + asset.width - 1
+                        && plot.max.y() == asset.minY + asset.height - 1
+                        && plot.max.z() == asset.minZ + asset.length - 1;
+                if (asset != null && !asset.unclaimed && !sameAsset) {
                     plot = SelectedPlot.original(player.getWorld(), asset);
                     plot.savedName = selectionMarkers.savedName(player.getWorld(),
                             plot.min.x(), plot.min.y(), plot.min.z(),
