@@ -43,6 +43,9 @@ jobs:
       - name: Audit creek bridge road ownership
         run: python3 QA/R81/check_r81_creek_road_ownership.py
 
+      - name: Audit all-or-nothing Bloomlands trees
+        run: python3 QA/R81/check_r81_bloomlands_footprints.py
+
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 
@@ -76,6 +79,14 @@ jobs:
           java -cp target/classes:target/r81-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
           javac --release 25 -cp target/classes -d target/r81-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
           java -cp target/classes:target/r81-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+
+      - name: Run all-or-nothing Bloomlands tree footprint probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r81-qa
+          javac --release 25 -cp target/classes -d target/r81-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r81-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
 
       - name: Verify the versioned JAR and unbundled runtime dependencies
         shell: bash

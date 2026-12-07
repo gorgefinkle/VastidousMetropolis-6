@@ -693,6 +693,9 @@ public final class BiomeEcology {
         BloomUnderstoryGeometry.Terrain land = new BloomUnderstoryGeometry.Terrain() {
             @Override public int groundAt(int x, int z) { return site.groundAt(x, z); }
             @Override public boolean allows(int x, int z) { return site.bloomlands(wild, x, z, worldSeed); }
+            @Override public boolean allowsY(int y) {
+                return validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight());
+            }
         };
         BloomUnderstoryGeometry.grow((x, y, z, state) -> {
             if (!inChunk(c, x, z) || !validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())
@@ -881,19 +884,21 @@ public final class BiomeEcology {
             }
         }
     }
-    private static void companion(Chunk c,ForestGenerator.TreeSite site,int cx,int cz,long seed){
+    private static void companion(Chunk c,CachedTreeSite site,Object wild,int cx,int cz,long worldSeed){
+        CompanionTreeGeometry.Terrain land = new CompanionTreeGeometry.Terrain(){
+            public int groundAt(int x,int z){return site.groundAt(x,z);}
+            public boolean allows(int x,int z){return site.bloomlands(wild,x,z,worldSeed);}
+            public boolean allowsY(int y){return validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight());}
+        };
         CompanionTreeGeometry.grow((x,y,z,state)->{
-            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!site.allows(x,z))return;
+            if(!inChunk(c,x,z)||!validVegetationY(y,c.getWorld().getMinHeight(),c.getWorld().getMaxHeight())||!land.allows(x,z))return;
             boolean isLog=state.contains("_log[");
             Material mat=state.startsWith("minecraft:spruce")
                 ?(isLog?Material.SPRUCE_LOG:Material.SPRUCE_LEAVES)
                 :(isLog?Material.DARK_OAK_LOG:Material.DARK_OAK_LEAVES);
             if(isLog)log(c,site,x,y,z,mat,state.endsWith("axis=x]")?Axis.X:state.endsWith("axis=z]")?Axis.Z:Axis.Y);
             else put(c,site,x,y,z,mat);
-        },new CompanionTreeGeometry.Terrain(){
-            public int groundAt(int x,int z){return site.groundAt(x,z);}
-            public boolean allows(int x,int z){return site.allows(x,z);}
-        },cx,cz,seed);
+        },land,cx,cz,worldSeed);
     }
     private static void karstGroves(Chunk c,ForestGenerator.TreeSite site,int cx,int cz,long seed){
         // Natural Karst groves may occupy the massif and ravine; there is no
@@ -953,7 +958,7 @@ public final class BiomeEcology {
                         int tx=x+(int)Math.round(Math.cos(angle)*46),tz=z+(int)Math.round(Math.sin(angle)*46);
                         if(!site.allows(tx,tz)||pick(wild,tx,tz,seed)!=b){room=false;break;}
                     }
-                    if(room)companion(chunk,site,x,z,seed);
+                    if(room)companion(chunk,cachedSite,wild,x,z,seed);
                 }
                 if(spacing==28 && b==WildBiome.BLOOMLANDS && unit(h+3)<.70
                         && treeNearChunk(chunk,x,z,9)

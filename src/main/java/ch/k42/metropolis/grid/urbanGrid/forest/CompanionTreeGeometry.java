@@ -9,7 +9,7 @@ public final class CompanionTreeGeometry {
     private CompanionTreeGeometry() {}
 
     public interface Sink { void set(int x, int y, int z, String block); }
-    public interface Terrain { int groundAt(int x, int z); boolean allows(int x, int z); }
+    public interface Terrain { int groundAt(int x, int z); boolean allows(int x, int z); default boolean allowsY(int y) { return true; } }
 
     static final class P {
         final double x, y, z;
@@ -39,6 +39,7 @@ public final class CompanionTreeGeometry {
         final String wood, bark, leaves;
         final long seed;
         final Map<Pos,String> vox = new LinkedHashMap<>();
+        boolean valid = true;
         Maker(Terrain land, boolean spruce, long seed) {
             this.land=land;
             this.seed=seed;
@@ -48,7 +49,12 @@ public final class CompanionTreeGeometry {
             leaves="minecraft:"+species+"_leaves[persistent=true]";
         }
         void put(int x,int y,int z,boolean trunk,String axis) {
-            if (!land.allows(x,z) || y<=land.groundAt(x,z)) return;
+            if (!valid || y<=land.groundAt(x,z)) return;
+            if (!land.allows(x,z) || !land.allowsY(y)) {
+                valid = false;
+                vox.clear();
+                return;
+            }
             Pos key=new Pos(x,y,z);
             if (trunk || !vox.containsKey(key)) vox.put(key,trunk?(axis.equals("none")?bark:wood+"[axis="+axis+"]"):leaves);
         }
@@ -96,10 +102,14 @@ public final class CompanionTreeGeometry {
                          center.z+(unit(salt+31)-0.5)*radius*1.2),radius*0.67,false,salt+1,"y");
             }
         }
-        void flush(Sink target) {vox.forEach((pos,block)->target.set(pos.x(),pos.y(),pos.z(),block));}
+        boolean flush(Sink target) {
+            if (!valid || vox.isEmpty()) return false;
+            vox.forEach((pos,block)->target.set(pos.x(),pos.y(),pos.z(),block));
+            return true;
+        }
     }
 
-    public static void grow(Sink sink,Terrain terrain,int x,int z,long seed) {
+    public static boolean grow(Sink sink,Terrain terrain,int x,int z,long seed) {
         long s=mix(seed ^ mix(x*-7046029254386353131L+z*-4417276706812531889L));
         Random global=new Random(s);
         boolean spruce=unit(s+91)<0.31;
@@ -147,6 +157,6 @@ public final class CompanionTreeGeometry {
             maker.spray(end,branchSeed+991,2.4+random.nextDouble()*1.8,spruce);
         }
         maker.spray(top,s+123,spruce?2.1:2.8,spruce);
-        maker.flush(sink);
+        return maker.flush(sink);
     }
 }

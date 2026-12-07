@@ -6,8 +6,9 @@ package ch.k42.metropolis.grid.urbanGrid.forest;
  */
 public final class BloomUnderstoryGeometry {
     public interface Sink { void set(int x,int y,int z,String blockState); }
-    public interface Terrain { int groundAt(int x,int z); boolean allows(int x,int z); }
+    public interface Terrain { int groundAt(int x,int z); boolean allows(int x,int z); default boolean allowsY(int y) { return true; } }
     private record P(double x,double y,double z) {}
+    private record Pos(int x,int y,int z) {}
     private BloomUnderstoryGeometry() {}
 
     private static long mix(long v) {
@@ -24,6 +25,8 @@ public final class BloomUnderstoryGeometry {
     private static final class Maker {
         final Sink sink; final Terrain terrain; final long seed;
         final String wood,leaves;
+        final java.util.Map<Pos,String> voxels = new java.util.LinkedHashMap<>();
+        boolean valid = true;
         Maker(Sink sink,Terrain terrain,long seed,int species) {
             this.sink=sink;this.terrain=terrain;this.seed=seed;
             String name=species==1?"spruce":species==2?"birch":"oak";
@@ -31,8 +34,21 @@ public final class BloomUnderstoryGeometry {
             leaves="minecraft:"+name+"_leaves[persistent=true]";
         }
         void put(int x,int y,int z,boolean log,String axis) {
-            if(!terrain.allows(x,z)||y<=terrain.groundAt(x,z))return;
-            sink.set(x,y,z,log?wood+"[axis="+axis+"]":leaves);
+            if (!valid || y <= terrain.groundAt(x,z)) return;
+            if (!terrain.allows(x,z) || !terrain.allowsY(y)) {
+                valid = false;
+                voxels.clear();
+                return;
+            }
+            voxels.put(new Pos(x,y,z), log ? wood+"[axis="+axis+"]" : leaves);
+        }
+        boolean flush() {
+            if (!valid || voxels.isEmpty()) return false;
+            for (var entry : voxels.entrySet()) {
+                Pos p = entry.getKey();
+                sink.set(p.x(), p.y(), p.z(), entry.getValue());
+            }
+            return true;
         }
         void tube(P a,P b,double startRadius,double endRadius) {
             double dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
@@ -64,10 +80,9 @@ public final class BloomUnderstoryGeometry {
             for(int ox=-1;ox<=1;ox++) for(int oz=-1;oz<=1;oz++) {
                 if(ox*ox+oz*oz>1) continue;
                 int wx=(int)Math.round(a.x)+ox,wz=(int)Math.round(a.z)+oz;
-                if(!terrain.allows(wx,wz)) continue;
                 int floor=terrain.groundAt(wx,wz)+1;
                 int top=Math.max(floor+2,(int)Math.round(a.y)+1);
-                for(int y=floor;y<=top;y++) sink.set(wx,y,wz,wood+"[axis=y]");
+                for(int y=floor;y<=top;y++) put(wx,y,wz,true,"y");
             }
             int steps=Math.max(1,(int)Math.ceil(Math.sqrt(dx*dx+dy*dy+dz*dz)*2.2));
             for(int i=0;i<=steps;i++) {
@@ -78,10 +93,9 @@ public final class BloomUnderstoryGeometry {
                     double remain=radius*radius-ox*ox-oz*oz;
                     if(remain<-.25)continue;
                     int wx=(int)Math.round(q.x)+ox,wz=(int)Math.round(q.z)+oz;
-                    if(!terrain.allows(wx,wz))continue;
                     int floor=terrain.groundAt(wx,wz)+1;
                     int top=Math.max((int)Math.round(q.y+Math.sqrt(Math.max(0.0,remain))),floor+2);
-                    for(int y=floor;y<=top;y++)sink.set(wx,y,wz,wood+"[axis=y]");
+                    for(int y=floor;y<=top;y++) put(wx,y,wz,true,"y");
                 }
             }
         }
@@ -152,14 +166,14 @@ public final class BloomUnderstoryGeometry {
             // overlapping leaf tuft cannot overwrite the tree's ground contact.
             for(int[] offset:new int[][]{{0,0},{1,0},{-1,0},{0,1},{0,-1}}) {
                 int wx=x+offset[0],wz=z+offset[1];
-                if(!terrain.allows(wx,wz)) continue;
                 int floor=terrain.groundAt(wx,wz)+1;
-                for(int y=floor;y<=floor+2;y++) sink.set(wx,y,wz,wood+"[axis=y]");
+                for(int y=floor;y<=floor+2;y++) put(wx,y,wz,true,"y");
             }
         }
     }
-    public static void grow(Sink sink,Terrain terrain,int x,int z,long seed,int variant) {
-        new Maker(sink,terrain,mix(seed ^ hash(seed,(long)x*31+z)),Math.floorMod(variant,3))
-                .grow(x,z);
+    public static boolean grow(Sink sink,Terrain terrain,int x,int z,long seed,int variant) {
+        Maker maker = new Maker(sink,terrain,mix(seed ^ hash(seed,(long)x*31+z)),Math.floorMod(variant,3));
+        maker.grow(x,z);
+        return maker.flush();
     }
 }
