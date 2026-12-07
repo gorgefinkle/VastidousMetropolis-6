@@ -252,7 +252,7 @@ public final class MunicipalSignPlacer implements Listener {
             placed += placeStopSign(chunk, direction);
         }
 
-        List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece, false);
+        List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
             int openness = PieceOpenness.sides(piece);
             if (Integer.bitCount(openness) >= 3 || hasPerpendicularPair(openness)
