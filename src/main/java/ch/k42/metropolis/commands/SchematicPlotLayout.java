@@ -18,7 +18,7 @@ import java.util.TreeMap;
  *
  * A PlotSquared cell is exactly one 16x16 chunk (ROAD_WIDTH=0). Each authored
  * schematic receives only the chunk-rounded cells required by its source
- * dimensions. One-cell concrete gutters separate separate schematics. CONFIG
+ * dimensions. PlotSquared's native 16-block roads separate every plot. CONFIG
  * variants are packed together as indivisible micro-clusters; those family
  * rectangles are packed into indivisible context/type clusters; and only then
  * are the context clusters packed into the overall workspace. Physical fit is
@@ -26,8 +26,8 @@ import java.util.TreeMap;
  */
 public final class SchematicPlotLayout {
     public static final int PLOT_WIDTH_BLOCKS = 16;
-    public static final int ROAD_WIDTH_BLOCKS = 0;
-    public static final int PLOT_PERIOD_BLOCKS = 16;
+    public static final int ROAD_WIDTH_BLOCKS = 16;
+    public static final int PLOT_PERIOD_BLOCKS = PLOT_WIDTH_BLOCKS + ROAD_WIDTH_BLOCKS;
     private static final int MAX_GRID_CELLS = 250_000;
     private static final double OUTER_UTILIZATION = 0.70d;
     private static final double CONTEXT_UTILIZATION = 0.84d;
@@ -81,8 +81,8 @@ public final class SchematicPlotLayout {
                 .thenComparing(item -> item.key));
 
         PackResult outer = packWithClaimAllowance(clusterRectangles, OUTER_UTILIZATION);
-        int width = Math.addExact(outer.width, 2);
-        int depth = Math.addExact(outer.depth, 2);
+        int width = outer.width;
+        int depth = outer.depth;
 
         List<Slot> slots = new ArrayList<>(requests.size());
         Set<Long> assetCells = new HashSet<>();
@@ -91,8 +91,8 @@ public final class SchematicPlotLayout {
 
         for (RectPlacement groupPlacement : outer.placements) {
             Cluster cluster = (Cluster) groupPlacement.item.payload;
-            int groupX = Math.addExact(groupPlacement.x, 1);
-            int groupZ = Math.addExact(groupPlacement.z, 1);
+            int groupX = groupPlacement.x;
+            int groupZ = groupPlacement.z;
 
             // The complete cluster rectangle is one spatial neighborhood.
             // Any cell not occupied by one of its schematic rectangles is
@@ -116,53 +116,10 @@ public final class SchematicPlotLayout {
                 }
             }
 
-            for (int z = groupZ; z < groupZ + cluster.depth; z++) {
-                for (int x = groupX; x < groupX + cluster.width; x++) {
-                    long key = cellKey(x, z);
-                    if (!thisClusterAssets.contains(key)) separatorCells.add(key);
-                }
-            }
-        }
-
-        // A one-chunk concrete outer margin keeps every plot perimeter inside
-        // the finite PlotSquared area so cutout markers and server boundaries
-        // never require generating chunks beyond the world border.
-        for (int z = 0; z < depth; z++) {
-            separatorCells.add(cellKey(0, z));
-            separatorCells.add(cellKey(width - 1, z));
-        }
-        for (int x = 0; x < width; x++) {
-            separatorCells.add(cellKey(x, 0));
-            separatorCells.add(cellKey(x, depth - 1));
-        }
-
-        // Enforce a complete one-chunk plotfloor collar around every authored
-        // schematic footprint, not just the east/south packing remainder. In
-        // particular this protects exposed north/west walls and the outside
-        // edges of the outermost context cluster from opening directly onto
-        // ordinary claimable grass plots. The ring itself remains server-owned
-        // concrete; plots beyond it remain ordinary grass claim plots.
-        Set<Long> schematicBufferCells = new LinkedHashSet<>();
-        for (long assetKey : assetCells) {
-            int assetX = (int) (assetKey >> 32);
-            int assetZ = (int) assetKey;
-            for (int dz = -1; dz <= 1; dz++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    if (dx == 0 && dz == 0) continue;
-                    int bufferX = assetX + dx;
-                    int bufferZ = assetZ + dz;
-                    if (bufferX < 0 || bufferZ < 0 || bufferX >= width || bufferZ >= depth) continue;
-                    long bufferKey = cellKey(bufferX, bufferZ);
-                    if (!assetCells.contains(bufferKey)) schematicBufferCells.add(bufferKey);
-                }
-            }
-        }
-        separatorCells.addAll(schematicBufferCells);
-
-        for (long key : assetCells) {
-            if (separatorCells.contains(key)) {
-                throw new IllegalStateException("A concrete separator overlaps a schematic cell");
-            }
+            // All unallocated PlotSquared cells remain ordinary grass plots.
+            // The native 16-block P2 road surrounds every one of them, so there
+            // is no separate unbounded grass region and no explicit road-cell
+            // table to keep in the planner.
         }
 
         slots.sort(Comparator.comparing((Slot slot) -> groupingKey(slot.request))
@@ -176,17 +133,18 @@ public final class SchematicPlotLayout {
                     + totalGridCells + " base plot cells)");
         }
 
-        List<Cell> separators = separatorCells.stream()
-                .map(key -> new Cell((int) (key >> 32), (int) (long) key))
-                .sorted(Comparator.comparingInt(Cell::z).thenComparingInt(Cell::x))
-                .toList();
+        List<Cell> separators = List.of();
 
-        int minChunkX = 0;
-        int minChunkZ = 0;
-        int maxChunkX = width - 1;
-        int maxChunkZ = depth - 1;
+        // PlotSquared's native geometry is 16 blocks of plot + 16 blocks of
+        // full concrete road. One outer road chunk is included on every face.
+        int minChunkX = Math.floorDiv(-1, 16);
+        int minChunkZ = Math.floorDiv(-1, 16);
+        int maxChunkX = Math.floorDiv(Math.multiplyExact(width, PLOT_PERIOD_BLOCKS)
+                - PLOT_WIDTH_BLOCKS, 16);
+        int maxChunkZ = Math.floorDiv(Math.multiplyExact(depth, PLOT_PERIOD_BLOCKS)
+                - PLOT_WIDTH_BLOCKS, 16);
         return new Plan(slots, separators, width, depth, usedCells,
-                Math.toIntExact(totalGridCells - occupied),
+                Math.toIntExact(totalGridCells - usedCells),
                 minChunkX, maxChunkX, minChunkZ, maxChunkZ);
     }
 
@@ -217,12 +175,11 @@ public final class SchematicPlotLayout {
                     .toList()) {
                 int width = requiredCells(request.width);
                 int depth = requiredCells(request.length);
-                // Every source gets a one-chunk east/south gutter. That gutter
-                // travels with the family rectangle, so variants cannot be
-                // split apart by unrelated assets during later packing.
+                // // The 16-block PlotSquared road is the complete physical buffer
+                // between different plot rectangles. Do not allocate an
+                // additional empty plot cell as artificial padding.
                 assetItems.add(new RectItem(request.stableKey,
-                        Math.addExact(width, 1), Math.addExact(depth, 1),
-                        new AssetSpec(request, width, depth)));
+                        width, depth, new AssetSpec(request, width, depth)));
             }
 
             // Variant members are the highest-priority packing unit. Give
@@ -247,7 +204,7 @@ public final class SchematicPlotLayout {
 
         // Next pack the variant-family rectangles into one compact 2D context
         // cluster. Empty cells inside this bounding rectangle become concrete
-        // separator chunks; another context is never allowed to occupy them.
+        // PlotSquared road chunks; another context is never allowed to occupy them.
         familyItems.sort(Comparator.comparingLong(RectItem::area).reversed()
                 .thenComparing(Comparator.comparingInt(RectItem::longestSide).reversed())
                 .thenComparing(item -> item.key));
@@ -371,7 +328,8 @@ public final class SchematicPlotLayout {
 
     static int requiredCells(int dimension) {
         if (dimension < 1) throw new IllegalArgumentException("Schematic dimensions must be positive");
-        return Math.toIntExact(((long) dimension + PLOT_WIDTH_BLOCKS - 1L) / PLOT_WIDTH_BLOCKS);
+        return Math.toIntExact(1L + Math.max(0L, ((long) dimension - PLOT_WIDTH_BLOCKS
+                + PLOT_PERIOD_BLOCKS - 1L) / PLOT_PERIOD_BLOCKS));
     }
 
     /** Keep any sub-chunk fit remainder aligned to a chunk boundary. */
@@ -385,7 +343,7 @@ public final class SchematicPlotLayout {
         return centered - Math.floorMod(centered, 16);
     }
 
-    /** Locate schematic neighbors across the explicit one-cell separator gutter. */
+    /** Locate schematic neighbors whose native PlotSquared road chunks touch. */
     static NeighborSides neighborsAcrossGutters(Slot slot, List<Slot> allSlots) {
         boolean west = false;
         boolean east = false;
@@ -398,12 +356,12 @@ public final class SchematicPlotLayout {
             boolean overlapZ = slot.plotZ < other.plotZ + other.plotLength
                     && slot.plotZ + slot.plotLength > other.plotZ;
             if (overlapZ) {
-                west |= other.plotX + other.plotWidth + 1 == slot.plotX;
-                east |= slot.plotX + slot.plotWidth + 1 == other.plotX;
+                west |= other.plotX + other.plotWidth == slot.plotX;
+                east |= slot.plotX + slot.plotWidth == other.plotX;
             }
             if (overlapX) {
-                north |= other.plotZ + other.plotLength + 1 == slot.plotZ;
-                south |= slot.plotZ + slot.plotLength + 1 == other.plotZ;
+                north |= other.plotZ + other.plotLength == slot.plotZ;
+                south |= slot.plotZ + slot.plotLength == other.plotZ;
             }
         }
         return new NeighborSides(west, east, north, south);
