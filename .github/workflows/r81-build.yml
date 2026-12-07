@@ -40,6 +40,9 @@ jobs:
       - name: Audit existing-chunk municipal sign backfill
         run: python3 QA/R81/check_r81_sign_backfill.py
 
+      - name: Audit creek bridge road ownership
+        run: python3 QA/R81/check_r81_creek_road_ownership.py
+
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 

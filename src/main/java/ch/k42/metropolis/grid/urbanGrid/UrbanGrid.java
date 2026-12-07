@@ -4488,8 +4488,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
             this.rememberCreekRouteEdges(rollback, negative);
             this.rememberCreekRouteEdges(rollback, positive);
             // Exact dry route footprint for a rejected-crossing dissolve.
-            for (int[] point : negative) rollback.morphomosDissolveCandidates.add(cellKey(point[0], point[1]));
-            for (int[] point : positive) rollback.morphomosDissolveCandidates.add(cellKey(point[0], point[1]));
             // Two shore-to-deck connections are part of the accepted route.
             int lowBankX = band.alongZ ? firstWet - 1 : a;
             int lowBankZ = band.alongZ ? a : firstWet - 1;
@@ -4532,10 +4530,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   rollback.deckCells.add(key);
                   bridgesPlaced++;
                } else if (this.peekParcel(x, z) instanceof RiverParcel) {
-                  long key = cellKey(x, z);
-                  rollback.originalApproachParcels.put(key, this.peekParcel(x, z));
-                  if (this.creekApproachCells.add(key)) rollback.newlyMarkedApproachCells.add(key);
-                  this.setParcel(x, z, new RoadParcel(this, new Cartesian2D(x, z)));
+                  // Dry creek-bank parcels remain natural terrain. They are
+                  // not a bridge approach and must never be paved as a road.
                }
             }
             if (!rollback.deckCells.isEmpty()) this.creekCrossingRollbacks.add(rollback);
@@ -4967,59 +4963,30 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * highways under water, or another carrier's river. Each path cell remains
     * in this tile, so a partially generated neighbour cannot create a gap.
     */
+   /**
+    * A bridge landing must already be a real road/highway cell at the creek
+    * bank. The old BFS crossed null, RiverParcel and MorphomosParcel cells,
+    * then rewrote those natural cells as RoadParcels. That manufactured roads
+    * across countryside and could create a duplicate route alongside a
+    * highway. We now accept only an existing, connected road at the exact bank
+    * coordinate; otherwise this crossing is rejected before any mutation.
+    */
    private java.util.List<int[]> creekApproachPath(CreekBand band, int along, int across) {
-      int sx = band.alongZ ? across : along;
-      int sz = band.alongZ ? along : across;
-      if (sx < this.root.X || sx >= this.root.X + 64 || sz < this.root.Y || sz >= this.root.Y + 64) return null;
-      java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<int[]>();
-      java.util.Map<Long, Long> prev = new java.util.HashMap<Long, Long>();
-      long start = cellKey(sx, sz);
-      prev.put(start, start);
-      q.add(new int[]{sx, sz, 0});
-      final int[] dx = {1, -1, 0, 0}, dz = {0, 0, 1, -1};
-      while (!q.isEmpty()) {
-         int[] at = q.removeFirst();
-         int x = at[0], z = at[1], steps = at[2];
-         Parcel p = this.peekParcel(x, z);
-         // Origin and creek-frontage roads are valid landings IF they genuinely
-         // lead somewhere. They were formerly excluded just for being in
-         // creekRoadCells, making the origin T-junction impossible to attach.
-         if ((p instanceof RoadParcel || p instanceof HighwayParcel)
-                 && !this.isDissolvedPlannedStreet(x,z)
-                 && (this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
-                     || this.hasReciprocalPlannedRoadNeighbour(x, z)
-                     || this.creekOriginJunctionRoad(band, x, z))) {
-            java.util.List<int[]> path = new java.util.ArrayList<int[]>();
-            long current = cellKey(x, z);
-            while (current != start) {
-               int px = (int)(current >> 32), pz = (int)current;
-               path.add(new int[]{px, pz});
-               current = prev.get(current);
-            }
-            path.add(new int[]{sx, sz});
-            return path;
-         }
-         if (steps >= 12) continue;
-         // The shoreline can be followed through a few naturally-owned cells,
-         // but ONLY when a complete path to an existing connected street is found.
-         // Never consume a building lot, water, or another river carrier.
-         if (!creekDryApproachCell(band, x, z)) continue;
-         for (int i = 0; i < 4; i++) {
-            int nx = x + dx[i], nz = z + dz[i];
-            if (nx < this.root.X || nx >= this.root.X + 64
-                    || nz < this.root.Y || nz >= this.root.Y + 64) continue;
-            long key = cellKey(nx, nz);
-            if (prev.containsKey(key)) continue;
-            Parcel next = this.peekParcel(nx, nz);
-            if (creekDryApproachCell(band, nx, nz)
-                    || (next instanceof RoadParcel && !this.isDissolvedPlannedStreet(nx,nz))
-                    || next instanceof HighwayParcel) {
-               prev.put(key, cellKey(x, z));
-               q.add(new int[]{nx, nz, steps + 1});
-            }
-         }
-      }
-      return null;
+      int x = band.alongZ ? across : along;
+      int z = band.alongZ ? along : across;
+      if (x < this.root.X || x >= this.root.X + 64 || z < this.root.Y || z >= this.root.Y + 64) return null;
+      Parcel parcel = this.peekParcel(x, z);
+      if (!(parcel instanceof RoadParcel || parcel instanceof HighwayParcel)) return null;
+      if (parcel instanceof RoadParcel && this.isDissolvedPlannedStreet(x, z)) return null;
+      if (this.creekRoadCells.contains(cellKey(x, z))
+              && !this.creekOriginJunctionRoad(band, x, z)) return null;
+      boolean connected = this.roadLeadsSomewhere(x, z, java.util.Collections.<Long>emptySet())
+              || this.hasReciprocalPlannedRoadNeighbour(x, z)
+              || this.creekOriginJunctionRoad(band, x, z);
+      if (!connected) return null;
+      java.util.List<int[]> path = new java.util.ArrayList<int[]>(1);
+      path.add(new int[]{x, z});
+      return path;
    }
 
    /**
