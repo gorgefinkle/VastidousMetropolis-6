@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R79</version>
+    <version>R80</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R79 intersection pillar signage and 3D PlotWorld markers)</name>
-    <description>R79 provides zero-road bounded PlotSquared plots with complete concrete and resin-slab perimeters, affordable signed claim resizing, pillar-first municipal signs, and the exact CraftEngine item-display models.</description>
+    <name>Metropolis for Paper 26.2 (R80 one-block street signs and sign-post-only generation)</name>
+    <description>R80 carries the bounded zero-road PlotSquared workspace and signed claim resizing, with one-block street sign boards and sign-post-only municipal signage.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R79_DEV</finalName>
+        <finalName>Metropolis_R80_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
