@@ -31,7 +31,7 @@ jobs:
         run: python3 QA/R65/check_windows_deferred_queue.py
 
       - name: Run R77 PlotWorld geometry, cluster and protection audit
-        run: python3 QA/R77/check_r77_plotworld_clusters.py
+        run: python3 QA/R78/check_r78_plotworld_clusters.py
 
       - name: Audit native municipal sign renderer
         run: python3 QA/R78/check_native_sign_renderer.py
