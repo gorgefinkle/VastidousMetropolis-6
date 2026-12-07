@@ -928,8 +928,7 @@ public final class MunicipalSignPlacer implements Listener {
         for (Entity entity : block.getChunk().getEntities()) {
             if (!(entity instanceof TextDisplay)) continue;
             PersistentDataContainer data = entity.getPersistentDataContainer();
-            if (!LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))
-                    || !assembly.equals(data.get(this.labelAssemblyKey, PersistentDataType.STRING))) continue;
+            if (!belongsToBlock(data, block)) continue;
             return new LabelText(data.get(this.labelFrontTextKey, PersistentDataType.STRING),
                     data.get(this.labelBackTextKey, PersistentDataType.STRING));
         }
@@ -939,11 +938,15 @@ public final class MunicipalSignPlacer implements Listener {
     private void removeLabels(Block block, String assembly) {
         for (Entity entity : block.getChunk().getEntities()) {
             PersistentDataContainer data = entity.getPersistentDataContainer();
-            if (LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))
-                    && assembly.equals(data.get(this.labelAssemblyKey, PersistentDataType.STRING))) {
-                entity.remove();
-            }
+            if (belongsToBlock(data, block)) entity.remove();
         }
+    }
+
+    private boolean belongsToBlock(PersistentDataContainer data, Block block) {
+        return LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))
+                && Integer.valueOf(block.getX()).equals(data.get(this.labelBlockXKey, PersistentDataType.INTEGER))
+                && Integer.valueOf(block.getY()).equals(data.get(this.labelBlockYKey, PersistentDataType.INTEGER))
+                && Integer.valueOf(block.getZ()).equals(data.get(this.labelBlockZKey, PersistentDataType.INTEGER));
     }
 
     private static boolean isMunicipalSignBlock(Block block) {
