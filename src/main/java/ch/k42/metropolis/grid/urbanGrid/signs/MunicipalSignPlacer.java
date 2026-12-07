@@ -531,7 +531,6 @@ public final class MunicipalSignPlacer implements Listener {
                     || !board.getRelative(BlockFace.UP).isPassable())) return 0;
         }
 
-        if (!hasAutomaticPost(chunk, assembly)) spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, boardCount);
         int alreadyPresent = 0;
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * 2;
