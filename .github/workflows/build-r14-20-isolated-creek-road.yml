@@ -36,7 +36,7 @@ jobs:
       - name: Assemble test delivery
         run: |
           mkdir -p delivery
-          cp target/Metropolis_R14_5_RoadCornerOrder_DEV.jar delivery/
+          cp target/Metropolis_R14_20_Isolated_Creek_Road_Reclaim_DEV.jar delivery/
           zip -qr delivery/Metropolis_R14_20_FullSource.zip \
             pom.xml src QA README_*.md compile_summary.txt .gitattributes .gitignore
           (cd delivery && sha256sum *.jar *.zip > SHA256SUMS.txt)
