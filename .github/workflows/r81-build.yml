@@ -46,6 +46,9 @@ jobs:
       - name: Audit all-or-nothing Bloomlands trees
         run: python3 QA/R81/check_r81_bloomlands_footprints.py
 
+      - name: Audit the user's R57 minimal missile-silo overlay
+        run: python3 QA/R81/check_r81_minimal_silo.py
+
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 

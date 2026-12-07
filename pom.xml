@@ -89,6 +89,43 @@
     <build>
         <finalName>Metropolis_R81_DEV</finalName>
         <plugins>
+            <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
+                 FarmLayout and FarmPainter are integrated directly into src/main/java. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>unpack-r57-minimal-silo-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <unzip src="${project.basedir}/src/main/resources/metropolis/r57-minimal-silo-sources.zip"
+                                       dest="${project.build.directory}/generated-sources/r57-minimal-silo"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>add-r57-minimal-silo-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.build.directory}/generated-sources/r57-minimal-silo</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

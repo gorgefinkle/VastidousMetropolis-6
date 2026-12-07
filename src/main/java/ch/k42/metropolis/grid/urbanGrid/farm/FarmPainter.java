@@ -71,6 +71,8 @@ public final class FarmPainter {
    /** Persistent marker for fully painted farm chunks; used only for lazy edge reconnection. */
    private static final NamespacedKey FARM_GROUND = new NamespacedKey("metropolis", "farm_pane_ground");
    private static final int PANE_SCAN_HEIGHT = 32;
+   /** Marks chunks whose bars/panes reach below the surface; value = blocks scanned below ground. */
+   private static final NamespacedKey FARM_DEEP = new NamespacedKey("metropolis", "farm_pane_deep");
 
    public final Chunk chunk;
    final long seed;
@@ -81,6 +83,8 @@ public final class FarmPainter {
    final int maxZ;
    final int minY;
    final int maxY;
+   /** Extra blocks below groundY to scan for pane/bar connections; set by underground features. */
+   int deepPaneScan;
 
    public FarmPainter(Chunk chunk, long seed, int groundY) {
       this.chunk = chunk;
@@ -133,7 +137,9 @@ public final class FarmPainter {
     * the new side also synchronizes the facing bit of any loaded old side.
     */
    public void finishPaneAndBarConnections() {
-      int bottom = Math.max(1, this.groundY);
+      int bottom = this.deepPaneScan > 0
+              ? Math.max(this.chunk.getWorld().getMinHeight(), this.groundY - this.deepPaneScan)
+              : Math.max(1, this.groundY);
       int top = Math.min(this.chunk.getWorld().getMaxHeight() - 1, this.groundY + PANE_SCAN_HEIGHT);
       for (int lx=0; lx<16; lx++) for (int lz=0; lz<16; lz++) for(int y=bottom;y<=top;y++) {
          Block here=this.chunk.getBlock(lx,y,lz);
@@ -148,6 +154,9 @@ public final class FarmPainter {
       // When a neighbouring chunk is first generated, only it may be loaded; an older
       // farm chunk can be unloaded. ChunkLoadEvent repairs the saved seam when it returns.
       this.chunk.getPersistentDataContainer().set(FARM_GROUND, PersistentDataType.INTEGER, this.groundY);
+      if (this.deepPaneScan > 0) {
+         this.chunk.getPersistentDataContainer().set(FARM_DEEP, PersistentDataType.INTEGER, this.deepPaneScan);
+      }
       reconnectFarmSeams(this.chunk);
    }
 
@@ -165,11 +174,14 @@ public final class FarmPainter {
          Chunk other = world.getChunkAt(ncx, ncz); // loaded only: no generation of neighbours
          Integer otherGround = other.getPersistentDataContainer().get(FARM_GROUND, PersistentDataType.INTEGER);
          if (thisGround == null && otherGround == null) continue;
+         Integer thisDeep = chunk.getPersistentDataContainer().get(FARM_DEEP, PersistentDataType.INTEGER);
+         Integer otherDeep = other.getPersistentDataContainer().get(FARM_DEEP, PersistentDataType.INTEGER);
+         int deep = Math.max(thisDeep != null ? thisDeep : 0, otherDeep != null ? otherDeep : 0);
          int ground = thisGround != null ? thisGround : otherGround;
-         int bottom = Math.max(world.getMinHeight(), ground);
+         int bottom = Math.max(world.getMinHeight(), ground - deep);
          int top = Math.min(world.getMaxHeight() - 1, ground + PANE_SCAN_HEIGHT);
          if (thisGround != null && otherGround != null) {
-            bottom = Math.max(world.getMinHeight(), Math.min(thisGround, otherGround));
+            bottom = Math.max(world.getMinHeight(), Math.min(thisGround, otherGround) - deep)
             top = Math.min(world.getMaxHeight() - 1, Math.max(thisGround, otherGround) + PANE_SCAN_HEIGHT);
          }
          for (int edge = 0; edge < 16; edge++) for (int y = bottom; y <= top; y++) {

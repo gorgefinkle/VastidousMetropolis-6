@@ -204,6 +204,7 @@ final class FarmLayout {
          this.planNursery(gy, used);
       }
       this.planHiddenBunker(gy, used);
+      this.planMissileSilo(gy, used);
       this.planFields(r, gy, used);
    }
 
@@ -366,9 +367,36 @@ final class FarmLayout {
       }
    }
 
-   // Abandoned missile-silo generation is intentionally absent. A future
-   // silo-like landmark must be a separately designed feature, not a revival
-   // of the retired rocket-remnant structure.
+   /**
+    * Rare abandoned missile silo from the R57 minimal overlay. Only its 6x6
+    * chunk surface plot is reserved; all subsurface rooms, shaft and tunnels
+    * lie inside it. The extra-stream draw sequence matches the supplied overlay.
+    */
+   private void planMissileSilo(int[][] gy, boolean[][] used) {
+      if (this.extra.nextInt(100) >= 4) return;
+      final int surfaceFootprint = 6;
+      final int side = CELL_CHUNKS - surfaceFootprint + 1;
+      int startX = this.extra.nextInt(side), startZ = this.extra.nextInt(side);
+      for (int n = 0; n < side * side; n++) {
+         int a = (startX + n) % side;
+         int c = (startZ + (startX + n) / side) % side;
+         if (a < 1 || c < 1 || a + surfaceFootprint - 1 >= CELL_CHUNKS
+                 || c + surfaceFootprint - 1 >= CELL_CHUNKS) continue;
+         if (!this.rectFree(gy, used, a, a + surfaceFootprint - 1,
+                 c, c + surfaceFootprint - 1)) continue;
+         int cx = this.x0 + a * 16 + surfaceFootprint * 8;
+         int cz = this.z0 + c * 16 + surfaceFootprint * 8;
+         int orientation = this.extra.nextInt(4);
+         int hatchState = this.extra.nextInt(4);
+         boolean flooded = this.extra.nextInt(100) < 24;
+         this.features.add(new FarmMissileSilo(cx, cz, gy[a][c], this.seed,
+                 orientation, hatchState, flooded));
+         this.markUsed(used, a, a + surfaceFootprint - 1,
+                 c, c + surfaceFootprint - 1);
+         return;
+      }
+   }
+
 
    private void planFields(Random r, int[][] gy, boolean[][] used) {
       int maxDim = 10 + r.nextInt(7);                // fields of up to 10..16 chunks (160..256 blocks) across, so they differ in size
