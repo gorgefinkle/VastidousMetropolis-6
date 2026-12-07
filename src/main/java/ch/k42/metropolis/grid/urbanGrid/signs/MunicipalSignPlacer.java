@@ -115,6 +115,7 @@ public final class MunicipalSignPlacer implements Listener {
     private final Set<String> warnedPlacementConditions = ConcurrentHashMap.newKeySet();
     private boolean ready;
     private boolean reloadEventSeen;
+    private boolean loadedChunkBackfillComplete;
     private String readinessDiagnostic = "CraftEngine reload has not completed yet";
 
     public MunicipalSignPlacer(MetropolisPlugin plugin) {
@@ -134,11 +135,50 @@ public final class MunicipalSignPlacer implements Listener {
         this.autoPostPartKey = new NamespacedKey(plugin, "municipal_auto_sign_post_part");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         refreshCraftEngineDefinitions(false);
-        plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine directional blocks; sign posts are placed from the generated road-topology plan.");
+        scheduleCraftEngineReadinessProbe();
+        plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine directional blocks; iron-bar sign posts are placed from the generated road-topology plan.");
     }
 
     public boolean isReady() {
         return this.ready;
+    }
+
+    /**
+     * CraftEngine may finish its startup reload before Metropolis registers
+     * CraftEngineReloadEvent. Recheck its registry until the definitions are
+     * actually available, then backfill already-loaded Metropolis chunks.
+     */
+    private void scheduleCraftEngineReadinessProbe() {
+        final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+        task[0] = Bukkit.getScheduler().runTaskTimer(this.plugin, () -> {
+            if (!this.plugin.isEnabled()) {
+                task[0].cancel();
+                return;
+            }
+            refreshCraftEngineDefinitions(false);
+            if (this.ready && backfillLoadedMetropolisChunks()) {
+                task[0].cancel();
+            }
+        }, 20L, 20L);
+    }
+
+    private boolean backfillLoadedMetropolisChunks() {
+        if (this.loadedChunkBackfillComplete) return true;
+        boolean foundWorld = false;
+        for (World world : Bukkit.getWorlds()) {
+            if (world.getEnvironment() != World.Environment.NORMAL
+                    || this.plugin.generatorForWorld(world) == null) continue;
+            RoadShapes shapes = WorldLayouts.roadShapesFor(world.getSeed());
+            if (shapes == null) continue;
+            foundWorld = true;
+            for (Chunk chunk : world.getLoadedChunks()) {
+                queueChunk(chunk, shapes);
+            }
+        }
+        if (!foundWorld) return false;
+        this.loadedChunkBackfillComplete = true;
+        processPendingChunks();
+        return true;
     }
 
     private void refreshCraftEngineDefinitions(boolean report) {
@@ -164,9 +204,10 @@ public final class MunicipalSignPlacer implements Listener {
         } else {
             this.readinessDiagnostic = "missing registry IDs: " + String.join(", ", missing);
         }
-        if (report && loaded && !wasReady) {
+        if (loaded && !wasReady) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine road/highway block and item definitions are ready.");
             processPendingChunks();
+            backfillLoadedMetropolisChunks();
         } else if (report && !loaded) {
             this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reload completed but Metropolis sign definitions are unavailable: "
                     + this.readinessDiagnostic
@@ -482,7 +523,7 @@ public final class MunicipalSignPlacer implements Listener {
         configureAutomaticPost(footing, assembly, "post-footing");
 
         BlockDisplay mast = world.spawn(base, BlockDisplay.class);
-        mast.setBlock(Material.IRON_BLOCK.createBlockData());
+        mast.setBlock(Material.IRON_BARS.createBlockData());
         mast.setTransformation(new Transformation(new Vector3f(0.42f, 0.25f, 0.42f),
                 new Quaternionf(), new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
         configureAutomaticPost(mast, assembly, "post-mast");
