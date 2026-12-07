@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R76</version>
+    <version>R77</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R76 Peaceful markers and municipal sign fix)</name>
-    <description>R76 carries forward R75's Paper 26.2 fixes, replaces Peaceful-incompatible PlotWorld Slime markers with persistent sign block entities, and repairs municipal sign visual-state allocation.</description>
+    <name>Metropolis for Paper 26.2 (R77 concrete-gutter PlotWorld markers)</name>
+    <description>R77 carries forward R76's Paper 26.2 fixes, places persistent sign block-entity bounds in each asset's actual one-chunk concrete gutter (including water-backed assets), and restores the previously working CraftEngine sugar_cane auto-state carrier.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R76_DEV</finalName>
+        <finalName>Metropolis_R77_DEV</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
