@@ -838,9 +838,8 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Shrink only when the complete street name exceeds the usable face width.
-     * The same one-line width is then expanded in TextDisplay's unscaled pixel
-     * coordinates so Bukkit never wraps the text onto a second row.
+     * Shrink the complete bold street name to the usable face width. Wrapping
+     * is disabled separately by assigning TextDisplay a 4096px line limit.
      */
     private float streetTextScale(String text) {
         double usableWidthPixels = STREET_FACE_WIDTH_MODEL_UNITS
