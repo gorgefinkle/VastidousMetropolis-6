@@ -83,6 +83,8 @@ public final class MunicipalSignPlacer implements Listener {
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 27;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.125d;
+    // The replacement Blockbench STOP board is offset +2.25 model units from the centred support post.
+    private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.25d;
     private static final double STOP_FACE_OFFSET = 0.060d;
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
@@ -392,13 +394,13 @@ public final class MunicipalSignPlacer implements Listener {
         Block signBlock = world.getBlockAt(worldX, baseY, worldZ);
         Block upperClearance = world.getBlockAt(worldX, baseY + 1, worldZ);
         boolean existingStop = isSignBlockOfKind(signBlock, SignKind.STOP);
-        if (!support.getType().isSolid() || (!signBlock.isPassable() && !existingStop)
-                || !upperClearance.isPassable()) {
-            warnPlacementOnce("stop-sign-anchor-obstructed",
-                    "A topology-approved STOP sign has no clear right-side roadside anchor near "
-                    + locationString(signBlock) + "; no road or building block was overwritten.");
-            return 0;
-        }
+
+        // This coordinate is reserved by the committed street/highway topology.
+        // Never skip a STOP sign because a road schematic left a curb, plant,
+        // lamp or other block in its anchor volume: replace that exact volume.
+        ensureSolidSignSupport(support, "STOP");
+        if (!existingStop) overwriteReservedSignBlock(signBlock, "STOP board");
+        overwriteReservedSignBlock(upperClearance, "STOP board clearance");
 
         String assembly = world.getUID() + ":auto-stop:" + chunk.getX() + ":" + chunk.getZ()
                 + ":" + trafficDirection + ":" + localX + ":" + localZ;
@@ -453,6 +455,13 @@ public final class MunicipalSignPlacer implements Listener {
         double normalZ = -dz;
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
+        double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
+        // The custom block renders axis_x with a +90 degree Y rotation, mapping model +X to world -Z.
+        if (trafficDirection == PieceOpenness.N || trafficDirection == PieceOpenness.S) {
+            face.add(0.0d, 0.0d, -boardCentreOffset);
+        } else {
+            face.add(boardCentreOffset, 0.0d, 0.0d);
+        }
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return spawnLabel(face, stopFaceYaw(trafficDirection), "STOP", assembly,
                 blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
@@ -540,9 +549,16 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private RouteLabel route(World world, int x, int z, int direction) {
+        int routeDirection = directionIndex(direction);
         CityStreetRouteIndex index = CityStreetRouteIndex.forChunk(world, x, z);
-        if (index == null) return null;
-        CityStreetRouteIndex.Route route = index.routeAt(x, z, directionIndex(direction));
+        CityStreetRouteIndex.Route route = index == null ? null : index.routeAt(x, z, routeDirection);
+        // Accepted creek-side road extensions are committed after the immutable
+        // city route index is built. They still require street names: use a
+        // deterministic axis/coordinate fallback shared by every segment of
+        // that local line instead of silently omitting the intersection signs.
+        if (route == null) {
+            route = CityStreetRouteIndex.fallbackRouteAt(world, x, z, routeDirection);
+        }
         if (route == null) return null;
         return new RouteLabel(route.id(), route.name(),
                 route.axis() == CityStreetRouteIndex.Axis.X, direction);
@@ -575,38 +591,47 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
+    /**
+     * Sign anchors are reserved by the road topology. Preserve the underlying
+     * road surface when it is already solid; otherwise create a small buried
+     * footing so a generated post never floats above a hole or water cell.
+     */
+    private void ensureSolidSignSupport(Block support, String kind) {
+        if (support.getType().isSolid()) return;
+        Material previous = support.getType();
+        support.setType(Material.STONE_BRICKS, false);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] created " + kind + " sign footing at "
+                + locationString(support) + " over " + previous + ".");
+    }
+
+    /** Replaces only a block inside an explicitly reserved sign-post anchor. */
+    private void overwriteReservedSignBlock(Block block, String part) {
+        if (block.getType().isAir()) return;
+        Material previous = block.getType();
+        block.setType(Material.AIR, false);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] replaced " + previous + " at "
+                + locationString(block) + " inside reserved " + part + " anchor.");
+    }
+
     private int ensureGeneratedPost(Chunk chunk, int worldX, int baseY, int worldZ,
                                     String assembly, SignKind kind, List<RouteLabel> labels) {
         World world = chunk.getWorld();
         Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
-        if (!support.getType().isSolid()) {
-            warnPlacementOnce("missing-support", "A planned sign-post anchor has no solid support at "
-                    + locationString(support) + "; the exact topology anchor was skipped.");
-            return 0;
-        }
-        if (!world.getBlockAt(worldX, baseY, worldZ).isPassable()
-                || !world.getBlockAt(worldX, baseY + 1, worldZ).isPassable()) {
-            warnPlacementOnce("blocked-mast-base", "A planned sign-post anchor is obstructed at "
-                    + locationString(world.getBlockAt(worldX, baseY, worldZ))
-                    + "; the exact topology anchor was skipped.");
-            return 0;
-        }
+        ensureSolidSignSupport(support, "street-name");
 
         int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
         int boardCount = labels.size();
+
+        // The post and board coordinates are reserved by the road plan. Make
+        // the entire exact vertical assembly column available before placing
+        // displays or CraftEngine blocks; schematic decoration never vetoes it.
+        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY, worldZ), "street post");
+        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY + 1, worldZ), "street post");
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
-            if (!isMunicipalSignBlock(board) && !board.isPassable()) {
-                warnPlacementOnce("blocked-board-position", "A planned sign-board position is obstructed at "
-                        + locationString(board) + "; the exact topology anchor was skipped.");
-                return 0;
-            }
-            if (boardSpacing > 1 && !isMunicipalSignBlock(board)
-                    && !board.getRelative(org.bukkit.block.BlockFace.UP).isPassable()) {
-                warnPlacementOnce("blocked-highway-board-clearance", "A planned highway sign-board position lacks clearance at "
-                        + locationString(board) + "; the exact topology anchor was skipped.");
-                return 0;
+            if (!isSignBlockOfKind(board, kind)) {
+                overwriteReservedSignBlock(board, "street-name board");
             }
         }
 
