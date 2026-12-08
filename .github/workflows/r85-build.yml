@@ -3,7 +3,7 @@ name: R85 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r85-sign-generation-and-legibility
+      - feature/r85-main-thread-intersection-signs
   workflow_dispatch:
 
 permissions:
