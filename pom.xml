@@ -6,9 +6,9 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R84</version>
+    <version>R85</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R84 intersection-time sign generation and lettering correction)</name>
+    <name>Metropolis for Paper 26.2 (R85 main-thread intersection sign placement)</name>
     <description>R83 repairs rootless dissolved creek-edge streets, restores both street-name sign faces on existing chunks, and places right-side STOP signs at city-street highway approaches.</description>
 
     <properties>
