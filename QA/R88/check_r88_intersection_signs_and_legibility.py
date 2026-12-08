@@ -15,6 +15,7 @@ def require(condition: bool, message: str) -> None:
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
 placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+route_index = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/CityStreetRouteIndex.java")
 contribution = read("src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java")
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
 sign_config = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
