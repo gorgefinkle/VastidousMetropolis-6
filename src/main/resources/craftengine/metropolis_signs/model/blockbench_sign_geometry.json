@@ -1886,7 +1886,7 @@
           "texture": "#frame"
         }
       },
-      "index": 25,
+      "index": 26,
       "material_group": "iron_frame"
     },
     {
@@ -1947,7 +1947,7 @@
           "texture": "#frame"
         }
       },
-      "index": 25,
+      "index": 27,
       "material_group": "iron_frame"
     },
     {
@@ -2008,7 +2008,7 @@
           "texture": "#frame"
         }
       },
-      "index": 26,
+      "index": 28,
       "material_group": "iron_frame"
     },
     {
@@ -2060,7 +2060,7 @@
           "texture": "#frame"
         }
       },
-      "index": 26,
+      "index": 29,
       "material_group": "iron_frame"
     },
     {
@@ -2121,7 +2121,7 @@
           "texture": "#frame"
         }
       },
-      "index": 26,
+      "index": 30,
       "material_group": "iron_frame"
     },
     {
@@ -2191,7 +2191,7 @@
           "texture": "#frame"
         }
       },
-      "index": 27,
+      "index": 31,
       "material_group": "iron_frame"
     },
     {
@@ -2261,7 +2261,7 @@
           "texture": "#frame"
         }
       },
-      "index": 28,
+      "index": 32,
       "material_group": "iron_frame"
     }
   ],

@@ -3,7 +3,7 @@ name: R93 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r93-specific-street-name-pool
+      - feature/r93-corner-policy-highway-signs-iron-bars-uv
   pull_request:
     branches:
       - feature/r88-forced-intersection-sign-placement
@@ -29,7 +29,7 @@ jobs:
           cache: maven
 
       - name: Run R93 forced-anchor and fallback-route acceptance audit
-        run: python3 QA/R93/check_r93_street_names_and_single_line_labels.py
+        run: python3 QA/R93/check_r93_street_names_and_corner_policy.py
 
       - name: Run Windows deferred-queue compatibility audit
         run: python3 QA/R65/check_windows_deferred_queue.py
