@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""R84 acceptance contracts for the supplied street/STOP signs and creek ownership."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R84 acceptance audit: " + message)
+
+pom = read("pom.xml")
+plugin = read("src/main/resources/plugin.yml")
+placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+contribution = read("src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
+sign_config = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
+config = read("src/main/resources/config.yml")
+pack = read("src/main/resources/craftengine/metropolis_signs/pack.yml")
+plan_regions = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/PlanRegions.java")
+urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+road_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+metropolis_plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+
+road_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json"
+stop_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json"
+highway_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"
+road = json.loads(road_path.read_text(encoding="utf-8"))
+stop = json.loads(stop_path.read_text(encoding="utf-8"))
+
+require("<version>R84</version>" in pom and "<finalName>Metropolis_R84_DEV</finalName>" in pom,
+        "Maven version/final JAR name must be R84")
+require("version: R84" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
+        "plugin metadata and /metrosign usage must identify the two supported signs")
+
+# The only street-name/road-name model is the user's revised two-faced model.
+require(len(road["elements"]) == 29, "the user's street-name model must retain all 29 cuboids")
+mins = [min(e["from"][i] for e in road["elements"]) for i in range(3)]
+maxs = [max(e["to"][i] for e in road["elements"]) for i in range(3)]
+require(mins == [6.5, 0, -16] and maxs == [9.5, 16, 32],
+        f"street-name model bounds changed: {mins}..{maxs}")
+require(road["elements"][0]["from"] == [8.5, 4, -13]
+        and road["elements"][0]["to"] == [8.5, 12.25, 29]
+        and road["elements"][1]["from"] == [7.49, 4, -13]
+        and road["elements"][1]["to"] == [7.49, 12.25, 29],
+        "both opposing face planes must be preserved at the user's exact coordinates")
+require(road["textures"]["face"] == "minecraft:block/green_concrete"
+        and road["textures"]["frame"] == "minecraft:block/iron_block",
+        "street-name face/frame textures must retain green concrete and iron")
+
+# Separate stop sign model and its independent item/block identity.
+require(len(stop["elements"]) == 28, "the supplied STOP model must retain its 28 cuboids")
+require(stop["elements"][0]["from"] == [7.4, 5, 3]
+        and stop["elements"][0]["to"] == [8.6, 13.25, 13],
+        "STOP face panel must preserve the provided model coordinates")
+require(stop["textures"]["face"] == "minecraft:block/red_concrete"
+        and stop["textures"]["frame"] == "minecraft:block/iron_block",
+        "STOP model must use red concrete and iron support textures")
+require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
+        and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
+        "CraftEngine must register exactly the street-name and STOP sign block/items")
+require("highway_sign" not in sign_config and not highway_path.exists(),
+        "the obsolete separate highway sign model/block must be removed")
+require('"resourcepack/assets/metropolis/models/item/road_sign.json"' in contribution
+        and '"resourcepack/assets/metropolis/models/item/stop_sign.json"' in contribution
+        and "highway_sign.json" not in contribution,
+        "CraftEngine installation must copy only the street-name and STOP models")
+require("use road or stop" in placer and "case \"stop\" -> STOP" in placer,
+        "sign factory must expose only road/street and STOP types")
+require("List.of(\"road\", \"stop\", \"street\")" in command,
+        "/metrosign tab completion must expose street-name and STOP items")
+
+# Both street-name faces use the same complete, fitted text; existing signs are
+# actively repaired when one display is missing or points the wrong way.
+require("frontYaw, boardText, assembly" in placer and "backYaw, boardText, assembly" in placer,
+        "the same street route text must be spawned on opposing model faces")
+require("String expectedText = streetBoardText(routeText)" in placer
+        and "textMatches" in placer and "repairStreetFaces" in placer,
+        "existing one-sided, reversed or stale-text signs must be repaired")
+require("generator.streetSigns.textScale" in placer
+        and "DEFAULT_STREET_TEXT_SCALE = 1.75f" in placer
+        and "STREET_FACE_WIDTH_MODEL_UNITS = 42.0d" in placer
+        and "STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d" in placer
+        and "FONT_PIXELS_PER_BLOCK = 32.0d" in placer
+        and "STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)" in placer
+        and "configured <= 0.90d" in placer
+        and "streetTextLineWidth()" in placer,
+        "street lettering must use configured near-full-height scale and the exact face width")
+require("streetBoardText(routeText)" in placer and "Blvd" in placer and "Ave" in placer,
+        "long route names must abbreviate to fit rather than shrink the lettering")
+require("STOP_TEXT_SCALE = 0.40f" in placer and "STOP_TEXT_LINE_WIDTH = 27" in placer,
+        "STOP letters must be separately sized to the smaller single-face panel")
+require("LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d" in placer,
+        "street lettering must be offset beyond, not embedded in, both geometric face planes")
+
+# Natural signs are part of the RoadParcel intersection placement itself. The
+# exact resolved road piece and selected intersection schematic are the source
+# of truth; no generator-wide or chunk-load cleanup pass may create them.
+road_paste = road_parcel.indexOf("this.road.paste(generator")
+sign_call = road_parcel.indexOf("signs.populateIntersection(chunk, this.grid.roadShapes(), type)")
+mark_call = road_parcel.indexOf("this.markPopulated()")
+require(road_paste >= 0 and road_paste < sign_call < mark_call,
+        "natural signs must be placed during RoadParcel's intersection paste, before it is marked populated")
+require("public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece)" in placer
+        and "placePlannedIntersectionSignPosts(chunk, shapes, resolvedPiece)" in placer
+        and "request.resolvedPiece()" in placer,
+        "the exact resolved intersection road type must be preserved through CraftEngine readiness deferral")
+require("municipalSignPlacer.populate(chunk, urbanGrid)" not in generator,
+        "generator-wide post-population sign placement must be removed")
+require("populateLoadedChunk" not in placer and "scheduleMunicipalSignBackfill" not in metropolis_plugin,
+        "natural signs must not be injected by chunk-load/world-load cleanup backfills")
+require("spawnLabelDisplays(event.bukkitBlock().getLocation()" in placer
+        and "spawnLabelDisplays(location, kind, axis, routeText" in placer,
+        "manually placed and naturally generated street signs must share one identical two-face renderer")
+
+
+# STOP signs belong only to city-street approaches that reciprocally join a
+# highway lane. Side selection is computed from traffic direction, not a
+# random corner or a bilateral placement.
+require("highwayApproachDirections" in placer
+        and 'neighbour.name().startsWith("HIGHWAY_")' in placer
+        and "PieceOpenness.opens(neighbour, PieceOpenness.opposite(side))" in placer,
+        "STOP placement must require a genuine reciprocal street/highway connection")
+require("int rightX = -dz;" in placer and "int rightZ = dx;" in placer
+        and "placeStopSign(chunk, direction)" in placer,
+        "STOP sign anchor must be on the right-hand side of traffic")
+require("spawnStopLabel" in placer and "stopFaceYaw(trafficDirection)" in placer
+        and "STOP_FACE_CENTER_Y_MODEL_UNITS" in placer,
+        "single STOP lettering face must face approaching traffic and fit the panel")
+require("Material.IRON_BARS" in placer,
+        "street-name display posts must retain their vertical iron-bar mast")
+
+# R84 owner closure handles the orphan case where a dissolved street has no
+# rectangle root in its own plan domain. It must not overwrite surviving roads,
+# accepted creek roads, lots or wet channels.
+require("dissolvedStreetFallbackContextAt" in plan_regions
+        and "this.layout.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)" in plan_regions,
+        "PlanRegions must only provide a fallback owner for a dissolved planned street")
+require("handoffRootlessDissolvedStreet(x, z, plan, seen)" in urban
+        and "old=RoadParcel new=" in urban,
+        "rootless dissolved street ownership must explicitly replace the stale RoadParcel")
+require("this.isAcceptedCreekLocalRoad(x, z)" in urban
+        and "existing != null && !(existing instanceof RoadParcel)" in urban
+        and "wet == WaterField.Kind.CREEK" in urban
+        and "new RiverParcel" in urban and "new MorphomosParcel" in urban,
+        "creek/wet and dry-natural ownership transfer must preserve active roads, buildings and water")
+
+require("textScale: 1.75" in config,
+        "default config must match the R84 street-name text scale")
+require("two-sided street-name blades and roadside stop signs" in pack.lower(),
+        "CraftEngine pack description must match its two supplied models")
+print("PASS R84 acceptance audit: exact models, opposing fitted lettering, right-side STOPs and rootless creek-road ownership")
