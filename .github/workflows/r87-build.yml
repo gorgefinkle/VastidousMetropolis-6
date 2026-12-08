@@ -3,7 +3,7 @@ name: R87 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r86-transparent-shadowless-sign-text
+      - feature/r87-early-durable-intersection-signs
   workflow_dispatch:
 
 permissions:
