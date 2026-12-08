@@ -3,6 +3,7 @@ package ch.k42.metropolis.grid.urbanGrid.signs;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
+import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
@@ -217,6 +218,9 @@ public final class MunicipalSignPlacer implements Listener {
         }
         // Drain only an exact intersection request registered by its RoadParcel.
         schedulePendingChunk(pendingChunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()));
+        // A STOP request can outlive an unload; retry only requests whose
+        // owning road lifecycle had already reached its explicit completion.
+        schedulePendingCutoutStopSigns(null);
     }
 
     /**
@@ -327,7 +331,7 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private int processPendingCutoutStopSigns(Chunk completedChunk) {
-        if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled() || !this.ready) return 0;
+        if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled()) return 0;
         int placed = 0;
         for (Map.Entry<String, PendingCutoutStopSign> entry : this.pendingCutoutStopSigns.entrySet()) {
             String key = entry.getKey();
@@ -345,7 +349,7 @@ public final class MunicipalSignPlacer implements Listener {
                     request = this.pendingCutoutStopSigns.getOrDefault(key, completed);
                 }
             }
-            if (!request.roadChunkFinished()
+            if (!this.ready || !request.roadChunkFinished()
                     || !request.world().isChunkLoaded(chunkX, chunkZ)) continue;
             if (this.pendingCutoutStopSigns.remove(key, request)) {
                 placed += placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
