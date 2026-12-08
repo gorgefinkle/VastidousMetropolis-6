@@ -6,7 +6,7 @@ on:
       - feature/r88-forced-intersection-sign-placement
   pull_request:
     branches:
-      - main
+      - feature/r87-early-durable-intersection-signs
   workflow_dispatch:
 
 permissions:
