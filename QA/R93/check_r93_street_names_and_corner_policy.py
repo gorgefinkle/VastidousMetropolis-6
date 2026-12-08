@@ -386,8 +386,8 @@ highway_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/Hig
 corner_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetSignCornerPolicy.java")
 require("StreetSignCornerPolicy.cornersFor(piece)" in placer,
         "all generated street posts must use the explicit corner ownership policy")
-for suffix, corner in [("N", "List.of(1)"), ("E", "List.of(2)"),
-                       ("S", "List.of(3)"), ("W", "List.of(0)")]:
+for suffix, corner in [("N", "List.of(0)"), ("E", "List.of(1)"),
+                       ("S", "List.of(2)"), ("W", "List.of(3)")]:
     require("case '" + suffix + "' -> " + corner in corner_policy,
             "T_" + suffix + " must select exactly its left-hand corner")
 require("return List.of(1, 3)" in corner_policy,
