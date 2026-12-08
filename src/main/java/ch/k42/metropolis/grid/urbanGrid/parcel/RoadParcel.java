@@ -25,6 +25,8 @@ import org.bukkit.World;
 public class RoadParcel extends StreetParcel {
    private static final Cartesian2D size = new Cartesian2D(1, 1);
    private Clipboard road;
+   // Exact piece whose schematic was actually pasted; signage consumes it at the safe tail of this parcel lifecycle.
+   private RoadType populatedRoadTypeForSigns;
 
    public RoadParcel(UrbanGrid grid, Cartesian2D base) {
       super(base, size, ContextType.STREET, SchematicType.ROAD, grid);
@@ -58,6 +60,16 @@ public class RoadParcel extends StreetParcel {
       // only work within the same 64x64 grid, silently returning the wrong
       // parcel (or null) for buildings that sit in an adjacent grid.
       this.notifyNeighboursToRecut(generator);
+
+      // Place this intersection's signs as the final step of its own parcel lifecycle.
+      // All road paste/decay/sidewalk writes and neighbour recuts are complete, so
+      // the generated boards cannot be erased by this RoadParcel's post-population work.
+      if (this.road != null && this.populatedRoadTypeForSigns != null) {
+         ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
+                 generator.getPlugin().getMunicipalSignPlacer();
+         if (signs != null) signs.populateIntersection(chunk, this.grid.roadShapes(),
+                 this.populatedRoadTypeForSigns);
+      }
    }
 
    /**
@@ -179,6 +191,7 @@ public class RoadParcel extends StreetParcel {
          }
          this.road = clips.get(random.getRandomInt(clips.size()));
          this.road.paste(generator, new Cartesian2D(this.chunkX, this.chunkZ), 65);
+         this.populatedRoadTypeForSigns = type;
          if (makeCap) {
             paintClosedRoadEnd(chunk, type, this.road.getBottom(65));
             Minions.i("ROAD END CAP GENERATED chunk=(%d,%d) type=%s from clear straight (author-supplied cap missing)",
@@ -196,15 +209,6 @@ public class RoadParcel extends StreetParcel {
          Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
                  this, type);
       }
-      // Street-name and STOP posts are part of this intersection's placement.
-      // Use the exact RoadType already resolved for this pasted RoadParcel; do
-      // not wait for the full grid chunk's later post-population callback.
-      if (this.road != null && type != null) {
-         ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
-                 generator.getPlugin().getMunicipalSignPlacer();
-         if (signs != null) signs.populateIntersection(chunk, this.grid.roadShapes(), type);
-      }
-
       // A road is branch-traversable after its own paste attempt has completed.
       this.markPopulated();
 
