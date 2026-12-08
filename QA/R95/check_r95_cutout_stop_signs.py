@@ -545,7 +545,7 @@ require("Math.max(start, end)" in cutout_layout
         and "signedEnd(start, -length)" in cutout_layout
         and "signedEnd(start, length)" in cutout_layout,
         "positive and negative cutout spans must resolve their correct left endpoint")
-require("edgeLength + 2" in cutout_layout
+require("Math.addExact(edgeLength, 2)" in cutout_layout
         and "clipboard.isMirrored()" in clipboard
         and "reflectStartPoint" in clipboard,
         "mirrored schematics must use the same reflected start-point convention as their cutouts")
@@ -590,7 +590,7 @@ require("Direction.NORTH, 8, 6, false, 201, 319" in cutout_probe
         and "Direction.SOUTH, 8, 6, false, 166, 352" in cutout_probe
         and "Direction.WEST, 8, 6, false, 159, 326" in cutout_probe
         and "mirrored" in cutout_probe.lower()
-        and "length=-6" not in cutout_probe,
+        and "8, -6" in cutout_probe,
         "R95's executable probe must cover all four sides, mirrors and signed lengths")
 
 print("PASS R95 acceptance audit: exact supplied street-sign geometry and authored UVs, unchanged two-sided lettering, STOP-sign integrity, safe intersection placement and rootless creek-road ownership")
