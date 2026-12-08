@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""R88 acceptance contracts for the supplied street/STOP signs and creek ownership."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R88 acceptance audit: " + message)
+
+pom = read("pom.xml")
+plugin = read("src/main/resources/plugin.yml")
+placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+contribution = read("src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
+sign_config = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
+config = read("src/main/resources/config.yml")
+pack = read("src/main/resources/craftengine/metropolis_signs/pack.yml")
+plan_regions = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/PlanRegions.java")
+urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+road_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+metropolis_plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+
+road_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json"
+stop_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json"
+highway_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"
+road = json.loads(road_path.read_text(encoding="utf-8"))
+stop = json.loads(stop_path.read_text(encoding="utf-8"))
+
+require("<version>R88</version>" in pom and "<finalName>Metropolis_R88_DEV</finalName>" in pom,
+        "Maven version/final JAR name must be R88")
+require("version: R88" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
+        "plugin metadata and /metrosign usage must identify the two supported signs")
+
+# The only street-name/road-name model is the user's revised two-faced model.
+require(len(road["elements"]) == 29, "the user's street-name model must retain all 29 cuboids")
+mins = [min(e["from"][i] for e in road["elements"]) for i in range(3)]
+maxs = [max(e["to"][i] for e in road["elements"]) for i in range(3)]
+require(mins == [6.5, 0, -16] and maxs == [9.5, 16, 32],
+        f"street-name model bounds changed: {mins}..{maxs}")
+require(road["elements"][0]["from"] == [8.5, 4, -13]
+        and road["elements"][0]["to"] == [8.5, 12.25, 29]
+        and road["elements"][1]["from"] == [7.49, 4, -13]
+        and road["elements"][1]["to"] == [7.49, 12.25, 29],
+        "both opposing face planes must be preserved at the user's exact coordinates")
+require(road["textures"]["face"] == "minecraft:block/green_concrete"
+        and road["textures"]["frame"] == "minecraft:block/iron_block",
+        "street-name face/frame textures must retain green concrete and iron")
+
+# Separate stop sign model and its independent item/block identity.
+require(len(stop["elements"]) == 28, "the supplied STOP model must retain its 28 cuboids")
+require(stop["elements"][0]["from"] == [7.4, 5, 3]
+        and stop["elements"][0]["to"] == [8.6, 13.25, 13],
+        "STOP face panel must preserve the provided model coordinates")
+require(stop["textures"]["face"] == "minecraft:block/red_concrete"
+        and stop["textures"]["frame"] == "minecraft:block/iron_block",
+        "STOP model must use red concrete and iron support textures")
+require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
+        and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
+        "CraftEngine must register exactly the street-name and STOP sign block/items")
+require("highway_sign" not in sign_config and not highway_path.exists(),
+        "the obsolete separate highway sign model/block must be removed")
+require('"resourcepack/assets/metropolis/models/item/road_sign.json"' in contribution
+        and '"resourcepack/assets/metropolis/models/item/stop_sign.json"' in contribution
+        and "highway_sign.json" not in contribution,
+        "CraftEngine installation must copy only the street-name and STOP models")
+require("use road or stop" in placer and "case \"stop\" -> STOP" in placer,
+        "sign factory must expose only road/street and STOP types")
+require("List.of(\"road\", \"stop\", \"street\")" in command,
+        "/metrosign tab completion must expose street-name and STOP items")
+
+# Both street-name faces use the same complete, fitted text; existing signs are
+# actively repaired when one display is missing or points the wrong way.
+require("frontYaw, boardText, assembly" in placer and "backYaw, boardText, assembly" in placer,
+        "the same street route text must be spawned on opposing model faces")
+require("String expectedText = streetBoardText(routeText)" in placer
+        and "textMatches" in placer and "repairStreetFaces" in placer,
+        "existing one-sided, reversed or stale-text signs must be repaired")
+require("generator.streetSigns.textScale" in placer
+        and "DEFAULT_STREET_TEXT_SCALE = 1.75f" in placer
+        and "STREET_FACE_WIDTH_MODEL_UNITS = 42.0d" in placer
+        and "STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d" in placer
+        and "FONT_PIXELS_PER_BLOCK = 40.0d" in placer
+        and "STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)" in placer
+        and "configured <= 0.90d" in placer
+        and "streetTextLineWidth()" in placer,
+        "street lettering must use configured near-full-height scale and the exact face width")
+require("streetBoardText(routeText)" in placer and "Blvd" in placer and "Ave" in placer,
+        "long route names must abbreviate to fit rather than shrink the lettering")
+require("STOP_TEXT_SCALE = 0.90f" in placer and "STOP_TEXT_LINE_WIDTH = 27" in placer,
+        "STOP letters must be separately sized to the smaller single-face panel")
+require("LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d" in placer,
+        "street lettering must be offset beyond, not embedded in, both geometric face planes")
+require("DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) scale / (2.0d * FONT_PIXELS_PER_BLOCK)" in placer
+        and "TextDisplay's transform pivot is the bottom-centre" in placer,
+        "text origin must be lowered by half its rendered height to centre glyphs on the face")
+require("import org.bukkit.Color;" in placer
+        and "TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0)" in placer
+        and "display.setDefaultBackground(false)" in placer
+        and "display.setBackgroundColor(TRANSPARENT_TEXT_BACKGROUND)" in placer
+        and "display.setShadowed(false)" in placer
+        and "display.setShadowed(true)" not in placer
+        and "hasTransparentShadowlessAppearance" in placer,
+        "all manual, natural and STOP TextDisplays must have fully transparent backgrounds and no text shadow")
+require("onChunkLoadNormalizeSignText(ChunkLoadEvent event)" in placer
+        and "LABEL_OWNER_VALUE.equals(owner)" in placer
+        and "applyTextDisplayAppearance(display)" in placer,
+        "R85-era owned labels must be visually normalized on chunk load without creating or relocating any signs")
+
+# Natural signs are placed by their owning RoadParcel at the earliest safe
+# point: after its paste, decay, sidewalk and neighbour recut work has completed.
+# The exact successfully-pasted piece is retained; this is never a world scan.
+populate_start = road_parcel.find("public void populate(MetropolisGenerator generator, Chunk chunk)")
+post_start = road_parcel.find("public void postPopulate(MetropolisGenerator generator, Chunk chunk)")
+require(populate_start >= 0 and post_start >= 0, "RoadParcel must expose both population lifecycle stages")
+populate_end = road_parcel.find("/**", populate_start)
+populate_method = road_parcel[populate_start:populate_end if populate_end >= 0 else len(road_parcel)]
+post_end = road_parcel.find("/**", post_start)
+post_method = road_parcel[post_start:post_end if post_end >= 0 else len(road_parcel)]
+road_paste = populate_method.find("this.road.paste(generator")
+record_piece = populate_method.find("this.populatedRoadTypeForSigns = type")
+mark_call = populate_method.find("this.markPopulated()")
+require(road_paste >= 0 and road_paste < record_piece < mark_call,
+        "only a successfully pasted road schematic may retain its exact RoadType for signage")
+require("signs.populateIntersection" not in populate_method,
+        "signs must not be spawned/scheduled mid-paste before later road cleanup can erase them")
+destroy_call = post_method.find(".destroyChunks(")
+refresh_call = post_method.find("generator.getWorld().refreshChunk")
+recut_call = post_method.find("this.notifyNeighboursToRecut(generator)")
+sign_call = post_method.find("signs.populateIntersection(chunk, this.grid.roadShapes(),")
+require(destroy_call >= 0 and refresh_call > destroy_call and recut_call > refresh_call
+        and sign_call > recut_call,
+        "the same RoadParcel must schedule signs after decay, refresh and adjacent recuts")
+require("this.populatedRoadTypeForSigns" in post_method
+        and "this.road != null" in post_method,
+        "the sign request must be tied to the exact intersection schematic that was actually pasted")
+
+require("public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece)" in placer
+        and "new ConcurrentHashMap<>()" in placer
+        and "this.pendingChunks.put(key, new PendingChunk(world, chunkX, chunkZ, shapes, resolvedPiece))" in placer,
+        "async road population must retain an exact per-chunk intersection request safely")
+require("Bukkit.isPrimaryThread()" in placer
+        and "Bukkit.getScheduler().runTask(this.plugin" in placer
+        and "placePlannedIntersectionSignPosts(chunk, request.shapes(), request.resolvedPiece())" in placer,
+        "only server-thread execution may create entities and CraftEngine blocks")
+pending_start = placer.find("private void processPendingChunk(String key)")
+pending_end = placer.find("private void processPendingChunks()", pending_start)
+pending_method = placer[pending_start:pending_end]
+loaded_check = pending_method.find("if (!world.isChunkLoaded(chunkX, chunkZ)) return;")
+remove_request = pending_method.find("this.pendingChunks.remove(key, request)")
+require(loaded_check >= 0 and remove_request > loaded_check,
+        "an unloaded chunk must retain its request; it may be removed only after the chunk is loaded")
+require("schedulePendingChunk(pendingChunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()))" in placer,
+        "ChunkLoadEvent must retry only the matching RoadParcel's retained request")
+retry_start = placer.find("private void processPendingChunks()")
+retry_end = placer.find("/**", retry_start)
+retry_method = placer[retry_start:retry_end if retry_end >= 0 else len(placer)]
+require("this.pendingChunks.clear()" not in retry_method
+        and "schedulePendingChunk(key)" in retry_method,
+        "CraftEngine readiness recovery must not discard unloaded exact-intersection requests")
+require("chunk POPULATION can also be reached via the async" in generator,
+        "the accepted lifecycle must account for Paper's asynchronous chunk-population path")
+place_method_start = placer.find("private int placePlannedIntersectionSignPosts")
+place_method_end = placer.find("private static int[] highwayApproachDirections", place_method_start)
+place_method = placer[place_method_start:place_method_end]
+require("if (shapes != null)" in place_method
+        and "for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece))" in place_method,
+        "missing optional RoadShapes data may suppress STOP analysis, but must not suppress street-name posts")
+require("municipalSignPlacer.populate(chunk, urbanGrid)" not in generator,
+        "generator-wide post-population sign placement must remain removed")
+require("populateLoadedChunk" not in placer and "scheduleMunicipalSignBackfill" not in metropolis_plugin,
+        "natural signs must not be injected by world-load or loaded-chunk cleanup scans")
+require("spawnLabelDisplays(event.bukkitBlock().getLocation()" in placer
+        and "spawnLabelDisplays(location, kind, axis, routeText" in placer,
+        "manual and naturally generated street signs must share the exact same face renderer")
+
+
+# STOP signs belong only to city-street approaches that reciprocally join a
+# highway lane. Side selection is computed from traffic direction, not a
+# random corner or a bilateral placement.
+require("highwayApproachDirections" in placer
+        and 'neighbour.name().startsWith("HIGHWAY_")' in placer
+        and "PieceOpenness.opens(neighbour, PieceOpenness.opposite(side))" in placer,
+        "STOP placement must require a genuine reciprocal street/highway connection")
+require("int rightX = -dz;" in placer and "int rightZ = dx;" in placer
+        and "placeStopSign(chunk, direction)" in placer,
+        "STOP sign anchor must be on the right-hand side of traffic")
+require("spawnStopLabel" in placer and "stopFaceYaw(trafficDirection)" in placer
+        and "STOP_FACE_CENTER_Y_MODEL_UNITS" in placer,
+        "single STOP lettering face must face approaching traffic and fit the panel")
+require("Material.IRON_BARS" in placer,
+        "street-name display posts must retain their vertical iron-bar mast")
+
+# R88 owner closure handles the orphan case where a dissolved street has no
+# rectangle root in its own plan domain. It must not overwrite surviving roads,
+# accepted creek roads, lots or wet channels.
+require("dissolvedStreetFallbackContextAt" in plan_regions
+        and "this.layout.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)" in plan_regions,
+        "PlanRegions must only provide a fallback owner for a dissolved planned street")
+require("handoffRootlessDissolvedStreet(x, z, plan, seen)" in urban
+        and "old=RoadParcel new=" in urban,
+        "rootless dissolved street ownership must explicitly replace the stale RoadParcel")
+require("this.isAcceptedCreekLocalRoad(x, z)" in urban
+        and "existing != null && !(existing instanceof RoadParcel)" in urban
+        and "wet == WaterField.Kind.CREEK" in urban
+        and "new RiverParcel" in urban and "new MorphomosParcel" in urban,
+        "creek/wet and dry-natural ownership transfer must preserve active roads, buildings and water")
+
+require("textScale: 1.75" in config,
+        "default config must match the R88 street-name text scale")
+require("two-sided street-name blades and roadside stop signs" in pack.lower(),
+        "CraftEngine pack description must match its two supplied models")
+
+# R88: the road-plan sign anchors are reserved geometry and must be overwritten,
+# not skipped because schematic contents obstruct a post or board column.
+require("ensureSolidSignSupport" in placer and "overwriteReservedSignBlock" in placer,
+        "reserved intersection sign anchors must be force-prepared rather than skipped")
+require("overwriteReservedSignBlock(world.getBlockAt(worldX, baseY, worldZ), \"street post\")" in placer
+        and "overwriteReservedSignBlock(world.getBlockAt(worldX, baseY + 1, worldZ), \"street post\")" in placer
+        and "if (!isSignBlockOfKind(board, kind))" in placer,
+        "street post mast and non-sign board cells must be cleared at their exact reserved positions")
+require("overwriteReservedSignBlock(signBlock, \"STOP board\")" in placer
+        and "overwriteReservedSignBlock(upperClearance, \"STOP board clearance\")" in placer,
+        "right-side STOP sign placement must overwrite its reserved board and clearance")
+ensure_start = placer.find("private int ensureGeneratedPost(")
+ensure_end = placer.find("private int repairStreetFaces(", ensure_start)
+ensure_method = placer[ensure_start:ensure_end]
+require("blocked-mast-base" not in ensure_method and "blocked-board-position" not in ensure_method
+        and "missing-support" not in ensure_method,
+        "sign placement must not reject an intersection because its reserved anchor column is occupied")
+require("public static Route fallbackRouteAt(World world, int chunkX, int chunkZ, int direction)" in route_index
+        and "fallbackRouteAt(world, x, z, routeDirection)" in placer
+        and '"fallback:" + (axisX ? "X:" : "Z:") + line' in route_index,
+        "unindexed accepted road extensions must get stable axis-line route labels instead of no sign plan")
+
+print("PASS R88 acceptance audit: exact models, transparent shadowless lettering, safe early intersection placement, retained async handoff and rootless creek-road ownership")
