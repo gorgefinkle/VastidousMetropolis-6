@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R90</version>
+    <version>R91</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R90 single-line auto-sized street lettering)</name>
-    <description>R90 adds a height-correct breakable street signpost with full-name single-line text auto-sizing.</description>
+    <name>Metropolis for Paper 26.2 (R91 single-row no-wrap bold street lettering)</name>
+    <description>R91 adds a height-correct breakable street signpost with bold-width-aware full-name no-wrap text sizing.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R90_DEV</finalName>
+        <finalName>Metropolis_R91_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
