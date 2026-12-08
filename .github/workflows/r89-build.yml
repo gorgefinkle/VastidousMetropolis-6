@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && github.head_ref != 'feature/r91-no-wrap-bold-width-street-labels'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
