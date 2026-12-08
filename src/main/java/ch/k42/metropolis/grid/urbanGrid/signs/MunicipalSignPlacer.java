@@ -34,8 +34,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Display;
-import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
@@ -57,13 +57,13 @@ import org.joml.Vector3f;
  *
  * Sign positions are calculated from the road topology and fixed intersection
  * anchors. No road-block, pillar, vanilla-sign, or chunk-load discovery pass is
- * used. Every automatic sign is a generated post with one or more CraftEngine
+ * used. Street-name posts are physical vanilla multiblocks (smooth-stone double
+ * slab + harvestable iron bars) carrying individually breakable CraftEngine
  * directional sign boards.
  */
 public final class MunicipalSignPlacer implements Listener {
     private static final String ITEM_OWNER_VALUE = "metropolis-craftengine-municipal-sign-item-v1";
     private static final String LABEL_OWNER_VALUE = "metropolis-craftengine-municipal-sign-label-v1";
-    private static final String AUTO_POST_OWNER_VALUE = "metropolis-auto-municipal-sign-post-v1";
 
     private static final int[] CORNER_X = {1, 14, 14, 1};
     private static final int[] CORNER_Z = {1, 1, 14, 14};
@@ -94,6 +94,16 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
     private static final int STREET_TEXT_MAX_LINES = 1;
+    private static final double STREET_TEXT_WIDTH_UTILIZATION = 0.85d;
+    // Keep wrapping far beyond the maximum supported 96-character route label.
+    private static final int STREET_TEXT_NO_WRAP_LINE_WIDTH = 4096;
+    // Prefer compact standard suffixes before reducing the actual font size.
+    private static final String[][] STREET_SUFFIX_ABBREVIATIONS = {
+        {"boulevard", "Blvd"}, {"street", "St"}, {"road", "Rd"},
+        {"avenue", "Ave"}, {"highway", "Hwy"}, {"drive", "Dr"},
+        {"lane", "Ln"}, {"court", "Ct"}, {"parkway", "Pkwy"},
+        {"place", "Pl"}, {"terrace", "Ter"}, {"circle", "Cir"}
+    };
     // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
     private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
     private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
@@ -109,9 +119,8 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey labelBlockZKey;
     private final NamespacedKey labelFrontTextKey;
     private final NamespacedKey labelBackTextKey;
-    private final NamespacedKey autoPostOwnerKey;
-    private final NamespacedKey autoPostAssemblyKey;
-    private final NamespacedKey autoPostPartKey;
+    private final NamespacedKey labelScaleKey;
+    private final NamespacedKey labelLineWidthKey;
 
     // RoadParcel population may run on worker threads; the exact-intersection handoff is concurrent.
    private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
@@ -132,9 +141,8 @@ public final class MunicipalSignPlacer implements Listener {
         this.labelBlockZKey = new NamespacedKey(plugin, "municipal_sign_label_block_z");
         this.labelFrontTextKey = new NamespacedKey(plugin, "municipal_sign_label_front_text");
         this.labelBackTextKey = new NamespacedKey(plugin, "municipal_sign_label_back_text");
-        this.autoPostOwnerKey = new NamespacedKey(plugin, "municipal_auto_sign_post_owner");
-        this.autoPostAssemblyKey = new NamespacedKey(plugin, "municipal_auto_sign_post_assembly");
-        this.autoPostPartKey = new NamespacedKey(plugin, "municipal_auto_sign_post_part");
+        this.labelScaleKey = new NamespacedKey(plugin, "municipal_sign_label_scale");
+        this.labelLineWidthKey = new NamespacedKey(plugin, "municipal_sign_label_line_width");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         refreshCraftEngineDefinitions(false);
         plugin.getLogger().info("[MUNICIPAL-SIGNS] opposing street-name faces and right-side STOP posts are topology-driven.");
@@ -230,6 +238,17 @@ public final class MunicipalSignPlacer implements Listener {
         return 0;
     }
 
+    /**
+     * Highway X crossings have no Street RoadParcel at their centre. The
+     * canonical C_NE quadrant hands the same exact deferred lifecycle request
+     * to this placer; the shape check is repeated when it is executed.
+     */
+    public int populateHighwayIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
+        if (chunk == null || shapes == null || resolvedPiece == null
+                || !shapes.isHighwayCrossingSignAnchor(chunk.getX(), chunk.getZ())) return 0;
+        return populateIntersection(chunk, shapes, resolvedPiece);
+    }
+
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
@@ -303,14 +322,15 @@ public final class MunicipalSignPlacer implements Listener {
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
-        if (!piece.name().startsWith("STREET_")) return 0;
+        boolean streetPiece = piece.name().startsWith("STREET_");
+        boolean highwayCrossing = piece.name().startsWith("HIGHWAY_C_")
+                && shapes != null && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ);
+        if (!streetPiece && !highwayCrossing) return 0;
 
         int placed = 0;
-        // Stop signs require adjacent highway topology. Street-name route
-        // signs do not: their route identities come from the seed-planned
-        // CityStreetRouteIndex, so they still work when a late/accepted
-        // street parcel has no local RoadShapes instance.
-        if (shapes != null) {
+        // STOP signs remain exclusive to city-street approaches and are
+        // deliberately independent of street-name post corner selection.
+        if (streetPiece && shapes != null) {
             for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece)) {
                 placed += placeStopSign(chunk, direction);
             }
@@ -318,9 +338,7 @@ public final class MunicipalSignPlacer implements Listener {
 
         List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
-            int openness = PieceOpenness.sides(piece);
-            if (Integer.bitCount(openness) >= 3 || hasPerpendicularPair(openness)
-                    || Integer.bitCount(openness) == 1) {
+            if (!StreetSignCornerPolicy.cornersFor(piece).isEmpty()) {
                 warnPlacementOnce("missing-route-street",
                         "A planned street junction has no route-name labels in the deterministic route index; "
                         + "no street-name assembly was placed. First occurrence: chunk "
@@ -329,7 +347,9 @@ public final class MunicipalSignPlacer implements Listener {
             return placed;
         }
 
-        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        // The doubled smooth-stone slab occupies the block above the road surface.
+        // The iron-bar mast begins one full block above that footing.
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 2;
         int plannedPosts = plans.size();
         int beforeStreetNames = placed;
         for (SignPlan plan : plans) {
@@ -521,29 +541,15 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ, RoadType piece) {
-        int open = PieceOpenness.sides(piece);
-        if (Integer.bitCount(open) < 1) return List.of();
-        boolean junction = Integer.bitCount(open) >= 3;
-        boolean corner = hasPerpendicularPair(open);
-        boolean deadEnd = Integer.bitCount(open) == 1;
-        if (!junction && !corner && !deadEnd) return List.of();
-
         List<SignPlan> plans = new ArrayList<>();
-        if (deadEnd) {
-            int direction = 1 << Integer.numberOfTrailingZeros(open);
-            RouteLabel label = route(world, chunkX, chunkZ, direction);
-            if (label != null) plans.add(new SignPlan(deadEndCorner(direction), List.of(label)));
-        } else {
-            for (int cornerIndex = 0; cornerIndex < CORNER_DIRECTIONS.length; cornerIndex++) {
-                int[] pair = CORNER_DIRECTIONS[cornerIndex];
-                if ((open & pair[0]) == 0 || (open & pair[1]) == 0) continue;
-                Map<String, RouteLabel> labels = new LinkedHashMap<>();
-                for (int direction : pair) {
-                    RouteLabel label = route(world, chunkX, chunkZ, direction);
-                    if (label != null) labels.putIfAbsent(label.id(), label);
-                }
-                if (!labels.isEmpty()) plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
+        for (int cornerIndex : StreetSignCornerPolicy.cornersFor(piece)) {
+            int[] pair = CORNER_DIRECTIONS[cornerIndex];
+            Map<String, RouteLabel> labels = new LinkedHashMap<>();
+            for (int direction : pair) {
+                RouteLabel label = route(world, chunkX, chunkZ, direction);
+                if (label != null) labels.putIfAbsent(label.id(), label);
             }
+            if (!labels.isEmpty()) plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
         }
         return List.copyOf(plans);
     }
@@ -592,9 +598,8 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Sign anchors are reserved by the road topology. Preserve the underlying
-     * road surface when it is already solid; otherwise create a small buried
-     * footing so a generated post never floats above a hole or water cell.
+     * STOP signs retain their reserved solid support rule. Street-name posts
+     * use an explicit, obtainable vanilla smooth-stone double-slab footing.
      */
     private void ensureSolidSignSupport(Block support, String kind) {
         if (support.getType().isSolid()) return;
@@ -602,6 +607,28 @@ public final class MunicipalSignPlacer implements Listener {
         support.setType(Material.STONE_BRICKS, false);
         this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] created " + kind + " sign footing at "
                 + locationString(support) + " over " + previous + ".");
+    }
+
+    private void ensureSmoothStoneDoubleSlab(Block footing) {
+        if (footing.getType() == Material.SMOOTH_STONE_SLAB
+                && footing.getBlockData() instanceof Slab current
+                && current.getType() == Slab.Type.DOUBLE) {
+            return;
+        }
+        Material previous = footing.getType();
+        Slab doubleSlab = (Slab) Material.SMOOTH_STONE_SLAB.createBlockData();
+        doubleSlab.setType(Slab.Type.DOUBLE);
+        footing.setBlockData(doubleSlab, false);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] set obtainable smooth-stone double-slab footing at "
+                + locationString(footing) + " replacing " + previous + ".");
+    }
+
+    private void ensureVanillaIronBarPost(Block mastBlock) {
+        if (mastBlock.getType() == Material.IRON_BARS) return;
+        Material previous = mastBlock.getType();
+        mastBlock.setType(Material.IRON_BARS, true);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] set obtainable iron-bar post at "
+                + locationString(mastBlock) + " replacing " + previous + ".");
     }
 
     /** Replaces only a block inside an explicitly reserved sign-post anchor. */
@@ -616,17 +643,18 @@ public final class MunicipalSignPlacer implements Listener {
     private int ensureGeneratedPost(Chunk chunk, int worldX, int baseY, int worldZ,
                                     String assembly, SignKind kind, List<RouteLabel> labels) {
         World world = chunk.getWorld();
-        Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
-        ensureSolidSignSupport(support, "street-name");
-
         int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
         int boardCount = labels.size();
 
-        // The post and board coordinates are reserved by the road plan. Make
-        // the entire exact vertical assembly column available before placing
-        // displays or CraftEngine blocks; schematic decoration never vetoes it.
-        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY, worldZ), "street post");
-        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY + 1, worldZ), "street post");
+        // This is a real vanilla multiblock, not display entities: the footing
+        // drops smooth-stone slabs, each mast block drops an iron bar, and each
+        // adjacent CraftEngine board block drops its own sign item.
+        ensureSmoothStoneDoubleSlab(world.getBlockAt(worldX, baseY - 1, worldZ));
+        ensureVanillaIronBarPost(world.getBlockAt(worldX, baseY, worldZ));
+        ensureVanillaIronBarPost(world.getBlockAt(worldX, baseY + 1, worldZ));
+
+        // Board cells are reserved by the road plan. Clear only those exact
+        // cells when they are not already the correct breakable sign blocks.
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
@@ -638,11 +666,8 @@ public final class MunicipalSignPlacer implements Listener {
         int alreadyPresent = 0;
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
-            if (isMunicipalSignBlock(world.getBlockAt(worldX, boardY, worldZ))) alreadyPresent++;
+            if (isSignBlockOfKind(world.getBlockAt(worldX, boardY, worldZ), kind)) alreadyPresent++;
         }
-        // A fully populated sign position is already complete. Do not
-        // create a new mast beneath externally placed or previously migrated
-        // boards merely because the old post-display assembly is absent.
         if (alreadyPresent == boardCount) {
             int repaired = 0;
             for (int i = 0; i < boardCount; i++) {
@@ -655,9 +680,6 @@ public final class MunicipalSignPlacer implements Listener {
                         assembly + ":board:" + i);
             }
             return repaired;
-        }
-        if (!hasAutomaticPost(chunk, assembly)) {
-            spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, kind, boardCount);
         }
 
         int placed = 0;
@@ -680,6 +702,8 @@ public final class MunicipalSignPlacer implements Listener {
                                   String routeText, String assembly) {
         List<TextDisplay> labels = ownedLabels(block.getChunk(), assembly);
         String expectedText = streetBoardText(routeText);
+        float expectedScale = streetTextScale(expectedText);
+        int expectedLineWidth = streetTextLineWidth();
         if (labels.size() == 2) {
             float yawDelta = Math.abs(wrapDegrees(labels.get(0).getLocation().getYaw()
                     - labels.get(1).getLocation().getYaw()));
@@ -692,7 +716,15 @@ public final class MunicipalSignPlacer implements Listener {
             });
             boolean appearanceMatches = labels.stream()
                     .allMatch(MunicipalSignPlacer::hasTransparentShadowlessAppearance);
-            if (textMatches && appearanceMatches && Math.abs(yawDelta - 180.0f) < 1.0f
+            boolean layoutMatches = labels.stream().allMatch(label -> {
+                PersistentDataContainer data = label.getPersistentDataContainer();
+                Float scale = data.get(this.labelScaleKey, PersistentDataType.FLOAT);
+                Integer width = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);
+                return scale != null && Math.abs(scale - expectedScale) < 0.0001f
+                        && width != null && width == expectedLineWidth;
+            });
+            if (textMatches && appearanceMatches && layoutMatches
+                    && Math.abs(yawDelta - 180.0f) < 1.0f
                     && Math.max(dx, dz) >= 0.08d) return 0;
         }
         removeLabelsForBlock(block, assembly);
@@ -740,42 +772,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private boolean hasAutomaticPost(Chunk chunk, String assembly) {
-        for (Entity entity : chunk.getEntities()) {
-            PersistentDataContainer data = entity.getPersistentDataContainer();
-            if (AUTO_POST_OWNER_VALUE.equals(data.get(this.autoPostOwnerKey, PersistentDataType.STRING))
-                    && assembly.equals(data.get(this.autoPostAssemblyKey, PersistentDataType.STRING))) return true;
-        }
-        return false;
-    }
-
-    private void spawnAutomaticPost(World world, int x, int baseY, int z,
-                                    String assembly, SignKind kind, int boardCount) {
-        Location base = new Location(world, x, baseY, z);
-        // Match the earlier generated iron mast/footing/clamp sign post. The
-        // road post remains a display-only assembly; no schematic marker blocks
-        // or physical fence/wall blocks are inserted into the road.
-        int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
-        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * boardSpacing;
-        BlockDisplay footing = world.spawn(base, BlockDisplay.class);
-        footing.setBlock(Material.STONE_SLAB.createBlockData());
-        footing.setTransformation(new Transformation(new Vector3f(0.075f, 0f, 0.075f),
-                new Quaternionf(), new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
-        configureAutomaticPost(footing, assembly, "post-footing");
-
-        BlockDisplay mast = world.spawn(base, BlockDisplay.class);
-        mast.setBlock(Material.IRON_BARS.createBlockData());
-        mast.setTransformation(new Transformation(new Vector3f(0.42f, 0.25f, 0.42f),
-                new Quaternionf(), new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
-        configureAutomaticPost(mast, assembly, "post-mast");
-
-        BlockDisplay clamp = world.spawn(base, BlockDisplay.class);
-        clamp.setBlock(Material.IRON_BLOCK.createBlockData());
-        clamp.setTransformation(new Transformation(new Vector3f(0.25f, 0.25f + mastHeight - 0.06f, 0.25f),
-                new Quaternionf(), new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
-        configureAutomaticPost(clamp, assembly, "post-clamp");
-    }
-
     private static void applyTextDisplayAppearance(TextDisplay display) {
         // Never allow either vanilla's default panel or a fallback color panel
         // to render behind the glyphs. Alpha zero is explicit.
@@ -792,19 +788,6 @@ public final class MunicipalSignPlacer implements Listener {
                 && !display.isShadowed();
     }
 
-    private void configureAutomaticPost(BlockDisplay display, String assembly, String part) {
-        display.setBillboard(Display.Billboard.FIXED);
-        display.setPersistent(true);
-        display.setGravity(false);
-        display.setInvulnerable(true);
-        display.setSilent(true);
-        display.setViewRange(1.0f);
-        PersistentDataContainer data = display.getPersistentDataContainer();
-        data.set(this.autoPostOwnerKey, PersistentDataType.STRING, AUTO_POST_OWNER_VALUE);
-        data.set(this.autoPostAssemblyKey, PersistentDataType.STRING, assembly);
-        data.set(this.autoPostPartKey, PersistentDataType.STRING, part);
-    }
-
     private static String autoAssemblyId(World world, int chunkX, int chunkZ,
                                          int corner, int localX, int localZ, int board) {
         return world.getUID() + ":auto-sign:" + chunkX + ":" + chunkZ + ":"
@@ -818,8 +801,9 @@ public final class MunicipalSignPlacer implements Listener {
         if (world == null) return List.of();
         Location center = blockLocation.clone().add(0.5d,
                 8.125d / MODEL_UNITS_PER_BLOCK, 0.5d);
-        int lineWidth = streetTextLineWidth();
         String boardText = streetBoardText(routeText);
+        float textScale = streetTextScale(boardText);
+        int lineWidth = streetTextLineWidth();
 
         // axis X is the X-long blade: it faces north/south. axis Z faces east/west.
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
@@ -831,10 +815,10 @@ public final class MunicipalSignPlacer implements Listener {
         try {
             created.add(spawnLabel(center.clone().add(normalX * LABEL_FACE_OFFSET, 0.0d,
                     normalZ * LABEL_FACE_OFFSET), frontYaw, boardText, assembly,
-                    blockLocation, lineWidth, streetTextScale()));
+                    blockLocation, lineWidth, textScale));
             created.add(spawnLabel(center.clone().add(-normalX * LABEL_FACE_OFFSET, 0.0d,
                     -normalZ * LABEL_FACE_OFFSET), backYaw, boardText, assembly,
-                    blockLocation, lineWidth, streetTextScale()));
+                    blockLocation, lineWidth, textScale));
             return created;
         } catch (RuntimeException failure) {
             for (TextDisplay label : created) label.remove();
@@ -846,7 +830,7 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private float streetTextScale() {
+    private float configuredStreetTextScale() {
         double configured = this.plugin.getConfig().getDouble(
                 "generator.streetSigns.textScale", DEFAULT_STREET_TEXT_SCALE);
         // R83 used 0.30..0.90 as the valid range. Values in that legacy range
@@ -856,56 +840,60 @@ public final class MunicipalSignPlacer implements Listener {
         return (float) Math.max(1.10d, Math.min(2.00d, configured));
     }
 
+    /**
+     * Shrink the complete bold street name to the usable face width. Wrapping
+     * is disabled separately by assigning TextDisplay a 4096px line limit.
+     */
+    private float streetTextScale(String text) {
+        double usableWidthPixels = STREET_FACE_WIDTH_MODEL_UNITS
+                * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)
+                * STREET_TEXT_WIDTH_UTILIZATION;
+        int estimatedWidth = Math.max(1, estimatedBoldFontWidth(text));
+        double scaleToFit = usableWidthPixels / estimatedWidth;
+        return (float) Math.min(configuredStreetTextScale(), scaleToFit);
+    }
+
     private int streetTextLineWidth() {
-        return (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)
-                / streetTextScale());
+        // TextDisplay wraps before the display transform is applied. Give it a
+        // hard single-line width; the scale calculation below fits that line
+        // to the physical blade face. 4096px is well beyond 96 bold glyphs.
+        return STREET_TEXT_NO_WRAP_LINE_WIDTH;
     }
 
     /**
-     * Keep the configured lettering size. Long roots and suffixes are
-     * abbreviated for the fixed face instead of shrinking the display text.
+     * Normalize a route name to one physical line, then abbreviate only its
+     * terminal road-type suffix before calculating the font scale. If it is
+     * still too wide, streetTextScale shrinks the abbreviated full name.
      */
     private String streetBoardText(String value) {
-        String safe = boundedText(value, "ROAD").replace('\n', ' ').replaceAll("\\s+", " ").trim();
-        String lower = safe.toLowerCase(Locale.ROOT);
-        String[][] suffixes = {
-                {"boulevard", "Blvd"}, {"avenue", "Ave"}, {"highway", "Hwy"},
-                {"street", "St"}, {"drive", "Dr"}, {"court", "Ct"},
-                {"road", "Rd"}, {"lane", "Ln"}, {"way", "Way"}
-        };
-        for (String[] suffix : suffixes) {
-            if (lower.endsWith(" " + suffix[0])) {
-                safe = safe.substring(0, safe.length() - suffix[0].length()) + suffix[1];
-                break;
-            }
-        }
-        if (estimatedBoldFontWidth(safe) <= streetTextLineWidth()) return safe;
+        String safe = value == null ? "" : value.replace('\r', ' ')
+                .replace('\n', ' ').replaceAll("\\s+", " ").trim();
+        if (safe.isBlank()) safe = "ROAD";
 
-        int separator = safe.indexOf(' ');
+        int separator = safe.lastIndexOf(' ');
         if (separator > 0 && separator < safe.length() - 1) {
-            String root = safe.substring(0, separator);
             String suffix = safe.substring(separator + 1);
-            for (int length = Math.min(5, root.length()); length >= 2; length--) {
-                String compact = root.substring(0, length) + ". " + suffix;
-                if (estimatedBoldFontWidth(compact) <= streetTextLineWidth()) return compact;
+            for (String[] abbreviation : STREET_SUFFIX_ABBREVIATIONS) {
+                if (suffix.equalsIgnoreCase(abbreviation[0])) {
+                    safe = safe.substring(0, separator + 1) + abbreviation[1];
+                    break;
+                }
             }
         }
-        for (int length = Math.min(safe.length(), 8); length >= 3; length--) {
-            String compact = safe.substring(0, length).trim();
-            if (estimatedBoldFontWidth(compact) <= streetTextLineWidth()) return compact;
-        }
-        return safe.substring(0, Math.min(3, safe.length()));
+        return safe.length() > 96 ? safe.substring(0, 96) : safe;
     }
 
     private static int estimatedBoldFontWidth(String text) {
         int width = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
+            // The label component is explicitly BOLD. Include the additional
+            // one-pixel bold advance rather than measuring the regular glyph.
             if (c == ' ') width += 4;
-            else if ("il.,'!:;|".indexOf(c) >= 0) width += 3;
-            else if ("MW@%".indexOf(c) >= 0) width += 8;
-            else if (Character.isUpperCase(c) || Character.isDigit(c)) width += 7;
-            else width += 6;
+            else if ("il.,'!:;|".indexOf(c) >= 0) width += 4;
+            else if ("MW@%".indexOf(c) >= 0) width += 9;
+            else if (Character.isUpperCase(c) || Character.isDigit(c)) width += 8;
+            else width += 7;
         }
         return width;
     }
@@ -948,6 +936,8 @@ public final class MunicipalSignPlacer implements Listener {
         data.set(this.labelBlockZKey, PersistentDataType.INTEGER, blockLocation.getBlockZ());
         data.set(this.labelFrontTextKey, PersistentDataType.STRING, identicalFaceText);
         data.set(this.labelBackTextKey, PersistentDataType.STRING, identicalFaceText);
+        data.set(this.labelScaleKey, PersistentDataType.FLOAT, scale);
+        data.set(this.labelLineWidthKey, PersistentDataType.INTEGER, lineWidth);
         return display;
     }
 

@@ -61,6 +61,16 @@ public final class RoadShapes {
       return k == WorldLayout.STREET || k == WorldLayout.LANE;
    }
 
+   /**
+    * Unique owner for one four-way highway crossing. Its four C quadrants
+    * all resolve as highway pieces; HIGHWAY_C_NE is the canonical quadrant.
+    */
+   public boolean isHighwayCrossingSignAnchor(int x, int z) {
+      if (roadTypeAt(x, z) != RoadType.HIGHWAY_C_NE) return false;
+      HighwayNetwork.Snapshot around = this.network.snapshot(x - 3, z - 3, x + 3, z + 3);
+      return HighwayNetwork.shapeAt(around, x, z) == HighwayNetwork.Shape.X;
+   }
+
    /** Which sides (PieceOpenness bit mask) the road at (x, z) is open on; 0 for no road. */
    public int opennessAt(int x, int z) {
       return PieceOpenness.sides(roadTypeAt(x, z));
