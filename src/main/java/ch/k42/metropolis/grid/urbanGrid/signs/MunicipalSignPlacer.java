@@ -34,8 +34,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Display;
-import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
@@ -63,7 +63,6 @@ import org.joml.Vector3f;
 public final class MunicipalSignPlacer implements Listener {
     private static final String ITEM_OWNER_VALUE = "metropolis-craftengine-municipal-sign-item-v1";
     private static final String LABEL_OWNER_VALUE = "metropolis-craftengine-municipal-sign-label-v1";
-    private static final String AUTO_POST_OWNER_VALUE = "metropolis-auto-municipal-sign-post-v1";
 
     private static final int[] CORNER_X = {1, 14, 14, 1};
     private static final int[] CORNER_Z = {1, 1, 14, 14};
@@ -109,9 +108,6 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey labelBlockZKey;
     private final NamespacedKey labelFrontTextKey;
     private final NamespacedKey labelBackTextKey;
-    private final NamespacedKey autoPostOwnerKey;
-    private final NamespacedKey autoPostAssemblyKey;
-    private final NamespacedKey autoPostPartKey;
 
     // RoadParcel population may run on worker threads; the exact-intersection handoff is concurrent.
    private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
@@ -132,9 +128,6 @@ public final class MunicipalSignPlacer implements Listener {
         this.labelBlockZKey = new NamespacedKey(plugin, "municipal_sign_label_block_z");
         this.labelFrontTextKey = new NamespacedKey(plugin, "municipal_sign_label_front_text");
         this.labelBackTextKey = new NamespacedKey(plugin, "municipal_sign_label_back_text");
-        this.autoPostOwnerKey = new NamespacedKey(plugin, "municipal_auto_sign_post_owner");
-        this.autoPostAssemblyKey = new NamespacedKey(plugin, "municipal_auto_sign_post_assembly");
-        this.autoPostPartKey = new NamespacedKey(plugin, "municipal_auto_sign_post_part");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         refreshCraftEngineDefinitions(false);
         plugin.getLogger().info("[MUNICIPAL-SIGNS] opposing street-name faces and right-side STOP posts are topology-driven.");
@@ -329,7 +322,9 @@ public final class MunicipalSignPlacer implements Listener {
             return placed;
         }
 
-        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        // The doubled smooth-stone slab occupies the block above the road surface.
+        // The iron-bar mast begins one full block above that footing.
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 2;
         int plannedPosts = plans.size();
         int beforeStreetNames = placed;
         for (SignPlan plan : plans) {
@@ -592,9 +587,8 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Sign anchors are reserved by the road topology. Preserve the underlying
-     * road surface when it is already solid; otherwise create a small buried
-     * footing so a generated post never floats above a hole or water cell.
+     * STOP signs retain their reserved solid support rule. Street-name posts
+     * use an explicit, obtainable vanilla smooth-stone double-slab footing.
      */
     private void ensureSolidSignSupport(Block support, String kind) {
         if (support.getType().isSolid()) return;
@@ -602,6 +596,28 @@ public final class MunicipalSignPlacer implements Listener {
         support.setType(Material.STONE_BRICKS, false);
         this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] created " + kind + " sign footing at "
                 + locationString(support) + " over " + previous + ".");
+    }
+
+    private void ensureSmoothStoneDoubleSlab(Block footing) {
+        if (footing.getType() == Material.SMOOTH_STONE_SLAB
+                && footing.getBlockData() instanceof Slab current
+                && current.getType() == Slab.Type.DOUBLE) {
+            return;
+        }
+        Material previous = footing.getType();
+        Slab doubleSlab = (Slab) Material.SMOOTH_STONE_SLAB.createBlockData();
+        doubleSlab.setType(Slab.Type.DOUBLE);
+        footing.setBlockData(doubleSlab, false);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] set obtainable smooth-stone double-slab footing at "
+                + locationString(footing) + " replacing " + previous + ".");
+    }
+
+    private void ensureVanillaIronBarPost(Block mastBlock) {
+        if (mastBlock.getType() == Material.IRON_BARS) return;
+        Material previous = mastBlock.getType();
+        mastBlock.setType(Material.IRON_BARS, false);
+        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] set obtainable iron-bar post at "
+                + locationString(mastBlock) + " replacing " + previous + ".");
     }
 
     /** Replaces only a block inside an explicitly reserved sign-post anchor. */
@@ -616,17 +632,18 @@ public final class MunicipalSignPlacer implements Listener {
     private int ensureGeneratedPost(Chunk chunk, int worldX, int baseY, int worldZ,
                                     String assembly, SignKind kind, List<RouteLabel> labels) {
         World world = chunk.getWorld();
-        Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
-        ensureSolidSignSupport(support, "street-name");
-
         int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
         int boardCount = labels.size();
 
-        // The post and board coordinates are reserved by the road plan. Make
-        // the entire exact vertical assembly column available before placing
-        // displays or CraftEngine blocks; schematic decoration never vetoes it.
-        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY, worldZ), "street post");
-        overwriteReservedSignBlock(world.getBlockAt(worldX, baseY + 1, worldZ), "street post");
+        // This is a real vanilla multiblock, not display entities: the footing
+        // drops smooth-stone slabs, each mast block drops an iron bar, and each
+        // adjacent CraftEngine board block drops its own sign item.
+        ensureSmoothStoneDoubleSlab(world.getBlockAt(worldX, baseY - 1, worldZ));
+        ensureVanillaIronBarPost(world.getBlockAt(worldX, baseY, worldZ));
+        ensureVanillaIronBarPost(world.getBlockAt(worldX, baseY + 1, worldZ));
+
+        // Board cells are reserved by the road plan. Clear only those exact
+        // cells when they are not already the correct breakable sign blocks.
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
             Block board = world.getBlockAt(worldX, boardY, worldZ);
@@ -638,11 +655,8 @@ public final class MunicipalSignPlacer implements Listener {
         int alreadyPresent = 0;
         for (int i = 0; i < boardCount; i++) {
             int boardY = baseY + 2 + i * boardSpacing;
-            if (isMunicipalSignBlock(world.getBlockAt(worldX, boardY, worldZ))) alreadyPresent++;
+            if (isSignBlockOfKind(world.getBlockAt(worldX, boardY, worldZ), kind)) alreadyPresent++;
         }
-        // A fully populated sign position is already complete. Do not
-        // create a new mast beneath externally placed or previously migrated
-        // boards merely because the old post-display assembly is absent.
         if (alreadyPresent == boardCount) {
             int repaired = 0;
             for (int i = 0; i < boardCount; i++) {
@@ -655,9 +669,6 @@ public final class MunicipalSignPlacer implements Listener {
                         assembly + ":board:" + i);
             }
             return repaired;
-        }
-        if (!hasAutomaticPost(chunk, assembly)) {
-            spawnAutomaticPost(world, worldX, baseY, worldZ, assembly, kind, boardCount);
         }
 
         int placed = 0;
@@ -740,42 +751,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private boolean hasAutomaticPost(Chunk chunk, String assembly) {
-        for (Entity entity : chunk.getEntities()) {
-            PersistentDataContainer data = entity.getPersistentDataContainer();
-            if (AUTO_POST_OWNER_VALUE.equals(data.get(this.autoPostOwnerKey, PersistentDataType.STRING))
-                    && assembly.equals(data.get(this.autoPostAssemblyKey, PersistentDataType.STRING))) return true;
-        }
-        return false;
-    }
-
-    private void spawnAutomaticPost(World world, int x, int baseY, int z,
-                                    String assembly, SignKind kind, int boardCount) {
-        Location base = new Location(world, x, baseY, z);
-        // Match the earlier generated iron mast/footing/clamp sign post. The
-        // road post remains a display-only assembly; no schematic marker blocks
-        // or physical fence/wall blocks are inserted into the road.
-        int boardSpacing = kind == SignKind.ROAD ? 1 : 2;
-        float mastHeight = 2.95f + Math.max(0, boardCount - 1) * boardSpacing;
-        BlockDisplay footing = world.spawn(base, BlockDisplay.class);
-        footing.setBlock(Material.STONE_SLAB.createBlockData());
-        footing.setTransformation(new Transformation(new Vector3f(0.075f, 0f, 0.075f),
-                new Quaternionf(), new Vector3f(0.85f, 0.5f, 0.85f), new Quaternionf()));
-        configureAutomaticPost(footing, assembly, "post-footing");
-
-        BlockDisplay mast = world.spawn(base, BlockDisplay.class);
-        mast.setBlock(Material.IRON_BARS.createBlockData());
-        mast.setTransformation(new Transformation(new Vector3f(0.42f, 0.25f, 0.42f),
-                new Quaternionf(), new Vector3f(0.16f, mastHeight, 0.16f), new Quaternionf()));
-        configureAutomaticPost(mast, assembly, "post-mast");
-
-        BlockDisplay clamp = world.spawn(base, BlockDisplay.class);
-        clamp.setBlock(Material.IRON_BLOCK.createBlockData());
-        clamp.setTransformation(new Transformation(new Vector3f(0.25f, 0.25f + mastHeight - 0.06f, 0.25f),
-                new Quaternionf(), new Vector3f(0.5f, 0.12f, 0.5f), new Quaternionf()));
-        configureAutomaticPost(clamp, assembly, "post-clamp");
-    }
-
     private static void applyTextDisplayAppearance(TextDisplay display) {
         // Never allow either vanilla's default panel or a fallback color panel
         // to render behind the glyphs. Alpha zero is explicit.
@@ -790,19 +765,6 @@ public final class MunicipalSignPlacer implements Listener {
                 && background != null
                 && background.getAlpha() == 0
                 && !display.isShadowed();
-    }
-
-    private void configureAutomaticPost(BlockDisplay display, String assembly, String part) {
-        display.setBillboard(Display.Billboard.FIXED);
-        display.setPersistent(true);
-        display.setGravity(false);
-        display.setInvulnerable(true);
-        display.setSilent(true);
-        display.setViewRange(1.0f);
-        PersistentDataContainer data = display.getPersistentDataContainer();
-        data.set(this.autoPostOwnerKey, PersistentDataType.STRING, AUTO_POST_OWNER_VALUE);
-        data.set(this.autoPostAssemblyKey, PersistentDataType.STRING, assembly);
-        data.set(this.autoPostPartKey, PersistentDataType.STRING, part);
     }
 
     private static String autoAssemblyId(World world, int chunkX, int chunkZ,
