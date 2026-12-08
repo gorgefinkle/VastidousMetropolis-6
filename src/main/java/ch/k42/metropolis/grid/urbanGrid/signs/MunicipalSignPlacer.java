@@ -190,14 +190,50 @@ public final class MunicipalSignPlacer implements Listener {
      * pasted it; sign placement is not a later chunk-cleanup/populator pass.
      */
     public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
-        if (chunk == null || shapes == null || resolvedPiece == null || !this.plugin.isEnabled()
+        if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()) return 0;
+
+        // Paper can invoke BlockPopulator population from an asynchronous chunk-loading path.
+        // Bukkit entity spawning and CraftEngine block placement are main-thread operations,
+        // so this method only hands off the exact parcel decision. The work remains tied to
+        // this RoadParcel's intersection placement; it is not a chunk-load or world cleanup scan.
+        try {
+            Bukkit.getScheduler().runTask(this.plugin, () ->
+                    placeIntersectionOnServerThread(chunk, shapes, resolvedPiece));
+        } catch (RuntimeException schedulingFailure) {
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not schedule intersection placement for "
+                    + chunk.getWorld().getName() + " [" + chunk.getX() + "," + chunk.getZ() + "]: "
+                    + schedulingFailure.getClass().getSimpleName() + ": "
+                    + String.valueOf(schedulingFailure.getMessage()));
+        }
+        return 0;
+    }
+
+    private void placeIntersectionOnServerThread(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
+        if (!this.plugin.isEnabled()
                 || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
+                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return;
+
+        World world = chunk.getWorld();
+        int chunkX = chunk.getX();
+        int chunkZ = chunk.getZ();
+        if (!world.isChunkLoaded(chunkX, chunkZ)) {
+            warnPlacementOnce("intersection-unloaded",
+                    "A RoadParcel-triggered sign placement reached the main thread after its chunk unloaded: "
+                    + world.getName() + " [" + chunkX + "," + chunkZ + "]. No backfill was started.");
+            return;
+        }
         if (!this.ready) {
             queueChunk(chunk, shapes, resolvedPiece);
-            return 0;
+            return;
         }
-        return placePlannedIntersectionSignPosts(chunk, shapes, resolvedPiece);
+        try {
+            placePlannedIntersectionSignPosts(chunk, shapes, resolvedPiece);
+        } catch (RuntimeException failure) {
+            this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] Intersection placement crashed at "
+                    + world.getName() + " [" + chunkX + "," + chunkZ + "] piece " + resolvedPiece
+                    + ": " + failure.getClass().getSimpleName() + ": "
+                    + String.valueOf(failure.getMessage()));
+        }
     }
 
     private void queueChunk(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
@@ -234,15 +270,21 @@ public final class MunicipalSignPlacer implements Listener {
      * right-hand verge when facing the highway.
      */
     private int placePlannedIntersectionSignPosts(Chunk chunk, RoadShapes shapes, RoadType piece) {
-        if (chunk == null || shapes == null || piece == null || !this.ready
+        if (chunk == null || piece == null || !this.ready
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
-        if (piece == null || !piece.name().startsWith("STREET_")) return 0;
+        if (!piece.name().startsWith("STREET_")) return 0;
 
         int placed = 0;
-        for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece)) {
-            placed += placeStopSign(chunk, direction);
+        // Stop signs require adjacent highway topology. Street-name route
+        // signs do not: their route identities come from the seed-planned
+        // CityStreetRouteIndex, so they still work when a late/accepted
+        // street parcel has no local RoadShapes instance.
+        if (shapes != null) {
+            for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece)) {
+                placed += placeStopSign(chunk, direction);
+            }
         }
 
         List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
@@ -259,6 +301,8 @@ public final class MunicipalSignPlacer implements Listener {
         }
 
         int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        int plannedPosts = plans.size();
+        int beforeStreetNames = placed;
         for (SignPlan plan : plans) {
             int localX = CORNER_X[plan.corner()];
             int localZ = CORNER_Z[plan.corner()];
@@ -270,6 +314,14 @@ public final class MunicipalSignPlacer implements Listener {
                     assembly, SignKind.ROAD, plan.labels());
         }
 
+        int streetNamesPlacedOrRepaired = placed - beforeStreetNames;
+        if (streetNamesPlacedOrRepaired == 0 && plannedPosts > 0) {
+            warnPlacementOnce("planned-posts-not-placed",
+                    "Street-name route labels were planned for " + plannedPosts
+                    + " intersection post(s), but none could be placed/repaired in "
+                    + chunk.getWorld().getName() + " [" + chunkX + "," + chunkZ
+                    + "] piece " + piece + ". Check the first support/clearance/CraftEngine warning.");
+        }
         if (placed > 0) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] placed/repaired " + placed
                     + " street-name/STOP sign element(s) in chunk " + chunkX + "," + chunkZ + ".");
