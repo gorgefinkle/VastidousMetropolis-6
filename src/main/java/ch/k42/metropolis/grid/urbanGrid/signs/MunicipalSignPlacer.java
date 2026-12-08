@@ -188,9 +188,9 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * R86 visual-only migration for existing Metropolis-owned lettering.
-     * This never creates/moves sign blocks, posts or text entities; it only
-     * clears the display background and shadow on labels already owned by us.
+     * Normalizes any existing Metropolis-owned labels and retries only the exact
+     * intersection request registered by that chunk's RoadParcel. It never
+     * searches for signs or invents requests for previously generated chunks.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkLoadNormalizeSignText(ChunkLoadEvent event) {
@@ -208,10 +208,10 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Called by RoadParcel while the intersection schematic is being placed,
-     * after its pavement exists and before the parcel marks population complete.
-     * The resolved piece is passed from the same RoadParcel that selected and
-     * pasted it; sign placement is not a later chunk-cleanup/populator pass.
+     * Called at the tail of the owning RoadParcel's postPopulate lifecycle,
+     * after the intersection's last block-changing operations are complete.
+     * The exact piece that successfully pasted is retained until the chunk is
+     * available on the server thread; no later world/chunk cleanup pass creates it.
      */
     public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
         if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()) return 0;
