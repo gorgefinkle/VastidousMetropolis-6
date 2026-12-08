@@ -97,6 +97,13 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double STREET_TEXT_WIDTH_UTILIZATION = 0.85d;
     // Keep wrapping far beyond the maximum supported 96-character route label.
     private static final int STREET_TEXT_NO_WRAP_LINE_WIDTH = 4096;
+    // Prefer compact standard suffixes before reducing the actual font size.
+    private static final String[][] STREET_SUFFIX_ABBREVIATIONS = {
+        {"boulevard", "Blvd"}, {"street", "St"}, {"road", "Rd"},
+        {"avenue", "Ave"}, {"highway", "Hwy"}, {"drive", "Dr"},
+        {"lane", "Ln"}, {"court", "Ct"}, {"parkway", "Pkwy"},
+        {"place", "Pl"}, {"terrace", "Ter"}, {"circle", "Cir"}
+    };
     // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
     private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
     private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
@@ -858,13 +865,25 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Preserve the complete route name and normalize all whitespace to one
-     * physical line. Font scale, not abbreviation or wrapping, handles long names.
+     * Normalize a route name to one physical line, then abbreviate only its
+     * terminal road-type suffix before calculating the font scale. If it is
+     * still too wide, streetTextScale shrinks the abbreviated full name.
      */
     private String streetBoardText(String value) {
         String safe = value == null ? "" : value.replace('\r', ' ')
                 .replace('\n', ' ').replaceAll("\\s+", " ").trim();
         if (safe.isBlank()) safe = "ROAD";
+
+        int separator = safe.lastIndexOf(' ');
+        if (separator > 0 && separator < safe.length() - 1) {
+            String suffix = safe.substring(separator + 1);
+            for (String[] abbreviation : STREET_SUFFIX_ABBREVIATIONS) {
+                if (suffix.equalsIgnoreCase(abbreviation[0])) {
+                    safe = safe.substring(0, separator + 1) + abbreviation[1];
+                    break;
+                }
+            }
+        }
         return safe.length() > 96 ? safe.substring(0, 96) : safe;
     }
 
