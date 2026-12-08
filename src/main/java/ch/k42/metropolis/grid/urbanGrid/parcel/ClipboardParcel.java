@@ -572,10 +572,14 @@ public class ClipboardParcel extends Parcel {
          String anchorKey = anchor.worldX() + ":" + anchor.worldZ() + ":" + anchor.facing();
          if (!planned.add(anchorKey)) continue;
 
+         int targetChunkX = Math.floorDiv(anchor.worldX(), 16);
+         int targetChunkZ = Math.floorDiv(anchor.worldZ(), 16);
+         boolean anchorRoadFinished = PlacedParcels.of(generator)
+                 .isRoadFinishedAt(targetChunkX, targetChunkZ);
          String assembly = generator.getWorld().getUID() + ":auto-cutout-stop:"
                  + anchor.worldX() + ":" + anchor.worldZ() + ":" + anchor.facing();
          signs.populateCutoutStopSign(generator.getWorld(), anchor.worldX(), anchor.worldZ(),
-                 anchor.facing(), assembly);
+                 anchor.facing(), assembly, anchorRoadFinished);
       }
    }
 
