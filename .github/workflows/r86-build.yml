@@ -3,7 +3,7 @@ name: R86 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r86-main-thread-intersection-signs
+      - feature/r86-transparent-shadowless-sign-text
   workflow_dispatch:
 
 permissions:
