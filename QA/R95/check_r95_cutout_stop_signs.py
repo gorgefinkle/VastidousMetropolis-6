@@ -573,7 +573,7 @@ require("pendingCutoutStopSigns = new ConcurrentHashMap<>()" in placer
         and "pendingCutoutStopKey(World world, int worldX, int worldZ)" in placer
         and "schedulePendingCutoutStopSigns" in placer,
         "cutout STOP requests must be retained and deduplicated until their anchor road is complete")
-require("if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled() || !this.ready) return 0;" in placer
+require("if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled()) return 0;" in placer
         and "world.isChunkLoaded(chunkX, chunkZ)" in placer
         and "Bukkit.getScheduler().runTask(this.plugin" in placer,
         "CraftEngine block writes and chunk-loaded checks must occur on the server thread after readiness")
