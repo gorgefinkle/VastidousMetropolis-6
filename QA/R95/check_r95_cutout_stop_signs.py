@@ -35,9 +35,9 @@ highway_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/me
 road = json.loads(road_path.read_text(encoding="utf-8"))
 stop = json.loads(stop_path.read_text(encoding="utf-8"))
 
-require("<version>R95</version>" in pom and "<finalName>Metropolis_R95_DEV</finalName>" in pom,
-        "Maven version/final JAR name must be R95")
-require("version: R95" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
+require("<version>R96</version>" in pom and "<finalName>Metropolis_R96_DEV</finalName>" in pom,
+        "Maven version/final JAR name must be R96")
+require("version: R96" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
         "plugin metadata and /metrosign usage must identify the two supported signs")
 
 # The new street-sign model is authoritative: physical model only; text remains
@@ -496,10 +496,10 @@ road_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadP
 placed_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 cutout_probe = read("QA/R95/CutoutStopSignLayoutProbe.java")
 
-require("<version>R95</version>" in pom and "<finalName>Metropolis_R95_DEV</finalName>" in pom,
-        "R95 must have its own Maven version and final JAR name")
-require("version: R95" in plugin,
-        "plugin metadata must identify R95")
+require("<version>R96</version>" in pom and "<finalName>Metropolis_R96_DEV</finalName>" in pom,
+        "R96 must have its own Maven version and final JAR name")
+require("version: R96" in plugin,
+        "plugin metadata must identify R96")
 require("class CutoutStopSignLayout" in cutout_layout
         and "leftSideAnchor(Direction worldSide" in cutout_layout,
         "a pure geometry helper must own the cutout STOP anchor policy")
