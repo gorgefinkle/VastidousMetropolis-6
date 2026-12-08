@@ -27,10 +27,16 @@ public class RoadParcel extends StreetParcel {
    private Clipboard road;
    // Exact piece whose schematic was actually pasted; signage consumes it at the safe tail of this parcel lifecycle.
    private RoadType populatedRoadTypeForSigns;
+   private volatile boolean signPostPopulationFinished;
 
    public RoadParcel(UrbanGrid grid, Cartesian2D base) {
       super(base, size, ContextType.STREET, SchematicType.ROAD, grid);
       grid.fillParcels(this.chunkX, this.chunkZ, this);
+   }
+
+   /** True only after this road chunk's complete post-population lifecycle has returned. */
+   public boolean isSignPostPopulationFinished() {
+      return this.signPostPopulationFinished;
    }
 
    @Override
@@ -67,15 +73,14 @@ public class RoadParcel extends StreetParcel {
       if (this.road != null) {
          ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
                  generator.getPlugin().getMunicipalSignPlacer();
-         if (signs != null) {
-            if (this.populatedRoadTypeForSigns != null) {
-               signs.populateIntersection(chunk, this.grid.roadShapes(),
-                       this.populatedRoadTypeForSigns);
-            }
-            // Mark the anchor chunk complete only after the road's own model,
-            // decay, sidewalk, neighbour cutouts and intersection signs finish.
-            signs.roadChunkFinished(chunk);
+         if (signs != null && this.populatedRoadTypeForSigns != null) {
+            signs.populateIntersection(chunk, this.grid.roadShapes(),
+                    this.populatedRoadTypeForSigns);
          }
+         // PlacedParcels already retains this RoadParcel by chunk; publish its
+         // completion only after all block writes and sign requests are done.
+         this.signPostPopulationFinished = true;
+         if (signs != null) signs.roadChunkFinished(chunk);
       }
    }
 
