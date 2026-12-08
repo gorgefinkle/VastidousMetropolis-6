@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""R96: one-to-one acceptance audit for the updated STOP Blockbench model."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import struct
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def read(path: str) -> bytes:
+    return (ROOT / path).read_bytes()
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R96 STOP model: " + message)
+
+source_bytes = read("QA/R96/stop_sign_source.bbmodel")
+source_blob = hashlib.sha1(
+    b"blob " + str(len(source_bytes)).encode("ascii") + b"\\0" + source_bytes
+).hexdigest()
+require(source_blob == "a0542ded61e2c7082e920918b6379f714520728c",
+        "the checked-in source must be byte-for-byte the newly supplied main-branch model")
+source = json.loads(source_bytes)
+item = json.loads(read(
+    "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json"
+))
+require(source.get("name") == "stop sign", "source model identity changed")
+require(source.get("java_block_version") == "1.21.11", "source Blockbench target changed")
+require(len(source.get("elements", [])) == 38, "all 38 source elements must be retained")
+require(len(item.get("elements", [])) == len(source["elements"]),
+        "the item model must retain every source element in source order")
+
+texture_targets = {
+    "iron_bars.png": "src/main/resources/craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png",
+    "red_concrete_powder.png": "src/main/resources/craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png",
+}
+texture_key_by_index = {0: "#frame", 1: "#face"}
+expected_textures = {
+    "face": "metropolis:block/stop_sign_red_concrete_powder",
+    "frame": "metropolis:block/stop_sign_iron_bars",
+    "particle": "metropolis:block/stop_sign_red_concrete_powder",
+}
+require(item.get("textures") == expected_textures,
+        "the model must use the source textures, without substituting vanilla variants")
+
+texture_names = {texture.get("name") for texture in source.get("textures", [])}
+require(texture_names == set(texture_targets), "source texture inventory changed")
+texture_sha256 = {}
+for texture in source["textures"]:
+    name = texture["name"]
+    uri = texture.get("source", "")
+    require(uri.startswith("data:image/png;base64,"),
+            f"{name} must remain embedded in the source Blockbench file")
+    original_png = base64.b64decode(uri.split(",", 1)[1], validate=True)
+    emitted_png = read(texture_targets[name])
+    require(original_png == emitted_png,
+            f"{name} must be extracted byte-for-byte, not resized or recompressed")
+    require(emitted_png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+            f"{name} is not a PNG")
+    width, height = struct.unpack(">II", emitted_png[16:24])
+    require((width, height) == (128, 128),
+            f"{name} resolution changed; expected original 128x128")
+    texture_sha256[name] = hashlib.sha256(emitted_png).hexdigest()
+
+source_elements = source["elements"]
+rendered_elements = item["elements"]
+face_count = 0
+zero_thickness_count = 0
+for index, (original, emitted) in enumerate(zip(source_elements, rendered_elements)):
+    require(emitted.get("from") == original.get("from"),
+            f"element {index} 'from' coordinates changed")
+    require(emitted.get("to") == original.get("to"),
+            f"element {index} 'to' coordinates changed")
+    if "shade" in original:
+        require(emitted.get("shade") == original["shade"],
+                f"element {index} shading flag changed")
+    require(set(emitted.get("faces", {})) == set(original.get("faces", {})),
+            f"element {index} face inventory changed")
+    if any(original["from"][axis] == original["to"][axis] for axis in range(3)):
+        zero_thickness_count += 1
+    for side, original_face in original["faces"].items():
+        face_count += 1
+        emitted_face = emitted["faces"][side]
+        require(emitted_face.get("uv") == original_face.get("uv"),
+                f"element {index}/{side} UV coordinates changed")
+        expected_texture = texture_key_by_index.get(original_face.get("texture"))
+        require(expected_texture is not None,
+                f"element {index}/{side} references an unexpected source texture")
+        require(emitted_face.get("texture") == expected_texture,
+                f"element {index}/{side} mapped to the wrong source texture")
+        if "rotation" in original_face:
+            require(emitted_face.get("rotation") == original_face["rotation"],
+                    f"element {index}/{side} face rotation changed")
+        else:
+            require("rotation" not in emitted_face,
+                    f"element {index}/{side} gained an invented face rotation")
+
+require(face_count == 228, "all 228 source faces must remain")
+require(zero_thickness_count == 12,
+        "the 12 authored thin-plane elements must be retained, not thickened or dropped")
+require(source.get("resolution") == {"width": 16, "height": 16},
+        "source UV coordinate basis changed")
+require(item.get("ambientocclusion") is False and item.get("gui_light") == "front",
+        "item display lighting contract changed")
+
+placer = read(
+    "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"
+).decode("utf-8")
+require("STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in placer,
+        "STOP text overlay must align to the new board centre at X=10 against the post centre X=8")
+require("STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in placer,
+        "STOP text overlay must centre on the authored red panel (Y=5..13.3)")
+
+# Independently derive those two values from the exact source model.
+shaft = next(e for e in source_elements
+             if e["from"] == [7, 0, 7] and e["to"] == [9, 16, 9])
+panel = next(e for e in source_elements
+             if e.get("color") == 3 and e["from"] == [9.5, 5, 6])
+shaft_centre_x = (shaft["from"][0] + shaft["to"][0]) / 2
+panel_centre_x = (panel["from"][0] + panel["to"][0]) / 2
+panel_centre_y = (panel["from"][1] + panel["to"][1]) / 2
+require(panel_centre_x - shaft_centre_x == 2.0,
+        "source geometry no longer supports the 2.0 model-unit text offset")
+require(abs(panel_centre_y - 9.15) < 1e-9,
+        "source geometry no longer supports the 9.15 model-unit text height")
+
+group_counts = {}
+for element in source_elements:
+    color = str(element.get("color"))
+    group_counts[color] = group_counts.get(color, 0) + 1
+require(group_counts == {"9": 29, "3": 9},
+        "expected 29 iron elements and 9 red elements")
+
+print("PASS R96 exact STOP model: 38/38 elements, 228/228 face UVs, original 128x128 textures, 12 authored thin planes, and source-derived text-overlay centre.")
+print("Texture SHA-256: " + json.dumps(texture_sha256, sort_keys=True))

@@ -83,9 +83,9 @@ public final class MunicipalSignPlacer implements Listener {
     private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 27;
-    private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.125d;
-    // The replacement Blockbench STOP board is offset +2.25 model units from the centred support post.
-    private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.25d;
+    private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
+    // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
+    private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
     private static final double STOP_FACE_OFFSET = 0.060d;
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
