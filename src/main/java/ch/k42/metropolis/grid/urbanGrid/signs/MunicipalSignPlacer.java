@@ -78,7 +78,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final String STOP_ITEM_ID = "metropolis:stop_sign";
 
     private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
-    private static final float STOP_TEXT_SCALE = 0.40f;
+    private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 27;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.125d;
     private static final double STOP_FACE_OFFSET = 0.060d;
@@ -86,7 +86,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
     // TextDisplay's default font uses 32 pixels per block; the model uses 16 units per block.
-    private static final double FONT_PIXELS_PER_BLOCK = 32.0d;
+    private static final double FONT_PIXELS_PER_BLOCK = 40.0d;
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
     private static final int STREET_TEXT_MAX_LINES = 1;
@@ -791,7 +791,13 @@ public final class MunicipalSignPlacer implements Listener {
     private TextDisplay spawnLabel(Location location, float yaw, String routeText,
                                    String assembly, Location blockLocation, int lineWidth,
                                    float scale) {
-        TextDisplay display = location.getWorld().spawn(location, TextDisplay.class);
+        // TextDisplay's transform pivot is the bottom-centre of the rendered text.
+        // Callers pass the geometric centre of the sign face, so shift the entity
+        // origin down by half one rendered line to centre the glyphs vertically.
+        Location renderOrigin = location.clone().subtract(0.0d,
+                DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) scale / (2.0d * FONT_PIXELS_PER_BLOCK),
+                0.0d);
+        TextDisplay display = renderOrigin.getWorld().spawn(renderOrigin, TextDisplay.class);
         String identicalFaceText = boundedText(routeText, "ROAD");
         display.text(Component.text(identicalFaceText)
                 .color(NamedTextColor.WHITE)
