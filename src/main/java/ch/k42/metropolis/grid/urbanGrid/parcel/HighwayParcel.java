@@ -96,12 +96,13 @@ public class HighwayParcel extends StreetParcel {
 
       // Highway crossings have no Street RoadParcel at their centre. Only
       // the canonical HIGHWAY_C_NE quadrant owns the whole crossing's signs.
-      if (this.road != null) {
-         ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
-                 generator.getPlugin().getMunicipalSignPlacer();
-         if (signs != null) signs.populateHighwayIntersection(
-                 chunk, this.grid.roadShapes(), this.resolveRoadType());
+      ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
+              generator.getPlugin().getMunicipalSignPlacer();
+      if (this.road != null && signs != null) {
+         signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
       }
+      this.markPostPopulationFinished();
+      if (signs != null) signs.roadChunkFinished(chunk);
    }
 
    private void findAndPlaceClip(MetropolisGenerator generator, Chunk chunk, RoadType roadType) {

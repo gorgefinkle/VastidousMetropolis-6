@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R94</version>
+    <version>R95</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R94 supplied Blockbench street sign)</name>
-    <description>R94 adopts the exact 25-element user-supplied Blockbench street sign and its authored UVs, retaining the existing text renderer and R93 corner-placement rules.</description>
+    <name>Metropolis for Paper 26.2 (R95 STOP signs at schematic cutouts)</name>
+    <description>R95 retains the supplied Blockbench street sign and unchanged lettering while placing STOP signs at every authored schematic road cutout.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R94_DEV</finalName>
+        <finalName>Metropolis_R95_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->

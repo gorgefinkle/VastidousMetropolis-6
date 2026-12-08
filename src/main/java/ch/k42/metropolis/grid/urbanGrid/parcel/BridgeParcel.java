@@ -446,5 +446,9 @@ public class BridgeParcel extends StreetParcel {
       // buildings (if any manage to border a bridge chunk) to recut toward
       // it now that paste + decay are done.
       this.notifyNeighboursToRecut(generator);
+      this.markPostPopulationFinished();
+      ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
+              generator.getPlugin().getMunicipalSignPlacer();
+      if (signs != null) signs.roadChunkFinished(chunk);
    }
 }
