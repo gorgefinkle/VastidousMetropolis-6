@@ -3,7 +3,7 @@ name: R84 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r84-user-sign-models-creek-ownership
+      - feature/r84-sign-generation-and-legibility
   workflow_dispatch:
 
 permissions:
