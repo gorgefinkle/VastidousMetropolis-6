@@ -35,9 +35,9 @@ highway_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/me
 road = json.loads(road_path.read_text(encoding="utf-8"))
 stop = json.loads(stop_path.read_text(encoding="utf-8"))
 
-require("<version>R95</version>" in pom and "<finalName>Metropolis_R95_DEV</finalName>" in pom,
-        "Maven version/final JAR name must be R95")
-require("version: R95" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
+require("<version>R96</version>" in pom and "<finalName>Metropolis_R96_DEV</finalName>" in pom,
+        "Maven version/final JAR name must be R96")
+require("version: R96" in plugin and "usage: /metrosign [road|stop] [player]" in plugin,
         "plugin metadata and /metrosign usage must identify the two supported signs")
 
 # The new street-sign model is authoritative: physical model only; text remains
@@ -67,23 +67,7 @@ require(road["textures"]["face"] == "minecraft:block/green_concrete_powder"
         and road["textures"]["frame"] == "minecraft:block/iron_bars",
         "street-name face must use green concrete powder and frame must use vanilla iron bars")
 
-# Separate STOP model: this is the newer 39-cuboid Blockbench export.
-require(len(stop["elements"]) == 39, "the replacement STOP model must retain all 39 cuboids")
-require(stop["elements"][0]["from"] == [9.75, 5, 3]
-        and stop["elements"][0]["to"] == [10.75, 13.3, 13],
-        "STOP face panel must preserve the replacement model coordinates")
-require(stop["elements"][-1]["from"] == [7, 0, 7]
-        and stop["elements"][-1]["to"] == [9, 16, 9],
-        "STOP support post must preserve the replacement model coordinates")
-require(stop["textures"]["face"] == "minecraft:block/red_concrete"
-        and stop["textures"]["frame"] == "minecraft:block/iron_bars"
-        and all(e["faces"]["north"]["texture"] == ("#face" if i < 10 else "#frame")
-                for i, e in enumerate(stop["elements"])),
-        "STOP model must map the sign body to red concrete and frame/post to iron")
-require(all("uv" in face for element in stop["elements"] for face in element["faces"].values())
-        and stop["elements"][0]["faces"]["east"]["uv"] == [5, 4, 9, 12.3]
-        and stop["elements"][-1]["faces"]["up"]["uv"] == [7, 7, 9, 9],
-        "replacement STOP model must retain its non-frame Blockbench UVs and use 1:1 iron-bars UV mapping")
+# R96 exact STOP model geometry, textures and text-centre checks live in QA/R96/check_r96_stop_sign_model.py.
 require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
         and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
         "CraftEngine must register exactly the street-name and STOP sign block/items")
@@ -318,10 +302,10 @@ require("int rightX = -dz;" in placer and "int rightZ = dx;" in placer
         "STOP sign anchor must be on the right-hand side of traffic")
 require("spawnStopLabel" in placer and "stopFaceYaw(trafficDirection)" in placer
         and "STOP_FACE_CENTER_Y_MODEL_UNITS" in placer
-        and "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.25d" in placer
+        and "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in placer
         and "face.add(0.0d, 0.0d, -boardCentreOffset)" in placer
         and "face.add(boardCentreOffset, 0.0d, 0.0d)" in placer,
-        "STOP lettering must follow the offset board centre in both item-display orientations")
+        "STOP lettering must follow the updated one-to-one board centre in both item-display orientations")
 # The street-name post is a genuine, harvestable vanilla multiblock.
 require("int baseY = StreetParcel.ROAD_SURFACE_Y + 2;" in placer,
         "street post base and boards must be raised one block from the R88 placement")
@@ -485,40 +469,7 @@ require(all(
     for e in road["elements"] for axis in range(3)
 ), "the physical model must use the supplied solid elements, not zero-thickness text placeholder planes")
 
-# The separate STOP model remains governed by the previous pixel-perfect frame
-# mapping contract; this update must not alter STOP geometry or UVs.
-def verify_iron_bar_uv(model, label):
-    require(model.get("textures", {}).get("frame") == "minecraft:block/iron_bars",
-            label + " must reference minecraft:block/iron_bars")
-    frame_faces = 0
-    for element in model.get("elements", []):
-        frm, to = element.get("from"), element.get("to")
-        if frm is None or to is None:
-            continue
-        dims = [abs(float(to[i]) - float(frm[i])) for i in range(3)]
-        for face_name, face in element.get("faces", {}).items():
-            if face.get("texture") != "#frame":
-                continue
-            frame_faces += 1
-            if face_name in ("north", "south"):
-                width, height = dims[0], dims[1]
-            elif face_name in ("east", "west"):
-                width, height = dims[2], dims[1]
-            else:
-                width, height = dims[0], dims[2]
-            uv = face.get("uv", [])
-            require(len(uv) == 4, label + " frame UV must have four coordinates")
-            require(math.isclose(abs(uv[2] - uv[0]), width, abs_tol=1e-5)
-                    and math.isclose(abs(uv[3] - uv[1]), height, abs_tol=1e-5),
-                    label + " frame UV must be 1:1 with model-space face dimensions")
-            require(min(uv) >= -1e-5 and max(uv) <= 16.00001,
-                    label + " UV must stay within the vanilla 16x16 texture")
-        if any(f.get("texture") == "#frame" for f in element.get("faces", {}).values()):
-            require(max(dims) <= 16.00001,
-                    label + " long metal bars must be segmented to keep a 1:1 UV mapping")
-    require(frame_faces > 0, label + " must contain mapped iron-bar frame faces")
-
-verify_iron_bar_uv(stop, "STOP sign")
+# R96 STOP model fidelity is audited separately against its exact Blockbench source and embedded PNG textures.
 
 # R95: every authored schematic road cutout receives a STOP marker on its
 # left edge, facing inward toward the building. The position calculation uses
@@ -529,10 +480,10 @@ road_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadP
 placed_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 cutout_probe = read("QA/R95/CutoutStopSignLayoutProbe.java")
 
-require("<version>R95</version>" in pom and "<finalName>Metropolis_R95_DEV</finalName>" in pom,
-        "R95 must have its own Maven version and final JAR name")
-require("version: R95" in plugin,
-        "plugin metadata must identify R95")
+require("<version>R96</version>" in pom and "<finalName>Metropolis_R96_DEV</finalName>" in pom,
+        "R96 must have its own Maven version and final JAR name")
+require("version: R96" in plugin,
+        "plugin metadata must identify R96")
 require("class CutoutStopSignLayout" in cutout_layout
         and "leftSideAnchor(Direction worldSide" in cutout_layout,
         "a pure geometry helper must own the cutout STOP anchor policy")
