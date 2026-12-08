@@ -615,7 +615,7 @@ public final class MunicipalSignPlacer implements Listener {
     private void ensureVanillaIronBarPost(Block mastBlock) {
         if (mastBlock.getType() == Material.IRON_BARS) return;
         Material previous = mastBlock.getType();
-        mastBlock.setType(Material.IRON_BARS, false);
+        mastBlock.setType(Material.IRON_BARS, true);
         this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] set obtainable iron-bar post at "
                 + locationString(mastBlock) + " replacing " + previous + ".");
     }
