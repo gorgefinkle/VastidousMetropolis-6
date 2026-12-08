@@ -64,11 +64,18 @@ public class RoadParcel extends StreetParcel {
       // Place this intersection's signs as the final step of its own parcel lifecycle.
       // All road paste/decay/sidewalk writes and neighbour recuts are complete, so
       // the generated boards cannot be erased by this RoadParcel's post-population work.
-      if (this.road != null && this.populatedRoadTypeForSigns != null) {
+      if (this.road != null) {
          ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
                  generator.getPlugin().getMunicipalSignPlacer();
-         if (signs != null) signs.populateIntersection(chunk, this.grid.roadShapes(),
-                 this.populatedRoadTypeForSigns);
+         if (signs != null) {
+            if (this.populatedRoadTypeForSigns != null) {
+               signs.populateIntersection(chunk, this.grid.roadShapes(),
+                       this.populatedRoadTypeForSigns);
+            }
+            // Mark the anchor chunk complete only after the road's own model,
+            // decay, sidewalk, neighbour cutouts and intersection signs finish.
+            signs.roadChunkFinished(chunk);
+         }
       }
    }
 
