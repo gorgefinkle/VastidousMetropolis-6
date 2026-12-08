@@ -3,7 +3,7 @@ name: R88 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r88-early-durable-intersection-signs
+      - feature/r88-forced-intersection-sign-placement
   workflow_dispatch:
 
 permissions:
