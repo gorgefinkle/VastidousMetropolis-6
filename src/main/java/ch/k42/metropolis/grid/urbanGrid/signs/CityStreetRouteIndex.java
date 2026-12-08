@@ -39,6 +39,9 @@ public final class CityStreetRouteIndex {
     private static final String[] STREET_SUFFIXES = {
         "Street", "Avenue", "Road", "Boulevard", "Drive", "Lane", "Way", "Court", "Highway"
     };
+    private static final String[] PREFERRED_STREET_NAMES = {
+        "Alder Street", "Reedway Street", "Woodstock Boulevard", "Hilyard Street", "Bybee Blvd"
+    };
     private static final Map<String, CityStreetRouteIndex> CACHE = new ConcurrentHashMap<>();
 
     public enum Axis { X, Z }
@@ -138,6 +141,7 @@ public final class CityStreetRouteIndex {
 
         // Z street names are unique within the city and assigned in stable west-to-east route order.
         Set<String> namesUsed = new HashSet<>();
+        String[] preferredStreetNames = configuredNames("namedStreetNames", PREFERRED_STREET_NAMES);
         String[] streetRoots = configuredNames("namedStreetRoots", STREET_ROOTS);
         String[] streetSuffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
         for (StreetRouteTopology.Component component : zRoutes) {
@@ -146,16 +150,18 @@ public final class CityStreetRouteIndex {
                     ^ ((long) component.minX() * 0x165667B19E3779F9L)
                     ^ ((long) component.minZ() * 0x85EBCA77C2B2AE63L)
                     ^ ((long) component.maxX() << 17) ^ component.maxZ());
-            int first = Math.floorMod(hash, streetRoots.length * streetSuffixes.length);
-            String name = null;
-            int combinations = streetRoots.length * streetSuffixes.length;
-            for (int offset = 0; offset < combinations; offset++) {
-                int index = (first + offset) % combinations;
-                String candidate = streetRoots[index / streetSuffixes.length]
-                        + " " + streetSuffixes[index % streetSuffixes.length];
-                if (namesUsed.add(candidate.toLowerCase(Locale.ROOT))) {
-                    name = candidate;
-                    break;
+            String name = preferredName(hash, preferredStreetNames, namesUsed);
+            if (name == null) {
+                int first = Math.floorMod(hash, streetRoots.length * streetSuffixes.length);
+                int combinations = streetRoots.length * streetSuffixes.length;
+                for (int offset = 0; offset < combinations; offset++) {
+                    int index = (first + offset) % combinations;
+                    String candidate = streetRoots[index / streetSuffixes.length]
+                            + " " + streetSuffixes[index % streetSuffixes.length];
+                    if (namesUsed.add(candidate.toLowerCase(Locale.ROOT))) {
+                        name = candidate;
+                        break;
+                    }
                 }
             }
             if (name == null) name = "Named Street " + (namesUsed.size() + 1);
@@ -179,12 +185,29 @@ public final class CityStreetRouteIndex {
         int line = axisX ? chunkZ : chunkX;
         long axisSalt = axisX ? 0x58A7D1E4C39B2F61L : 0x2D6F8A91B4C357E9L;
         long hash = mix(world.getSeed() ^ axisSalt ^ ((long) line * 0x9E3779B97F4A7C15L));
-        String[] roots = configuredNames("namedStreetRoots", STREET_ROOTS);
-        String[] suffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
-        String name = roots[Math.floorMod(hash, roots.length)] + " "
-                + suffixes[Math.floorMod(hash >>> 17, suffixes.length)];
+        String[] preferred = configuredNames("namedStreetNames", PREFERRED_STREET_NAMES);
+        String name;
+        if (preferred.length > 0) {
+            name = preferred[Math.floorMod(hash, preferred.length)];
+        } else {
+            String[] roots = configuredNames("namedStreetRoots", STREET_ROOTS);
+            String[] suffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
+            name = roots[Math.floorMod(hash, roots.length)] + " "
+                    + suffixes[Math.floorMod(hash >>> 17, suffixes.length)];
+        }
         String id = "fallback:" + (axisX ? "X:" : "Z:") + line;
         return new Route(id, name, axisX ? Axis.X : Axis.Z);
+    }
+
+    private static String preferredName(long hash, String[] candidates, Set<String> namesUsed) {
+        if (candidates.length == 0) return null;
+        int first = Math.floorMod(hash, candidates.length);
+        for (int offset = 0; offset < candidates.length; offset++) {
+            String candidate = candidates[(first + offset) % candidates.length].trim();
+            String key = candidate.toLowerCase(Locale.ROOT);
+            if (!candidate.isBlank() && namesUsed.add(key)) return candidate;
+        }
+        return null;
     }
 
     private static String[] configuredNames(String key, String[] fallback) {
