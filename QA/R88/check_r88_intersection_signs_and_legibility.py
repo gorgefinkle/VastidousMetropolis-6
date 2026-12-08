@@ -53,14 +53,19 @@ require(road["textures"]["face"] == "minecraft:block/green_concrete"
         and road["textures"]["frame"] == "minecraft:block/iron_block",
         "street-name face/frame textures must retain green concrete and iron")
 
-# Separate stop sign model and its independent item/block identity.
-require(len(stop["elements"]) == 28, "the supplied STOP model must retain its 28 cuboids")
-require(stop["elements"][0]["from"] == [7.4, 5, 3]
-        and stop["elements"][0]["to"] == [8.6, 13.25, 13],
-        "STOP face panel must preserve the provided model coordinates")
+# Separate STOP model: this is the newer 39-cuboid Blockbench export.
+require(len(stop["elements"]) == 39, "the replacement STOP model must retain all 39 cuboids")
+require(stop["elements"][0]["from"] == [9.75, 5, 3]
+        and stop["elements"][0]["to"] == [10.75, 13.3, 13],
+        "STOP face panel must preserve the replacement model coordinates")
+require(stop["elements"][-1]["from"] == [7, 0, 7]
+        and stop["elements"][-1]["to"] == [9, 16, 9],
+        "STOP support post must preserve the replacement model coordinates")
 require(stop["textures"]["face"] == "minecraft:block/red_concrete"
-        and stop["textures"]["frame"] == "minecraft:block/iron_block",
-        "STOP model must use red concrete and iron support textures")
+        and stop["textures"]["frame"] == "minecraft:block/iron_block"
+        and all(e["faces"]["north"]["texture"] == ("#face" if i < 10 else "#frame")
+                for i, e in enumerate(stop["elements"])),
+        "STOP model must map the sign body to red concrete and frame/post to iron")
 require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
         and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
         "CraftEngine must register exactly the street-name and STOP sign block/items")
@@ -192,8 +197,11 @@ require("int rightX = -dz;" in placer and "int rightZ = dx;" in placer
         and "placeStopSign(chunk, direction)" in placer,
         "STOP sign anchor must be on the right-hand side of traffic")
 require("spawnStopLabel" in placer and "stopFaceYaw(trafficDirection)" in placer
-        and "STOP_FACE_CENTER_Y_MODEL_UNITS" in placer,
-        "single STOP lettering face must face approaching traffic and fit the panel")
+        and "STOP_FACE_CENTER_Y_MODEL_UNITS" in placer
+        and "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.25d" in placer
+        and "face.add(0.0d, 0.0d, -boardCentreOffset)" in placer
+        and "face.add(boardCentreOffset, 0.0d, 0.0d)" in placer,
+        "STOP lettering must follow the offset board centre in both item-display orientations")
 require("Material.IRON_BARS" in placer,
         "street-name display posts must retain their vertical iron-bar mast")
 
