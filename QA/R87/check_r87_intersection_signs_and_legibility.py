@@ -118,7 +118,8 @@ require("onChunkLoadNormalizeSignText(ChunkLoadEvent event)" in placer
 populate_start = road_parcel.find("public void populate(MetropolisGenerator generator, Chunk chunk)")
 post_start = road_parcel.find("public void postPopulate(MetropolisGenerator generator, Chunk chunk)")
 require(populate_start >= 0 and post_start >= 0, "RoadParcel must expose both population lifecycle stages")
-populate_method = road_parcel[populate_start:post_start]
+populate_end = road_parcel.find("/**", populate_start)
+populate_method = road_parcel[populate_start:populate_end if populate_end >= 0 else len(road_parcel)]
 post_end = road_parcel.find("/**", post_start)
 post_method = road_parcel[post_start:post_end if post_end >= 0 else len(road_parcel)]
 road_paste = populate_method.find("this.road.paste(generator")
@@ -128,7 +129,7 @@ require(road_paste >= 0 and road_paste < record_piece < mark_call,
         "only a successfully pasted road schematic may retain its exact RoadType for signage")
 require("signs.populateIntersection" not in populate_method,
         "signs must not be spawned/scheduled mid-paste before later road cleanup can erase them")
-destroy_call = post_method.find("generator.getDecayProvider().destroyChunks(")
+destroy_call = post_method.find(".destroyChunks(")
 refresh_call = post_method.find("generator.getWorld().refreshChunk")
 recut_call = post_method.find("this.notifyNeighboursToRecut(generator)")
 sign_call = post_method.find("signs.populateIntersection(chunk, this.grid.roadShapes(),")
