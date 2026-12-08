@@ -66,6 +66,10 @@ require(stop["textures"]["face"] == "minecraft:block/red_concrete"
         and all(e["faces"]["north"]["texture"] == ("#face" if i < 10 else "#frame")
                 for i, e in enumerate(stop["elements"])),
         "STOP model must map the sign body to red concrete and frame/post to iron")
+require(all("uv" in face for element in stop["elements"] for face in element["faces"].values())
+        and stop["elements"][0]["faces"]["east"]["uv"] == [5, 4, 9, 12.3]
+        and stop["elements"][-1]["faces"]["up"]["uv"] == [10, 9, 12, 11],
+        "replacement STOP model must retain its supplied per-face Blockbench UV mapping")
 require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
         and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
         "CraftEngine must register exactly the street-name and STOP sign block/items")
