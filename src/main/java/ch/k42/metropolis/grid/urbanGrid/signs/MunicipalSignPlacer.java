@@ -659,7 +659,9 @@ public final class MunicipalSignPlacer implements Listener {
                 return expectedText.equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
                         && expectedText.equals(data.get(this.labelBackTextKey, PersistentDataType.STRING));
             });
-            if (textMatches && Math.abs(yawDelta - 180.0f) < 1.0f
+            boolean appearanceMatches = labels.stream()
+                    .allMatch(MunicipalSignPlacer::hasTransparentShadowlessAppearance);
+            if (textMatches && appearanceMatches && Math.abs(yawDelta - 180.0f) < 1.0f
                     && Math.max(dx, dz) >= 0.08d) return 0;
         }
         removeLabelsForBlock(block, assembly);
