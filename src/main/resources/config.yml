@@ -43,6 +43,8 @@ generator:
     viewRange: 1.0                        # display entity view-range multiplier
     namedStreetRoots: [Oak, Maple, Cedar, Pine, Elm, Birch, Ash, Willow, Chestnut, Walnut, Sycamore, Juniper, Magnolia, Poplar, Spruce, Beech, Hemlock, Laurel, Hickory, Dogwood, River, Lake, Hill, Church, Market, Main, Broad, Union, Washington, Jefferson, Franklin, Lincoln, Madison, Grant, Park, Garden, Prospect, Highland, Meadow, Orchard, College, Depot, Mill, Foundry, Harbor, Quarry, Sunset, Ridge, Valley, Spring, Veterans, Liberty, Memorial, Civic, Central, Railway, Station]
     namedStreetSuffixes: [Street, Avenue, Road, Boulevard, Drive, Lane, Way, Court, Highway]
+    # Exact preferred route names are assigned before generated root/suffix combinations.
+    namedStreetNames: [Alder Street, Reedway Street, Woodstock Boulevard, Hilyard Street, Bybee Blvd]
     highways:
       cityRingSuffix: Beltway
       cityEastWestSuffix: Boulevard
