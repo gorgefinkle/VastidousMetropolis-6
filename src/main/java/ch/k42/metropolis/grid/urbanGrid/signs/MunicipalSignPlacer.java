@@ -1,8 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
-import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
-import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
@@ -729,7 +727,11 @@ public final class MunicipalSignPlacer implements Listener {
     private float streetTextScale() {
         double configured = this.plugin.getConfig().getDouble(
                 "generator.streetSigns.textScale", DEFAULT_STREET_TEXT_SCALE);
-        return (float) Math.max(0.75d, Math.min(2.00d, configured));
+        // R83 used 0.30..0.90 as the valid range. Values in that legacy range
+        // encoded the old undersized glyph scale, so upgrade them to the new
+        // model-height-based default instead of keeping old config files tiny.
+        if (configured <= 0.90d) configured = DEFAULT_STREET_TEXT_SCALE;
+        return (float) Math.max(1.10d, Math.min(2.00d, configured));
     }
 
     private int streetTextLineWidth() {
