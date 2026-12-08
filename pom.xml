@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R84_DEV</finalName>
+        <finalName>Metropolis_R85_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
