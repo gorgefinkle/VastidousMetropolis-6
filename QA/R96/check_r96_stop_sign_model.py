@@ -19,7 +19,7 @@ def require(condition: bool, message: str) -> None:
 
 source_bytes = read("QA/R96/stop_sign_source.bbmodel")
 source_blob = hashlib.sha1(
-    b"blob " + str(len(source_bytes)).encode("ascii") + b"\\0" + source_bytes
+    b"blob " + str(len(source_bytes)).encode("ascii") + b"\0" + source_bytes
 ).hexdigest()
 require(source_blob == "a0542ded61e2c7082e920918b6379f714520728c",
         "the checked-in source must be byte-for-byte the newly supplied main-branch model")
@@ -58,7 +58,7 @@ for texture in source["textures"]:
     emitted_png = read(texture_targets[name])
     require(original_png == emitted_png,
             f"{name} must be extracted byte-for-byte, not resized or recompressed")
-    require(emitted_png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+    require(emitted_png.startswith(b"\x89PNG\r\n\x1a\n"),
             f"{name} is not a PNG")
     width, height = struct.unpack(">II", emitted_png[16:24])
     require((width, height) == (128, 128),
