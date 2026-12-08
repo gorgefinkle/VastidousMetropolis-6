@@ -43,6 +43,11 @@ public final class PlacedParcels {
         return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
+    /** True only after a StreetParcel's full post-population lifecycle has finished. */
+    public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
+        return this.finished.get(key(chunkX, chunkZ)) instanceof StreetParcel;
+    }
+
     private static String cutKey(int roadX, int roadZ, int buildingX, int buildingZ) {
         return roadX + "," + roadZ + ">" + buildingX + "," + buildingZ;
     }
