@@ -36,6 +36,17 @@ public abstract class StreetParcel extends Parcel {
     */
    public static final int ROAD_SURFACE_Y = 63;
 
+   // Published only after the owning road parcel's final post-population write.
+   private volatile boolean postPopulationFinished;
+
+   public final boolean isPostPopulationFinished() {
+      return this.postPopulationFinished;
+   }
+
+   protected final void markPostPopulationFinished() {
+      this.postPopulationFinished = true;
+   }
+
    protected StreetParcel(Cartesian2D base, Cartesian2D size, ContextType contextType, SchematicType schematicType, UrbanGrid grid) {
       super(base, size, contextType, schematicType, grid);
    }
