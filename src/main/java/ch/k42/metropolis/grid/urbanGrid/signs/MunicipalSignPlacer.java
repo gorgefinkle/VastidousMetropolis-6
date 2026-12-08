@@ -42,6 +42,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -93,6 +94,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final int STREET_TEXT_MAX_LINES = 1;
     // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
     private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
+    private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
 
     private final MetropolisPlugin plugin;
     private final NamespacedKey itemOwnerKey;
@@ -182,6 +184,24 @@ public final class MunicipalSignPlacer implements Listener {
     public void onCraftEngineReload(CraftEngineReloadEvent event) {
         this.reloadEventSeen = true;
         refreshCraftEngineDefinitions(true);
+    }
+
+    /**
+     * R86 visual-only migration for existing Metropolis-owned lettering.
+     * This never creates/moves sign blocks, posts or text entities; it only
+     * clears the display background and shadow on labels already owned by us.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoadNormalizeSignText(ChunkLoadEvent event) {
+        if (!this.plugin.isEnabled()) return;
+        for (Entity entity : event.getChunk().getEntities()) {
+            if (!(entity instanceof TextDisplay display)) continue;
+            String owner = display.getPersistentDataContainer().get(
+                    this.labelOwnerKey, PersistentDataType.STRING);
+            if (LABEL_OWNER_VALUE.equals(owner)) {
+                applyTextDisplayAppearance(display);
+            }
+        }
     }
 
     /**
@@ -723,6 +743,22 @@ public final class MunicipalSignPlacer implements Listener {
         configureAutomaticPost(clamp, assembly, "post-clamp");
     }
 
+    private static void applyTextDisplayAppearance(TextDisplay display) {
+        // Never allow either vanilla's default panel or a fallback color panel
+        // to render behind the glyphs. Alpha zero is explicit.
+        display.setDefaultBackground(false);
+        display.setBackgroundColor(TRANSPARENT_TEXT_BACKGROUND);
+        display.setShadowed(false);
+    }
+
+    private static boolean hasTransparentShadowlessAppearance(TextDisplay display) {
+        Color background = display.getBackgroundColor();
+        return !display.isDefaultBackground()
+                && background != null
+                && background.getAlpha() == 0
+                && !display.isShadowed();
+    }
+
     private void configureAutomaticPost(BlockDisplay display, String assembly, String part) {
         display.setBillboard(Display.Billboard.FIXED);
         display.setPersistent(true);
@@ -858,13 +894,8 @@ public final class MunicipalSignPlacer implements Listener {
                 .decoration(TextDecoration.ITALIC, false));
         display.setAlignment(TextDisplay.TextAlignment.CENTER);
         display.setLineWidth(lineWidth);
-        // Never allow either vanilla's default panel or a fallback color panel
-        // to render behind the glyphs. Alpha zero is explicit rather than relying
-        // on the default-background flag alone.
-        display.setDefaultBackground(false);
-        display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+        applyTextDisplayAppearance(display);
         display.setTextOpacity((byte) 255);
-        display.setShadowed(false);
         display.setSeeThrough(false);
         display.setBillboard(Display.Billboard.FIXED);
         display.setRotation(yaw, 0.0f);
