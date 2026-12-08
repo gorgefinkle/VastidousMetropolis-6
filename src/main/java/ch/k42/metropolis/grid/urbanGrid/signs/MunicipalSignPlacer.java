@@ -111,7 +111,8 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey autoPostAssemblyKey;
     private final NamespacedKey autoPostPartKey;
 
-    private final Map<String, PendingChunk> pendingChunks = new LinkedHashMap<>();
+    // RoadParcel population may run on worker threads; the exact-intersection handoff is concurrent.
+   private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
     private final Set<String> warnedPlacementConditions = ConcurrentHashMap.newKeySet();
     private boolean ready;
     private boolean reloadEventSeen;
@@ -202,6 +203,8 @@ public final class MunicipalSignPlacer implements Listener {
                 applyTextDisplayAppearance(display);
             }
         }
+        // Drain only an exact intersection request registered by its RoadParcel.
+        schedulePendingChunk(pendingChunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()));
     }
 
     /**
@@ -213,69 +216,72 @@ public final class MunicipalSignPlacer implements Listener {
     public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
         if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()) return 0;
 
-        // Paper can invoke BlockPopulator population from an asynchronous chunk-loading path.
-        // Bukkit entity spawning and CraftEngine block placement are main-thread operations,
-        // so this method only hands off the exact parcel decision. The work remains tied to
-        // this RoadParcel's intersection placement; it is not a chunk-load or world cleanup scan.
-        try {
-            Bukkit.getScheduler().runTask(this.plugin, () ->
-                    placeIntersectionOnServerThread(chunk, shapes, resolvedPiece));
-        } catch (RuntimeException schedulingFailure) {
-            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not schedule intersection placement for "
-                    + chunk.getWorld().getName() + " [" + chunk.getX() + "," + chunk.getZ() + "]: "
-                    + schedulingFailure.getClass().getSimpleName() + ": "
-                    + String.valueOf(schedulingFailure.getMessage()));
-        }
-        return 0;
-    }
-
-    private void placeIntersectionOnServerThread(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
-        if (!this.plugin.isEnabled()
-                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
-                || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return;
-
+        // This is called by the owning RoadParcel after its final block-changing
+        // post-population work. Retain that exact decision until the chunk is
+        // actually loaded and CraftEngine's definitions are ready.
         World world = chunk.getWorld();
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
-        if (!world.isChunkLoaded(chunkX, chunkZ)) {
-            warnPlacementOnce("intersection-unloaded",
-                    "A RoadParcel-triggered sign placement reached the main thread after its chunk unloaded: "
-                    + world.getName() + " [" + chunkX + "," + chunkZ + "]. No backfill was started.");
-            return;
-        }
-        if (!this.ready) {
-            queueChunk(chunk, shapes, resolvedPiece);
-            return;
-        }
+        String key = pendingChunkKey(world, chunkX, chunkZ);
+        this.pendingChunks.put(key, new PendingChunk(world, chunkX, chunkZ, shapes, resolvedPiece));
+        schedulePendingChunk(key);
+        return 0;
+    }
+
+    private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
+        return world.getUID() + ":" + chunkX + ":" + chunkZ;
+    }
+
+    /**
+     * Runs immediately when already on the server thread; otherwise hands the
+     * exact request to it. No generated-intersection request is discarded just
+     * because the chunk's asynchronous population has not reached load completion.
+     */
+    private void schedulePendingChunk(String key) {
         try {
-            placePlannedIntersectionSignPosts(chunk, shapes, resolvedPiece);
+            if (Bukkit.isPrimaryThread()) {
+                processPendingChunk(key);
+            } else {
+                Bukkit.getScheduler().runTask(this.plugin, () -> processPendingChunk(key));
+            }
+        } catch (RuntimeException schedulingFailure) {
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not schedule retained intersection request "
+                    + key + ": " + schedulingFailure.getClass().getSimpleName() + ": "
+                    + String.valueOf(schedulingFailure.getMessage()));
+        }
+    }
+
+    private void processPendingChunk(String key) {
+        if (!this.plugin.isEnabled() || !this.ready) return;
+        PendingChunk request = this.pendingChunks.get(key);
+        if (request == null) return;
+
+        World world = request.world();
+        int chunkX = request.chunkX();
+        int chunkZ = request.chunkZ();
+        // Keep the request. ChunkLoadEvent or a CraftEngine reload will retry it;
+        // this is not a scan or backfill and the entry is removed only on success
+        // of the lifecycle handoff to the actual loaded chunk.
+        if (!world.isChunkLoaded(chunkX, chunkZ)) return;
+        if (!this.pendingChunks.remove(key, request)) return;
+
+        try {
+            Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+            placePlannedIntersectionSignPosts(chunk, request.shapes(), request.resolvedPiece());
         } catch (RuntimeException failure) {
             this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] Intersection placement crashed at "
-                    + world.getName() + " [" + chunkX + "," + chunkZ + "] piece " + resolvedPiece
+                    + world.getName() + " [" + chunkX + "," + chunkZ + "] piece " + request.resolvedPiece()
                     + ": " + failure.getClass().getSimpleName() + ": "
                     + String.valueOf(failure.getMessage()));
         }
     }
 
-    private void queueChunk(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
-        String key = chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
-        this.pendingChunks.put(key, new PendingChunk(
-                chunk.getWorld(), chunk.getX(), chunk.getZ(), shapes, resolvedPiece));
-    }
-
     private void processPendingChunks() {
         if (!this.ready || this.pendingChunks.isEmpty()) return;
-        List<PendingChunk> pending = new ArrayList<>(this.pendingChunks.values());
-        this.pendingChunks.clear();
-        for (PendingChunk request : pending) {
-            if (!request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) continue;
-            Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
-                if (!this.plugin.isEnabled() || !this.ready
-                        || !request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) return;
-                placePlannedIntersectionSignPosts(
-                        request.world().getChunkAt(request.chunkX(), request.chunkZ()),
-                        request.shapes(), request.resolvedPiece());
-            }, 1L);
+        // Do not clear the queue here: unloaded chunks keep their own request
+        // until their ChunkLoadEvent. Loaded chunks drain through the same gate.
+        for (String key : new ArrayList<>(this.pendingChunks.keySet())) {
+            schedulePendingChunk(key);
         }
     }
 
