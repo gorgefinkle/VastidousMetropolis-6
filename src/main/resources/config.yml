@@ -32,7 +32,7 @@ generator:
     enabled: true                         # Two-sided street-name blades at road junctions and right-side STOP signs at highway approaches
     font: "minecraft:default"             # resource-pack font identifier used by both faces of every plate
     textColor: "#FFFFFF"                  # hexadecimal lettering color
-    textScale: 0.86                       # fixed street-name lettering scale; long names are abbreviated to fit the 42-unit face
+    textScale: 1.75                      # near-full-height lettering for the 8.25-unit face; legacy values <= 0.90 migrate to this default
     minimumPlateLength: 3.0               # fixed board width (all signs use the same size)
     maximumPlateLength: 3.0               # fixed board width (all signs use the same size)
     plateHeight: 0.50                    # fixed board height
