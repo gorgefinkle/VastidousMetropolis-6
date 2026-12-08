@@ -27,6 +27,7 @@ import net.momirealms.craftengine.core.block.property.Property;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -857,9 +858,13 @@ public final class MunicipalSignPlacer implements Listener {
                 .decoration(TextDecoration.ITALIC, false));
         display.setAlignment(TextDisplay.TextAlignment.CENTER);
         display.setLineWidth(lineWidth);
+        // Never allow either vanilla's default panel or a fallback color panel
+        // to render behind the glyphs. Alpha zero is explicit rather than relying
+        // on the default-background flag alone.
         display.setDefaultBackground(false);
+        display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
         display.setTextOpacity((byte) 255);
-        display.setShadowed(true);
+        display.setShadowed(false);
         display.setSeeThrough(false);
         display.setBillboard(Display.Billboard.FIXED);
         display.setRotation(yaw, 0.0f);
