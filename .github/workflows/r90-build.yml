@@ -3,7 +3,7 @@ name: R90 intersection-time sign generation and lettering
 on:
   push:
     branches:
-      - feature/r90-vanilla-signpost-multiblock
+      - feature/r90-single-line-autosized-street-labels
   pull_request:
     branches:
       - feature/r88-forced-intersection-sign-placement
