@@ -219,10 +219,6 @@ public class MetropolisPlugin extends JavaPlugin {
             for (MetropolisGenerator generator : generators) {
                if (generator.getWorld() == event.getWorld()) generator.resumeDeferredQueue();
             }
-            // Existing chunks may predate listener registration. Re-evaluate the
-            // deterministic road/sign topology for loaded chunks without scanning blocks.
-            getServer().getScheduler().runTaskLater(MetropolisPlugin.this,
-                    () -> scheduleMunicipalSignBackfill(event.getWorld()), 1L);
          }
       }, this);
 
@@ -235,14 +231,6 @@ public class MetropolisPlugin extends JavaPlugin {
                PlacedParcels.of(generator).onChunkLoaded(x, z, generator);
                FarmPainter.reconnectFarmSeams(event.getChunk());
                schedulePendingGrowth(generator, event.getWorld(), x, z);
-               if (municipalSignPlacer != null) {
-                  World loadedWorld = event.getWorld();
-                  MetropolisPlugin.this.getServer().getScheduler().runTaskLater(MetropolisPlugin.this, () -> {
-                     if (MetropolisPlugin.this.isEnabled() && loadedWorld.isChunkLoaded(x, z)) {
-                        municipalSignPlacer.populateLoadedChunk(loadedWorld.getChunkAt(x, z));
-                     }
-                  }, 1L);
-               }
                break;
             }
          }
@@ -255,10 +243,6 @@ public class MetropolisPlugin extends JavaPlugin {
          }
       }, this);
       this.registerCommands();
-      // ChunkLoadEvent cannot retroactively cover chunks that were already loaded
-      // before onEnable registered its listener. Backfill those loaded chunks now.
-      this.getServer().getScheduler().runTaskLater(this,
-              this::scheduleMunicipalSignBackfillForLoadedWorlds, 1L);
       ChunkyMemoryValve.startFromPluginEnable();
       for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
 
@@ -269,26 +253,6 @@ public class MetropolisPlugin extends JavaPlugin {
          ChunkyMemoryValve.startFromPluginEnable();
          for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
       }, 20L, 20L);
-   }
-
-   private void scheduleMunicipalSignBackfillForLoadedWorlds() {
-      for (MetropolisGenerator generator : this.generators) {
-         World world = generator.getWorld();
-         if (world != null) scheduleMunicipalSignBackfill(world);
-      }
-   }
-
-   private void scheduleMunicipalSignBackfill(World world) {
-      if (!this.isEnabled() || this.municipalSignPlacer == null || world == null
-              || world.getEnvironment() != World.Environment.NORMAL) return;
-      for (Chunk chunk : world.getLoadedChunks()) {
-         int x = chunk.getX(), z = chunk.getZ();
-         this.getServer().getScheduler().runTaskLater(this, () -> {
-            if (this.isEnabled() && this.municipalSignPlacer != null && world.isChunkLoaded(x, z)) {
-               this.municipalSignPlacer.populateLoadedChunk(world.getChunkAt(x, z));
-            }
-         }, 1L);
-      }
    }
 
    private void schedulePendingGrowth(MetropolisGenerator generator, World world, int x, int z) {
