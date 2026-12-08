@@ -57,7 +57,8 @@ import org.joml.Vector3f;
  *
  * Sign positions are calculated from the road topology and fixed intersection
  * anchors. No road-block, pillar, vanilla-sign, or chunk-load discovery pass is
- * used. Every automatic sign is a generated post with one or more CraftEngine
+ * used. Street-name posts are physical vanilla multiblocks (smooth-stone double
+ * slab + harvestable iron bars) carrying individually breakable CraftEngine
  * directional sign boards.
  */
 public final class MunicipalSignPlacer implements Listener {
