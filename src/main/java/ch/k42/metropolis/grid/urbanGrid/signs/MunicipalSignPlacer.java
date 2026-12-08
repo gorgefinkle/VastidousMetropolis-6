@@ -860,8 +860,8 @@ public final class MunicipalSignPlacer implements Listener {
      * physical line. Font scale, not abbreviation or wrapping, handles long names.
      */
     private String streetBoardText(String value) {
-        String safe = value == null ? "" : value.replace('\\r', ' ')
-                .replace('\\n', ' ').replaceAll("\\s+", " ").trim();
+        String safe = value == null ? "" : value.replace('\r', ' ')
+                .replace('\n', ' ').replaceAll("\\s+", " ").trim();
         if (safe.isBlank()) safe = "ROAD";
         return safe.length() > 96 ? safe.substring(0, 96) : safe;
     }
