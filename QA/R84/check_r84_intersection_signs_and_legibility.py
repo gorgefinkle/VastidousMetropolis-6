@@ -85,22 +85,25 @@ require("generator.streetSigns.textScale" in placer
         and "DEFAULT_STREET_TEXT_SCALE = 1.75f" in placer
         and "STREET_FACE_WIDTH_MODEL_UNITS = 42.0d" in placer
         and "STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d" in placer
-        and "FONT_PIXELS_PER_BLOCK = 32.0d" in placer
+        and "FONT_PIXELS_PER_BLOCK = 40.0d" in placer
         and "STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)" in placer
         and "configured <= 0.90d" in placer
         and "streetTextLineWidth()" in placer,
         "street lettering must use configured near-full-height scale and the exact face width")
 require("streetBoardText(routeText)" in placer and "Blvd" in placer and "Ave" in placer,
         "long route names must abbreviate to fit rather than shrink the lettering")
-require("STOP_TEXT_SCALE = 0.40f" in placer and "STOP_TEXT_LINE_WIDTH = 27" in placer,
+require("STOP_TEXT_SCALE = 0.90f" in placer and "STOP_TEXT_LINE_WIDTH = 27" in placer,
         "STOP letters must be separately sized to the smaller single-face panel")
 require("LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d" in placer,
         "street lettering must be offset beyond, not embedded in, both geometric face planes")
+require("DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) scale / (2.0d * FONT_PIXELS_PER_BLOCK)" in placer
+        and "TextDisplay's transform pivot is the bottom-centre" in placer,
+        "text origin must be lowered by half its rendered height to centre glyphs on the face")
 
 # Natural signs are part of the RoadParcel intersection placement itself. The
 # exact resolved road piece and selected intersection schematic are the source
 # of truth; no generator-wide or chunk-load cleanup pass may create them.
-road_paste = road_parcel.indexOf("this.road.paste(generator")
+road_paste = road_parcel.find("this.road.paste(generator")
 sign_call = road_parcel.indexOf("signs.populateIntersection(chunk, this.grid.roadShapes(), type)")
 mark_call = road_parcel.indexOf("this.markPopulated()")
 require(road_paste >= 0 and road_paste < sign_call < mark_call,
