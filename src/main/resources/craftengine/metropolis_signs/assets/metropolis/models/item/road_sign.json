@@ -1,49 +1,187 @@
 {
-  "credit": "R82 updated Blockbench street sign geometry supplied by user; centred iron-bar saddle and paired opposing face planes. R93 remaps the metal frame to the client's minecraft:block/iron_bars texture with one model unit per texture pixel.",
+  "credit": "Exact 25-element geometry from the user's model (1).bbmodel. All authored face UVs and face rotations are retained. Street-name text remains the existing two-sided MunicipalSignPlacer TextDisplay overlay.",
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
   "gui_light": "front",
   "textures": {
-    "face": "minecraft:block/green_concrete",
+    "face": "minecraft:block/green_concrete_powder",
     "frame": "minecraft:block/iron_bars",
-    "particle": "minecraft:block/green_concrete"
+    "particle": "minecraft:block/green_concrete_powder"
   },
   "elements": [
     {
-      "name": "x+",
+      "name": "cube",
       "from": [
-        8.5,
+        7.5,
         4,
-        -13
+        28
       ],
       "to": [
         8.5,
-        12.25,
+        12.3,
         29
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
-            0,
-            1,
-            16
+            1.125,
+            4.075,
+            2.125,
+            15.875
           ],
           "texture": "#face"
         },
         "east": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            12.05,
+            3.75,
+            12.65,
+            8.0875
           ],
           "texture": "#face"
         },
         "south": {
           "uv": [
-            1,
             0,
+            4.2,
+            1,
+            16
+          ],
+          "texture": "#face"
+        },
+        "west": {
+          "uv": [
+            7.875,
+            6.75,
+            7.475,
+            11.05
+          ],
+          "texture": "#face"
+        },
+        "up": {
+          "uv": [
+            0,
+            12,
+            1,
+            13.6
+          ],
+          "texture": "#face"
+        },
+        "down": {
+          "uv": [
+            0,
+            0.9,
+            1,
+            2.5
+          ],
+          "texture": "#face"
+        }
+      }
+    },
+    {
+      "name": "cube",
+      "from": [
+        7.5,
+        5,
+        29
+      ],
+      "to": [
+        8.5,
+        11.3,
+        30
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.125,
+            4.075,
+            2.125,
+            15.875
+          ],
+          "texture": "#face"
+        },
+        "east": {
+          "uv": [
+            15.05,
+            9.6625,
+            15.525,
+            12.5
+          ],
+          "texture": "#face"
+        },
+        "south": {
+          "uv": [
+            0,
+            4.2,
+            1,
+            16
+          ],
+          "texture": "#face"
+        },
+        "west": {
+          "uv": [
+            4.5,
+            3,
+            4.975,
+            4.925
+          ],
+          "texture": "#face"
+        },
+        "up": {
+          "uv": [
+            0,
+            13.5,
+            1,
+            15.1
+          ],
+          "texture": "#face"
+        },
+        "down": {
+          "uv": [
+            0,
+            0.9,
+            1,
+            2.5
+          ],
+          "texture": "#face"
+        }
+      }
+    },
+    {
+      "name": "cube",
+      "from": [
+        7.5,
+        7,
+        30
+      ],
+      "to": [
+        8.5,
+        9.3,
+        31
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.125,
+            4.075,
+            2.125,
+            15.875
+          ],
+          "texture": "#face"
+        },
+        "east": {
+          "uv": [
+            6.3,
+            3.5375,
+            6.775,
+            5.375
+          ],
+          "texture": "#face"
+        },
+        "south": {
+          "uv": [
+            0,
+            4.2,
             1,
             16
           ],
@@ -53,66 +191,135 @@
           "uv": [
             0,
             0,
-            1,
-            1
+            0.6,
+            0.8
           ],
           "texture": "#face"
         },
         "up": {
           "uv": [
-            1,
             0,
+            13.5,
             1,
-            16
+            15.1
           ],
           "texture": "#face"
         },
         "down": {
           "uv": [
-            1,
             0,
+            0.9,
             1,
-            16
+            2.5
           ],
           "texture": "#face"
         }
       }
     },
     {
-      "name": "X-",
+      "name": "cube",
       "from": [
-        7.49,
+        7.5,
+        5,
+        -14
+      ],
+      "to": [
+        8.5,
+        11.3,
+        -13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.875,
+            2.2,
+            11.875,
+            11.875
+          ],
+          "texture": "#face"
+        },
+        "east": {
+          "uv": [
+            6.6125,
+            2.9125,
+            7.4625,
+            5.625
+          ],
+          "texture": "#face"
+        },
+        "south": {
+          "uv": [
+            5.03125,
+            3.45,
+            6.03125,
+            6.875
+          ],
+          "texture": "#face"
+        },
+        "west": {
+          "uv": [
+            4,
+            3.625,
+            4.6,
+            5.8
+          ],
+          "texture": "#face"
+        },
+        "up": {
+          "uv": [
+            0,
+            13.5,
+            1,
+            15.1
+          ],
+          "texture": "#face"
+        },
+        "down": {
+          "uv": [
+            0,
+            0.9,
+            1,
+            2.5
+          ],
+          "texture": "#face"
+        }
+      }
+    },
+    {
+      "name": "cube",
+      "from": [
+        7.5,
         4,
         -13
       ],
       "to": [
-        7.49,
-        12.25,
-        29
+        8.5,
+        12.3,
+        -12
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
-            0,
-            1,
-            16
+            1.125,
+            4.075,
+            2.125,
+            15.875
           ],
           "texture": "#face"
         },
         "east": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            2.39375,
+            3.56875,
+            2.86875,
+            6.40625
           ],
           "texture": "#face"
         },
         "south": {
           "uv": [
-            1,
             0,
+            4.2,
             1,
             16
           ],
@@ -122,584 +329,110 @@
           "uv": [
             0,
             0,
-            1,
-            1
+            0.475,
+            3.675
           ],
           "texture": "#face"
         },
         "up": {
           "uv": [
-            1,
             0,
+            13.5,
             1,
-            16
+            15.1
           ],
           "texture": "#face"
         },
         "down": {
           "uv": [
-            1,
             0,
+            0.9,
             1,
-            16
+            2.5
           ],
           "texture": "#face"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         7.5,
-        6.6,
-        -15.45
+        7,
+        -15
       ],
       "to": [
         8.5,
-        9.15,
-        -13.85
+        9.3,
+        -14
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
-            0,
-            1,
-            16
+            1.125,
+            13.575,
+            0.5,
+            15.875
           ],
           "texture": "#face"
         },
         "east": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            4.175,
+            3.9125,
+            4.9,
+            6
           ],
           "texture": "#face"
         },
         "south": {
           "uv": [
-            1,
-            0,
-            1,
-            16
+            5.125,
+            12.2,
+            6.375,
+            15.375
           ],
           "texture": "#face"
         },
         "west": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            4.375,
+            3.875,
+            4.975,
+            5.8
           ],
           "texture": "#face"
         },
         "up": {
           "uv": [
-            1,
             0,
+            13.5,
             1,
-            16
+            15.1
           ],
           "texture": "#face"
         },
         "down": {
           "uv": [
-            1,
             0,
+            0.9,
             1,
-            16
+            2.5
           ],
           "texture": "#face"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         7.5,
-        4.35,
-        -14.45
-      ],
-      "to": [
-        8.5,
-        11.65,
-        -13.85
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        4.1,
-        29.55
-      ],
-      "to": [
-        8.5,
-        11.9,
-        30.15
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        3.6,
-        -13.98
-      ],
-      "to": [
-        8.5,
-        12.65,
-        -11.5
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        3.1,
-        -12.98
-      ],
-      "to": [
-        8.5,
-        13.15,
-        -10.5
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        3.35,
-        27.65
-      ],
-      "to": [
-        8.5,
-        13.15,
-        29.9
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        6.1,
-        29.55
-      ],
-      "to": [
-        8.5,
-        9.9,
-        31.15
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        6.6,
-        28.8
-      ],
-      "to": [
-        8.5,
-        11.4,
-        30.4
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "south": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "texture": "#face"
-        },
-        "up": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        },
-        "down": {
-          "uv": [
-            1,
-            0,
-            1,
-            16
-          ],
-          "texture": "#face"
-        }
-      }
-    },
-    {
-      "from": [
-        7.5,
-        3,
+        4,
         -12
       ],
       "to": [
         8.5,
-        13.75,
+        12.25,
         28
       ],
       "faces": {
@@ -714,10 +447,10 @@
         },
         "east": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            1.125,
+            9.375,
+            14.875,
+            13.125
           ],
           "texture": "#face"
         },
@@ -732,10 +465,10 @@
         },
         "west": {
           "uv": [
-            0,
-            0,
-            1,
-            1
+            2.21875,
+            3.125,
+            15.875,
+            6.875
           ],
           "texture": "#face"
         },
@@ -760,6 +493,7 @@
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         3,
@@ -773,61 +507,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            2,
+            3,
+            5,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            6,
+            3,
+            9,
+            4
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            8,
+            3,
+            9
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            11.875,
+            7,
+            14,
+            9
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            2,
+            14,
+            4,
+            16
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         5,
@@ -841,61 +576,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
+            0,
             7,
-            9.5,
+            3,
             9
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            12,
+            12,
+            13,
+            14
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
+            4,
+            2,
             7,
-            9.5,
-            9
+            4
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            2,
+            9,
+            3,
+            11
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            9,
+            13,
+            12,
+            14
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            7,
+            11.875,
+            10,
+            12.875
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         4,
@@ -909,61 +645,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            2,
+            3.125,
+            5,
+            4.125
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            12,
+            12,
+            14,
+            13
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            0,
+            8,
+            2,
+            9
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            6,
+            2,
+            9,
+            4
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            2,
+            14,
+            4,
+            16
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         6,
@@ -977,61 +714,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            6,
-            9.5,
-            10
+            2,
+            2,
+            4,
+            5.75
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            6,
-            8.5,
-            10
+            12,
+            12,
+            13,
+            16
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            6,
-            9.5,
-            10
+            2,
+            5.75,
+            4,
+            9.625
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            6,
-            8.5,
-            10
+            2,
+            9.625,
+            3,
+            13.625
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            2,
+            0,
+            3.875,
+            1
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            7,
+            13,
+            10,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         11.25,
@@ -1045,61 +783,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            2,
+            2,
+            5,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            13,
+            11.125,
+            14,
+            13.125
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
+            0,
             7,
-            9.5,
+            3,
             9
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            2,
+            4.875,
+            3,
+            6.875
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            5.125,
+            2,
+            8.125,
+            3
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            8.125,
+            13,
+            11.125,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         9,
@@ -1113,61 +852,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            7,
+            11.875,
+            9,
+            14.125
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            6.5,
-            8.5,
-            9.5
+            13,
+            11.125,
+            14,
+            14.125
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            2,
+            7,
+            4,
+            9.125
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            6.5,
-            8.5,
-            9.5
+            2,
+            2,
+            3,
+            5
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            4.125,
+            3,
+            7.125,
+            4
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            9.125,
+            12,
+            12.125,
+            13
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         12.25,
@@ -1181,61 +921,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            2,
+            3,
+            5,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            10.375,
+            12,
+            12.375,
+            13
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            0,
+            8,
+            2,
+            9
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            6,
+            2,
+            9,
+            4
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            7.125,
+            12,
+            10.125,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         9,
@@ -1249,61 +990,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            7,
+            2,
+            9,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            6.5,
-            8.5,
-            9.5
+            12,
+            11,
+            13,
+            14
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            6.5,
-            9.5,
-            9.5
+            7,
+            11.875,
+            9,
+            14
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            6.5,
-            8.5,
-            9.5
+            2,
+            3,
+            3,
+            6
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            2,
+            2,
+            5,
+            3
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            9.125,
+            13,
+            12.125,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         11.25,
@@ -1317,61 +1059,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
             7,
-            9.5,
-            9
+            12,
+            10,
+            14
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            13,
+            11.125,
+            14,
+            13.125
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            2,
+            2,
+            5,
+            4
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            3,
+            5.625,
+            4,
+            7.625
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            5.125,
+            2,
+            8.125,
+            3
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            8,
+            3,
+            9
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         6,
@@ -1385,61 +1128,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            6,
-            9.5,
-            10
+            7,
+            5.125,
+            9,
+            8.375
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            6,
-            8.5,
-            10
+            13,
+            12,
+            14,
+            16
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            6,
-            9.5,
-            10
+            7,
+            2,
+            9,
+            5
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            6,
-            8.5,
-            10
+            3,
+            2,
+            4,
+            6
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            13,
+            8.125,
+            16,
+            9.125
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            7,
+            11.875,
+            10,
+            12.875
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         4,
@@ -1453,61 +1197,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            8,
+            3,
+            9
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            12,
+            12,
+            14,
+            13
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            2,
+            3,
+            4,
+            4
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
+            4.625,
+            2,
             6.5,
-            7,
-            9.5,
-            9
+            4
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
             7,
-            9.5,
-            9
+            11.875,
+            10,
+            13.875
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         5,
@@ -1521,61 +1266,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
+            4,
+            2,
             7,
-            9.5,
-            9
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            13,
+            10.25,
+            14,
+            12.25
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7,
-            9.5,
-            9
+            8,
+            12,
+            11,
+            14
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            7.5,
-            7,
-            8.5,
-            9
+            2,
+            12,
+            3,
+            14
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            11,
+            13,
+            14,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         3,
@@ -1589,61 +1335,62 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            6.125,
+            3,
+            8,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            6.45,
-            7.5,
-            9.55,
-            8.5
+            9.025,
+            11.875,
+            12.125,
+            12.875
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            6.45,
-            7.5,
-            9.55,
-            8.5
+            0,
+            8,
+            3.1,
+            9
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            6.5,
-            6.45,
-            9.5,
-            9.55
+            2,
+            1.875,
+            4,
+            4.1
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            6.45,
-            9.5,
-            9.55
+            7,
+            11.775,
+            9,
+            14
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
         12.25,
@@ -1657,397 +1404,204 @@
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            6,
+            3,
+            9,
+            4
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7.5,
-            9,
-            8.5
+            10.25,
+            11.875,
+            12.25,
+            12.875
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "west": {
-          "uv": [
-            7,
-            7.5,
-            9,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "up": {
-          "uv": [
-            6.5,
-            7,
-            9.5,
+            0,
+            8,
+            3,
             9
           ],
           "texture": "#frame"
         },
-        "down": {
+        "west": {
           "uv": [
-            6.5,
+            0,
             7,
-            9.5,
-            9
+            2,
+            8
+          ],
+          "texture": "#frame"
+        },
+        "up": {
+          "uv": [
+            2,
+            2,
+            5,
+            4
+          ],
+          "texture": "#frame"
+        },
+        "down": {
+          "uv": [
+            7.125,
+            11.875,
+            10.125,
+            13.875
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
-        2,
-        -12
+        3,
+        -11
       ],
       "to": [
         9.5,
-        3,
-        4
+        4,
+        27
       ],
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "east": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "west": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "up": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        },
-        "down": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        }
-      }
-    },
-    {
-      "from": [
-        6.5,
-        2,
-        4
-      ],
-      "to": [
-        9.5,
-        3,
-        20
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "west": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "up": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        },
-        "down": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        }
-      }
-    },
-    {
-      "from": [
-        6.5,
-        2,
-        20
-      ],
-      "to": [
-        9.5,
-        3,
-        28
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            4,
-            7.5,
+            9.125,
             12,
-            8.5
+            12.125,
+            13
           ],
           "texture": "#frame"
+        },
+        "east": {
+          "uv": [
+            13.25,
+            0,
+            13.875,
+            16
+          ],
+          "texture": "#frame",
+          "rotation": 90
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            8.125,
+            13,
+            11.125,
+            14
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            4,
-            7.5,
-            12,
-            8.5
+            12.125,
+            0,
+            13,
+            16
           ],
-          "texture": "#frame"
+          "texture": "#frame",
+          "rotation": 90
         },
         "up": {
           "uv": [
-            6.5,
-            4,
-            9.5,
-            12
+            7,
+            0,
+            9,
+            16
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            4,
-            9.5,
-            12
+            2,
+            0,
+            3.875,
+            16
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         6.5,
-        13.25,
-        -12.25
+        12.25,
+        -11
       ],
       "to": [
         9.5,
-        14.25,
-        3.75
+        13.25,
+        27
       ],
       "faces": {
         "north": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            0,
+            7,
+            3,
+            8
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
+            2,
             0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "west": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "up": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
+            3,
             16
           ],
-          "texture": "#frame"
-        },
-        "down": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        }
-      }
-    },
-    {
-      "from": [
-        6.5,
-        13.25,
-        3.75
-      ],
-      "to": [
-        9.5,
-        14.25,
-        19.75
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "west": {
-          "uv": [
-            0,
-            7.5,
-            16,
-            8.5
-          ],
-          "texture": "#frame"
-        },
-        "up": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        },
-        "down": {
-          "uv": [
-            6.5,
-            0,
-            9.5,
-            16
-          ],
-          "texture": "#frame"
-        }
-      }
-    },
-    {
-      "from": [
-        6.5,
-        13.25,
-        19.75
-      ],
-      "to": [
-        9.5,
-        14.25,
-        28.25
-      ],
-      "faces": {
-        "east": {
-          "uv": [
-            3.75,
-            7.5,
-            12.25,
-            8.5
-          ],
-          "texture": "#frame"
+          "texture": "#frame",
+          "rotation": 90
         },
         "south": {
           "uv": [
-            6.5,
-            7.5,
-            9.5,
-            8.5
+            8.875,
+            11.875,
+            11.875,
+            12.875
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
-            3.75,
-            7.5,
-            12.25,
-            8.5
+            3.125,
+            0,
+            3.875,
+            16
           ],
-          "texture": "#frame"
+          "texture": "#frame",
+          "rotation": 90
         },
         "up": {
           "uv": [
-            6.5,
-            3.75,
-            9.5,
-            12.25
+            7,
+            0,
+            9,
+            16
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            6.5,
-            3.75,
-            9.5,
-            12.25
+            11.875,
+            0,
+            14,
+            16
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         7,
         0,
@@ -2055,70 +1609,71 @@
       ],
       "to": [
         9,
-        2,
+        3,
         9
       ],
       "faces": {
         "north": {
           "uv": [
             7,
-            7,
+            8.375,
             9,
-            9
+            10.375
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            9.34375,
+            11.875,
+            11.34375,
+            13.875
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
+            5,
+            2,
             7,
-            7,
-            9,
-            9
+            4
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
             7,
-            7,
+            10.375,
             9,
-            9
+            12.375
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
             7,
-            7,
+            4.125,
             9,
-            9
+            6.125
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
             7,
-            7,
+            6.25,
             9,
-            9
+            8.25
           ],
           "texture": "#frame"
         }
       }
     },
     {
+      "name": "cube",
       "from": [
         7,
-        14,
+        13,
         7
       ],
       "to": [
@@ -2129,55 +1684,55 @@
       "faces": {
         "north": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            2,
+            14,
+            4,
+            16
           ],
           "texture": "#frame"
         },
         "east": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            7.09375,
+            2.125,
+            9.09375,
+            4.125
           ],
           "texture": "#frame"
         },
         "south": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            2,
+            11.875,
+            4,
+            13.875
           ],
           "texture": "#frame"
         },
         "west": {
           "uv": [
             7,
-            7,
+            12.125,
             9,
-            9
+            14.125
           ],
           "texture": "#frame"
         },
         "up": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            2,
+            7.5,
+            4,
+            9.5
           ],
           "texture": "#frame"
         },
         "down": {
           "uv": [
-            7,
-            7,
-            9,
-            9
+            2,
+            9.75,
+            4,
+            11.75
           ],
           "texture": "#frame"
         }
