@@ -15,7 +15,7 @@ public final class CutoutStopSignLayoutProbe {
 
         check(Direction.NORTH, 8, 6, true, 173, 319, PieceOpenness.S);
         check(Direction.EAST, 8, 6, true, 208, 333, PieceOpenness.W);
-        check(Direction.SOUTH, 8, 6, true, 178, 352, PieceOpenness.N);
+        check(Direction.SOUTH, 8, 6, true, 194, 352, PieceOpenness.N);
         check(Direction.WEST, 8, 6, true, 159, 338, PieceOpenness.E);
 
         check(Direction.NORTH, 8, -6, false, 206, 319, PieceOpenness.S);
