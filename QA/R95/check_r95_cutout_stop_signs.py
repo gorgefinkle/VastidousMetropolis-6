@@ -565,18 +565,31 @@ require("cutoutSpanTouchesRoad(side" in clipboard
         "only cutouts touching the completed road chunk may enqueue a deduplicated exact anchor")
 require("signs.populateCutoutStopSign(generator.getWorld()" in clipboard,
         "the cutout lifecycle must hand each exact geometry anchor to MunicipalSignPlacer")
-require("finishedRoadChunks = ConcurrentHashMap.newKeySet()" in placer
-        and "isRoadChunkFinished(World world, int chunkX, int chunkZ)" in placer
-        and "finishedRoadChunks.add(pendingChunkKey(" in placer,
-        "road completion must use a distinct explicit marker recorded only after RoadParcel finishes")
+street_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/StreetParcel.java")
+placed_registry = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
+highway_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
+bridge_parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/BridgeParcel.java")
+require("private volatile boolean postPopulationFinished" in street_parcel
+        and "public final boolean isPostPopulationFinished()" in street_parcel
+        and "protected final void markPostPopulationFinished()" in street_parcel,
+        "all road subclasses must publish a thread-visible final post-population completion flag")
+require("instanceof StreetParcel road && road.isPostPopulationFinished()" in placed_registry,
+        "the existing per-world completed-parcel registry must expose only truly finished road chunks")
+for road_source, label in ((road_parcels, "city street"), (highway_parcels, "highway"),
+                           (bridge_parcels, "bridge")):
+    mark = road_source.find("this.markPostPopulationFinished()")
+    notify = road_source.find("this.notifyNeighboursToRecut(generator)")
+    require(mark >= 0 and notify >= 0 and mark > notify,
+            label + " road chunks must become complete only after their neighbour recuts finish")
 require("pendingCutoutStopSigns = new ConcurrentHashMap<>()" in placer
         and "pendingCutoutStopKey(World world, int worldX, int worldZ)" in placer
         and "schedulePendingCutoutStopSigns" in placer,
         "cutout STOP requests must be retained and deduplicated until their anchor road is complete")
 require("if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled()) return 0;" in placer
-        and "world.isChunkLoaded(chunkX, chunkZ)" in placer
+        and "if (!this.ready || !request.roadChunkFinished()" in placer
+        and "request.world().isChunkLoaded(chunkX, chunkZ)" in placer
         and "Bukkit.getScheduler().runTask(this.plugin" in placer,
-        "CraftEngine block writes and chunk-loaded checks must occur on the server thread after readiness")
+        "cutout STOP block writes must run on the server thread only after road completion, registry readiness and chunk loading")
 require("signs.roadChunkFinished(chunk);" in road_parcels
         and road_parcels.find("this.notifyNeighboursToRecut(generator)")
             < road_parcels.find("signs.populateIntersection")
