@@ -167,6 +167,26 @@ public final class CityStreetRouteIndex {
     }
 
 
+    /**
+     * Deterministic fallback for accepted road extensions that are not part of
+     * the immutable city route graph. East/west roads share a name by chunk Z;
+     * north/south roads share a name by chunk X. Thus every segment on the
+     * same local line receives the same name, regardless of generation order.
+     */
+    public static Route fallbackRouteAt(World world, int chunkX, int chunkZ, int direction) {
+        if (world == null || direction < NORTH || direction > WEST) return null;
+        boolean axisX = direction == EAST || direction == WEST;
+        int line = axisX ? chunkZ : chunkX;
+        long axisSalt = axisX ? 0x58A7D1E4C39B2F61L : 0x2D6F8A91B4C357E9L;
+        long hash = mix(world.getSeed() ^ axisSalt ^ ((long) line * 0x9E3779B97F4A7C15L));
+        String[] roots = configuredNames("namedStreetRoots", STREET_ROOTS);
+        String[] suffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
+        String name = roots[Math.floorMod(hash, roots.length)] + " "
+                + suffixes[Math.floorMod(hash >>> 17, suffixes.length)];
+        String id = "fallback:" + (axisX ? "X:" : "Z:") + line;
+        return new Route(id, name, axisX ? Axis.X : Axis.Z);
+    }
+
     private static String[] configuredNames(String key, String[] fallback) {
         Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
         if (plugin == null) return fallback;
