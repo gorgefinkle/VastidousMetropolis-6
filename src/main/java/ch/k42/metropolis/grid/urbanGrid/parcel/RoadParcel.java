@@ -27,16 +27,10 @@ public class RoadParcel extends StreetParcel {
    private Clipboard road;
    // Exact piece whose schematic was actually pasted; signage consumes it at the safe tail of this parcel lifecycle.
    private RoadType populatedRoadTypeForSigns;
-   private volatile boolean signPostPopulationFinished;
 
    public RoadParcel(UrbanGrid grid, Cartesian2D base) {
       super(base, size, ContextType.STREET, SchematicType.ROAD, grid);
       grid.fillParcels(this.chunkX, this.chunkZ, this);
-   }
-
-   /** True only after this road chunk's complete post-population lifecycle has returned. */
-   public boolean isSignPostPopulationFinished() {
-      return this.signPostPopulationFinished;
    }
 
    @Override
@@ -70,18 +64,16 @@ public class RoadParcel extends StreetParcel {
       // Place this intersection's signs as the final step of its own parcel lifecycle.
       // All road paste/decay/sidewalk writes and neighbour recuts are complete, so
       // the generated boards cannot be erased by this RoadParcel's post-population work.
-      if (this.road != null) {
-         ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
-                 generator.getPlugin().getMunicipalSignPlacer();
-         if (signs != null && this.populatedRoadTypeForSigns != null) {
-            signs.populateIntersection(chunk, this.grid.roadShapes(),
-                    this.populatedRoadTypeForSigns);
-         }
-         // PlacedParcels already retains this RoadParcel by chunk; publish its
-         // completion only after all block writes and sign requests are done.
-         this.signPostPopulationFinished = true;
-         if (signs != null) signs.roadChunkFinished(chunk);
+      ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
+              generator.getPlugin().getMunicipalSignPlacer();
+      if (this.road != null && signs != null && this.populatedRoadTypeForSigns != null) {
+         signs.populateIntersection(chunk, this.grid.roadShapes(),
+                 this.populatedRoadTypeForSigns);
       }
+      // The RoadParcel instance is already retained by PlacedParcels. Mark it
+      // complete only after the road schematic, recut and intersection signs.
+      this.markPostPopulationFinished();
+      if (signs != null) signs.roadChunkFinished(chunk);
    }
 
    /**
