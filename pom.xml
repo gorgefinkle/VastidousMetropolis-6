@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R87</version>
+    <version>R88</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R87 transparent shadowless sign text)</name>
-    <description>R83 repairs rootless dissolved creek-edge streets, restores both street-name sign faces on existing chunks, and places right-side STOP signs at city-street highway approaches.</description>
+    <name>Metropolis for Paper 26.2 (R88 forced intersection sign placement)</name>
+    <description>R88 overwrites reserved intersection sign anchors and guarantees deterministic fallback route names for accepted road extensions.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R87_DEV</finalName>
+        <finalName>Metropolis_R88_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
