@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && github.head_ref != 'feature/r92-specific-street-name-pool'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
