@@ -43,6 +43,12 @@ public final class PlacedParcels {
         return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
+    /** True only after a retained RoadParcel completed its full post-population lifecycle. */
+    public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
+        Parcel parcel = this.finished.get(key(chunkX, chunkZ));
+        return parcel instanceof RoadParcel road && road.isSignPostPopulationFinished();
+    }
+
     /** True only after a StreetParcel's full post-population lifecycle has finished. */
     public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
         return this.finished.get(key(chunkX, chunkZ)) instanceof StreetParcel;
