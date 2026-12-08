@@ -94,7 +94,9 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
     private static final int STREET_TEXT_MAX_LINES = 1;
-    private static final double STREET_TEXT_WIDTH_UTILIZATION = 0.90d;
+    private static final double STREET_TEXT_WIDTH_UTILIZATION = 0.85d;
+    // Keep wrapping far beyond the maximum supported 96-character route label.
+    private static final int STREET_TEXT_NO_WRAP_LINE_WIDTH = 4096;
     // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
     private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
     private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
@@ -698,7 +700,7 @@ public final class MunicipalSignPlacer implements Listener {
         List<TextDisplay> labels = ownedLabels(block.getChunk(), assembly);
         String expectedText = streetBoardText(routeText);
         float expectedScale = streetTextScale(expectedText);
-        int expectedLineWidth = streetTextLineWidth(expectedScale);
+        int expectedLineWidth = streetTextLineWidth();
         if (labels.size() == 2) {
             float yawDelta = Math.abs(wrapDegrees(labels.get(0).getLocation().getYaw()
                     - labels.get(1).getLocation().getYaw()));
@@ -798,7 +800,7 @@ public final class MunicipalSignPlacer implements Listener {
                 8.125d / MODEL_UNITS_PER_BLOCK, 0.5d);
         String boardText = streetBoardText(routeText);
         float textScale = streetTextScale(boardText);
-        int lineWidth = streetTextLineWidth(textScale);
+        int lineWidth = streetTextLineWidth();
 
         // axis X is the X-long blade: it faces north/south. axis Z faces east/west.
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
@@ -849,10 +851,11 @@ public final class MunicipalSignPlacer implements Listener {
         return (float) Math.min(configuredStreetTextScale(), scaleToFit);
     }
 
-    private int streetTextLineWidth(float scale) {
-        double faceWidthPixels = STREET_FACE_WIDTH_MODEL_UNITS
-                * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK);
-        return Math.max(1, (int) Math.ceil(faceWidthPixels / Math.max(0.01d, (double) scale)));
+    private int streetTextLineWidth() {
+        // TextDisplay wraps before the display transform is applied. Give it a
+        // hard single-line width; the scale calculation below fits that line
+        // to the physical blade face. 4096px is well beyond 96 bold glyphs.
+        return STREET_TEXT_NO_WRAP_LINE_WIDTH;
     }
 
     /**
@@ -870,11 +873,13 @@ public final class MunicipalSignPlacer implements Listener {
         int width = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
+            // The label component is explicitly BOLD. Include the additional
+            // one-pixel bold advance rather than measuring the regular glyph.
             if (c == ' ') width += 4;
-            else if ("il.,'!:;|".indexOf(c) >= 0) width += 3;
-            else if ("MW@%".indexOf(c) >= 0) width += 8;
-            else if (Character.isUpperCase(c) || Character.isDigit(c)) width += 7;
-            else width += 6;
+            else if ("il.,'!:;|".indexOf(c) >= 0) width += 4;
+            else if ("MW@%".indexOf(c) >= 0) width += 9;
+            else if (Character.isUpperCase(c) || Character.isDigit(c)) width += 8;
+            else width += 7;
         }
         return width;
     }
