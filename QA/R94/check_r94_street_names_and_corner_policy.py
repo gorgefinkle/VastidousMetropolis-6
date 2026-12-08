@@ -45,7 +45,7 @@ require("version: R94" in plugin and "usage: /metrosign [road|stop] [player]" in
 source_model_path = ROOT / "model (1).bbmodel"
 source_model_bytes = source_model_path.read_bytes()
 source_blob_sha = hashlib.sha1(
-    b"blob " + str(len(source_model_bytes)).encode("ascii") + b"\\0" + source_model_bytes
+    b"blob " + str(len(source_model_bytes)).encode("ascii") + b"\0" + source_model_bytes
 ).hexdigest()
 require(source_blob_sha == "dc7d66291046ec9ad55dcb810eff65edae78671f",
         "the checked-in Blockbench source must remain byte-for-byte identical to the supplied main-branch file")
