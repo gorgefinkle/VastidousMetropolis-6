@@ -40,7 +40,7 @@ require("version: R93" in plugin and "usage: /metrosign [road|stop] [player]" in
         "plugin metadata and /metrosign usage must identify the two supported signs")
 
 # The only street-name/road-name model is the user's revised two-faced model.
-require(len(road["elements"]) == 29, "the user's street-name model must retain all 29 cuboids")
+require(len(road["elements"]) == 33, "the original 29 street-sign cuboids must remain geometrically intact while long frame rails are split into UV-safe pieces")
 mins = [min(e["from"][i] for e in road["elements"]) for i in range(3)]
 maxs = [max(e["to"][i] for e in road["elements"]) for i in range(3)]
 require(mins == [6.5, 0, -16] and maxs == [9.5, 16, 32],
@@ -51,8 +51,8 @@ require(road["elements"][0]["from"] == [8.5, 4, -13]
         and road["elements"][1]["to"] == [7.49, 12.25, 29],
         "both opposing face planes must be preserved at the user's exact coordinates")
 require(road["textures"]["face"] == "minecraft:block/green_concrete"
-        and road["textures"]["frame"] == "minecraft:block/iron_block",
-        "street-name face/frame textures must retain green concrete and iron")
+        and road["textures"]["frame"] == "minecraft:block/iron_bars",
+        "street-name face must retain green concrete and frame must use the client iron-bars texture")
 
 # Separate STOP model: this is the newer 39-cuboid Blockbench export.
 require(len(stop["elements"]) == 39, "the replacement STOP model must retain all 39 cuboids")
@@ -63,14 +63,14 @@ require(stop["elements"][-1]["from"] == [7, 0, 7]
         and stop["elements"][-1]["to"] == [9, 16, 9],
         "STOP support post must preserve the replacement model coordinates")
 require(stop["textures"]["face"] == "minecraft:block/red_concrete"
-        and stop["textures"]["frame"] == "minecraft:block/iron_block"
+        and stop["textures"]["frame"] == "minecraft:block/iron_bars"
         and all(e["faces"]["north"]["texture"] == ("#face" if i < 10 else "#frame")
                 for i, e in enumerate(stop["elements"])),
         "STOP model must map the sign body to red concrete and frame/post to iron")
 require(all("uv" in face for element in stop["elements"] for face in element["faces"].values())
         and stop["elements"][0]["faces"]["east"]["uv"] == [5, 4, 9, 12.3]
-        and stop["elements"][-1]["faces"]["up"]["uv"] == [10, 9, 12, 11],
-        "replacement STOP model must retain its supplied per-face Blockbench UV mapping")
+        and stop["elements"][-1]["faces"]["up"]["uv"] == [7, 7, 9, 9],
+        "replacement STOP model must retain its non-frame Blockbench UVs and use 1:1 iron-bars UV mapping")
 require("metropolis:stop_sign_block" in sign_config and "metropolis:stop_sign" in sign_config
         and "metropolis:road_sign_block" in sign_config and "metropolis:road_sign" in sign_config,
         "CraftEngine must register exactly the street-name and STOP sign block/items")
