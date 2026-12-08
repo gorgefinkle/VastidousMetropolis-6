@@ -79,7 +79,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final String ROAD_ITEM_ID = "metropolis:road_sign";
     private static final String STOP_ITEM_ID = "metropolis:stop_sign";
 
-    private static final float DEFAULT_STREET_TEXT_SCALE = 0.86f;
+    private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
     private static final float STOP_TEXT_SCALE = 0.40f;
     private static final int STOP_TEXT_LINE_WIDTH = 27;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.125d;
@@ -87,6 +87,8 @@ public final class MunicipalSignPlacer implements Listener {
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
+    // TextDisplay's default font uses 32 pixels per block; the model uses 16 units per block.
+    private static final double FONT_PIXELS_PER_BLOCK = 32.0d;
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
     private static final int STREET_TEXT_MAX_LINES = 1;
@@ -183,34 +185,27 @@ public final class MunicipalSignPlacer implements Listener {
         refreshCraftEngineDefinitions(true);
     }
 
-    /** Called after road schematic placement and post-population for a new chunk. */
-    public int populate(Chunk chunk, UrbanGrid grid) {
-        if (chunk == null || grid == null || !this.plugin.isEnabled()
-                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) return 0;
-        return populatePlannedChunk(chunk, grid.roadShapes());
-    }
-
-    /** Topology-only catch-up for previously generated chunks when they load. */
-    public int populateLoadedChunk(Chunk chunk) {
-        if (chunk == null || !this.plugin.isEnabled()
+    /**
+     * Called by RoadParcel while the intersection schematic is being placed,
+     * after its pavement exists and before the parcel marks population complete.
+     * The resolved piece is passed from the same RoadParcel that selected and
+     * pasted it; sign placement is not a later chunk-cleanup/populator pass.
+     */
+    public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
+        if (chunk == null || shapes == null || resolvedPiece == null || !this.plugin.isEnabled()
                 || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
-        return populatePlannedChunk(chunk, WorldLayouts.roadShapesFor(chunk.getWorld().getSeed()));
-    }
-
-    private int populatePlannedChunk(Chunk chunk, RoadShapes shapes) {
-        if (chunk == null || shapes == null || !this.plugin.isEnabled()
-                || !this.plugin.getConfig().getBoolean("generator.streetSigns.enabled", true)) return 0;
         if (!this.ready) {
-            queueChunk(chunk, shapes);
+            queueChunk(chunk, shapes, resolvedPiece);
             return 0;
         }
-        return placePlannedIntersectionSignPosts(chunk, shapes);
+        return placePlannedIntersectionSignPosts(chunk, shapes, resolvedPiece);
     }
 
-    private void queueChunk(Chunk chunk, RoadShapes shapes) {
+    private void queueChunk(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
         String key = chunk.getWorld().getUID() + ":" + chunk.getX() + ":" + chunk.getZ();
-        this.pendingChunks.put(key, new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ(), shapes));
+        this.pendingChunks.put(key, new PendingChunk(
+                chunk.getWorld(), chunk.getX(), chunk.getZ(), shapes, resolvedPiece));
     }
 
     private void processPendingChunks() {
@@ -223,7 +218,8 @@ public final class MunicipalSignPlacer implements Listener {
                 if (!this.plugin.isEnabled() || !this.ready
                         || !request.world().isChunkLoaded(request.chunkX(), request.chunkZ())) return;
                 placePlannedIntersectionSignPosts(
-                        request.world().getChunkAt(request.chunkX(), request.chunkZ()), request.shapes());
+                        request.world().getChunkAt(request.chunkX(), request.chunkZ()),
+                        request.shapes(), request.resolvedPiece());
             }, 1L);
         }
     }
@@ -239,12 +235,11 @@ public final class MunicipalSignPlacer implements Listener {
      * a city street that directly joins a highway gets one STOP model on the
      * right-hand verge when facing the highway.
      */
-    private int placePlannedIntersectionSignPosts(Chunk chunk, RoadShapes shapes) {
-        if (chunk == null || shapes == null || !this.ready
+    private int placePlannedIntersectionSignPosts(Chunk chunk, RoadShapes shapes, RoadType piece) {
+        if (chunk == null || shapes == null || piece == null || !this.ready
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
-        RoadType piece = shapes.roadTypeAt(chunkX, chunkZ);
         if (piece == null || !piece.name().startsWith("STREET_")) return 0;
 
         int placed = 0;
@@ -734,11 +729,12 @@ public final class MunicipalSignPlacer implements Listener {
     private float streetTextScale() {
         double configured = this.plugin.getConfig().getDouble(
                 "generator.streetSigns.textScale", DEFAULT_STREET_TEXT_SCALE);
-        return (float) Math.max(0.30d, Math.min(0.90d, configured));
+        return (float) Math.max(0.75d, Math.min(2.00d, configured));
     }
 
     private int streetTextLineWidth() {
-        return (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS / streetTextScale());
+        return (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)
+                / streetTextScale());
     }
 
     /**
@@ -1038,7 +1034,7 @@ public final class MunicipalSignPlacer implements Listener {
     private record RouteLabel(String id, String name, boolean axisX, int direction) { }
     private record SignPlan(int corner, List<RouteLabel> labels) { }
 
-    private record PendingChunk(World world, int chunkX, int chunkZ, RoadShapes shapes) { }
+    private record PendingChunk(World world, int chunkX, int chunkZ, RoadShapes shapes, RoadType resolvedPiece) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
