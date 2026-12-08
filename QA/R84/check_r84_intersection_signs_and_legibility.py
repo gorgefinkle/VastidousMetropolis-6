@@ -104,8 +104,8 @@ require("DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) scale / (2.0d * FONT_PIXELS_
 # exact resolved road piece and selected intersection schematic are the source
 # of truth; no generator-wide or chunk-load cleanup pass may create them.
 road_paste = road_parcel.find("this.road.paste(generator")
-sign_call = road_parcel.indexOf("signs.populateIntersection(chunk, this.grid.roadShapes(), type)")
-mark_call = road_parcel.indexOf("this.markPopulated()")
+sign_call = road_parcel.find("signs.populateIntersection(chunk, this.grid.roadShapes(), type)")
+mark_call = road_parcel.find("this.markPopulated()")
 require(road_paste >= 0 and road_paste < sign_call < mark_call,
         "natural signs must be placed during RoadParcel's intersection paste, before it is marked populated")
 require("public int populateIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece)" in placer
