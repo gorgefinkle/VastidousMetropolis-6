@@ -94,6 +94,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double MODEL_UNITS_PER_BLOCK = 16.0d;
     private static final double DEFAULT_FONT_LINE_HEIGHT_PIXELS = 9.0d;
     private static final int STREET_TEXT_MAX_LINES = 1;
+    private static final double STREET_TEXT_WIDTH_UTILIZATION = 0.90d;
     // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
     private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
     private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
@@ -109,6 +110,8 @@ public final class MunicipalSignPlacer implements Listener {
     private final NamespacedKey labelBlockZKey;
     private final NamespacedKey labelFrontTextKey;
     private final NamespacedKey labelBackTextKey;
+    private final NamespacedKey labelScaleKey;
+    private final NamespacedKey labelLineWidthKey;
 
     // RoadParcel population may run on worker threads; the exact-intersection handoff is concurrent.
    private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
@@ -129,6 +132,8 @@ public final class MunicipalSignPlacer implements Listener {
         this.labelBlockZKey = new NamespacedKey(plugin, "municipal_sign_label_block_z");
         this.labelFrontTextKey = new NamespacedKey(plugin, "municipal_sign_label_front_text");
         this.labelBackTextKey = new NamespacedKey(plugin, "municipal_sign_label_back_text");
+        this.labelScaleKey = new NamespacedKey(plugin, "municipal_sign_label_scale");
+        this.labelLineWidthKey = new NamespacedKey(plugin, "municipal_sign_label_line_width");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         refreshCraftEngineDefinitions(false);
         plugin.getLogger().info("[MUNICIPAL-SIGNS] opposing street-name faces and right-side STOP posts are topology-driven.");
@@ -692,6 +697,8 @@ public final class MunicipalSignPlacer implements Listener {
                                   String routeText, String assembly) {
         List<TextDisplay> labels = ownedLabels(block.getChunk(), assembly);
         String expectedText = streetBoardText(routeText);
+        float expectedScale = streetTextScale(expectedText);
+        int expectedLineWidth = streetTextLineWidth(expectedScale);
         if (labels.size() == 2) {
             float yawDelta = Math.abs(wrapDegrees(labels.get(0).getLocation().getYaw()
                     - labels.get(1).getLocation().getYaw()));
@@ -704,7 +711,15 @@ public final class MunicipalSignPlacer implements Listener {
             });
             boolean appearanceMatches = labels.stream()
                     .allMatch(MunicipalSignPlacer::hasTransparentShadowlessAppearance);
-            if (textMatches && appearanceMatches && Math.abs(yawDelta - 180.0f) < 1.0f
+            boolean layoutMatches = labels.stream().allMatch(label -> {
+                PersistentDataContainer data = label.getPersistentDataContainer();
+                Float scale = data.get(this.labelScaleKey, PersistentDataType.FLOAT);
+                Integer width = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);
+                return scale != null && Math.abs(scale - expectedScale) < 0.0001f
+                        && width != null && width == expectedLineWidth;
+            });
+            if (textMatches && appearanceMatches && layoutMatches
+                    && Math.abs(yawDelta - 180.0f) < 1.0f
                     && Math.max(dx, dz) >= 0.08d) return 0;
         }
         removeLabelsForBlock(block, assembly);
@@ -781,8 +796,9 @@ public final class MunicipalSignPlacer implements Listener {
         if (world == null) return List.of();
         Location center = blockLocation.clone().add(0.5d,
                 8.125d / MODEL_UNITS_PER_BLOCK, 0.5d);
-        int lineWidth = streetTextLineWidth();
         String boardText = streetBoardText(routeText);
+        float textScale = streetTextScale(boardText);
+        int lineWidth = streetTextLineWidth(textScale);
 
         // axis X is the X-long blade: it faces north/south. axis Z faces east/west.
         double normalX = axis == MunicipalSignAxis.Axis.Z ? 1.0d : 0.0d;
@@ -794,10 +810,10 @@ public final class MunicipalSignPlacer implements Listener {
         try {
             created.add(spawnLabel(center.clone().add(normalX * LABEL_FACE_OFFSET, 0.0d,
                     normalZ * LABEL_FACE_OFFSET), frontYaw, boardText, assembly,
-                    blockLocation, lineWidth, streetTextScale()));
+                    blockLocation, lineWidth, textScale));
             created.add(spawnLabel(center.clone().add(-normalX * LABEL_FACE_OFFSET, 0.0d,
                     -normalZ * LABEL_FACE_OFFSET), backYaw, boardText, assembly,
-                    blockLocation, lineWidth, streetTextScale()));
+                    blockLocation, lineWidth, textScale));
             return created;
         } catch (RuntimeException failure) {
             for (TextDisplay label : created) label.remove();
@@ -809,7 +825,7 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private float streetTextScale() {
+    private float configuredStreetTextScale() {
         double configured = this.plugin.getConfig().getDouble(
                 "generator.streetSigns.textScale", DEFAULT_STREET_TEXT_SCALE);
         // R83 used 0.30..0.90 as the valid range. Values in that legacy range
@@ -819,45 +835,35 @@ public final class MunicipalSignPlacer implements Listener {
         return (float) Math.max(1.10d, Math.min(2.00d, configured));
     }
 
-    private int streetTextLineWidth() {
-        return (int) Math.round(STREET_FACE_WIDTH_MODEL_UNITS * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)
-                / streetTextScale());
+    /**
+     * Shrink only when the complete street name exceeds the usable face width.
+     * The same one-line width is then expanded in TextDisplay's unscaled pixel
+     * coordinates so Bukkit never wraps the text onto a second row.
+     */
+    private float streetTextScale(String text) {
+        double usableWidthPixels = STREET_FACE_WIDTH_MODEL_UNITS
+                * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK)
+                * STREET_TEXT_WIDTH_UTILIZATION;
+        int estimatedWidth = Math.max(1, estimatedBoldFontWidth(text));
+        double scaleToFit = usableWidthPixels / estimatedWidth;
+        return (float) Math.min(configuredStreetTextScale(), scaleToFit);
+    }
+
+    private int streetTextLineWidth(float scale) {
+        double faceWidthPixels = STREET_FACE_WIDTH_MODEL_UNITS
+                * (FONT_PIXELS_PER_BLOCK / MODEL_UNITS_PER_BLOCK);
+        return Math.max(1, (int) Math.ceil(faceWidthPixels / Math.max(0.01d, (double) scale)));
     }
 
     /**
-     * Keep the configured lettering size. Long roots and suffixes are
-     * abbreviated for the fixed face instead of shrinking the display text.
+     * Preserve the complete route name and normalize all whitespace to one
+     * physical line. Font scale, not abbreviation or wrapping, handles long names.
      */
     private String streetBoardText(String value) {
-        String safe = boundedText(value, "ROAD").replace('\n', ' ').replaceAll("\\s+", " ").trim();
-        String lower = safe.toLowerCase(Locale.ROOT);
-        String[][] suffixes = {
-                {"boulevard", "Blvd"}, {"avenue", "Ave"}, {"highway", "Hwy"},
-                {"street", "St"}, {"drive", "Dr"}, {"court", "Ct"},
-                {"road", "Rd"}, {"lane", "Ln"}, {"way", "Way"}
-        };
-        for (String[] suffix : suffixes) {
-            if (lower.endsWith(" " + suffix[0])) {
-                safe = safe.substring(0, safe.length() - suffix[0].length()) + suffix[1];
-                break;
-            }
-        }
-        if (estimatedBoldFontWidth(safe) <= streetTextLineWidth()) return safe;
-
-        int separator = safe.indexOf(' ');
-        if (separator > 0 && separator < safe.length() - 1) {
-            String root = safe.substring(0, separator);
-            String suffix = safe.substring(separator + 1);
-            for (int length = Math.min(5, root.length()); length >= 2; length--) {
-                String compact = root.substring(0, length) + ". " + suffix;
-                if (estimatedBoldFontWidth(compact) <= streetTextLineWidth()) return compact;
-            }
-        }
-        for (int length = Math.min(safe.length(), 8); length >= 3; length--) {
-            String compact = safe.substring(0, length).trim();
-            if (estimatedBoldFontWidth(compact) <= streetTextLineWidth()) return compact;
-        }
-        return safe.substring(0, Math.min(3, safe.length()));
+        String safe = value == null ? "" : value.replace('\\r', ' ')
+                .replace('\\n', ' ').replaceAll("\\s+", " ").trim();
+        if (safe.isBlank()) safe = "ROAD";
+        return safe.length() > 96 ? safe.substring(0, 96) : safe;
     }
 
     private static int estimatedBoldFontWidth(String text) {
@@ -911,6 +917,8 @@ public final class MunicipalSignPlacer implements Listener {
         data.set(this.labelBlockZKey, PersistentDataType.INTEGER, blockLocation.getBlockZ());
         data.set(this.labelFrontTextKey, PersistentDataType.STRING, identicalFaceText);
         data.set(this.labelBackTextKey, PersistentDataType.STRING, identicalFaceText);
+        data.set(this.labelScaleKey, PersistentDataType.FLOAT, scale);
+        data.set(this.labelLineWidthKey, PersistentDataType.INTEGER, lineWidth);
         return display;
     }
 
