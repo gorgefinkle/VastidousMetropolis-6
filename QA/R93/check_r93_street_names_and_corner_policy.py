@@ -280,9 +280,10 @@ require("chunk POPULATION can also be reached via the async" in generator,
 place_method_start = placer.find("private int placePlannedIntersectionSignPosts")
 place_method_end = placer.find("private static int[] highwayApproachDirections", place_method_start)
 place_method = placer[place_method_start:place_method_end]
-require("if (shapes != null)" in place_method
-        and "for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece))" in place_method,
-        "missing optional RoadShapes data may suppress STOP analysis, but must not suppress street-name posts")
+require("if (streetPiece && shapes != null)" in place_method
+        and "for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece))" in place_method
+        and "if (!streetPiece && !highwayCrossing) return 0;" in place_method,
+        "street-name posts must remain independent of optional STOP analysis, and highway crossing posts must use their canonical owner")
 require("municipalSignPlacer.populate(chunk, urbanGrid)" not in generator,
         "generator-wide post-population sign placement must remain removed")
 require("populateLoadedChunk" not in placer and "scheduleMunicipalSignBackfill" not in metropolis_plugin,
