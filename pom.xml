@@ -6,9 +6,9 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R86</version>
+    <version>R87</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R86 transparent shadowless sign text)</name>
+    <name>Metropolis for Paper 26.2 (R87 transparent shadowless sign text)</name>
     <description>R83 repairs rootless dissolved creek-edge streets, restores both street-name sign faces on existing chunks, and places right-side STOP signs at city-street highway approaches.</description>
 
     <properties>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R86_DEV</finalName>
+        <finalName>Metropolis_R87_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
