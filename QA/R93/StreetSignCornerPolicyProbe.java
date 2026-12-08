@@ -7,10 +7,10 @@ import java.util.List;
 public final class StreetSignCornerPolicyProbe {
     private StreetSignCornerPolicyProbe() { }
     public static void main(String[] args) {
-        check(RoadType.STREET_T_N, 1, 0);
-        check(RoadType.STREET_T_E, 2, 1);
-        check(RoadType.STREET_T_S, 3, 2);
-        check(RoadType.STREET_T_W, 0, 3);
+        check(RoadType.STREET_T_N, 0, 1);
+        check(RoadType.STREET_T_E, 1, 2);
+        check(RoadType.STREET_T_S, 2, 3);
+        check(RoadType.STREET_T_W, 3, 0);
         List<Integer> x = StreetSignCornerPolicy.cornersFor(RoadType.STREET_X);
         require(x.equals(List.of(1, 3)), "X must use NE and SW opposite corners");
         require(Math.abs(x.get(0) - x.get(1)) == 2, "X posts must not be neighboring");
