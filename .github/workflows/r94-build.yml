@@ -30,7 +30,7 @@ jobs:
           cache: maven
 
       - name: Run R94 forced-anchor and fallback-route acceptance audit
-        run: python3 QA/R94/check_r93_street_names_and_corner_policy.py
+        run: python3 QA/R94/check_r94_street_names_and_corner_policy.py
 
       - name: Run Windows deferred-queue compatibility audit
         run: python3 QA/R65/check_windows_deferred_queue.py
