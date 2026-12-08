@@ -100,11 +100,17 @@ require("DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) scale / (2.0d * FONT_PIXELS_
         and "TextDisplay's transform pivot is the bottom-centre" in placer,
         "text origin must be lowered by half its rendered height to centre glyphs on the face")
 require("import org.bukkit.Color;" in placer
+        and "TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0)" in placer
         and "display.setDefaultBackground(false)" in placer
-        and "display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0))" in placer
+        and "display.setBackgroundColor(TRANSPARENT_TEXT_BACKGROUND)" in placer
         and "display.setShadowed(false)" in placer
-        and "display.setShadowed(true)" not in placer,
+        and "display.setShadowed(true)" not in placer
+        and "hasTransparentShadowlessAppearance" in placer,
         "all manual, natural and STOP TextDisplays must have fully transparent backgrounds and no text shadow")
+require("onChunkLoadNormalizeSignText(ChunkLoadEvent event)" in placer
+        and "LABEL_OWNER_VALUE.equals(owner)" in placer
+        and "applyTextDisplayAppearance(display)" in placer,
+        "R85-era owned labels must be visually normalized on chunk load without creating or relocating any signs")
 
 # Natural signs are part of the RoadParcel intersection placement itself. The
 # exact resolved road piece and selected intersection schematic are the source
