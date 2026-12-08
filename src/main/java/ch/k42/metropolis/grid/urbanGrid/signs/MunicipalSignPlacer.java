@@ -238,6 +238,17 @@ public final class MunicipalSignPlacer implements Listener {
         return 0;
     }
 
+    /**
+     * Highway X crossings have no Street RoadParcel at their centre. The
+     * canonical C_NE quadrant hands the same exact deferred lifecycle request
+     * to this placer; the shape check is repeated when it is executed.
+     */
+    public int populateHighwayIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
+        if (chunk == null || shapes == null || resolvedPiece == null
+                || !shapes.isHighwayCrossingSignAnchor(chunk.getX(), chunk.getZ())) return 0;
+        return populateIntersection(chunk, shapes, resolvedPiece);
+    }
+
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
@@ -311,14 +322,15 @@ public final class MunicipalSignPlacer implements Listener {
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
-        if (!piece.name().startsWith("STREET_")) return 0;
+        boolean streetPiece = piece.name().startsWith("STREET_");
+        boolean highwayCrossing = piece.name().startsWith("HIGHWAY_C_")
+                && shapes != null && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ);
+        if (!streetPiece && !highwayCrossing) return 0;
 
         int placed = 0;
-        // Stop signs require adjacent highway topology. Street-name route
-        // signs do not: their route identities come from the seed-planned
-        // CityStreetRouteIndex, so they still work when a late/accepted
-        // street parcel has no local RoadShapes instance.
-        if (shapes != null) {
+        // STOP signs remain exclusive to city-street approaches and are
+        // deliberately independent of street-name post corner selection.
+        if (streetPiece && shapes != null) {
             for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece)) {
                 placed += placeStopSign(chunk, direction);
             }
@@ -326,9 +338,7 @@ public final class MunicipalSignPlacer implements Listener {
 
         List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
-            int openness = PieceOpenness.sides(piece);
-            if (Integer.bitCount(openness) >= 3 || hasPerpendicularPair(openness)
-                    || Integer.bitCount(openness) == 1) {
+            if (!StreetSignCornerPolicy.cornersFor(piece).isEmpty()) {
                 warnPlacementOnce("missing-route-street",
                         "A planned street junction has no route-name labels in the deterministic route index; "
                         + "no street-name assembly was placed. First occurrence: chunk "
@@ -531,29 +541,15 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ, RoadType piece) {
-        int open = PieceOpenness.sides(piece);
-        if (Integer.bitCount(open) < 1) return List.of();
-        boolean junction = Integer.bitCount(open) >= 3;
-        boolean corner = hasPerpendicularPair(open);
-        boolean deadEnd = Integer.bitCount(open) == 1;
-        if (!junction && !corner && !deadEnd) return List.of();
-
         List<SignPlan> plans = new ArrayList<>();
-        if (deadEnd) {
-            int direction = 1 << Integer.numberOfTrailingZeros(open);
-            RouteLabel label = route(world, chunkX, chunkZ, direction);
-            if (label != null) plans.add(new SignPlan(deadEndCorner(direction), List.of(label)));
-        } else {
-            for (int cornerIndex = 0; cornerIndex < CORNER_DIRECTIONS.length; cornerIndex++) {
-                int[] pair = CORNER_DIRECTIONS[cornerIndex];
-                if ((open & pair[0]) == 0 || (open & pair[1]) == 0) continue;
-                Map<String, RouteLabel> labels = new LinkedHashMap<>();
-                for (int direction : pair) {
-                    RouteLabel label = route(world, chunkX, chunkZ, direction);
-                    if (label != null) labels.putIfAbsent(label.id(), label);
-                }
-                if (!labels.isEmpty()) plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
+        for (int cornerIndex : StreetSignCornerPolicy.cornersFor(piece)) {
+            int[] pair = CORNER_DIRECTIONS[cornerIndex];
+            Map<String, RouteLabel> labels = new LinkedHashMap<>();
+            for (int direction : pair) {
+                RouteLabel label = route(world, chunkX, chunkZ, direction);
+                if (label != null) labels.putIfAbsent(label.id(), label);
             }
+            if (!labels.isEmpty()) plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
         }
         return List.copyOf(plans);
     }

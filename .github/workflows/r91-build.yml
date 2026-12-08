@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.actor != 'github-actions[bot]' && github.head_ref != 'feature/r92-specific-street-name-pool'
+    if: github.actor != 'github-actions[bot]' && github.head_ref != 'feature/r92-specific-street-name-pool' && github.head_ref != 'feature/r93-corner-policy-highway-signs-iron-bars-uv'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
