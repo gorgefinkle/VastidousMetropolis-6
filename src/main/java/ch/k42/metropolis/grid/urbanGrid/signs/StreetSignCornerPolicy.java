@@ -28,10 +28,10 @@ public final class StreetSignCornerPolicy {
             String name = piece.name();
             if (name.startsWith("STREET_T_") || name.startsWith("HIGHWAY_T_")) {
                 return switch (name.charAt(name.length() - 1)) {
-                    case 'N' -> List.of(1);
-                    case 'E' -> List.of(2);
-                    case 'S' -> List.of(3);
-                    case 'W' -> List.of(0);
+                    case 'N' -> List.of(0);
+                    case 'E' -> List.of(1);
+                    case 'S' -> List.of(2);
+                    case 'W' -> List.of(3);
                     default -> List.of();
                 };
             }
