@@ -1,0 +1,155 @@
+name: R84 intersection-time sign generation and lettering
+
+on:
+  push:
+    branches:
+      - feature/r84-user-sign-models-creek-ownership
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out R84 candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run R84 intersection-time sign and lettering acceptance audit
+        run: python3 QA/R84/check_r84_intersection_signs_and_legibility.py
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Audit centred PlotWorld selection markers
+        run: python3 QA/R82/check_r82_marker_center.py
+
+      - name: Audit creek bridge road ownership
+        run: python3 QA/R82/check_r82_creek_road_ownership.py
+
+      - name: Audit all-or-nothing Bloomlands trees
+        run: python3 QA/R81/check_r81_bloomlands_footprints.py
+
+      - name: Audit the user's exact R57 minimal missile-silo overlay
+        run: python3 QA/R81/check_r81_minimal_silo.py
+
+      - name: Run retained runtime-safety audit
+        run: python3 QA/R74/check_r74_runtime_safety.py
+
+      - name: Compile and package R84
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Run deterministic geometry, topology, route, cutout and permissions probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r84-qa
+          javac --release 25 -cp target/classes -d target/r84-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r84-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r84-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+
+      - name: Run all-or-nothing Bloomlands tree footprint probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r84-qa
+          javac --release 25 -cp target/classes -d target/r84-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r84-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+
+      - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R84_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
+          if jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'; then
+            echo "Superseded highway sign model must not be packaged."
+            exit 1
+          fi
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R84'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r84-install
+          cp target/Metropolis_R84_DEV.jar target/r84-install/
+          (cd target/r84-install && zip -q ../Metropolis_R84_DEV_Install.zip Metropolis_R84_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R84_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R84_DEV_Install.zip
+
+      - name: Create complete versioned source ZIP
+        run: |
+          git archive --format=zip --prefix=Metropolis_R84_Source/ HEAD -o target/Metropolis_R84_Source.zip
+          test -s target/Metropolis_R84_Source.zip
+          unzip -t target/Metropolis_R84_Source.zip
+
+      - name: Upload R84 JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R84_DEV
+          path: target/Metropolis_R84_DEV.jar
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload R84 one-JAR install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R84_DEV_Install
+          path: target/Metropolis_R84_DEV_Install.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload R84 complete source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R84_Source
+          path: target/Metropolis_R84_Source.zip
+          if-no-files-found: error
+          retention-days: 90
