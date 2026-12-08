@@ -3,7 +3,9 @@ package ch.k42.metropolis.grid.urbanGrid.signs;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
+import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
+import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -124,6 +126,7 @@ public final class MunicipalSignPlacer implements Listener {
 
     // RoadParcel population may run on worker threads; the exact-intersection handoff is concurrent.
    private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
+   private final Map<String, PendingCutoutStopSign> pendingCutoutStopSigns = new ConcurrentHashMap<>();
     private final Set<String> warnedPlacementConditions = ConcurrentHashMap.newKeySet();
     private boolean ready;
     private boolean reloadEventSeen;
@@ -183,6 +186,7 @@ public final class MunicipalSignPlacer implements Listener {
                     + this.readinessDiagnostic
                     + ". Check plugins/CraftEngine/resources/metropolis_signs/ and the CraftEngine reload log.");
         }
+        if (report && loaded) processPendingCutoutStopSigns();
     }
 
     public String readinessDiagnostic() {
@@ -215,6 +219,11 @@ public final class MunicipalSignPlacer implements Listener {
         }
         // Drain only an exact intersection request registered by its RoadParcel.
         schedulePendingChunk(pendingChunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()));
+        MetropolisGenerator generator = this.plugin.generatorForWorld(event.getWorld());
+        if (generator != null && PlacedParcels.of(generator).isRoadFinishedAt(
+                event.getChunk().getX(), event.getChunk().getZ())) {
+            processPendingCutoutStopSigns(event.getChunk(), true);
+        }
     }
 
     /**
@@ -251,6 +260,93 @@ public final class MunicipalSignPlacer implements Listener {
 
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
+    }
+
+    private static String pendingCutoutStopKey(World world, int worldX, int worldZ) {
+        return world.getUID() + ":cutout-stop:" + worldX + ":" + worldZ;
+    }
+
+    /**
+     * Register a STOP sign at the computed left edge of an authored schematic
+     * cutout. A request is not allowed to touch the world until the road chunk
+     * containing that exact block has completed its own population lifecycle.
+     */
+    public int populateCutoutStopSign(World world, int worldX, int worldZ,
+                                      int trafficDirection, String assembly,
+                                      boolean anchorRoadFinished) {
+        if (world == null || !this.plugin.isEnabled() || assembly == null || assembly.isBlank()
+                || !(trafficDirection == PieceOpenness.N || trafficDirection == PieceOpenness.E
+                     || trafficDirection == PieceOpenness.S || trafficDirection == PieceOpenness.W)) return 0;
+
+        String key = pendingCutoutStopKey(world, worldX, worldZ);
+        PendingCutoutStopSign request = new PendingCutoutStopSign(
+                world, worldX, worldZ, trafficDirection, assembly, anchorRoadFinished);
+        PendingCutoutStopSign previous = this.pendingCutoutStopSigns.putIfAbsent(key, request);
+        PendingCutoutStopSign effective = request;
+        if (previous != null) {
+            if (previous.trafficDirection() != trafficDirection) {
+                warnPlacementOnce("cutout-stop-anchor-conflict:" + key,
+                        "Two schematic cutouts requested different STOP-facing directions at "
+                        + world.getName() + " " + worldX + "," + worldZ
+                        + "; retaining the first anchor request.");
+                return 0;
+            }
+            if (anchorRoadFinished && !previous.roadChunkFinished()) {
+                PendingCutoutStopSign upgraded = new PendingCutoutStopSign(world, worldX, worldZ,
+                        trafficDirection, previous.assembly(), true);
+                this.pendingCutoutStopSigns.replace(key, previous, upgraded);
+                effective = this.pendingCutoutStopSigns.getOrDefault(key, upgraded);
+            } else {
+                effective = previous;
+            }
+        }
+
+        if (effective.roadChunkFinished() && this.ready
+                && world.isChunkLoaded(Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16))) {
+            if (this.pendingCutoutStopSigns.remove(key, effective)) {
+                return placeStopSignAt(world, worldX, worldZ,
+                        trafficDirection, effective.assembly());
+            }
+        }
+        return 0;
+    }
+
+    /** Called at the end of a RoadParcel's post-population lifecycle. */
+    public int roadChunkFinished(Chunk chunk) {
+        if (chunk == null) return 0;
+        return processPendingCutoutStopSigns(chunk, true);
+    }
+
+    private int processPendingCutoutStopSigns() {
+        return processPendingCutoutStopSigns(null, false);
+    }
+
+    private int processPendingCutoutStopSigns(Chunk completedChunk, boolean markCompleted) {
+        int placed = 0;
+        for (Map.Entry<String, PendingCutoutStopSign> entry : this.pendingCutoutStopSigns.entrySet()) {
+            String key = entry.getKey();
+            PendingCutoutStopSign request = entry.getValue();
+            if (completedChunk != null) {
+                if (!request.world().getUID().equals(completedChunk.getWorld().getUID())
+                        || Math.floorDiv(request.worldX(), 16) != completedChunk.getX()
+                        || Math.floorDiv(request.worldZ(), 16) != completedChunk.getZ()) continue;
+                if (markCompleted && !request.roadChunkFinished()) {
+                    PendingCutoutStopSign completed = new PendingCutoutStopSign(
+                            request.world(), request.worldX(), request.worldZ(),
+                            request.trafficDirection(), request.assembly(), true);
+                    this.pendingCutoutStopSigns.replace(key, request, completed);
+                    request = this.pendingCutoutStopSigns.getOrDefault(key, completed);
+                }
+            }
+            if (!request.roadChunkFinished() || !this.ready
+                    || !request.world().isChunkLoaded(
+                            Math.floorDiv(request.worldX(), 16), Math.floorDiv(request.worldZ(), 16))) continue;
+            if (this.pendingCutoutStopSigns.remove(key, request)) {
+                placed += placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
+                        request.trafficDirection(), request.assembly());
+            }
+        }
+        return placed;
     }
 
     /**
@@ -408,22 +504,34 @@ public final class MunicipalSignPlacer implements Listener {
         int localZ = rightZ > 0 ? 14 : rightZ < 0 ? 1 : 8;
         int worldX = (chunk.getX() << 4) + localX;
         int worldZ = (chunk.getZ() << 4) + localZ;
-        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        String assembly = world.getUID() + ":auto-stop:" + chunk.getX() + ":" + chunk.getZ()
+                + ":" + trafficDirection + ":" + localX + ":" + localZ;
+        return placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly);
+    }
 
+    private int placeStopSignAt(World world, int worldX, int worldZ,
+                                int trafficDirection, String assembly) {
+        if (world == null) return 0;
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(this.plugin, () -> {
+                if (world.isChunkLoaded(Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16))) {
+                    placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly);
+                }
+            });
+            return 0;
+        }
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
         Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
         Block signBlock = world.getBlockAt(worldX, baseY, worldZ);
         Block upperClearance = world.getBlockAt(worldX, baseY + 1, worldZ);
         boolean existingStop = isSignBlockOfKind(signBlock, SignKind.STOP);
 
-        // This coordinate is reserved by the committed street/highway topology.
-        // Never skip a STOP sign because a road schematic left a curb, plant,
-        // lamp or other block in its anchor volume: replace that exact volume.
+        // The caller reserves this exact anchor. Replace only its support,
+        // board and one-block clearance volume, never a speculative nearby spot.
         ensureSolidSignSupport(support, "STOP");
         if (!existingStop) overwriteReservedSignBlock(signBlock, "STOP board");
         overwriteReservedSignBlock(upperClearance, "STOP board clearance");
 
-        String assembly = world.getUID() + ":auto-stop:" + chunk.getX() + ":" + chunk.getZ()
-                + ":" + trafficDirection + ":" + localX + ":" + localZ;
         MunicipalSignAxis.Axis axis = (trafficDirection == PieceOpenness.N
                 || trafficDirection == PieceOpenness.S)
                 ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
@@ -1154,6 +1262,9 @@ public final class MunicipalSignPlacer implements Listener {
     private record SignPlan(int corner, List<RouteLabel> labels) { }
 
     private record PendingChunk(World world, int chunkX, int chunkZ, RoadShapes shapes, RoadType resolvedPiece) { }
+    private record PendingCutoutStopSign(World world, int worldX, int worldZ,
+                                         int trafficDirection, String assembly,
+                                         boolean roadChunkFinished) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
