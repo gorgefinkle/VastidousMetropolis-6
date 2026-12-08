@@ -196,6 +196,15 @@ public class RoadParcel extends StreetParcel {
          Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
                  this, type);
       }
+      // Street-name and STOP posts are part of this intersection's placement.
+      // Use the exact RoadType already resolved for this pasted RoadParcel; do
+      // not wait for the full grid chunk's later post-population callback.
+      if (this.road != null && type != null) {
+         ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
+                 generator.getPlugin().getMunicipalSignPlacer();
+         if (signs != null) signs.populateIntersection(chunk, this.grid.roadShapes(), type);
+      }
+
       // A road is branch-traversable after its own paste attempt has completed.
       this.markPopulated();
 
