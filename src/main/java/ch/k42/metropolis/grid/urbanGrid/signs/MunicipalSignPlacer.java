@@ -545,47 +545,65 @@ public final class MunicipalSignPlacer implements Listener {
             });
             return 0;
         }
-        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
-        Block support = world.getBlockAt(worldX, baseY - 1, worldZ);
-        Block signBlock = world.getBlockAt(worldX, baseY, worldZ);
-        Block upperClearance = world.getBlockAt(worldX, baseY + 1, worldZ);
-        boolean existingStop = isSignBlockOfKind(signBlock, SignKind.STOP);
 
-        // The caller reserves this exact anchor. Replace only its support,
-        // board and one-block clearance volume, never a speculative nearby spot.
+        int surfaceY = StreetParcel.ROAD_SURFACE_Y;
+        int postY = surfaceY + 1;
+        int signY = postY + 1;
+        Block support = world.getBlockAt(worldX, surfaceY, worldZ);
+        Block postBlock = world.getBlockAt(worldX, postY, worldZ);
+        Block signBlock = world.getBlockAt(worldX, signY, worldZ);
+        Block upperClearance = world.getBlockAt(worldX, signY + 1, worldZ);
+
+        // R96 put the custom board at postY. Migrate only that reserved STOP
+        // block and its owned text entity into the now-visible physical post.
+        if (isSignBlockOfKind(postBlock, SignKind.STOP)) {
+            removeLabels(postBlock, assembly);
+            postBlock.setType(Material.AIR, false);
+        }
+
         ensureSolidSignSupport(support, "STOP");
+        ensureVanillaIronBarPost(postBlock);
+
+        boolean existingStop = isSignBlockOfKind(signBlock, SignKind.STOP);
         if (!existingStop) overwriteReservedSignBlock(signBlock, "STOP board");
         overwriteReservedSignBlock(upperClearance, "STOP board clearance");
 
-        MunicipalSignAxis.Axis axis = (trafficDirection == PieceOpenness.N
-                || trafficDirection == PieceOpenness.S)
-                ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
-        if (existingStop) {
-            return repairStopSignLabel(signBlock, trafficDirection, assembly);
-        }
-
-        TextDisplay label = spawnStopLabel(signBlock.getLocation(), trafficDirection, assembly);
-        if (label == null) return 0;
+        TextDisplay label = existingStop ? null
+                : spawnStopLabel(signBlock.getLocation(), trafficDirection, assembly);
         boolean placed;
         try {
             var definition = CraftEngineBlocks.byId(Key.of(STOP_BLOCK_ID));
             if (definition == null) throw new IllegalStateException("CraftEngine STOP block is not loaded");
             ImmutableBlockState state = definition.defaultState();
-            Property<Direction.Axis> axisProperty = state.getProperty("axis");
-            if (axisProperty == null) throw new IllegalStateException("CraftEngine STOP block is missing its axis property");
-            state = state.with(axisProperty, axis == MunicipalSignAxis.Axis.X
-                    ? Direction.Axis.X : Direction.Axis.Z);
+            Property<Direction> facingProperty = state.getProperty("facing");
+            if (facingProperty == null) {
+                throw new IllegalStateException("CraftEngine STOP block is missing its four-way facing property");
+            }
+            state = state.with(facingProperty, stopModelFacing(trafficDirection));
             placed = CraftEngineBlocks.place(signBlock.getLocation(), state, false, false);
         } catch (RuntimeException failure) {
             placed = false;
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] STOP placement failed at "
                     + locationString(signBlock) + ": " + failure.getMessage());
         }
-        if (!placed) {
-            label.remove();
+
+        if (!placed && !existingStop) {
+            if (label != null) label.remove();
             return 0;
         }
+        if (existingStop) return repairStopSignLabel(signBlock, trafficDirection, assembly);
         return 1;
+    }
+
+    /** Rotate the board front toward the road and leave its -X support offset behind it. */
+    private static Direction stopModelFacing(int trafficDirection) {
+        return switch (trafficDirection) {
+            case PieceOpenness.N -> Direction.SOUTH;
+            case PieceOpenness.E -> Direction.WEST;
+            case PieceOpenness.S -> Direction.NORTH;
+            case PieceOpenness.W -> Direction.EAST;
+            default -> throw new IllegalArgumentException("STOP signs require a cardinal traffic direction");
+        };
     }
 
     private int repairStopSignLabel(Block block, int trafficDirection, String assembly) {
@@ -609,12 +627,8 @@ public final class MunicipalSignPlacer implements Listener {
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        // The custom block renders axis_x with a +90 degree Y rotation, mapping model +X to world -Z.
-        if (trafficDirection == PieceOpenness.N || trafficDirection == PieceOpenness.S) {
-            face.add(0.0d, 0.0d, -boardCentreOffset);
-        } else {
-            face.add(boardCentreOffset, 0.0d, 0.0d);
-        }
+        // The model's local +X board-centre offset follows its outward road-facing normal.
+        face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return spawnLabel(face, stopFaceYaw(trafficDirection), "STOP", assembly,
                 blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
