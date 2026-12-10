@@ -45,12 +45,15 @@ require("streetName + \" →\"" in placer,
 require("POLISHED_TUFF_WALL" in placer and "SMOOTH_QUARTZ" in placer
         and "IRON_TRAPDOOR" in placer and "SMOOTH_STONE_SLAB" in placer,
         "place the user's actual multiblock materials")
-require("supportEntryDirection(piece, axis, shape)" in placer
-        and "facingDirection(supportEntryDirection)" in placer
-        and "HighwaySignpostLayout.map(supportEntry" in placer,
-        "support shoulder and outward sign facing are calculated independently")
-require("case 'E' -> 3" in policy and "case 'W' -> 1" in policy,
-        "east/west T turn-offs anchor from the opposite entry edge so their faces point outward")
+require("incomingTrafficDirection(piece, axis)" in placer
+        and "facingDirection(incomingTrafficDirection)" in placer
+        and "HighwaySignpostLayout.map(incomingDirection" in placer,
+        "the sign is built inside the incoming directional lane chunk and faces its approaching traffic")
+require("case 'E' -> 0" in policy and "case 'W' -> 2" in policy
+        and "case 'N' -> 3" in policy and "case 'S' -> 1" in policy,
+        "T lane direction is resolved from the adjoining-side lane, not treated as the sign's facing direction")
+require("shape == HighwayNetwork.Shape.X" in policy,
+        "T sign placement is not duplicated in both C quadrants of a T core")
 require("canonicalT(mask" not in placer and "canonicalStreetLane(mask" not in placer,
         "do not collapse all incoming approaches to one canonical signpost")
 require("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,

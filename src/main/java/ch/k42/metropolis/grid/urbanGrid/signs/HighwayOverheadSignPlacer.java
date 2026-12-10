@@ -71,12 +71,13 @@ public final class HighwayOverheadSignPlacer {
         HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
         if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
 
-        // A signpost belongs to each incoming directional chunk, not one
-        // canonical quadrant for the entire intersection.
+        // The HighwayParcel itself is the one incoming directional lane.
+        // Keep the gantry wholly inside this 16x16 chunk; the other highway
+        // lane and the adjoining RoadParcel own separate sign placements.
         HighwayOverheadSignPolicy.Axis axis =
                 HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-        int supportEntry = HighwayOverheadSignPolicy.supportEntryDirection(piece, axis, shape);
-        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + supportEntry;
+        int incomingDirection = HighwayOverheadSignPolicy.incomingTrafficDirection(piece, axis);
+        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + incomingDirection;
 
         var definition = CraftEngineItems.byId(ITEM_ID);
         if (definition == null) {
@@ -101,7 +102,7 @@ public final class HighwayOverheadSignPlacer {
         }
 
         removePreviousDisplays(chunk, assembly);
-        placeSupport(world, chunkX, chunkZ, supportEntry);
+        placeSupport(world, chunkX, chunkZ, incomingDirection);
         List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
                 chunkX, chunkZ, streetJoins);
         if (labels.size() != 2) return 0;
@@ -110,7 +111,7 @@ public final class HighwayOverheadSignPlacer {
         int placed = 0;
         for (int slot = 0; slot < 2; slot++) {
             HighwaySignpostLayout.LocalPosition local =
-                    HighwaySignpostLayout.map(supportEntry, laterals[slot]);
+                    HighwaySignpostLayout.map(incomingDirection, laterals[slot]);
             int worldX = (chunkX << 4) + local.x();
             int worldZ = (chunkZ << 4) + local.z();
             int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
@@ -121,7 +122,7 @@ public final class HighwayOverheadSignPlacer {
                         + " but found " + mount.getType() + ".");
                 continue;
             }
-            placeModelAndText(plugin, chunk, mount, modelItem, supportEntry, labels.get(slot),
+            placeModelAndText(plugin, chunk, mount, modelItem, incomingDirection, labels.get(slot),
                     assembly, slot);
             placed++;
         }
@@ -310,10 +311,10 @@ public final class HighwayOverheadSignPlacer {
     }
 
     private static void placeModelAndText(Plugin plugin, Chunk chunk, Block mount,
-                                          ItemStack modelItem, int supportEntryDirection,
+                                          ItemStack modelItem, int incomingTrafficDirection,
                                           String label, String assembly, int slot) {
         World world = mount.getWorld();
-        int faceDirection = HighwayOverheadSignPolicy.facingDirection(supportEntryDirection);
+        int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingTrafficDirection);
         int faceX = DX[faceDirection];
         int faceZ = DZ[faceDirection];
         double yaw = modelYaw(faceX, faceZ);
