@@ -65,6 +65,7 @@ public final class HighwayOverheadSignPlacer {
         World world = chunk.getWorld();
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
+        removeLegacyOverheadAssemblies(plugin, chunk);
         HighwayNetwork.Snapshot mask = HighwayNetworks.forSeed(world.getSeed())
                 .snapshot(chunkX - 3, chunkZ - 3, chunkX + 3, chunkZ + 3);
         HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
@@ -125,6 +126,104 @@ public final class HighwayOverheadSignPlacer {
             placed++;
         }
         return placed;
+    }
+
+    /**
+     * R99/R100 tagged their provisional overhead panels with a dedicated
+     * TextDisplay owner marker. Use only that marker to find and remove the
+     * old exact geometry; never discover or erase ordinary highway lighting.
+     */
+    private static void removeLegacyOverheadAssemblies(Plugin plugin, Chunk chunk) {
+        NamespacedKey legacyOwnerKey = new NamespacedKey(plugin, "highway_overhead_owner");
+        String legacyOwner = "metropolis_highway_overhead_sign";
+        World world = chunk.getWorld();
+        int baseX = chunk.getX() << 4;
+        int baseZ = chunk.getZ() << 4;
+        for (Entity entity : chunk.getEntities()) {
+            if (!(entity instanceof TextDisplay display)) continue;
+            PersistentDataContainer data = display.getPersistentDataContainer();
+            if (!legacyOwner.equals(data.get(legacyOwnerKey, PersistentDataType.STRING))) continue;
+
+            float yaw = Math.abs(display.getLocation().getYaw());
+            boolean northSouth = yaw < 45.0f || Math.abs(yaw - 180.0f) < 45.0f;
+            if (northSouth) {
+                int panelZ = display.getLocation().getBlockZ();
+                int centerX = baseX + 8;
+                for (int poleX : new int[]{baseX + 1, baseX + 14}) {
+                    if (verticalLegacyPole(world, poleX, panelZ)) {
+                        clearLegacyNorthSouth(world, poleX, centerX, panelZ);
+                    }
+                }
+            } else {
+                int panelX = display.getLocation().getBlockX();
+                int centerZ = baseZ + 8;
+                for (int poleZ : new int[]{baseZ + 1, baseZ + 14}) {
+                    if (verticalLegacyPole(world, panelX, poleZ)) {
+                        clearLegacyEastWest(world, panelX, poleZ, centerZ);
+                    }
+                }
+            }
+            entity.remove();
+        }
+    }
+
+    private static boolean verticalLegacyPole(World world, int x, int z) {
+        int count = 0;
+        for (int y = 65; y <= 76; y++) {
+            if (world.getBlockAt(x, y, z).getType() == Material.POLISHED_ANDESITE) count++;
+        }
+        return count >= 8;
+    }
+
+    private static void clearLegacyNorthSouth(World world, int poleX, int centerX, int panelZ) {
+        clearLegacyBlock(world, poleX, 64, panelZ, Material.SMOOTH_STONE_SLAB);
+        for (int y = 65; y <= 76; y++) {
+            clearLegacyBlock(world, poleX, y, panelZ, Material.POLISHED_ANDESITE);
+        }
+        int step = Integer.compare(centerX, poleX);
+        for (int x = poleX; x != centerX + step; x += step) {
+            clearLegacyBlock(world, x, 76, panelZ, Material.IRON_BLOCK);
+        }
+        clearLegacyBlock(world, centerX, 76, panelZ, Material.SEA_LANTERN);
+        for (int dx : new int[]{-3, 3}) {
+            clearLegacyBlock(world, centerX + dx, 74, panelZ, Material.IRON_BARS);
+            clearLegacyBlock(world, centerX + dx, 75, panelZ, Material.IRON_BARS);
+        }
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                clearLegacyBlock(world, centerX + dx, 72 + dy, panelZ,
+                        Math.abs(dx) == 3 || Math.abs(dy) == 1
+                                ? Material.WHITE_CONCRETE : Material.GREEN_CONCRETE);
+            }
+        }
+    }
+
+    private static void clearLegacyEastWest(World world, int panelX, int poleZ, int centerZ) {
+        clearLegacyBlock(world, panelX, 64, poleZ, Material.SMOOTH_STONE_SLAB);
+        for (int y = 65; y <= 76; y++) {
+            clearLegacyBlock(world, panelX, y, poleZ, Material.POLISHED_ANDESITE);
+        }
+        int step = Integer.compare(centerZ, poleZ);
+        for (int z = poleZ; z != centerZ + step; z += step) {
+            clearLegacyBlock(world, panelX, 76, z, Material.IRON_BLOCK);
+        }
+        clearLegacyBlock(world, panelX, 76, centerZ, Material.SEA_LANTERN);
+        for (int dz : new int[]{-3, 3}) {
+            clearLegacyBlock(world, panelX, 74, centerZ + dz, Material.IRON_BARS);
+            clearLegacyBlock(world, panelX, 75, centerZ + dz, Material.IRON_BARS);
+        }
+        for (int dz = -3; dz <= 3; dz++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                clearLegacyBlock(world, panelX, 72 + dy, centerZ + dz,
+                        Math.abs(dz) == 3 || Math.abs(dy) == 1
+                                ? Material.WHITE_CONCRETE : Material.GREEN_CONCRETE);
+            }
+        }
+    }
+
+    private static void clearLegacyBlock(World world, int x, int y, int z, Material expected) {
+        Block block = world.getBlockAt(x, y, z);
+        if (block.getType() == expected) block.setType(Material.AIR, false);
     }
 
     private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
