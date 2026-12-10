@@ -89,7 +89,7 @@ public final class HighwayOverheadSignPlacer {
         try {
             // CraftEngine's item builder accepts a nullable player context for
             // server-created display entities.
-            modelItem = definition.buildBukkitItem(null);
+            modelItem = definition.buildBukkitItem();
         } catch (RuntimeException failure) {
             warnOnce(plugin, "highway-item-build",
                     "Could not build the CraftEngine highway sign item: " + failure.getMessage());
