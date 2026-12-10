@@ -92,8 +92,11 @@ blocks:
         axis:
           type: axis
           default: z
+        facing:
+          type: horizontal_direction
+          default: north
       appearances:
-        axis_x:
+        facing_north:
           auto_state:
             type: sugar_cane
             id: transparent
@@ -105,7 +108,7 @@ blocks:
             rotation: 0,90,0
             display_transform: none
             view_range: 1.0
-        axis_z:
+        facing_east:
           auto_state:
             type: sugar_cane
             id: transparent
@@ -116,8 +119,36 @@ blocks:
             position: 0.5,0.5,0.5
             display_transform: none
             view_range: 1.0
+        facing_south:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:stop_sign
+            position: 0.5,0.5,0.5
+            rotation: 0,270,0
+            display_transform: none
+            view_range: 1.0
+        facing_west:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:stop_sign
+            position: 0.5,0.5,0.5
+            rotation: 0,180,0
+            display_transform: none
+            view_range: 1.0
       variants:
-        axis=x:
-          appearance: axis_x
-        axis=z:
-          appearance: axis_z
+        facing=north:
+          appearance: facing_north
+        facing=east:
+          appearance: facing_east
+        facing=south:
+          appearance: facing_south
+        facing=west:
+          appearance: facing_west
