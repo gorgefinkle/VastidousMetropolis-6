@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R100
+version: R101
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R100 overhead highway signs, roadward STOP placement and conditional highway walls
+description: Metropolis (1927) — R101 user-built highway signposts and Blockbench highway signs
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
