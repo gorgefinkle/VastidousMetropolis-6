@@ -904,7 +904,12 @@ public class RiverParcel extends Parcel {
 
    /** cell: 0 = retaining wall block, 1 = pipe rim (dark gray concrete), 2 = pipe bore (water up to waterY, air above). */
    private static void setDrainBlock(World world, boolean alongIsZ, int along, int depth, int y, int cell, int waterY) {
-      Block block = alongIsZ ? world.getBlockAt(depth, y, along) : world.getBlockAt(along, y, depth);
+      int x = alongIsZ ? depth : along;
+      int z = alongIsZ ? along : depth;
+      // Pipe/wall geometry can extend into the neighbouring highway chunk.
+      // Do not let a block write synchronously load a chunk still in generation.
+      if (!world.isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) return;
+      Block block = world.getBlockAt(x, y, z);
       if (cell == 0) {
          block.setType(WALL_MATERIAL, false);
       } else if (cell == 1) {
