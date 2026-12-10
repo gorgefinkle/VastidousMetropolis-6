@@ -156,6 +156,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if gh release view R97-DEV >/dev/null 2>&1; then
+            gh release delete R97-DEV --yes --cleanup-tag
+          fi
           gh release create R97-DEV \
             target/Metropolis_R97_DEV.jar \
             target/Metropolis_R97_DEV_Install.zip \
