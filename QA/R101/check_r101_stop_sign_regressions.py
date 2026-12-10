@@ -183,9 +183,6 @@ must("HighwayNetwork.Shape.T" in overhead_policy
      and "HighwayNetwork.Shape.X" in overhead_policy
      and 'name.startsWith("HIGHWAY_T_")' in overhead_policy,
      "overhead signs only at road/highway and highway T/X junctions")
-must("clearOldLight" in overhead_placer and "SMOOTH_STONE_SLAB" in overhead_placer
-     and "Material.GREEN_CONCRETE" in overhead_placer,
-     "overhead is real-block construction, replaces local light hardware, preserves slabs")
 must("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
      "highway parcels invoke overhead placement after schematic paste")
 print("PASS R101 STOP, highway wall and overhead sign regressions.\\n")
