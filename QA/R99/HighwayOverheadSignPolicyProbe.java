@@ -12,6 +12,8 @@ public final class HighwayOverheadSignPolicyProbe {
   require(HighwayOverheadSignPolicy.poleSide(m,x,z,HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)==-1,"outside shoulder");
   require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TURN_NE,false,HighwayNetwork.Shape.BEND),"ordinary bend excluded");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,false,HighwayNetwork.Shape.T),"highway T junction");
+  require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,true,HighwayNetwork.Shape.BEND),"road joins outer highway bend");
+  require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TINM_E,true,HighwayNetwork.Shape.BEND),"mirrored outer highway bend road join");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_C_NE,false,HighwayNetwork.Shape.X),"highway cross junction");
   System.out.println("PASS HighwayOverheadSignPolicy: junction selection, axis and shoulder.");
  }
