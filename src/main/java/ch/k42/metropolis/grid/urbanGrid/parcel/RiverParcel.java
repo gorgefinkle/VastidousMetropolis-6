@@ -22,6 +22,7 @@ import ch.k42.metropolis.minions.Mats;
 import ch.k42.metropolis.plugin.PluginConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.TreeType;
@@ -708,8 +709,15 @@ public class RiverParcel extends Parcel {
                                       int nearPos, int farPos, boolean pipe, int alongCenter, int waterY, int radius) {
       // Pipe centre height: the water surface, but never so high that the
       // rim gets within two blocks of the road surface.
+      HighwayRiverWallPolicy.Assessment edge =
+              inspectHighwayWallEdge(world, alongIsZ, alongBase, wallPos);
+      if (!edge.required()) return;
+
+      // A dry cliff gets retaining blocks only. Preserve the pipe treatment
+      // exclusively where actual water reaches the highway-facing edge.
+      pipe = pipe && edge.waterAtEdge();
       int pipeY = Math.min(waterY, StreetParcel.ROAD_SURFACE_Y - 2 - radius);
-      int wallBottom = Math.max(1, Math.min(waterY - 1, pipeY - radius));
+      int waterWallBottom = Math.max(1, Math.min(waterY - 1, pipeY - radius));
       int wallTop = StreetParcel.ROAD_SURFACE_Y + 1;
       int step = farPos >= nearPos ? 1 : -1;
       // one block out from the wall, on the river's side (away from the
@@ -720,8 +728,13 @@ public class RiverParcel extends Parcel {
       int lipPos = wallPos - 2 * step;
 
       for (int i = 0; i < 16; i++) {
+         if (!edge.wallAtColumn(i)) continue;
          int along = alongBase + i;
          int a = along - alongCenter;
+         int wallBottom = edge.waterAtEdge()
+                 ? waterWallBottom
+                 : Math.max(world.getMinHeight() + 1, edge.groundY(i) + 1);
+         if (wallBottom > wallTop) continue;
 
          for (int y = wallBottom; y <= wallTop; y++) {
             int cell = pipe ? pipeCell(a, y - pipeY, radius) : 0;
@@ -773,6 +786,31 @@ public class RiverParcel extends Parcel {
       refreshDrainWallCap(grid, world, alongIsZ, alongBase, wallPos, wallTop + 1);
    }
 
+   /**
+    * Assess the neighbouring non-highway chunk that owns this wall face.
+    * Water at the edge keeps the full water-retaining wall. Dry edges only
+    * get short retaining sections when three or more consecutive columns
+    * are at least four blocks below the highway deck.
+    */
+   static HighwayRiverWallPolicy.Assessment inspectHighwayWallEdge(
+           World world, boolean alongIsZ, int alongBase, int wallPos) {
+      int[] groundY = new int[16];
+      boolean[] waterAtEdge = new boolean[16];
+      if (world == null) {
+         return HighwayRiverWallPolicy.assess(waterAtEdge, groundY, StreetParcel.ROAD_SURFACE_Y);
+      }
+      for (int i = 0; i < 16; i++) {
+         int along = alongBase + i;
+         int x = alongIsZ ? wallPos : along;
+         int z = alongIsZ ? along : wallPos;
+         groundY[i] = world.getHighestBlockYAt(x, z, HeightMap.OCEAN_FLOOR);
+         int motionY = world.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+         Material surface = world.getBlockAt(x, motionY, z).getType();
+         waterAtEdge[i] = surface == Material.WATER || surface == Material.BUBBLE_COLUMN;
+      }
+      return HighwayRiverWallPolicy.assess(waterAtEdge, groundY, StreetParcel.ROAD_SURFACE_Y);
+   }
+
    /** A retaining-wall post is determined by the *planned* river/highway edge,
     * not by whether an adjacent chunk happened to populate already. The
     * orientation and facing must match: a perpendicular wall at a corner is
@@ -781,24 +819,31 @@ public class RiverParcel extends Parcel {
     * peekParcel() never generates a neighbouring tile. A missing plan is
     * conservatively treated as an endpoint rather than loading new terrain.
     */
-   private static boolean plannedDrainWallAt(UrbanGrid grid, boolean alongIsZ,
+   private static boolean plannedDrainWallAt(UrbanGrid grid, World world, boolean alongIsZ,
                                               int along, int wallPos) {
       int x = alongIsZ ? wallPos : along;
       int z = alongIsZ ? along : wallPos;
-      Parcel parcel = grid.peekParcel(Math.floorDiv(x, 16), Math.floorDiv(z, 16));
-      if (!(parcel instanceof RiverParcel))
-         return HighwayRiverBankWalls.capContinuation(false, grid, alongIsZ, along, wallPos);
-      RiverParcel river = (RiverParcel) parcel;
+      int chunkX = Math.floorDiv(x, 16);
+      int chunkZ = Math.floorDiv(z, 16);
+      Parcel parcel = grid.peekParcel(chunkX, chunkZ);
+      if (!(parcel instanceof RiverParcel river)
+              || !world.isChunkLoaded(chunkX, chunkZ)) return false;
+
+      boolean planned;
       if (alongIsZ) {
-         boolean west = (wallPos & 15) == 0;
-         return (river.highwayBoundaryX && river.highwayBoundaryWest == west)
-                 || (river.highwayFrontageColumn && river.highwayFrontageWest == west)
-                 || HighwayRiverBankWalls.capContinuation(false, grid, alongIsZ, along, wallPos);
+         boolean west = Math.floorMod(wallPos, 16) == 0;
+         planned = (river.highwayBoundaryX && river.highwayBoundaryWest == west)
+                 || (river.highwayFrontageColumn && river.highwayFrontageWest == west);
+      } else {
+         boolean north = Math.floorMod(wallPos, 16) == 0;
+         planned = (river.highwayBoundary && river.highwayBoundaryNorth == north)
+                 || (river.highwayCrossingZ && river.highwayCrossingNorth == north);
       }
-      boolean north = (wallPos & 15) == 0;
-      return (river.highwayBoundary && river.highwayBoundaryNorth == north)
-              || (river.highwayCrossingZ && river.highwayCrossingNorth == north)
-              || HighwayRiverBankWalls.capContinuation(false, grid, alongIsZ, along, wallPos);
+      if (!planned) return false;
+      int alongChunkBase = (alongIsZ ? chunkZ : chunkX) << 4;
+      HighwayRiverWallPolicy.Assessment edge =
+              inspectHighwayWallEdge(world, alongIsZ, alongChunkBase, wallPos);
+      return edge.wallAtColumn(Math.floorMod(along, 16));
    }
 
    /** The only intentional holes are the first and last positions of a
@@ -812,12 +857,12 @@ public class RiverParcel extends Parcel {
          int x = alongIsZ ? wallPos : along;
          int z = alongIsZ ? along : wallPos;
          if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
-         if (!plannedDrainWallAt(grid, alongIsZ, along, wallPos)) continue;
+         if (!plannedDrainWallAt(grid, world, alongIsZ, along, wallPos)) continue;
          // Do not place cap above a neighbour still awaiting its wall build.
          Block support = world.getBlockAt(x, capY - 1, z);
          if (support.getType() != WALL_MATERIAL) continue;
-         boolean left = plannedDrainWallAt(grid, alongIsZ, along - 1, wallPos);
-         boolean right = plannedDrainWallAt(grid, alongIsZ, along + 1, wallPos);
+         boolean left = plannedDrainWallAt(grid, world, alongIsZ, along - 1, wallPos);
+         boolean right = plannedDrainWallAt(grid, world, alongIsZ, along + 1, wallPos);
          Block top = world.getBlockAt(x, capY, z);
          if (!left || !right) {
             if (top.getType() == Material.STONE_BRICK_WALL)
@@ -828,14 +873,14 @@ public class RiverParcel extends Parcel {
          // including across the 16-block boundary.
          Wall cap = (Wall) Material.STONE_BRICK_WALL.createBlockData();
          if (alongIsZ) {
-            if (plannedDrainWallAt(grid, true, along - 2, wallPos))
+            if (plannedDrainWallAt(grid, world, true, along - 2, wallPos))
                cap.setHeight(BlockFace.NORTH, Wall.Height.LOW);
-            if (plannedDrainWallAt(grid, true, along + 2, wallPos))
+            if (plannedDrainWallAt(grid, world, true, along + 2, wallPos))
                cap.setHeight(BlockFace.SOUTH, Wall.Height.LOW);
          } else {
-            if (plannedDrainWallAt(grid, false, along - 2, wallPos))
+            if (plannedDrainWallAt(grid, world, false, along - 2, wallPos))
                cap.setHeight(BlockFace.WEST, Wall.Height.LOW);
-            if (plannedDrainWallAt(grid, false, along + 2, wallPos))
+            if (plannedDrainWallAt(grid, world, false, along + 2, wallPos))
                cap.setHeight(BlockFace.EAST, Wall.Height.LOW);
          }
          // A straight wall with opposite arms must be flush, not one forced
@@ -843,8 +888,8 @@ public class RiverParcel extends Parcel {
          // above exclude the intentional one-block gaps at genuine ends.
          // Use planned ownership rather than previously painted neighbour
          // data, which changes with chunk load/population order.
-         boolean negativeCap = plannedDrainWallAt(grid, alongIsZ, along - 2, wallPos);
-         boolean positiveCap = plannedDrainWallAt(grid, alongIsZ, along + 2, wallPos);
+         boolean negativeCap = plannedDrainWallAt(grid, world, alongIsZ, along - 2, wallPos);
+         boolean positiveCap = plannedDrainWallAt(grid, world, alongIsZ, along + 2, wallPos);
          cap.setUp(!straightCapHasBothConnections(negativeCap, positiveCap));
          top.setBlockData(cap, false);
       }

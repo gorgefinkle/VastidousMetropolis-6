@@ -62,6 +62,8 @@ jobs:
           java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
           javac --release 25 -cp target/classes -d target/r99-qa QA/R97/CutoutStopSignLayoutProbe.java
           java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r99-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
         shell: bash
@@ -113,6 +115,7 @@ jobs:
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'

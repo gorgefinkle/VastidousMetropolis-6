@@ -21,6 +21,8 @@ layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopS
 yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
+wall_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.java")
+river_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RiverParcel.java")
 
 must("<version>R99</version>" in pom and "<finalName>Metropolis_R99_DEV</finalName>" in pom,
      "R99 Maven version and JAR name must match")
@@ -145,5 +147,21 @@ must("Integer storedLineWidth = data.get(this.labelLineWidthKey, PersistentDataT
      "legacy migration must distinguish the old uncorrected cutout yaw from the R99 corrected yaw")
 must("display.setLineWidth(STOP_TEXT_LINE_WIDTH);" in placer,
      "chunk-load normalization must immediately widen already-existing STOP labels before repair")
-print("PASS R99 STOP regressions: cutout-only text orientation, forced single-line STOP labels, R96/R97 migration and universal double-slab footings.\\n"
-     "All R97 model, texture, four-way model, continuous-cutout and owner-road queue checks remain enabled.\\n")
+must("CUTOUT_STOP_ROADWARD_OFFSET = 3" in layout,
+     "cutout STOP markers must remain two blocks farther into the street than R98")
+must("MIN_TERRAIN_DROP_BLOCKS = 4" in wall_policy
+     and "MIN_CONSECUTIVE_DROP_COLUMNS = 3" in wall_policy,
+     "dry highway walls require a four-block drop across three adjacent edge columns")
+must("inspectHighwayWallEdge(world, alongIsZ, alongBase, wallPos)" in river_parcel
+     and "if (!edge.required()) return;" in river_parcel,
+     "wall construction must be gated by the adjacent non-highway edge")
+must("edge.wallAtColumn(i)" in river_parcel
+     and "edge.groundY(i) + 1" in river_parcel,
+     "dry cliff walls must occupy only qualifying columns and start at local ground")
+must("HeightMap.OCEAN_FLOOR" in river_parcel
+     and "HeightMap.MOTION_BLOCKING_NO_LEAVES" in river_parcel,
+     "edge sampling must separate terrain from visible water surface")
+must("edge.wallAtColumn(Math.floorMod(along, 16))" in river_parcel,
+     "wall caps must follow actual eligible edge columns instead of highway adjacency")
+
+print("PASS R99 STOP and highway wall regressions: cutout STOP offsets, water/cliff-only highway walls, and no walls beside ordinary flat wilderness.\\n")
