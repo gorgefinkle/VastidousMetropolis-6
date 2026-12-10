@@ -82,7 +82,7 @@ public final class HighwayOverheadSignPlacer {
    b.setType(Material.AIR,false);for(int[] d:ds)q.addLast(new LightAnchor(p.x()+d[0],p.y()+d[1],p.z()+d[2]));
   }
  }
- private static boolean legacyPart(Material m){return isLamp(m)||m==Material.IRON_BARS||m==Material.CHAIN
+ private static boolean legacyPart(Material m){return isLamp(m)||m==Material.IRON_BARS||m==Material.IRON_BARS
   ||m==Material.IRON_BLOCK||m==Material.POLISHED_ANDESITE||m==Material.SMOOTH_STONE;}
  private static void buildStructure(World w,int bx,int bz,HighwayOverheadSignPolicy.Axis axis,int px,int pz){
   Block foot=w.getBlockAt(px,ROAD_Y-1,pz);
@@ -91,11 +91,11 @@ public final class HighwayOverheadSignPlacer {
   if(axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH){
    int center=bx+8,step=Integer.compare(center,px);for(int x=px;x!=center+step;x+=step)w.getBlockAt(x,ROAD_Y+11,pz).setType(Material.IRON_BLOCK,false);
    w.getBlockAt(center,ROAD_Y+11,pz).setType(Material.SEA_LANTERN,false);
-   for(int dx:new int[]{-3,3}){w.getBlockAt(center+dx,ROAD_Y+10,pz).setType(Material.CHAIN,false);w.getBlockAt(center+dx,ROAD_Y+9,pz).setType(Material.CHAIN,false);}
+   for(int dx:new int[]{-3,3}){w.getBlockAt(center+dx,ROAD_Y+10,pz).setType(Material.IRON_BARS,false);w.getBlockAt(center+dx,ROAD_Y+9,pz).setType(Material.IRON_BARS,false);}
   }else{
    int center=bz+8,step=Integer.compare(center,pz);for(int z=pz;z!=center+step;z+=step)w.getBlockAt(px,ROAD_Y+11,z).setType(Material.IRON_BLOCK,false);
    w.getBlockAt(px,ROAD_Y+11,center).setType(Material.SEA_LANTERN,false);
-   for(int dz:new int[]{-3,3}){w.getBlockAt(px,ROAD_Y+10,center+dz).setType(Material.CHAIN,false);w.getBlockAt(px,ROAD_Y+9,center+dz).setType(Material.CHAIN,false);}
+   for(int dz:new int[]{-3,3}){w.getBlockAt(px,ROAD_Y+10,center+dz).setType(Material.IRON_BARS,false);w.getBlockAt(px,ROAD_Y+9,center+dz).setType(Material.IRON_BARS,false);}
   }
  }
  private static void buildPanel(World w,int bx,int bz,HighwayOverheadSignPolicy.Axis axis,int px,int pz){
