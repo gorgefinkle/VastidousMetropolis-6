@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -150,26 +150,17 @@ jobs:
           test -s target/Metropolis_R97_Source.zip
           unzip -t target/Metropolis_R97_Source.zip
 
-      - name: Upload R97 JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: Metropolis_R97_DEV
-          path: target/Metropolis_R97_DEV.jar
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload R97 one-JAR install ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Metropolis_R97_DEV_Install
-          path: target/Metropolis_R97_DEV_Install.zip
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload R97 complete source ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Metropolis_R97_Source
-          path: target/Metropolis_R97_Source.zip
-          if-no-files-found: error
-          retention-days: 90
+      - name: Publish R97 DEV release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r97-cutout-stops-post-textures-and-facing'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create R97-DEV \
+            target/Metropolis_R97_DEV.jar \
+            target/Metropolis_R97_DEV_Install.zip \
+            target/Metropolis_R97_Source.zip \
+            --target "$GITHUB_SHA" \
+            --title "Metropolis R97 DEV" \
+            --notes "R97 fixes STOP-sign texture installation, four-way Blockbench model orientation, physical post support, owner-road queue completion, and one-sign-per-continuous-cutout placement. Built and audited with Java 25 for Paper 26.2. Live Paper visual testing remains outstanding." \
+            --prerelease
