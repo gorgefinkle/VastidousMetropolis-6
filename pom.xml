@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R100</version>
+    <version>R101</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R100 overhead highway signs, roadward STOP signs and conditional highway walls)</name>
-    <description>R100 retains R98 STOP fixes, moves cutout STOP signs farther into the street, limits highway retaining walls to water or real drops, and adds provisional block-built overhead highway signage.</description>
+    <name>Metropolis for Paper 26.2 (R101 user-built highway signposts and model signs)</name>
+    <description>R101 replaces provisional overhead gantries with the user's chunk-oriented multiblock signpost and two Blockbench highway sign attachments; road-adjoining streets retain their ordinary signposts.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R100_DEV</finalName>
+        <finalName>Metropolis_R101_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
