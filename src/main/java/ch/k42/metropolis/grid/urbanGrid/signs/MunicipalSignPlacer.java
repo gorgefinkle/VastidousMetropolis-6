@@ -858,7 +858,7 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-remove old STOP solid-block foot method    private void ensureSmoothStoneDoubleSlab(Block footing) {
+    private void ensureSmoothStoneDoubleSlab(Block footing) {
         if (footing.getType() == Material.SMOOTH_STONE_SLAB
                 && footing.getBlockData() instanceof Slab current
                 && current.getType() == Slab.Type.DOUBLE) {
