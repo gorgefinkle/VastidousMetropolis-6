@@ -151,7 +151,7 @@ jobs:
           unzip -t target/Metropolis_R97_Source.zip
 
       - name: Publish R97 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r97-cutout-stops-post-textures-and-facing'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r97-cutout-stops-post-textures-and-facing' && !contains(github.event.head_commit.message, 'Enable R98 candidate CI')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
