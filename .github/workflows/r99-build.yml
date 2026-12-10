@@ -4,7 +4,7 @@ name: R99 STOP textures, posts and continuous cutout signs
 on:
   push:
     branches:
-      - feature/r99-stop-model-facing-and-single-line-text
+      - feature/r99-cutout-stop-sign-roadward-offset
   workflow_dispatch:
 
 permissions:
@@ -151,7 +151,7 @@ jobs:
           unzip -t target/Metropolis_R99_Source.zip
 
       - name: Publish R99 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r99-stop-model-facing-and-single-line-text'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r99-cutout-stop-sign-roadward-offset'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
