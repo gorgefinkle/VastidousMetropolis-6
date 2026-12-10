@@ -361,6 +361,19 @@ public final class MunicipalSignPlacer implements Listener {
         return populateIntersection(chunk, shapes, resolvedPiece);
     }
 
+    /** The ordinary incoming-road name sign is placed in the highway T lane chunk itself. */
+    public int populateHighwayTIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
+        if (chunk == null || shapes == null || resolvedPiece == null || !isHighwayT(resolvedPiece)) return 0;
+        return populateIntersection(chunk, shapes, resolvedPiece);
+    }
+
+    private static boolean isHighwayT(RoadType piece) {
+        if (piece == null) return false;
+        String name = piece.name();
+        return name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
+                || name.startsWith("HIGHWAY_TINM_");
+    }
+
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
@@ -550,20 +563,28 @@ public final class MunicipalSignPlacer implements Listener {
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
         boolean streetPiece = piece.name().startsWith("STREET_");
+        boolean highwayT = isHighwayT(piece);
         boolean highwayCrossing = piece.name().startsWith("HIGHWAY_C_")
                 && shapes != null && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ);
-        if (!streetPiece && !highwayCrossing) return 0;
+        if (!streetPiece && !highwayCrossing && !highwayT) return 0;
 
         int placed = 0;
+        int[] streetHighwayApproaches = streetPiece && shapes != null
+                ? highwayApproachDirections(shapes, chunkX, chunkZ, piece) : new int[0];
         // STOP signs remain exclusive to city-street approaches and are
         // deliberately independent of street-name post corner selection.
-        if (streetPiece && shapes != null) {
-            for (int direction : highwayApproachDirections(shapes, chunkX, chunkZ, piece)) {
-                placed += placeStopSign(chunk, direction);
-            }
+        for (int direction : streetHighwayApproaches) {
+            placed += placeStopSign(chunk, direction);
         }
 
-        List<SignPlan> plans = signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
+        // A street that meets a highway T sends its ordinary road-name sign
+        // into the T lane chunk. Do not also build a second copy on this
+        // adjacent RoadParcel; its STOP control remains here as before.
+        List<SignPlan> plans = highwayT
+                ? highwayTSignPlans(chunk.getWorld(), shapes, chunkX, chunkZ, piece)
+                : streetHighwayApproaches.length > 0
+                    ? List.of()
+                    : signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
             if (!StreetSignCornerPolicy.cornersFor(piece).isEmpty()) {
                 warnPlacementOnce("missing-route-street",
@@ -805,6 +826,44 @@ public final class MunicipalSignPlacer implements Listener {
             return false;
         }
         return true;
+    }
+
+    /**
+     * One normal road-name post for a highway T. The T's final direction letter
+     * identifies the adjoining street; resolve that street's actual route name
+     * from its RoadShapes/route-index entry, but place the post inside the T chunk.
+     */
+    private List<SignPlan> highwayTSignPlans(World world, RoadShapes shapes,
+                                              int chunkX, int chunkZ, RoadType piece) {
+        if (world == null || shapes == null || !isHighwayT(piece)) return List.of();
+        int roadDirection = switch (piece.name().charAt(piece.name().length() - 1)) {
+            case 'N' -> PieceOpenness.N;
+            case 'E' -> PieceOpenness.E;
+            case 'S' -> PieceOpenness.S;
+            case 'W' -> PieceOpenness.W;
+            default -> 0;
+        };
+        if (roadDirection == 0) return List.of();
+        int dx = roadDirection == PieceOpenness.E ? 1 : roadDirection == PieceOpenness.W ? -1 : 0;
+        int dz = roadDirection == PieceOpenness.S ? 1 : roadDirection == PieceOpenness.N ? -1 : 0;
+        int roadX = chunkX + dx, roadZ = chunkZ + dz;
+        RoadType roadPiece = shapes.roadTypeAt(roadX, roadZ);
+        if (roadPiece == null || !roadPiece.name().startsWith("STREET_")) return List.of();
+
+        int roadToT = PieceOpenness.opposite(roadDirection);
+        CityStreetRouteIndex index = CityStreetRouteIndex.forChunk(world, roadX, roadZ);
+        CityStreetRouteIndex.Route route = index == null ? null : index.routeAt(
+                roadX, roadZ, directionIndex(roadToT));
+        if (route == null) {
+            route = CityStreetRouteIndex.fallbackRouteAt(world, roadX, roadZ, directionIndex(roadToT));
+        }
+        if (route == null) return List.of();
+
+        List<Integer> corners = StreetSignCornerPolicy.cornersFor(piece);
+        if (corners.isEmpty()) return List.of();
+        RouteLabel label = new RouteLabel(route.id(), route.name(),
+                route.axis() == CityStreetRouteIndex.Axis.X, roadToT);
+        return List.of(new SignPlan(corners.get(0), List.of(label)));
     }
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ, RoadType piece) {

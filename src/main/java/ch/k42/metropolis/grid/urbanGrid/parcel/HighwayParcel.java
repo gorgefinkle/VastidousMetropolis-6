@@ -100,10 +100,13 @@ public class HighwayParcel extends StreetParcel {
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null) {
          if (signs != null) {
+            // Both parts of a highway T's signage are owned by this T lane
+            // chunk: the incoming-road name sign and the highway through/turn-off
+            // sign. The adjoining StreetParcel does not own a duplicate road sign.
+            signs.populateHighwayTIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+            // Four-way highway crossings retain their separate canonical anchor.
             signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
          }
-         // Highway signposts are independent of the normal municipal road-sign
-         // system; a road approach still builds its own ordinary signpost.
          ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
                  generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());
       }

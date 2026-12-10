@@ -179,10 +179,15 @@ must("edge.wallAtColumn(Math.floorMod(along, 16))" in river_parcel,
 
 must("if (!world.isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) return;" in river_parcel,
      "wall writes must not synchronously load an unready neighbouring chunk")
-must("HighwayNetwork.Shape.T" in overhead_policy
-     and "HighwayNetwork.Shape.X" in overhead_policy
-     and 'name.startsWith("HIGHWAY_T_")' in overhead_policy,
-     "overhead signs only at road/highway and highway T/X junctions")
+must("HighwayNetwork.Shape.X" in overhead_policy
+     and 'name.startsWith("HIGHWAY_T_")' in overhead_policy
+     and 'name.startsWith("HIGHWAY_TIN_")' in overhead_policy
+     and "shape == HighwayNetwork.Shape.X" in overhead_policy,
+     "overhead sign policy includes incoming T/Tin lanes and the separate four-way crossing path")
+must("populateHighwayTIntersection" in highway_parcel
+     and "populateHighwayTIntersection" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+     and "highwayTSignPlans" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"),
+     "the normal incoming-road name sign is placed by the same T chunk as the highway sign")
 must("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
      "highway parcels invoke overhead placement after schematic paste")
 print("PASS R101 STOP, highway wall and overhead sign regressions.\\n")

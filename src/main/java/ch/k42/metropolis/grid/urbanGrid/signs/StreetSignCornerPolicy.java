@@ -26,7 +26,8 @@ public final class StreetSignCornerPolicy {
         if (count == 4) return List.of(1, 3);
         if (count == 3 && piece != null) {
             String name = piece.name();
-            if (name.startsWith("STREET_T_") || name.startsWith("HIGHWAY_T_")) {
+            if (name.startsWith("STREET_T_") || name.startsWith("HIGHWAY_T_")
+                    || name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")) {
                 return switch (name.charAt(name.length() - 1)) {
                     case 'N' -> List.of(0);
                     case 'E' -> List.of(1);
