@@ -128,5 +128,14 @@ must("ensureSmoothStoneDoubleSlab(support);" in placer
 must("ensureSmoothStoneDoubleSlab(world.getBlockAt(worldX, baseY - 1, worldZ));" in placer,
      "street-name posts must continue to use smooth-stone double-slab footings")
 
+must("float expectedYaw = stopFaceYaw(stopTextFacingDirection(trafficDirection, cutoutStop));" in placer,
+     "saved STOP label repair must compare against the cutout-specific text yaw")
+must("Integer.valueOf(STOP_TEXT_LINE_WIDTH).equals(owned.get(0).getPersistentDataContainer().get(" in placer,
+     "saved STOP label repair must rebuild labels whose persisted width still permits wrapping")
+must("Integer storedLineWidth = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);" in placer
+     and "storedLineWidth >= STOP_TEXT_LINE_WIDTH" in placer,
+     "legacy migration must distinguish the old uncorrected cutout yaw from the R98 corrected yaw")
+must("display.setLineWidth(STOP_TEXT_LINE_WIDTH);" in placer,
+     "chunk-load normalization must immediately widen already-existing STOP labels before repair")
 print("PASS R98 STOP regressions: cutout-only text orientation, forced single-line STOP labels, R96/R97 migration and universal double-slab footings.\\n"
      "All R97 model, texture, four-way model, continuous-cutout and owner-road queue checks remain enabled.\\n")
