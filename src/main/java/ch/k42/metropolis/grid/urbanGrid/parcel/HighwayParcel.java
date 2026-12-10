@@ -98,8 +98,12 @@ public class HighwayParcel extends StreetParcel {
       // the canonical HIGHWAY_C_NE quadrant owns the whole crossing's signs.
       ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
               generator.getPlugin().getMunicipalSignPlacer();
-      if (this.road != null && signs != null) {
-         signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+      if (this.road != null) {
+         if (signs != null) {
+            signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+         }
+         // Highway signposts are independent of the normal municipal road-sign
+         // system; a road approach still builds its own ordinary signpost.
          ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
                  generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());
       }
