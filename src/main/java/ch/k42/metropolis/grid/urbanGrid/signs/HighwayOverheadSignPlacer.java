@@ -108,7 +108,7 @@ public final class HighwayOverheadSignPlacer {
   float[] yaws=axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH?new float[]{0,180}:new float[]{90,-90};
   double x=axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH?(chunk.getX()<<4)+8.5:px+0.5;
   double z=axis==HighwayOverheadSignPolicy.Axis.EAST_WEST?(chunk.getZ()<<4)+8.5:pz+0.5;
-  Location loc=new Location(w,x,ROAD_Y+8.5,z);
+  Location loc=new Location(w,x,ROAD_Y+7.46,z);
   NamespacedKey owner=new NamespacedKey(plugin,"highway_overhead_owner"),key=new NamespacedKey(plugin,"highway_overhead_assembly");
   List<TextDisplay> found=new ArrayList<>();
   for(Entity e:chunk.getEntities())if(e instanceof TextDisplay td){PersistentDataContainer p=td.getPersistentDataContainer();

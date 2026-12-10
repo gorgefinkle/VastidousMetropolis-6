@@ -8,7 +8,7 @@ public final class HighwayOverheadSignPolicyProbe {
   HighwayNetwork.Mask m=(a,b)->a<0||b<0||a>=9||b>=9?false:c[b][a];
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_T_N,true,HighwayNetwork.Shape.STRAIGHT),"road joins highway");
   require(HighwayOverheadSignPolicy.axis(m,x,z,RoadType.HIGHWAY_T_E,HighwayNetwork.Shape.STRAIGHT)==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH,"axis from turnoff");
-  require(HighwayOverheadSignPolicy.isCanonicalStreetLane(m,x,z,HighwayOverheadSignPolicy.Axis.NORTH_SOUTH),"one gantry on west lane");
+  require(HighwayOverheadSignPolicy.canonicalStreetLane(m,x,z,HighwayOverheadSignPolicy.Axis.NORTH_SOUTH),"one gantry on west lane");
   require(HighwayOverheadSignPolicy.poleSide(m,x,z,HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)==-1,"outside shoulder");
   require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TURN_NE,false,HighwayNetwork.Shape.BEND),"ordinary bend excluded");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,false,HighwayNetwork.Shape.T),"highway T junction");
