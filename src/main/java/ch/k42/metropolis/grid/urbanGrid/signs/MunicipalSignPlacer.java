@@ -86,7 +86,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
     private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
-    private static final double STOP_FACE_OFFSET = 0.060d;
+    private static final double STOP_FACE_OFFSET = 0.04125d; // Half the 1-unit panel thickness plus 0.01 block clearance.
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
@@ -761,10 +761,9 @@ public final class MunicipalSignPlacer implements Listener {
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
         // The model's local +X board-centre offset follows its outward road-facing normal.
         face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
-        // The board centre is offset toward local +X, but its visible face is
-        // the opposite (-X) side of that panel. Keep the overlay on that face,
-        // not behind the board on its rear surface.
-        face.add(-normalX * STOP_FACE_OFFSET, 0.0d, -normalZ * STOP_FACE_OFFSET);
+        // The support post is behind the panel on local -X; the visible red
+        // face is local +X. Place the text just beyond the panel's front surface.
+        face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         // Cutout anchors encode traffic from road toward the building. The STOP model
         // already faces the road, but TextDisplay's yaw for this path must use the
         // opposite cardinal. Ordinary intersection signs keep their R97 orientation.

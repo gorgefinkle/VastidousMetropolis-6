@@ -153,8 +153,10 @@ must("ensureSmoothStoneDoubleSlab(world.getBlockAt(worldX, baseY - 1, worldZ));"
 
 must("float expectedYaw = stopFaceYaw(stopTextFacingDirection(trafficDirection, cutoutStop));" in placer,
      "saved STOP label repair must compare against the cutout-specific text yaw")
-must("face.add(-normalX * STOP_FACE_OFFSET, 0.0d, -normalZ * STOP_FACE_OFFSET);" in placer,
-     "STOP text must sit just outside the visible (-X) board face, not behind the sign")
+must("private static final double STOP_FACE_OFFSET = 0.04125d;" in placer,
+     "STOP text offset must account for the half-thickness of the modelled panel and a small face clearance")
+must("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);" in placer,
+     "STOP text must sit just outside the visible (+X) board face, away from the support post")
 must("Integer.valueOf(STOP_TEXT_LINE_WIDTH).equals(owned.get(0).getPersistentDataContainer().get(" in placer,
      "saved STOP label repair must rebuild labels whose persisted width still permits wrapping")
 must("Integer storedLineWidth = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);" in placer
