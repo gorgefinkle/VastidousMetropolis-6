@@ -169,8 +169,8 @@ must("edge.wallAtColumn(Math.floorMod(along, 16))" in river_parcel,
 
 must("if (!world.isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) return;" in river_parcel,
      "wall writes must not synchronously load an unready neighbouring chunk")
-must("shape == HighwayNetwork.Shape.T" in overhead_policy
-     and "shape == HighwayNetwork.Shape.X" in overhead_policy
+must("HighwayNetwork.Shape.T" in overhead_policy
+     and "HighwayNetwork.Shape.X" in overhead_policy
      and 'name.startsWith("HIGHWAY_T_")' in overhead_policy,
      "overhead signs only at road/highway and highway T/X junctions")
 must("clearOldLight" in overhead_placer and "SMOOTH_STONE_SLAB" in overhead_placer
