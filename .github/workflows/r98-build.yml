@@ -63,7 +63,7 @@ jobs:
           mkdir -p target/r98-qa
           javac --release 25 -cp target/classes -d target/r98-qa QA/R94/StreetSignCornerPolicyProbe.java
           java -cp target/classes:target/r98-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r98-qa QA/R98/CutoutStopSignLayoutProbe.java
+          javac --release 25 -cp target/classes -d target/r98-qa QA/R97/CutoutStopSignLayoutProbe.java
           java -cp target/classes:target/r98-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
