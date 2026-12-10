@@ -95,4 +95,15 @@ must("anchorChunkX" in placer
 must("if (isSignBlockOfKind(signBlock, SignKind.STOP))" in placer,
      "successful sign placements must drain the retained request")
 
+must("queueLegacyStopRepair(display)" in placer
+     and "pendingLegacyStopRepairs = new ConcurrentHashMap<>()" in placer,
+     "saved STOP TextDisplays must be queued for R96-to-R97 migration when their chunk loads")
+must("trafficDirectionFromStopFaceYaw(display.getLocation().getYaw())" in placer
+     and "processPendingLegacyStopRepairs()" in placer,
+     "saved STOP migration must recover the original outward road-facing text direction and wait for CraftEngine readiness")
+must("request.recordedY()" in placer
+     and "StreetParcel.ROAD_SURFACE_Y + 2" in placer
+     and "post.getType() == Material.IRON_BARS" in placer,
+     "a migrated saved STOP must end with an iron-bar post and a raised custom board")
+
 print("PASS R97 STOP regressions: texture-copy paths, exact model geometry, physical post, four-way model and road-facing text, merged cutouts and owner-road queue.")
