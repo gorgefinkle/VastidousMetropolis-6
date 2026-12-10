@@ -9,6 +9,13 @@ import java.util.List;
 
 /** Geometry for one STOP marker per continuous authored building-to-road opening. */
 final class CutoutStopSignLayout {
+    /**
+     * New STOP boards sit three blocks beyond the schematic edge: the old
+     * anchor was one block out, so this moves it two additional blocks into
+     * the adjacent street parcel without changing its lateral opening anchor.
+     */
+    private static final int CUTOUT_STOP_ROADWARD_OFFSET = 3;
+
     private CutoutStopSignLayout() { }
 
     static Span span(Direction side, int startPoint, int length,
@@ -89,10 +96,14 @@ final class CutoutStopSignLayout {
         int baseX = Math.multiplyExact(chunkX, 16);
         int baseZ = Math.multiplyExact(chunkZ, 16);
         return switch (side) {
-            case NORTH -> new Anchor(Math.addExact(span.max(), 1), Math.subtractExact(baseZ, 1), PieceOpenness.S);
-            case EAST -> new Anchor(Math.addExact(baseX, sizeX), Math.addExact(span.max(), 1), PieceOpenness.W);
-            case SOUTH -> new Anchor(Math.subtractExact(span.min(), 1), Math.addExact(baseZ, sizeZ), PieceOpenness.N);
-            case WEST -> new Anchor(Math.subtractExact(baseX, 1), Math.subtractExact(span.min(), 1), PieceOpenness.E);
+            case NORTH -> new Anchor(Math.addExact(span.max(), 1),
+                    Math.subtractExact(baseZ, CUTOUT_STOP_ROADWARD_OFFSET), PieceOpenness.S);
+            case EAST -> new Anchor(Math.addExact(baseX, Math.addExact(sizeX - 1,
+                    CUTOUT_STOP_ROADWARD_OFFSET)), Math.addExact(span.max(), 1), PieceOpenness.W);
+            case SOUTH -> new Anchor(Math.subtractExact(span.min(), 1),
+                    Math.addExact(baseZ, Math.addExact(sizeZ - 1, CUTOUT_STOP_ROADWARD_OFFSET)), PieceOpenness.N);
+            case WEST -> new Anchor(Math.subtractExact(baseX, CUTOUT_STOP_ROADWARD_OFFSET),
+                    Math.subtractExact(span.min(), 1), PieceOpenness.E);
             default -> throw new IllegalArgumentException("Cutouts must face a cardinal direction: " + side);
         };
     }
