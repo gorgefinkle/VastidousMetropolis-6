@@ -54,7 +54,10 @@ require("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
         "highway post-population still invokes highway signpost placement")
 require("signs.populateIntersection(chunk, this.grid.roadShapes()" in road_parcel,
         "ordinary road intersections/adjoinments retain normal street signposts")
-require("GREEN_CONCRETE" not in placer and "WHITE_CONCRETE" not in placer
+require(".setType(Material.GREEN_CONCRETE" not in placer
+        and ".setType(Material.WHITE_CONCRETE" not in placer
         and "buildPanel(" not in placer and "buildStructure(" not in placer,
-        "reject the old improvised green/white gantry implementation")
+        "new placement must not build the old improvised green/white gantry")
+require("metropolis_highway_overhead_sign" in placer and "removeLegacyOverheadAssemblies" in placer,
+        "migration cleanup must be limited to the explicitly tagged legacy overhead assembly")
 print("PASS R101 highway signpost audit: exact model, dedicated highway item, arrow destinations, user's support materials, separate road sign path.")
