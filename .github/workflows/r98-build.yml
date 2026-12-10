@@ -4,7 +4,7 @@ name: R98 STOP textures, posts and continuous cutout signs
 on:
   push:
     branches:
-      - feature/r98-cutout-stops-post-textures-and-facing
+      - feature/r98-stop-model-facing-and-single-line-text
   pull_request:
     branches:
       - feature/r97-cutout-stops-post-textures-and-facing
