@@ -1,0 +1,176 @@
+name: R101 user highway signpost and model signs
+# R101 CI candidate workflow for Java 25 / Paper 26.2.
+
+on:
+  push:
+    branches:
+      - feature/r101-user-highway-signpost
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out R101 candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Audit exact one-to-one STOP model and original textures
+        run: python3 QA/R96/check_r96_stop_sign_model.py
+
+      - name: Run R100 STOP cutout text, single-line and footing acceptance audit
+        run: python3 QA/R100/check_r100_stop_sign_regressions.py
+
+      - name: Audit the user's highway signpost model, footprint and road-sign separation
+        run: python3 QA/R101/check_r101_highway_signpost.py
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Audit centred PlotWorld selection markers
+        run: python3 QA/R82/check_r82_marker_center.py
+
+      - name: Audit creek bridge road ownership
+        run: python3 QA/R82/check_r82_creek_road_ownership.py
+
+      - name: Audit all-or-nothing Bloomlands trees
+        run: python3 QA/R81/check_r81_bloomlands_footprints.py
+
+      - name: Audit the user's exact R57 minimal missile-silo overlay
+        run: python3 QA/R81/check_r81_minimal_silo.py
+
+      - name: Run retained runtime-safety audit
+        run: python3 QA/R74/check_r74_runtime_safety.py
+
+      - name: Compile and package R101
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Run pure T/X sign-corner policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r101-qa
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R94/StreetSignCornerPolicyProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R97/CutoutStopSignLayoutProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+
+      - name: Run deterministic geometry, topology, route, cutout and permissions probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r100-qa
+          javac --release 25 -cp target/classes -d target/r100-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r100-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r100-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+
+      - name: Run all-or-nothing Bloomlands tree footprint probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r100-qa
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+
+      - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R101_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R101'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r100-install
+          cp target/Metropolis_R100_DEV.jar target/r100-install/
+          (cd target/r100-install && zip -q ../Metropolis_R100_DEV_Install.zip Metropolis_R100_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R100_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R100_DEV_Install.zip
+
+      - name: Create complete versioned source ZIP
+        run: |
+          git archive --format=zip --prefix=Metropolis_R100_Source/ HEAD -o target/Metropolis_R101_Source.zip
+          test -s target/Metropolis_R100_Source.zip
+          unzip -t target/Metropolis_R100_Source.zip
+
+      - name: Publish R100 DEV release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r100-stop-sign-one-block-higher'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view R101-DEV >/dev/null 2>&1; then
+            gh release delete R100-DEV --yes --cleanup-tag
+          fi
+          gh release create R100-DEV \
+            target/Metropolis_R100_DEV.jar \
+            target/Metropolis_R100_DEV_Install.zip \
+            target/Metropolis_R100_Source.zip \
+            --target "$GITHUB_SHA" \
+            --title "Metropolis R101 DEV" \
+            --notes "R101 replaces the rejected improvised highway gantry with the user's 16x16 multiblock signpost, its two model-backed highway sign blades and arrowed route destinations. Highway-to-road joins retain the normal roadside street signpost as a separate assembly. Java 25 source/build probes and model/resource-pack checks are included; live Paper visual testing remains outstanding." \
+            --prerelease
