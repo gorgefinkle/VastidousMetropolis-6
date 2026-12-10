@@ -270,14 +270,16 @@ public final class MunicipalSignPlacer implements Listener {
      */
     public int populateCutoutStopSign(World world, int worldX, int worldZ,
                                       int trafficDirection, String assembly,
-                                      boolean anchorRoadFinished) {
+                                      int roadChunkX, int roadChunkZ,
+                                      boolean roadChunkFinished) {
         if (world == null || !this.plugin.isEnabled() || assembly == null || assembly.isBlank()
                 || !(trafficDirection == PieceOpenness.N || trafficDirection == PieceOpenness.E
                      || trafficDirection == PieceOpenness.S || trafficDirection == PieceOpenness.W)) return 0;
 
         String key = pendingCutoutStopKey(world, worldX, worldZ);
         PendingCutoutStopSign request = new PendingCutoutStopSign(
-                world, worldX, worldZ, trafficDirection, assembly, anchorRoadFinished);
+                world, worldX, worldZ, trafficDirection, assembly,
+                roadChunkX, roadChunkZ, roadChunkFinished);
         PendingCutoutStopSign previous = this.pendingCutoutStopSigns.putIfAbsent(key, request);
         PendingCutoutStopSign effective = request;
         if (previous != null) {
@@ -288,21 +290,20 @@ public final class MunicipalSignPlacer implements Listener {
                         + "; retaining the first anchor request.");
                 return 0;
             }
-            if (anchorRoadFinished && !previous.roadChunkFinished()) {
+            if (roadChunkFinished && !previous.roadChunkFinished()) {
                 PendingCutoutStopSign upgraded = new PendingCutoutStopSign(world, worldX, worldZ,
-                        trafficDirection, previous.assembly(), true);
+                        trafficDirection, previous.assembly(), roadChunkX, roadChunkZ, true);
                 this.pendingCutoutStopSigns.replace(key, previous, upgraded);
                 effective = this.pendingCutoutStopSigns.getOrDefault(key, upgraded);
             } else {
                 effective = previous;
             }
         }
-
         if (effective.roadChunkFinished()) schedulePendingCutoutStopSigns(null);
         return 0;
     }
 
-    /** Called after the road chunk's own schematic, decay and sign writes finish. */
+    /** Called after the exact adjacent road parcel completes its final writes. */
     public int roadChunkFinished(Chunk chunk) {
         if (chunk == null) return 0;
         return schedulePendingCutoutStopSigns(chunk);
@@ -336,24 +337,38 @@ public final class MunicipalSignPlacer implements Listener {
         for (Map.Entry<String, PendingCutoutStopSign> entry : this.pendingCutoutStopSigns.entrySet()) {
             String key = entry.getKey();
             PendingCutoutStopSign request = entry.getValue();
-            int chunkX = Math.floorDiv(request.worldX(), 16);
-            int chunkZ = Math.floorDiv(request.worldZ(), 16);
+            int anchorChunkX = Math.floorDiv(request.worldX(), 16);
+            int anchorChunkZ = Math.floorDiv(request.worldZ(), 16);
+
             if (completedChunk != null) {
                 if (!request.world().getUID().equals(completedChunk.getWorld().getUID())
-                        || chunkX != completedChunk.getX() || chunkZ != completedChunk.getZ()) continue;
+                        || request.roadChunkX() != completedChunk.getX()
+                        || request.roadChunkZ() != completedChunk.getZ()) continue;
                 if (!request.roadChunkFinished()) {
                     PendingCutoutStopSign completed = new PendingCutoutStopSign(
                             request.world(), request.worldX(), request.worldZ(),
-                            request.trafficDirection(), request.assembly(), true);
+                            request.trafficDirection(), request.assembly(),
+                            request.roadChunkX(), request.roadChunkZ(), true);
                     this.pendingCutoutStopSigns.replace(key, request, completed);
                     request = this.pendingCutoutStopSigns.getOrDefault(key, completed);
                 }
             }
+
+            // The owner road may be one chunk while the left-edge marker is in
+            // another. Completion is checked against the owner, loading here.
             if (!this.ready || !request.roadChunkFinished()
-                    || !request.world().isChunkLoaded(chunkX, chunkZ)) continue;
-            if (this.pendingCutoutStopSigns.remove(key, request)) {
-                placed += placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
-                        request.trafficDirection(), request.assembly());
+                    || !request.world().isChunkLoaded(anchorChunkX, anchorChunkZ)) continue;
+
+            int signY = StreetParcel.ROAD_SURFACE_Y + 2;
+            Block signBlock = request.world().getBlockAt(request.worldX(), signY, request.worldZ());
+            placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
+                    request.trafficDirection(), request.assembly());
+            if (isSignBlockOfKind(signBlock, SignKind.STOP)) {
+                if (this.pendingCutoutStopSigns.remove(key, request)) placed++;
+            } else {
+                warnPlacementOnce("cutout-stop-placement-retry:" + key,
+                        "Cutout STOP sign is still pending after a failed placement at "
+                        + locationString(signBlock) + "; it will retry when the anchor chunk loads or CraftEngine reloads.");
             }
         }
         return placed;
@@ -1274,6 +1289,7 @@ public final class MunicipalSignPlacer implements Listener {
     private record PendingChunk(World world, int chunkX, int chunkZ, RoadShapes shapes, RoadType resolvedPiece) { }
     private record PendingCutoutStopSign(World world, int worldX, int worldZ,
                                          int trafficDirection, String assembly,
+                                         int roadChunkX, int roadChunkZ,
                                          boolean roadChunkFinished) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
