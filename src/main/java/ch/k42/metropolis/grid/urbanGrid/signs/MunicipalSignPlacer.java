@@ -761,7 +761,10 @@ public final class MunicipalSignPlacer implements Listener {
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
         // The model's local +X board-centre offset follows its outward road-facing normal.
         face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
-        face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
+        // The board centre is offset toward local +X, but its visible face is
+        // the opposite (-X) side of that panel. Keep the overlay on that face,
+        // not behind the board on its rear surface.
+        face.add(-normalX * STOP_FACE_OFFSET, 0.0d, -normalZ * STOP_FACE_OFFSET);
         // Cutout anchors encode traffic from road toward the building. The STOP model
         // already faces the road, but TextDisplay's yaw for this path must use the
         // opposite cardinal. Ordinary intersection signs keep their R97 orientation.
