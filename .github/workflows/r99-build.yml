@@ -66,6 +66,8 @@ jobs:
           java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
           javac --release 25 -cp target/classes -d target/r99-qa QA/R99/HighwayOverheadSignPolicyProbe.java
           java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+          javac --release 25 -cp target/classes -d target/r99-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
         shell: bash
@@ -118,6 +120,8 @@ jobs:
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
