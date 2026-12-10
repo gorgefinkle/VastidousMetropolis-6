@@ -22,7 +22,9 @@ public final class CraftEngineContribution {
             "configuration/blocks/municipal_signs.yml",
             "configuration/templates/municipal_sign_loot.yml",
             "resourcepack/assets/metropolis/models/item/road_sign.json",
-            "resourcepack/assets/metropolis/models/item/stop_sign.json"
+            "resourcepack/assets/metropolis/models/item/stop_sign.json",
+            "resourcepack/assets/metropolis/textures/block/stop_sign_iron_bars.png",
+            "resourcepack/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png"
     );
 
     private CraftEngineContribution() {
