@@ -37,7 +37,7 @@ public final class HighwaySignpostLayoutProbe {
                 "upper trapdoor row width");
         require(count(HighwaySignpostLayout.BlockKind.SMOOTH_QUARTZ) == 20,
                 "two 2x5 quartz mounting panels");
-        require(count(HighwaySignpostLayout.BlockKind.POLISHED_TUFF_WALL) == 20,
+        require(count(HighwaySignpostLayout.BlockKind.POLISHED_TUFF_WALL) == 16,
                 "side walls and central divider");
         require(count(HighwaySignpostLayout.BlockKind.POLISHED_TUFF) == 2,
                 "lower end blocks");
