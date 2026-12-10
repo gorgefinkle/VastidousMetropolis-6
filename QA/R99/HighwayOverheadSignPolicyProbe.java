@@ -4,7 +4,7 @@ import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 public final class HighwayOverheadSignPolicyProbe {
  private HighwayOverheadSignPolicyProbe(){}
  public static void main(String[] args){
-  boolean[][] c=new boolean[9][9];int x=4,z=4;c[4][3]=c[4][5]=true;c[5][4]=true;
+  boolean[][] c=new boolean[9][9];int x=4,z=4;c[3][4]=c[5][4]=true;c[4][5]=true;
   HighwayNetwork.Mask m=(a,b)->a<0||b<0||a>=9||b>=9?false:c[b][a];
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_T_N,true,HighwayNetwork.Shape.STRAIGHT),"road joins highway");
   require(HighwayOverheadSignPolicy.axis(m,x,z,RoadType.HIGHWAY_T_E,HighwayNetwork.Shape.STRAIGHT)==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH,"axis from turnoff");
