@@ -9,7 +9,10 @@ final class HighwayOverheadSignPolicy {
   if(shape==HighwayNetwork.Shape.T||shape==HighwayNetwork.Shape.X)return true;
   if(piece==null)return false;
   String name=piece.name();
-  return name.startsWith("HIGHWAY_T_")||(streetJoins&&name.startsWith("HIGHWAY_C_"));
+  return name.startsWith("HIGHWAY_T_")
+   || name.startsWith("HIGHWAY_TIN_")
+   || name.startsWith("HIGHWAY_TINM_")
+   || (streetJoins&&name.startsWith("HIGHWAY_C_"));
  }
  static Axis axis(HighwayNetwork.Mask mask,int x,int z,RoadType piece,HighwayNetwork.Shape shape) {
   boolean n=mask.at(x,z-1),e=mask.at(x+1,z),s=mask.at(x,z+1),w=mask.at(x-1,z);
