@@ -82,7 +82,7 @@ public final class MunicipalSignPlacer implements Listener {
 
     private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
     private static final float STOP_TEXT_SCALE = 0.90f;
-    private static final int STOP_TEXT_LINE_WIDTH = 27;
+    private static final int STOP_TEXT_LINE_WIDTH = 4096;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
     private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
@@ -216,6 +216,11 @@ public final class MunicipalSignPlacer implements Listener {
                     this.labelOwnerKey, PersistentDataType.STRING);
             if (LABEL_OWNER_VALUE.equals(owner)) {
                 applyTextDisplayAppearance(display);
+                if ("STOP".equals(display.getPersistentDataContainer().get(
+                        this.labelFrontTextKey, PersistentDataType.STRING))) {
+                    // TextDisplay wraps before its scale transform; force legacy STOP labels to one line.
+                    display.setLineWidth(STOP_TEXT_LINE_WIDTH);
+                }
                 queueLegacyStopRepair(display);
             }
         }
@@ -239,7 +244,15 @@ public final class MunicipalSignPlacer implements Listener {
         int surfaceY = StreetParcel.ROAD_SURFACE_Y;
         if (y != surfaceY + 1 && y != surfaceY + 2) return;
 
+        boolean cutoutStop = assembly.contains(":auto-cutout-stop:");
         int trafficDirection = trafficDirectionFromStopFaceYaw(display.getLocation().getYaw());
+        // R97 cutout labels stored the uncorrected yaw at width 27. R98 labels use
+        // the corrected opposite-cardinal yaw and the persisted no-wrap width.
+        Integer storedLineWidth = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);
+        if (cutoutStop && storedLineWidth != null && storedLineWidth >= STOP_TEXT_LINE_WIDTH
+                && trafficDirection != -1) {
+            trafficDirection = PieceOpenness.opposite(trafficDirection);
+        }
         if (trafficDirection == -1) {
             warnPlacementOnce("legacy-stop-yaw:" + x + ":" + y + ":" + z,
                     "Could not infer road-facing direction for a saved STOP label at "
@@ -250,7 +263,7 @@ public final class MunicipalSignPlacer implements Listener {
         World world = display.getWorld();
         String key = world.getUID() + ":legacy-stop-repair:" + x + ":" + y + ":" + z;
         this.pendingLegacyStopRepairs.putIfAbsent(key,
-                new PendingLegacyStopRepair(world, x, y, z, trafficDirection, assembly));
+                new PendingLegacyStopRepair(world, x, y, z, trafficDirection, assembly, cutoutStop));
     }
 
     private int schedulePendingLegacyStopRepairs(Chunk loadedChunk) {
@@ -292,7 +305,7 @@ public final class MunicipalSignPlacer implements Listener {
             }
 
             placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
-                    request.trafficDirection(), request.assembly());
+                    request.trafficDirection(), request.assembly(), request.cutoutStop());
             Block post = request.world().getBlockAt(request.worldX(),
                     StreetParcel.ROAD_SURFACE_Y + 1, request.worldZ());
             Block board = request.world().getBlockAt(request.worldX(),
@@ -452,7 +465,7 @@ public final class MunicipalSignPlacer implements Listener {
             int signY = StreetParcel.ROAD_SURFACE_Y + 2;
             Block signBlock = request.world().getBlockAt(request.worldX(), signY, request.worldZ());
             placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
-                    request.trafficDirection(), request.assembly());
+                    request.trafficDirection(), request.assembly(), true);
             if (isSignBlockOfKind(signBlock, SignKind.STOP)) {
                 if (this.pendingCutoutStopSigns.remove(key, request)) placed++;
             } else {
@@ -621,16 +634,16 @@ public final class MunicipalSignPlacer implements Listener {
         int worldZ = (chunk.getZ() << 4) + localZ;
         String assembly = world.getUID() + ":auto-stop:" + chunk.getX() + ":" + chunk.getZ()
                 + ":" + trafficDirection + ":" + localX + ":" + localZ;
-        return placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly);
+        return placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly, false);
     }
 
     private int placeStopSignAt(World world, int worldX, int worldZ,
-                                int trafficDirection, String assembly) {
+                                int trafficDirection, String assembly, boolean cutoutStop) {
         if (world == null) return 0;
         if (!Bukkit.isPrimaryThread()) {
             Bukkit.getScheduler().runTask(this.plugin, () -> {
                 if (world.isChunkLoaded(Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16))) {
-                    placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly);
+                    placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly, cutoutStop);
                 }
             });
             return 0;
@@ -651,7 +664,7 @@ public final class MunicipalSignPlacer implements Listener {
             postBlock.setType(Material.AIR, false);
         }
 
-        ensureSolidSignSupport(support, "STOP");
+        ensureSmoothStoneDoubleSlab(support);
         ensureVanillaIronBarPost(postBlock);
 
         boolean existingStop = isSignBlockOfKind(signBlock, SignKind.STOP);
@@ -659,7 +672,7 @@ public final class MunicipalSignPlacer implements Listener {
         overwriteReservedSignBlock(upperClearance, "STOP board clearance");
 
         TextDisplay label = existingStop ? null
-                : spawnStopLabel(signBlock.getLocation(), trafficDirection, assembly);
+                : spawnStopLabel(signBlock.getLocation(), trafficDirection, assembly, cutoutStop);
         boolean placed;
         try {
             var definition = CraftEngineBlocks.byId(Key.of(STOP_BLOCK_ID));
@@ -681,7 +694,7 @@ public final class MunicipalSignPlacer implements Listener {
             if (label != null) label.remove();
             return 0;
         }
-        if (existingStop) return repairStopSignLabel(signBlock, trafficDirection, assembly);
+        if (existingStop) return repairStopSignLabel(signBlock, trafficDirection, assembly, cutoutStop);
         return 1;
     }
 
@@ -696,16 +709,19 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-    private int repairStopSignLabel(Block block, int trafficDirection, String assembly) {
+    private int repairStopSignLabel(Block block, int trafficDirection, String assembly, boolean cutoutStop) {
         List<TextDisplay> owned = ownedLabels(block.getChunk(), assembly);
+        float expectedYaw = stopFaceYaw(stopTextFacingDirection(trafficDirection, cutoutStop));
         if (owned.size() == 1
-                && Math.abs(wrapDegrees(owned.get(0).getLocation().getYaw()
-                        - stopFaceYaw(trafficDirection))) < 1.0f) return 0;
+                && Math.abs(wrapDegrees(owned.get(0).getLocation().getYaw() - expectedYaw)) < 1.0f
+                && Integer.valueOf(STOP_TEXT_LINE_WIDTH).equals(owned.get(0).getPersistentDataContainer().get(
+                        this.labelLineWidthKey, PersistentDataType.INTEGER))) return 0;
         removeLabelsForBlock(block, assembly);
-        return spawnStopLabel(block.getLocation(), trafficDirection, assembly) == null ? 0 : 1;
+        return spawnStopLabel(block.getLocation(), trafficDirection, assembly, cutoutStop) == null ? 0 : 1;
     }
 
-    private TextDisplay spawnStopLabel(Location blockLocation, int trafficDirection, String assembly) {
+    private TextDisplay spawnStopLabel(Location blockLocation, int trafficDirection, String assembly,
+                                       boolean cutoutStop) {
         World world = blockLocation.getWorld();
         if (world == null) return null;
         int dx = trafficDirection == PieceOpenness.E ? 1
@@ -720,8 +736,16 @@ public final class MunicipalSignPlacer implements Listener {
         // The model's local +X board-centre offset follows its outward road-facing normal.
         face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
-        return spawnLabel(face, stopFaceYaw(trafficDirection), "STOP", assembly,
+        // Cutout anchors encode traffic from road toward the building. The STOP model
+        // already faces the road, but TextDisplay's yaw for this path must use the
+        // opposite cardinal. Ordinary intersection signs keep their R97 orientation.
+        int textFacingDirection = stopTextFacingDirection(trafficDirection, cutoutStop);
+        return spawnLabel(face, stopFaceYaw(textFacingDirection), "STOP", assembly,
                 blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
+    }
+
+    private static int stopTextFacingDirection(int trafficDirection, boolean cutoutStop) {
+        return cutoutStop ? PieceOpenness.opposite(trafficDirection) : trafficDirection;
     }
 
     private static float stopFaceYaw(int trafficDirection) {
@@ -834,19 +858,7 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-    /**
-     * STOP signs retain their reserved solid support rule. Street-name posts
-     * use an explicit, obtainable vanilla smooth-stone double-slab footing.
-     */
-    private void ensureSolidSignSupport(Block support, String kind) {
-        if (support.getType().isSolid()) return;
-        Material previous = support.getType();
-        support.setType(Material.STONE_BRICKS, false);
-        this.plugin.getLogger().fine("[MUNICIPAL-SIGNS] created " + kind + " sign footing at "
-                + locationString(support) + " over " + previous + ".");
-    }
-
-    private void ensureSmoothStoneDoubleSlab(Block footing) {
+remove old STOP solid-block foot method    private void ensureSmoothStoneDoubleSlab(Block footing) {
         if (footing.getType() == Material.SMOOTH_STONE_SLAB
                 && footing.getBlockData() instanceof Slab current
                 && current.getType() == Slab.Type.DOUBLE) {
@@ -1215,7 +1227,7 @@ public final class MunicipalSignPlacer implements Listener {
         if (kind == SignKind.STOP) {
             int defaultTrafficDirection = axis == MunicipalSignAxis.Axis.X
                     ? PieceOpenness.N : PieceOpenness.W;
-            spawnStopLabel(event.bukkitBlock().getLocation(), defaultTrafficDirection, assembly);
+            spawnStopLabel(event.bukkitBlock().getLocation(), defaultTrafficDirection, assembly, false);
             return;
         }
         List<TextDisplay> labels = spawnLabelDisplays(event.bukkitBlock().getLocation(), kind,
@@ -1396,7 +1408,7 @@ public final class MunicipalSignPlacer implements Listener {
                                          int roadChunkX, int roadChunkZ,
                                          boolean roadChunkFinished) { }
     private record PendingLegacyStopRepair(World world, int worldX, int recordedY, int worldZ,
-                                            int trafficDirection, String assembly) { }
+                                            int trafficDirection, String assembly, boolean cutoutStop) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
