@@ -62,9 +62,9 @@ jobs:
           java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
           javac --release 25 -cp target/classes -d target/r100-qa QA/R97/CutoutStopSignLayoutProbe.java
           java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R100/HighwayRiverWallPolicyProbe.java
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayRiverWallPolicyProbe.java
           java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R100/HighwayOverheadSignPolicyProbe.java
+          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayOverheadSignPolicyProbe.java
           java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
@@ -171,5 +171,5 @@ jobs:
             target/Metropolis_R100_Source.zip \
             --target "$GITHUB_SHA" \
             --title "Metropolis R100 DEV" \
-            --notes "R100 retains the R98 STOP fixes, moves cutout STOP signs two blocks farther roadward, restricts highway walls to water or sustained terrain drops, prevents wall writes from loading unready chunks, and adds provisional real-block overhead highway signs at road/highway and highway/highway junctions. Live Paper visual testing remains outstanding." \
+            --notes "R100 raises the complete STOP sign assembly (double-slab footing, iron post, board and text) by one block, preserves R99 cutout roadward placement and sign orientation, and includes the R99 conditional highway-wall and real-block overhead-sign changes. Live Paper visual testing remains outstanding." \
             --prerelease
