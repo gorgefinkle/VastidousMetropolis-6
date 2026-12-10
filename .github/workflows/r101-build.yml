@@ -61,50 +61,50 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r101-qa
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R94/StreetSignCornerPolicyProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R97/CutoutStopSignLayoutProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayRiverWallPolicyProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R99/HighwayOverheadSignPolicyProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R94/StreetSignCornerPolicyProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R97/CutoutStopSignLayoutProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r100-qa
-          javac --release 25 -cp target/classes -d target/r100-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-          javac --release 25 -cp target/classes -d target/r100-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R60/PlotworldContextPriorityProbe.java
-          java -cp target/classes:target/r100-qa PlotworldContextPriorityProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R68/CutoutMarkerLayoutProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R69/CutoutBorderMarkerProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R71/PlotWorldEditRulesProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R74/PlotworldStoneDepthProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R74/SpawnerMarkerPolicyProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R76/OceanBlockEntityCleanupProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+          mkdir -p target/r101-qa
+          javac --release 25 -cp target/classes -d target/r101-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r101-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r101-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
 
       - name: Run all-or-nothing Bloomlands tree footprint probe
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r100-qa
-          javac --release 25 -cp target/classes -d target/r100-qa QA/R81/BloomlandsTreeFootprintProbe.java
-          java -cp target/classes:target/r100-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+          mkdir -p target/r101-qa
+          javac --release 25 -cp target/classes -d target/r101-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r101-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
 
       - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
         shell: bash
@@ -145,31 +145,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r100-install
-          cp target/Metropolis_R100_DEV.jar target/r100-install/
-          (cd target/r100-install && zip -q ../Metropolis_R100_DEV_Install.zip Metropolis_R100_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R100_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R100_DEV_Install.zip
+          mkdir -p target/r101-install
+          cp target/Metropolis_R101_DEV.jar target/r101-install/
+          (cd target/r101-install && zip -q ../Metropolis_R101_DEV_Install.zip Metropolis_R101_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R101_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R101_DEV_Install.zip
 
       - name: Create complete versioned source ZIP
         run: |
-          git archive --format=zip --prefix=Metropolis_R100_Source/ HEAD -o target/Metropolis_R101_Source.zip
-          test -s target/Metropolis_R100_Source.zip
-          unzip -t target/Metropolis_R100_Source.zip
+          git archive --format=zip --prefix=Metropolis_R101_Source/ HEAD -o target/Metropolis_R101_Source.zip
+          test -s target/Metropolis_R101_Source.zip
+          unzip -t target/Metropolis_R101_Source.zip
 
-      - name: Publish R100 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r100-stop-sign-one-block-higher'
+      - name: Publish R101 DEV release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r101-user-highway-signpost'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if gh release view R101-DEV >/dev/null 2>&1; then
-            gh release delete R100-DEV --yes --cleanup-tag
+            gh release delete R101-DEV --yes --cleanup-tag
           fi
-          gh release create R100-DEV \
-            target/Metropolis_R100_DEV.jar \
-            target/Metropolis_R100_DEV_Install.zip \
-            target/Metropolis_R100_Source.zip \
+          gh release create R101-DEV \
+            target/Metropolis_R101_DEV.jar \
+            target/Metropolis_R101_DEV_Install.zip \
+            target/Metropolis_R101_Source.zip \
             --target "$GITHUB_SHA" \
             --title "Metropolis R101 DEV" \
             --notes "R101 replaces the rejected improvised highway gantry with the user's 16x16 multiblock signpost, its two model-backed highway sign blades and arrowed route destinations. Highway-to-road joins retain the normal roadside street signpost as a separate assembly. Java 25 source/build probes and model/resource-pack checks are included; live Paper visual testing remains outstanding." \
