@@ -1,4 +1,10 @@
 items:
+  metropolis:highway_sign:
+    material: paper
+    model: metropolis:item/highway_sign
+    data:
+      item_name: <!i><yellow>Metropolis Highway Direction Sign</yellow>
+
   metropolis:road_sign:
     material: paper
     model: metropolis:item/road_sign
