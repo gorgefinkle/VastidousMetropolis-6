@@ -10,20 +10,20 @@ public final class CutoutStopSignLayoutProbe {
 
     public static void main(String[] args) {
         int chunkX = 10, chunkZ = 20, sizeX = 48, sizeZ = 32;
-        check(Direction.NORTH, 8, 6, false, 201, 319, PieceOpenness.S);
-        check(Direction.EAST, 8, 6, false, 208, 345, PieceOpenness.W);
-        check(Direction.SOUTH, 8, 6, false, 166, 352, PieceOpenness.N);
-        check(Direction.WEST, 8, 6, false, 159, 326, PieceOpenness.E);
+        check(Direction.NORTH, 8, 6, false, 201, 317, PieceOpenness.S);
+        check(Direction.EAST, 8, 6, false, 210, 345, PieceOpenness.W);
+        check(Direction.SOUTH, 8, 6, false, 166, 354, PieceOpenness.N);
+        check(Direction.WEST, 8, 6, false, 157, 326, PieceOpenness.E);
 
-        check(Direction.NORTH, 8, 6, true, 173, 319, PieceOpenness.S);
-        check(Direction.EAST, 8, 6, true, 208, 333, PieceOpenness.W);
-        check(Direction.SOUTH, 8, 6, true, 194, 352, PieceOpenness.N);
-        check(Direction.WEST, 8, 6, true, 159, 338, PieceOpenness.E);
+        check(Direction.NORTH, 8, 6, true, 173, 317, PieceOpenness.S);
+        check(Direction.EAST, 8, 6, true, 210, 333, PieceOpenness.W);
+        check(Direction.SOUTH, 8, 6, true, 194, 354, PieceOpenness.N);
+        check(Direction.WEST, 8, 6, true, 157, 338, PieceOpenness.E);
 
-        check(Direction.NORTH, 8, -6, false, 206, 319, PieceOpenness.S);
-        check(Direction.EAST, 8, -6, false, 208, 350, PieceOpenness.W);
-        check(Direction.SOUTH, 8, -6, false, 161, 352, PieceOpenness.N);
-        check(Direction.WEST, 8, -6, false, 159, 321, PieceOpenness.E);
+        check(Direction.NORTH, 8, -6, false, 206, 317, PieceOpenness.S);
+        check(Direction.EAST, 8, -6, false, 210, 350, PieceOpenness.W);
+        check(Direction.SOUTH, 8, -6, false, 161, 354, PieceOpenness.N);
+        check(Direction.WEST, 8, -6, false, 157, 321, PieceOpenness.E);
 
         // Two authored entries that touch at a road-chunk seam are one opening.
         CutoutStopSignLayout.Span first = CutoutStopSignLayout.span(
@@ -36,10 +36,12 @@ public final class CutoutStopSignLayoutProbe {
                 "contiguous chunk-border entries must merge into one opening");
         CutoutStopSignLayout.Anchor one = CutoutStopSignLayout.leftSideAnchor(
                 Direction.NORTH, merged.get(0), sizeX, sizeZ, chunkX, chunkZ);
-        require(one.worldX() == 201 && one.worldZ() == 319 && one.facing() == PieceOpenness.S,
+        require(one.worldX() == 201 && one.worldZ() == 317 && one.facing() == PieceOpenness.S,
                 "merged opening must get one outside-left STOP marker");
         require(one.worldX() > merged.get(0).max(),
                 "STOP marker must not be inside the cutout interval");
+        require((chunkZ << 4) - one.worldZ() == 3,
+                "north STOP marker must be three blocks out from the schematic edge");
         require(CutoutStopSignLayout.touchesRoad(Direction.NORTH, merged.get(0), 11, 19,
                         chunkX, chunkZ, sizeX, sizeZ)
                         && CutoutStopSignLayout.touchesRoad(Direction.NORTH, merged.get(0), 12, 19,
@@ -64,6 +66,7 @@ public final class CutoutStopSignLayoutProbe {
 
     private static void check(Direction side, int start, int length, boolean mirrored,
                               int expectedX, int expectedZ, int expectedFacing) {
+        int chunkX = 10, chunkZ = 20, sizeX = 48, sizeZ = 32;
         CutoutStopSignLayout.Anchor actual = CutoutStopSignLayout.leftSideAnchor(
                 side, start, length, 48, 32, 10, 20, mirrored);
         require(actual.worldX() == expectedX && actual.worldZ() == expectedZ
@@ -71,6 +74,17 @@ public final class CutoutStopSignLayoutProbe {
                 side + " start=" + start + " length=" + length + " mirrored=" + mirrored
                         + " expected=(" + expectedX + "," + expectedZ + "," + expectedFacing
                         + ") got=(" + actual.worldX() + "," + actual.worldZ() + "," + actual.facing() + ")");
+        int baseX = chunkX << 4, baseZ = chunkZ << 4;
+        int roadwardClearance = switch (side) {
+            case NORTH -> baseZ - actual.worldZ();
+            case EAST -> actual.worldX() - (baseX + sizeX - 1);
+            case SOUTH -> actual.worldZ() - (baseZ + sizeZ - 1);
+            case WEST -> baseX - actual.worldX();
+            default -> -1;
+        };
+        require(roadwardClearance == 3,
+                side + " STOP must be three blocks beyond the schematic edge, into the street; got "
+                        + roadwardClearance + " blocks");
     }
 
     private static void expectFailure(Runnable action, String label) {

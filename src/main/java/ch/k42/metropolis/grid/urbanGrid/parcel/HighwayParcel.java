@@ -100,6 +100,8 @@ public class HighwayParcel extends StreetParcel {
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null && signs != null) {
          signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+         ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
+                 generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());
       }
       this.markPostPopulationFinished();
       if (signs != null) signs.roadChunkFinished(chunk);
