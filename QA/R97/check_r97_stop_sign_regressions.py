@@ -78,7 +78,7 @@ must("addCutoutsByWorldSide(cutoutsByWorldSide" in clipboard
      "same-side cutout entries must merge before the STOP anchor is selected")
 must("CutoutStopSignLayout.touchesRoad(side, span" in clipboard,
      "only road chunks intersecting an opening may enqueue its sign")
-must("span.max() + 1" in layout and "span.min() - 1" in layout,
+must("Math.addExact(span.max(), 1)" in layout and "Math.subtractExact(span.min(), 1)" in layout,
      "sign anchor must be one block outside the full opening")
 must("record Span(int min, int max)" in layout,
      "continuous openings must use their absolute block interval")
