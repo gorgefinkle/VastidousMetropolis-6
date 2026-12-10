@@ -242,7 +242,7 @@ public final class MunicipalSignPlacer implements Listener {
         String assembly = data.get(this.labelAssemblyKey, PersistentDataType.STRING);
         if (x == null || y == null || z == null || assembly == null || assembly.isBlank()) return;
         int surfaceY = StreetParcel.ROAD_SURFACE_Y;
-        if (y != surfaceY + 1 && y != surfaceY + 2) return;
+        if (y != surfaceY + 1 && y != surfaceY + 2 && y != surfaceY + 3) return;
 
         boolean cutoutStop = assembly.contains(":auto-cutout-stop:");
         int trafficDirection = trafficDirectionFromStopFaceYaw(display.getLocation().getYaw());
@@ -304,12 +304,15 @@ public final class MunicipalSignPlacer implements Listener {
                 continue;
             }
 
+            // Remove the old label at its recorded board coordinate before moving the
+            // entire assembly up one block. This covers the pre-R98 board height too.
+            removeLabelsForBlock(recordedBoard, request.assembly());
             placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
                     request.trafficDirection(), request.assembly(), request.cutoutStop());
             Block post = request.world().getBlockAt(request.worldX(),
-                    StreetParcel.ROAD_SURFACE_Y + 1, request.worldZ());
-            Block board = request.world().getBlockAt(request.worldX(),
                     StreetParcel.ROAD_SURFACE_Y + 2, request.worldZ());
+            Block board = request.world().getBlockAt(request.worldX(),
+                    StreetParcel.ROAD_SURFACE_Y + 3, request.worldZ());
             if (post.getType() == Material.IRON_BARS && isSignBlockOfKind(board, SignKind.STOP)) {
                 if (this.pendingLegacyStopRepairs.remove(key, request)) repaired++;
             }
@@ -462,7 +465,7 @@ public final class MunicipalSignPlacer implements Listener {
             if (!this.ready || !request.roadChunkFinished()
                     || !request.world().isChunkLoaded(anchorChunkX, anchorChunkZ)) continue;
 
-            int signY = StreetParcel.ROAD_SURFACE_Y + 2;
+            int signY = StreetParcel.ROAD_SURFACE_Y + 3;
             Block signBlock = request.world().getBlockAt(request.worldX(), signY, request.worldZ());
             placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
                     request.trafficDirection(), request.assembly(), true);
@@ -649,10 +652,13 @@ public final class MunicipalSignPlacer implements Listener {
             return 0;
         }
 
-        int surfaceY = StreetParcel.ROAD_SURFACE_Y;
-        int postY = surfaceY + 1;
+        // R100: raise the complete STOP assembly by one block. The double-slab
+        // footing, iron post, board and text all move together; no roadward/facing
+        // geometry changes.
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 1;
+        int postY = baseY + 1;
         int signY = postY + 1;
-        Block support = world.getBlockAt(worldX, surfaceY, worldZ);
+        Block support = world.getBlockAt(worldX, baseY, worldZ);
         Block postBlock = world.getBlockAt(worldX, postY, worldZ);
         Block signBlock = world.getBlockAt(worldX, signY, worldZ);
         Block upperClearance = world.getBlockAt(worldX, signY + 1, worldZ);
