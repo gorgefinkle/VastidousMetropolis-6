@@ -22,6 +22,9 @@ yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/block
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
 wall_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.java")
+overhead_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
+overhead_placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+highway_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
 river_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RiverParcel.java")
 
 must("<version>R99</version>" in pom and "<finalName>Metropolis_R99_DEV</finalName>" in pom,
@@ -164,4 +167,15 @@ must("HeightMap.OCEAN_FLOOR" in river_parcel
 must("edge.wallAtColumn(Math.floorMod(along, 16))" in river_parcel,
      "wall caps must follow actual eligible edge columns instead of highway adjacency")
 
-print("PASS R99 STOP and highway wall regressions: cutout STOP offsets, water/cliff-only highway walls, and no walls beside ordinary flat wilderness.\\n")
+must("if (!world.isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) return;" in river_parcel,
+     "wall writes must not synchronously load an unready neighbouring chunk")
+must("networkShape == HighwayNetwork.Shape.T" in overhead_policy
+     and "networkShape == HighwayNetwork.Shape.X" in overhead_policy
+     and 'name.startsWith("HIGHWAY_T_")' in overhead_policy,
+     "overhead signs only at road/highway and highway T/X junctions")
+must("clearOldLight" in overhead_placer and "SMOOTH_STONE_SLAB" in overhead_placer
+     and "Material.GREEN_CONCRETE" in overhead_placer,
+     "overhead is real-block construction, replaces local light hardware, preserves slabs")
+must("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
+     "highway parcels invoke overhead placement after schematic paste")
+print("PASS R99 STOP, highway wall and overhead sign regressions.\\n")

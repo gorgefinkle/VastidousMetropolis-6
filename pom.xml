@@ -8,8 +8,8 @@
     <artifactId>metropolis</artifactId>
     <version>R99</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R98 STOP posts, textures and continuous cutouts)</name>
-    <description>R98 retains the exact updated STOP-sign Blockbench model and fixes texture installation, four-way orientation, physical post support and continuous-cutout placement.</description>
+    <name>Metropolis for Paper 26.2 (R99 overhead highway signs, roadward STOP signs and conditional highway walls)</name>
+    <description>R99 retains R98 STOP fixes, moves cutout STOP signs farther into the street, limits highway retaining walls to water or real drops, and adds provisional block-built overhead highway signage.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

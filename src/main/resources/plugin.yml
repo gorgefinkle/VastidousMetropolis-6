@@ -4,7 +4,7 @@ version: R99
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R99 STOP posts, textures and continuous-cutout placement
+description: Metropolis (1927) — R99 overhead highway signs, roadward STOP placement and conditional highway walls
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
