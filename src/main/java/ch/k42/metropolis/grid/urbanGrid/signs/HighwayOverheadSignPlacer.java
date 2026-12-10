@@ -1,16 +1,17 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
+
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
-import java.util.ArrayDeque;
+import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -18,108 +19,293 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Slab;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-/** Provisional real-block cantilever highway lightpost. Only lettering uses a TextDisplay. */
+
+/**
+ * Places the user's block-built, chunk-sized highway signpost and its two
+ * dedicated Blockbench highway signs. Road intersections continue to be
+ * handled separately by MunicipalSignPlacer / RoadParcel.
+ */
 public final class HighwayOverheadSignPlacer {
- private static final int ROAD_Y=65;
- private static final String OWNER="metropolis_highway_overhead_sign", PREFIX="highway-overhead:";
- private static final int[] DX={0,1,0,-1}, DZ={-1,0,1,0};
- private static final String[] ARROWS={"↑","→","↓","←"};
- private HighwayOverheadSignPlacer(){}
- public static int placeIfJunction(Plugin plugin,UrbanGrid grid,Chunk chunk,RoadType piece,boolean streetJoins){
-  if(plugin==null||grid==null||chunk==null||piece==null||!Bukkit.isPrimaryThread())return 0;
-  World world=chunk.getWorld();int cx=chunk.getX(),cz=chunk.getZ();
-  HighwayNetwork.Snapshot mask=HighwayNetworks.forSeed(world.getSeed()).snapshot(cx-2,cz-2,cx+2,cz+2);
-  HighwayNetwork.Shape shape=HighwayNetwork.shapeAt(mask,cx,cz);
-  if(!HighwayOverheadSignPolicy.isCandidate(piece,streetJoins,shape))return 0;
-  HighwayOverheadSignPolicy.Axis axis=HighwayOverheadSignPolicy.axis(mask,cx,cz,piece,shape);
-  if(shape==HighwayNetwork.Shape.X){if(piece!=RoadType.HIGHWAY_C_NE)return 0;}
-  else if(shape==HighwayNetwork.Shape.T){if(!HighwayOverheadSignPolicy.canonicalT(mask,cx,cz))return 0;}
-  else if(streetJoins&&!HighwayOverheadSignPolicy.canonicalStreetLane(mask,cx,cz,axis))return 0;
-  int bx=cx<<4,bz=cz<<4,side=HighwayOverheadSignPolicy.poleSide(mask,cx,cz,axis);
-  int poleX=axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH?bx+(side<0?1:14):bx+8;
-  int poleZ=axis==HighwayOverheadSignPolicy.Axis.EAST_WEST?bz+(side<0?1:14):bz+8;
-  List<String> labels=routeLines(world,mask,cx,cz);if(labels.isEmpty())return 0;
-  LightAnchor old=findExistingLight(chunk,poleX,poleZ);
-  if(old!=null){clearOldLight(world,old);if(axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)poleZ=old.z();else poleX=old.x();}
-  String assembly=PREFIX+world.getUID()+":"+cx+":"+cz;
-  buildStructure(world,bx,bz,axis,poleX,poleZ);buildPanel(world,bx,bz,axis,poleX,poleZ);
-  writeText(plugin,chunk,axis,poleX,poleZ,labels,assembly);
-  plugin.getLogger().fine("[HIGHWAY-SIGNS] "+assembly+(old==null?" added an overhead lightpost.":" replaced an existing overhead light."));
-  return 1;
- }
- private static List<String> routeLines(World world,HighwayNetwork.Mask mask,int x,int z){
-  List<String> out=new ArrayList<>();for(int d=0;d<4;d++){if(!mask.at(x+DX[d],z+DZ[d]))continue;
-   HighwayRouteNames.Route r=HighwayRouteNames.routeAt(world,x,z,d);if(r!=null)out.add(ARROWS[d]+" "+r.name());}
-  return List.copyOf(out);
- }
- private static LightAnchor findExistingLight(Chunk c,int tx,int tz){
-  World w=c.getWorld();int mx=c.getX()<<4,mz=c.getZ()<<4,best=Integer.MAX_VALUE;LightAnchor found=null;
-  for(int x=mx;x<mx+16;x++)for(int z=mz;z<mz+16;z++)for(int y=ROAD_Y+3;y<=ROAD_Y+20;y++){
-   if(!isLamp(w.getBlockAt(x,y,z).getType()))continue;int d=Math.abs(x-tx)+Math.abs(z-tz);
-   if(d<best){best=d;found=new LightAnchor(x,y,z);}
-  }return best<=8?found:null;
- }
- private static boolean isLamp(Material m){return m==Material.SEA_LANTERN||m==Material.GLOWSTONE||m==Material.LANTERN
-  ||m==Material.SOUL_LANTERN||m==Material.REDSTONE_LAMP||m==Material.SHROOMLIGHT||m==Material.END_ROD;}
- /** Removes only the connected old lamp/support cluster. Smooth-stone slabs are deliberately excluded. */
- private static void clearOldLight(World w,LightAnchor start){
-  ArrayDeque<LightAnchor> q=new ArrayDeque<>();Set<String> seen=new HashSet<>();q.add(start);
-  int[][] ds={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-  int mx=(start.x()>>4)<<4,mz=(start.z()>>4)<<4;
-  while(!q.isEmpty()&&seen.size()<96){LightAnchor p=q.removeFirst();
-   if(p.x()<mx||p.x()>=mx+16||p.z()<mz||p.z()>=mz+16||p.y()<ROAD_Y+1||p.y()>start.y()+3)continue;
-   if(!seen.add(p.x()+":"+p.y()+":"+p.z()))continue;
-   Block b=w.getBlockAt(p.x(),p.y(),p.z());Material m=b.getType();if(!legacyPart(m))continue;
-   b.setType(Material.AIR,false);for(int[] d:ds)q.addLast(new LightAnchor(p.x()+d[0],p.y()+d[1],p.z()+d[2]));
-  }
- }
- private static boolean legacyPart(Material m){return isLamp(m)||m==Material.IRON_BARS||m==Material.IRON_BARS
-  ||m==Material.IRON_BLOCK||m==Material.POLISHED_ANDESITE||m==Material.SMOOTH_STONE;}
- private static void buildStructure(World w,int bx,int bz,HighwayOverheadSignPolicy.Axis axis,int px,int pz){
-  Block foot=w.getBlockAt(px,ROAD_Y-1,pz);
-  if(foot.getType()!=Material.SMOOTH_STONE_SLAB){org.bukkit.block.data.type.Slab slab=(org.bukkit.block.data.type.Slab)Material.SMOOTH_STONE_SLAB.createBlockData();slab.setType(org.bukkit.block.data.type.Slab.Type.DOUBLE);foot.setBlockData(slab,false);}
-  for(int y=ROAD_Y;y<=ROAD_Y+11;y++)w.getBlockAt(px,y,pz).setType(Material.POLISHED_ANDESITE,false);
-  if(axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH){
-   int center=bx+8,step=Integer.compare(center,px);for(int x=px;x!=center+step;x+=step)w.getBlockAt(x,ROAD_Y+11,pz).setType(Material.IRON_BLOCK,false);
-   w.getBlockAt(center,ROAD_Y+11,pz).setType(Material.SEA_LANTERN,false);
-   for(int dx:new int[]{-3,3}){w.getBlockAt(center+dx,ROAD_Y+10,pz).setType(Material.IRON_BARS,false);w.getBlockAt(center+dx,ROAD_Y+9,pz).setType(Material.IRON_BARS,false);}
-  }else{
-   int center=bz+8,step=Integer.compare(center,pz);for(int z=pz;z!=center+step;z+=step)w.getBlockAt(px,ROAD_Y+11,z).setType(Material.IRON_BLOCK,false);
-   w.getBlockAt(px,ROAD_Y+11,center).setType(Material.SEA_LANTERN,false);
-   for(int dz:new int[]{-3,3}){w.getBlockAt(px,ROAD_Y+10,center+dz).setType(Material.IRON_BARS,false);w.getBlockAt(px,ROAD_Y+9,center+dz).setType(Material.IRON_BARS,false);}
-  }
- }
- private static void buildPanel(World w,int bx,int bz,HighwayOverheadSignPolicy.Axis axis,int px,int pz){
-  if(axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH){int c=bx+8;
-   for(int dx=-3;dx<=3;dx++)for(int dy=-1;dy<=1;dy++)w.getBlockAt(c+dx,ROAD_Y+7+dy,pz).setType(Math.abs(dx)==3||Math.abs(dy)==1?Material.WHITE_CONCRETE:Material.GREEN_CONCRETE,false);
-  }else{int c=bz+8;for(int dz=-3;dz<=3;dz++)for(int dy=-1;dy<=1;dy++)w.getBlockAt(px,ROAD_Y+7+dy,c+dz).setType(Math.abs(dz)==3||Math.abs(dy)==1?Material.WHITE_CONCRETE:Material.GREEN_CONCRETE,false);}
- }
- private static void writeText(Plugin plugin,Chunk chunk,HighwayOverheadSignPolicy.Axis axis,int px,int pz,List<String> labels,String assembly){
-  World w=chunk.getWorld();String text=String.join("\n",labels);
-  float[] yaws=axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH?new float[]{0,180}:new float[]{90,-90};
-  double x=axis==HighwayOverheadSignPolicy.Axis.NORTH_SOUTH?(chunk.getX()<<4)+8.5:px+0.5;
-  double z=axis==HighwayOverheadSignPolicy.Axis.EAST_WEST?(chunk.getZ()<<4)+8.5:pz+0.5;
-  Location loc=new Location(w,x,ROAD_Y+7.46,z);
-  NamespacedKey owner=new NamespacedKey(plugin,"highway_overhead_owner"),key=new NamespacedKey(plugin,"highway_overhead_assembly");
-  List<TextDisplay> found=new ArrayList<>();
-  for(Entity e:chunk.getEntities())if(e instanceof TextDisplay td){PersistentDataContainer p=td.getPersistentDataContainer();
-   if(OWNER.equals(p.get(owner,PersistentDataType.STRING))&&assembly.equals(p.get(key,PersistentDataType.STRING)))found.add(td);}
-  for(int i=0;i<2;i++){TextDisplay td=i<found.size()?found.get(i):w.spawn(loc,TextDisplay.class);
-   td.text(Component.text(text).color(NamedTextColor.WHITE).decoration(TextDecoration.BOLD,true).decoration(TextDecoration.ITALIC,false));
-   td.setAlignment(TextDisplay.TextAlignment.CENTER);td.setLineWidth(2048);td.setBillboard(Display.Billboard.FIXED);td.setRotation(yaws[i],0);
-   td.setTransformation(new Transformation(new Vector3f(),new Quaternionf(),new Vector3f(.30f,.30f,.30f),new Quaternionf()));
-   td.setPersistent(true);td.setGravity(false);td.setInvulnerable(true);td.setSilent(true);td.setViewRange(1.0f);
-   td.getPersistentDataContainer().set(owner,PersistentDataType.STRING,OWNER);td.getPersistentDataContainer().set(key,PersistentDataType.STRING,assembly);
-  }for(int i=2;i<found.size();i++)found.get(i).remove();
- }
- private record LightAnchor(int x,int y,int z){}
+    private static final String ITEM_ID = "metropolis:highway_sign";
+    private static final String OWNER = "metropolis_highway_signpost_v1";
+    private static final float LETTER_SCALE = 0.60f;
+    private static final int[] DX = {0, 1, 0, -1};
+    private static final int[] DZ = {-1, 0, 1, 0};
+    private static final NamespacedKey OWNER_KEY = key("highway_signpost_owner");
+    private static final NamespacedKey ASSEMBLY_KEY = key("highway_signpost_assembly");
+    private static final NamespacedKey SLOT_KEY = key("highway_signpost_slot");
+
+    private HighwayOverheadSignPlacer() { }
+
+    private static NamespacedKey key(String name) {
+        Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
+        if (plugin == null) throw new IllegalStateException("Metropolis plugin is not registered");
+        return new NamespacedKey(plugin, name);
+    }
+
+    public static int placeIfJunction(Plugin plugin, UrbanGrid grid, Chunk chunk,
+                                      RoadType piece, boolean streetJoins) {
+        if (plugin == null || grid == null || chunk == null || piece == null
+                || !plugin.isEnabled() || !Bukkit.isPrimaryThread()) return 0;
+
+        World world = chunk.getWorld();
+        int chunkX = chunk.getX();
+        int chunkZ = chunk.getZ();
+        HighwayNetwork.Snapshot mask = HighwayNetworks.forSeed(world.getSeed())
+                .snapshot(chunkX - 3, chunkZ - 3, chunkX + 3, chunkZ + 3);
+        HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
+        if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
+
+        // A signpost belongs to each incoming directional chunk, not one
+        // canonical quadrant for the entire intersection.
+        HighwayOverheadSignPolicy.Axis axis =
+                HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
+        int incoming = HighwayOverheadSignPolicy.incomingDirection(piece, axis, shape);
+        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + incoming;
+
+        var definition = CraftEngineItems.byId(ITEM_ID);
+        if (definition == null) {
+            warnOnce(plugin, "missing-highway-item",
+                    "CraftEngine item " + ITEM_ID + " is not registered; highway signposts are deferred.");
+            return 0;
+        }
+
+        ItemStack modelItem;
+        try {
+            // CraftEngine's item builder accepts a nullable player context for
+            // server-created display entities.
+            modelItem = definition.buildBukkitItem(null);
+        } catch (RuntimeException failure) {
+            warnOnce(plugin, "highway-item-build",
+                    "Could not build the CraftEngine highway sign item: " + failure.getMessage());
+            return 0;
+        }
+        if (modelItem == null || modelItem.getType().isAir()) {
+            warnOnce(plugin, "highway-item-empty", "CraftEngine returned an empty highway sign item.");
+            return 0;
+        }
+
+        removePreviousDisplays(chunk, assembly);
+        placeSupport(world, chunkX, chunkZ, incoming);
+        List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
+                chunkX, chunkZ, streetJoins);
+        if (labels.size() != 2) return 0;
+
+        int[] laterals = HighwaySignpostLayout.signLaterals();
+        int placed = 0;
+        for (int slot = 0; slot < 2; slot++) {
+            HighwaySignpostLayout.LocalPosition local =
+                    HighwaySignpostLayout.map(incoming, laterals[slot]);
+            int worldX = (chunkX << 4) + local.x();
+            int worldZ = (chunkZ << 4) + local.z();
+            int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
+            Block mount = world.getBlockAt(worldX, worldY, worldZ);
+            if (mount.getType() != Material.SMOOTH_QUARTZ) {
+                plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mounting block at "
+                        + world.getName() + " " + worldX + "," + worldY + "," + worldZ
+                        + " but found " + mount.getType() + ".");
+                continue;
+            }
+            placeModelAndText(plugin, chunk, mount, modelItem, incoming, labels.get(slot),
+                    assembly, slot);
+            placed++;
+        }
+        return placed;
+    }
+
+    private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
+        for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
+            HighwaySignpostLayout.LocalPosition local =
+                    HighwaySignpostLayout.map(incoming, cell.lateral());
+            int x = (chunkX << 4) + local.x();
+            int z = (chunkZ << 4) + local.z();
+            int y = HighwaySignpostLayout.worldY(cell.row());
+            Block block = world.getBlockAt(x, y, z);
+            switch (cell.kind()) {
+                case LOWER_IRON_TRAPDOOR -> setTrapdoor(block, TrapDoor.Half.BOTTOM);
+                case UPPER_IRON_TRAPDOOR -> setTrapdoor(block, TrapDoor.Half.TOP);
+                case POLISHED_TUFF_WALL -> block.setType(Material.POLISHED_TUFF_WALL, false);
+                case SMOOTH_QUARTZ -> block.setType(Material.SMOOTH_QUARTZ, false);
+                case POLISHED_TUFF -> block.setType(Material.POLISHED_TUFF, false);
+                case DOUBLE_SMOOTH_STONE_SLAB -> setDoubleSlab(block);
+            }
+        }
+    }
+
+    private static void setTrapdoor(Block block, TrapDoor.Half half) {
+        TrapDoor data = (TrapDoor) Material.IRON_TRAPDOOR.createBlockData();
+        data.setHalf(half);
+        data.setFacing(BlockFace.NORTH);
+        data.setOpen(false);
+        data.setPowered(false);
+        block.setBlockData(data, false);
+    }
+
+    private static void setDoubleSlab(Block block) {
+        Slab slab = (Slab) Material.SMOOTH_STONE_SLAB.createBlockData();
+        slab.setType(Slab.Type.DOUBLE);
+        block.setBlockData(slab, false);
+    }
+
+    private static List<String> destinationLabels(World world, RoadShapes shapes,
+                                                   HighwayNetwork.Mask mask,
+                                                   int chunkX, int chunkZ,
+                                                   boolean streetJoins) {
+        List<String> highwayNames = new ArrayList<>();
+        String streetName = null;
+        for (int direction = 0; direction < 4; direction++) {
+            int nx = chunkX + DX[direction];
+            int nz = chunkZ + DZ[direction];
+
+            if (mask.at(nx, nz)) {
+                HighwayRouteNames.Route highway = HighwayRouteNames.routeAt(
+                        world, chunkX, chunkZ, direction);
+                if (highway != null && !highwayNames.contains(highway.name())) {
+                    highwayNames.add(highway.name());
+                }
+            }
+
+            if (streetName == null && shapes != null) {
+                RoadType adjacent = shapes.roadTypeAt(nx, nz);
+                if (adjacent != null && adjacent.name().startsWith("STREET_")) {
+                    CityStreetRouteIndex index = CityStreetRouteIndex.forChunk(world, nx, nz);
+                    CityStreetRouteIndex.Route route = index == null ? null
+                            : index.routeAt(nx, nz, (direction + 2) & 3);
+                    if (route == null) {
+                        route = CityStreetRouteIndex.fallbackRouteAt(
+                                world, nx, nz, (direction + 2) & 3);
+                    }
+                    if (route != null) streetName = route.name();
+                }
+            }
+        }
+
+        String highwayName = highwayNames.isEmpty() ? "Highway" : highwayNames.get(0);
+        // The left blade identifies the highway continuation/bend. When a
+        // street turns off, its road name appears on the right blade with a
+        // right arrow, while the highway blade remains a highway sign.
+        String left = "← " + highwayName;
+        String right;
+        if (streetName != null) {
+            right = streetName + " →";
+        } else {
+            String second = highwayNames.size() > 1 ? highwayNames.get(1) : highwayName;
+            right = "→ " + second;
+        }
+        if (streetJoins && streetName == null) right = "ROAD →";
+        return List.of(left, right);
+    }
+
+    private static void placeModelAndText(Plugin plugin, Chunk chunk, Block mount,
+                                          ItemStack modelItem, int incomingDirection,
+                                          String label, String assembly, int slot) {
+        World world = mount.getWorld();
+        int faceX = -DX[incomingDirection];
+        int faceZ = -DZ[incomingDirection];
+        double yaw = modelYaw(faceX, faceZ);
+        Quaternionf rotation = new Quaternionf().rotationY((float) yaw);
+
+        // The Blockbench model's visual centre is (13.5, 8.125, 8) / 16;
+        // its yellow sign face is on the +X side. Put that face flush on the
+        // incoming-facing side of the lower smooth-quartz mounting block.
+        Vector3f faceOffset = new Vector3f(0.421875f, 0.0078125f, 0.0f)
+                .rotate(rotation);
+        Location mountCenter = mount.getLocation().add(0.5d, 0.5d, 0.5d);
+        Location faceCenter = mountCenter.clone().add(faceX * 0.5d, 0.0d, faceZ * 0.5d);
+        Location modelOrigin = faceCenter.clone().subtract(
+                faceOffset.x(), faceOffset.y(), faceOffset.z());
+
+        ItemDisplay model = world.spawn(modelOrigin, ItemDisplay.class);
+        model.setItemStack(modelItem.clone());
+        model.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+        model.setTransformation(new Transformation(new Vector3f(), rotation,
+                new Vector3f(1.0f, 1.0f, 1.0f), new Quaternionf()));
+        model.setPersistent(true);
+        model.setGravity(false);
+        model.setInvulnerable(true);
+        model.setSilent(true);
+        model.setViewRange(2.0f);
+        mark(model, assembly, slot);
+
+        float frontYaw = textYaw(faceX, faceZ);
+        spawnLabel(world, faceCenter.clone().add(faceX * 0.018d, 0.0d, faceZ * 0.018d),
+                frontYaw, label, assembly, slot);
+        spawnLabel(world, faceCenter.clone().subtract(faceX * 0.018d, 0.0d, faceZ * 0.018d),
+                frontYaw + 180.0f, label, assembly, slot);
+    }
+
+    private static void spawnLabel(World world, Location faceCenter, float yaw,
+                                   String value, String assembly, int slot) {
+        Location origin = faceCenter.clone().subtract(
+                0.0d, 9.0d * (double) LETTER_SCALE / 80.0d, 0.0d);
+        TextDisplay display = world.spawn(origin, TextDisplay.class);
+        display.text(Component.text(value)
+                .color(NamedTextColor.WHITE)
+                .decoration(TextDecoration.BOLD, true)
+                .decoration(TextDecoration.ITALIC, false));
+        display.setAlignment(TextDisplay.TextAlignment.CENTER);
+        display.setLineWidth(4096);
+        display.setTextOpacity((byte) 255);
+        display.setSeeThrough(false);
+        display.setBillboard(Display.Billboard.FIXED);
+        display.setRotation(yaw, 0.0f);
+        display.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
+                new Vector3f(LETTER_SCALE, LETTER_SCALE, LETTER_SCALE), new Quaternionf()));
+        display.setPersistent(true);
+        display.setGravity(false);
+        display.setInvulnerable(true);
+        display.setSilent(true);
+        display.setViewRange(2.0f);
+        mark(display, assembly, slot);
+    }
+
+    private static double modelYaw(int faceX, int faceZ) {
+        if (faceX > 0) return 0.0d;
+        if (faceX < 0) return Math.PI;
+        return faceZ > 0 ? -Math.PI / 2.0d : Math.PI / 2.0d;
+    }
+
+    private static float textYaw(int faceX, int faceZ) {
+        if (faceZ > 0) return 0.0f;
+        if (faceZ < 0) return 180.0f;
+        return faceX > 0 ? -90.0f : 90.0f;
+    }
+
+    private static void mark(Entity entity, String assembly, int slot) {
+        PersistentDataContainer data = entity.getPersistentDataContainer();
+        data.set(OWNER_KEY, PersistentDataType.STRING, OWNER);
+        data.set(ASSEMBLY_KEY, PersistentDataType.STRING, assembly);
+        data.set(SLOT_KEY, PersistentDataType.INTEGER, slot);
+    }
+
+    private static void removePreviousDisplays(Chunk chunk, String assembly) {
+        for (Entity entity : chunk.getEntities()) {
+            PersistentDataContainer data = entity.getPersistentDataContainer();
+            if (OWNER.equals(data.get(OWNER_KEY, PersistentDataType.STRING))
+                    && assembly.equals(data.get(ASSEMBLY_KEY, PersistentDataType.STRING))) {
+                entity.remove();
+            }
+        }
+    }
+
+    private static void warnOnce(Plugin plugin, String key, String message) {
+        String fullKey = "metropolis:highway-sign:" + key;
+        if (WARNED.add(fullKey)) plugin.getLogger().warning("[HIGHWAY-SIGNS] " + message);
+    }
+
+    private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 }
