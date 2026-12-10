@@ -66,6 +66,7 @@ public final class CutoutStopSignLayoutProbe {
 
     private static void check(Direction side, int start, int length, boolean mirrored,
                               int expectedX, int expectedZ, int expectedFacing) {
+        int chunkX = 10, chunkZ = 20, sizeX = 48, sizeZ = 32;
         CutoutStopSignLayout.Anchor actual = CutoutStopSignLayout.leftSideAnchor(
                 side, start, length, 48, 32, 10, 20, mirrored);
         require(actual.worldX() == expectedX && actual.worldZ() == expectedZ
