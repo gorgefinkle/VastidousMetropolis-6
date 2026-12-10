@@ -75,8 +75,8 @@ public final class HighwayOverheadSignPlacer {
         // canonical quadrant for the entire intersection.
         HighwayOverheadSignPolicy.Axis axis =
                 HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-        int incoming = HighwayOverheadSignPolicy.incomingDirection(piece, axis, shape);
-        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + incoming;
+        int supportEntry = HighwayOverheadSignPolicy.supportEntryDirection(piece, axis, shape);
+        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + supportEntry;
 
         var definition = CraftEngineItems.byId(ITEM_ID);
         if (definition == null) {
@@ -101,7 +101,7 @@ public final class HighwayOverheadSignPlacer {
         }
 
         removePreviousDisplays(chunk, assembly);
-        placeSupport(world, chunkX, chunkZ, incoming);
+        placeSupport(world, chunkX, chunkZ, supportEntry);
         List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
                 chunkX, chunkZ, streetJoins);
         if (labels.size() != 2) return 0;
@@ -110,7 +110,7 @@ public final class HighwayOverheadSignPlacer {
         int placed = 0;
         for (int slot = 0; slot < 2; slot++) {
             HighwaySignpostLayout.LocalPosition local =
-                    HighwaySignpostLayout.map(incoming, laterals[slot]);
+                    HighwaySignpostLayout.map(supportEntry, laterals[slot]);
             int worldX = (chunkX << 4) + local.x();
             int worldZ = (chunkZ << 4) + local.z();
             int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
@@ -121,7 +121,7 @@ public final class HighwayOverheadSignPlacer {
                         + " but found " + mount.getType() + ".");
                 continue;
             }
-            placeModelAndText(plugin, chunk, mount, modelItem, incoming, labels.get(slot),
+            placeModelAndText(plugin, chunk, mount, modelItem, supportEntry, labels.get(slot),
                     assembly, slot);
             placed++;
         }
@@ -310,11 +310,12 @@ public final class HighwayOverheadSignPlacer {
     }
 
     private static void placeModelAndText(Plugin plugin, Chunk chunk, Block mount,
-                                          ItemStack modelItem, int incomingDirection,
+                                          ItemStack modelItem, int supportEntryDirection,
                                           String label, String assembly, int slot) {
         World world = mount.getWorld();
-        int faceX = -DX[incomingDirection];
-        int faceZ = -DZ[incomingDirection];
+        int faceDirection = HighwayOverheadSignPolicy.facingDirection(supportEntryDirection);
+        int faceX = DX[faceDirection];
+        int faceZ = DZ[faceDirection];
         double yaw = modelYaw(faceX, faceZ);
         Quaternionf rotation = new Quaternionf().rotationY((float) yaw);
 

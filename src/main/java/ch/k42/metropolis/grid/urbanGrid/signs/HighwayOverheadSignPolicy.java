@@ -26,11 +26,14 @@ final class HighwayOverheadSignPolicy {
   return n||s?Axis.NORTH_SOUTH:Axis.EAST_WEST;
  }
  /**
-  * Assigns one cardinal approach to a support assembly. C quadrants map to
-  * their outside arm; T/TIN pieces map to their authored turn-off direction.
-  * This keeps each incoming quadrant independently placeable.
+  * Which edge of the schematic chunk the support is anchored at. The T/TIN
+  * suffix names the turn-off side, not the support's entry edge: the gantry
+  * belongs on that turn-off shoulder. HighwaySignpostLayout.map() places the
+  * profile in from the opposite edge, so this returns the edge opposite the
+  * named turn-off. The model face is calculated separately by
+  * facingDirection(), preventing a road-axis decision from reversing it.
   */
- static int incomingDirection(RoadType piece, Axis axis, HighwayNetwork.Shape shape) {
+ static int supportEntryDirection(RoadType piece, Axis axis, HighwayNetwork.Shape shape) {
   if (piece == null) return axis == Axis.NORTH_SOUTH ? 0 : 1;
   String name = piece.name();
   if (name.startsWith("HIGHWAY_C_")) {
@@ -45,7 +48,10 @@ final class HighwayOverheadSignPolicy {
   if (name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
       || name.startsWith("HIGHWAY_TINM_") || name.startsWith("HIGHWAY_SIDE_")) {
    return switch (name.charAt(name.length() - 1)) {
-    case 'N' -> 0; case 'E' -> 1; case 'S' -> 2; case 'W' -> 3;
+    case 'N' -> 2; // north turn-off: anchor at the south edge
+    case 'E' -> 3; // east turn-off: anchor at the west edge
+    case 'S' -> 0; // south turn-off: anchor at the north edge
+    case 'W' -> 1; // west turn-off: anchor at the east edge
     default -> axis == Axis.NORTH_SOUTH ? 0 : 1;
    };
   }
@@ -57,6 +63,11 @@ final class HighwayOverheadSignPolicy {
    };
   }
   return axis == Axis.NORTH_SOUTH ? 0 : 1;
+ }
+
+ /** The outward-facing direction of a sign mounted at the selected entry edge. */
+ static int facingDirection(int supportEntryDirection) {
+  return (supportEntryDirection + 2) & 3;
  }
  static boolean canonicalT(HighwayNetwork.Mask mask,int x,int z) {
   for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
