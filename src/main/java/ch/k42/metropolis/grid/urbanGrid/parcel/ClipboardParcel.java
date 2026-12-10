@@ -14,8 +14,10 @@ import ch.k42.metropolis.plugin.PluginConfig;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
@@ -532,54 +534,73 @@ public class ClipboardParcel extends Parcel {
       // adjustment needed, so only that one side is ever checked.
       this.applyCutout(this.direction, this.clipboard.getConfig().getCutouts(), road, generator, base, sizeX, sizeZ);
 
-      // Every authored opening gets one STOP marker on its left edge when
-      // approached from the road. Use the same rotated/mirrored side and
-      // cutout span used above; the sign placer waits for the sign's owning
-      // road chunk to finish before touching its blocks.
+      // Group every authored array by its final world-facing side first.
+      // Adjacent entries can be fragments of one opening split at chunk borders.
+      Map<Direction, List<AbstractSchematicConfig.RoadCutout>> cutoutsByWorldSide =
+              new EnumMap<>(Direction.class);
+      addCutoutsByWorldSide(cutoutsByWorldSide, this.rotate(Direction.NORTH, this.direction),
+              this.clipboard.getConfig().getCutoutN());
+      addCutoutsByWorldSide(cutoutsByWorldSide, this.rotate(Direction.EAST, this.direction),
+              this.clipboard.getConfig().getCutoutE());
+      addCutoutsByWorldSide(cutoutsByWorldSide, this.rotate(Direction.SOUTH, this.direction),
+              this.clipboard.getConfig().getCutoutS());
+      addCutoutsByWorldSide(cutoutsByWorldSide, this.rotate(Direction.WEST, this.direction),
+              this.clipboard.getConfig().getCutoutW());
+      addCutoutsByWorldSide(cutoutsByWorldSide, this.direction,
+              this.clipboard.getConfig().getCutouts());
+
       Set<String> plannedCutoutStops = new HashSet<>();
-      this.placeCutoutStopSigns(this.rotate(Direction.NORTH, this.direction),
-              this.clipboard.getConfig().getCutoutN(), road, generator, sizeX, sizeZ, plannedCutoutStops);
-      this.placeCutoutStopSigns(this.rotate(Direction.EAST, this.direction),
-              this.clipboard.getConfig().getCutoutE(), road, generator, sizeX, sizeZ, plannedCutoutStops);
-      this.placeCutoutStopSigns(this.rotate(Direction.SOUTH, this.direction),
-              this.clipboard.getConfig().getCutoutS(), road, generator, sizeX, sizeZ, plannedCutoutStops);
-      this.placeCutoutStopSigns(this.rotate(Direction.WEST, this.direction),
-              this.clipboard.getConfig().getCutoutW(), road, generator, sizeX, sizeZ, plannedCutoutStops);
-      this.placeCutoutStopSigns(this.direction, this.clipboard.getConfig().getCutouts(),
-              road, generator, sizeX, sizeZ, plannedCutoutStops);
+      for (Direction side : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+         List<AbstractSchematicConfig.RoadCutout> sideCuts = cutoutsByWorldSide.get(side);
+         if (sideCuts != null && !sideCuts.isEmpty()) {
+            this.placeCutoutStopSigns(side, sideCuts, road, generator, sizeX, sizeZ, plannedCutoutStops);
+         }
+      }
    }
 
-   private void placeCutoutStopSigns(Direction side, AbstractSchematicConfig.RoadCutout[] cuts,
+   private static void addCutoutsByWorldSide(
+           Map<Direction, List<AbstractSchematicConfig.RoadCutout>> grouped,
+           Direction worldSide, AbstractSchematicConfig.RoadCutout[] cuts) {
+      if (cuts == null || cuts.length == 0
+              || !(worldSide == Direction.NORTH || worldSide == Direction.EAST
+                   || worldSide == Direction.SOUTH || worldSide == Direction.WEST)) return;
+      List<AbstractSchematicConfig.RoadCutout> target =
+              grouped.computeIfAbsent(worldSide, ignored -> new ArrayList<>());
+      for (AbstractSchematicConfig.RoadCutout cut : cuts) {
+         if (cut != null && cut.length != 0) target.add(cut);
+      }
+   }
+
+   private void placeCutoutStopSigns(Direction side, List<AbstractSchematicConfig.RoadCutout> cuts,
                                      StreetParcel road, MetropolisGenerator generator,
                                      int sizeX, int sizeZ, Set<String> planned) {
-      if (cuts == null || cuts.length == 0 || road == null || generator == null
-              || generator.getWorld() == null || this.clipboard == null
-              || !(side == Direction.NORTH || side == Direction.EAST
-                   || side == Direction.SOUTH || side == Direction.WEST)) return;
-
+      if (cuts == null || cuts.isEmpty() || road == null || generator == null
+              || generator.getWorld() == null || this.clipboard == null) return;
       ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
               generator.getPlugin().getMunicipalSignPlacer();
       if (signs == null) return;
 
+      List<CutoutStopSignLayout.Span> spans = new ArrayList<>();
       for (AbstractSchematicConfig.RoadCutout cut : cuts) {
-         if (cut == null || cut.length == 0
-                 || !this.cutoutSpanTouchesRoad(side, new AbstractSchematicConfig.RoadCutout[] {cut},
-                         road.getChunkX(), road.getChunkZ(), sizeX, sizeZ)) continue;
+         spans.add(CutoutStopSignLayout.span(side, cut.startPoint, cut.length,
+                 sizeX, sizeZ, this.chunkX, this.chunkZ, this.clipboard.isMirrored()));
+      }
 
+      for (CutoutStopSignLayout.Span span : CutoutStopSignLayout.mergeContiguous(spans)) {
+         if (!CutoutStopSignLayout.touchesRoad(side, span,
+                 road.getChunkX(), road.getChunkZ(), this.chunkX, this.chunkZ, sizeX, sizeZ)) continue;
          CutoutStopSignLayout.Anchor anchor = CutoutStopSignLayout.leftSideAnchor(
-                 side, cut.startPoint, cut.length, sizeX, sizeZ,
-                 this.chunkX, this.chunkZ, this.clipboard.isMirrored());
+                 side, span, sizeX, sizeZ, this.chunkX, this.chunkZ);
          String anchorKey = anchor.worldX() + ":" + anchor.worldZ() + ":" + anchor.facing();
          if (!planned.add(anchorKey)) continue;
 
-         int targetChunkX = Math.floorDiv(anchor.worldX(), 16);
-         int targetChunkZ = Math.floorDiv(anchor.worldZ(), 16);
-         boolean anchorRoadFinished = PlacedParcels.of(generator)
-                 .isRoadFinishedAt(targetChunkX, targetChunkZ);
          String assembly = generator.getWorld().getUID() + ":auto-cutout-stop:"
                  + anchor.worldX() + ":" + anchor.worldZ() + ":" + anchor.facing();
+         // The request belongs to the exact RoadParcel invoking this pass.
+         // Its anchor block may fall in a different chunk at the seam.
          signs.populateCutoutStopSign(generator.getWorld(), anchor.worldX(), anchor.worldZ(),
-                 anchor.facing(), assembly, anchorRoadFinished);
+                 anchor.facing(), assembly, road.getChunkX(), road.getChunkZ(),
+                 road.isPostPopulationFinished());
       }
    }
 
