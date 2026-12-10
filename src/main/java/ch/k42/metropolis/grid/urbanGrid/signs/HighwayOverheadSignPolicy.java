@@ -22,6 +22,39 @@ final class HighwayOverheadSignPolicy {
   }
   return n||s?Axis.NORTH_SOUTH:Axis.EAST_WEST;
  }
+ /**
+  * Assigns one cardinal approach to a support assembly. C quadrants map to
+  * their outside arm; T/TIN pieces map to their authored turn-off direction.
+  * This keeps each incoming quadrant independently placeable.
+  */
+ static int incomingDirection(RoadType piece, Axis axis, HighwayNetwork.Shape shape) {
+  if (piece == null) return axis == Axis.NORTH_SOUTH ? 0 : 1;
+  String name = piece.name();
+  if (name.startsWith("HIGHWAY_C_")) {
+   return switch (name.substring(name.length() - 2)) {
+    case "NW" -> 0;
+    case "NE" -> 1;
+    case "SE" -> 2;
+    case "SW" -> 3;
+    default -> axis == Axis.NORTH_SOUTH ? 0 : 1;
+   };
+  }
+  if (name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
+      || name.startsWith("HIGHWAY_TINM_") || name.startsWith("HIGHWAY_SIDE_")) {
+   return switch (name.charAt(name.length() - 1)) {
+    case 'N' -> 0; case 'E' -> 1; case 'S' -> 2; case 'W' -> 3;
+    default -> axis == Axis.NORTH_SOUTH ? 0 : 1;
+   };
+  }
+  if (name.startsWith("HIGHWAY_TURN_") || name.startsWith("HIGHWAY_TURNOUT_")) {
+   String suffix = name.substring(name.lastIndexOf('_') + 1);
+   return switch (suffix) {
+    case "NE" -> 0; case "SE" -> 1; case "SW" -> 2; case "NW" -> 3;
+    default -> axis == Axis.NORTH_SOUTH ? 0 : 1;
+   };
+  }
+  return axis == Axis.NORTH_SOUTH ? 0 : 1;
+ }
  static boolean canonicalT(HighwayNetwork.Mask mask,int x,int z) {
   for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
    if(Math.abs(dx)+Math.abs(dz)!=1)continue;
