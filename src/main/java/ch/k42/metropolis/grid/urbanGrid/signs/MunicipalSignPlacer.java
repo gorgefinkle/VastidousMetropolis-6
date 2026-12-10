@@ -370,8 +370,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static boolean isHighwayT(RoadType piece) {
         if (piece == null) return false;
         String name = piece.name();
-        return name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
-                || name.startsWith("HIGHWAY_TINM_");
+        return name.startsWith("HIGHWAY_T_");
     }
 
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {

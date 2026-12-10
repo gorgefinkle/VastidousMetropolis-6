@@ -12,13 +12,16 @@ final class HighwayOverheadSignPolicy {
     static boolean isCandidate(RoadType piece, boolean streetJoins, HighwayNetwork.Shape shape) {
         if (piece == null) return false;
         String name = piece.name();
-        // The overhead through/turn-off assembly belongs to the directional
-        // HighwayParcel that is itself a T/Tin lane, not to both C quadrants
-        // that make up the junction's geometric core.
-        if (name.startsWith("HIGHWAY_T_")
-                || name.startsWith("HIGHWAY_TIN_")
-                || name.startsWith("HIGHWAY_TINM_")) return true;
-        // Retain the existing four-way crossing sign support separately.
+        // Exactly one directional lane is the T approach: the HIGHWAY_T_*
+        // chunk. Its parallel TIN partner and the two C core chunks do not
+        // get another highway gantry.
+        if (name.startsWith("HIGHWAY_T_")) return true;
+        // Preserve the existing road-joined bend signs, but never treat the
+        // opposite TIN lane as the incoming approach to a highway T.
+        if (name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")) {
+            return streetJoins && shape == HighwayNetwork.Shape.BEND;
+        }
+        // Four-way crossings retain their separate canonical sign support.
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
     }
 
@@ -52,8 +55,7 @@ final class HighwayOverheadSignPolicy {
     static int incomingTrafficDirection(RoadType piece, Axis axis) {
         if (piece == null) return axis == Axis.NORTH_SOUTH ? 0 : 1;
         String name = piece.name();
-        if (name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
-                || name.startsWith("HIGHWAY_TINM_")) {
+        if (name.startsWith("HIGHWAY_T_")) {
             char side = name.charAt(name.length() - 1);
             if (axis == Axis.NORTH_SOUTH) {
                 return switch (side) {

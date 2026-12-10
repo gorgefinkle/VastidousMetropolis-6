@@ -181,7 +181,6 @@ must("if (!world.isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) retu
      "wall writes must not synchronously load an unready neighbouring chunk")
 must("HighwayNetwork.Shape.X" in overhead_policy
      and 'name.startsWith("HIGHWAY_T_")' in overhead_policy
-     and 'name.startsWith("HIGHWAY_TIN_")' in overhead_policy
      and "shape == HighwayNetwork.Shape.X" in overhead_policy,
      "overhead sign policy includes incoming T/Tin lanes and the separate four-way crossing path")
 must("populateHighwayTIntersection" in highway_parcel

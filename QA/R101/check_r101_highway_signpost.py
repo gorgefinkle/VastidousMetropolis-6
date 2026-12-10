@@ -59,8 +59,9 @@ require("canonicalT(mask" not in placer and "canonicalStreetLane(mask" not in pl
 require("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
         "highway post-population still invokes highway signpost placement")
 require("populateHighwayTIntersection" in highway_parcel
-        and "highwayTSignPlans" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"),
-        "both the incoming-road name sign and highway through/turn-off sign are owned by the same T chunk")
+        and "highwayTSignPlans" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+        and 'return name.startsWith("HIGHWAY_T_")' in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"),
+        "both signs are owned by the one HIGHWAY_T lane chunk, not its parallel TIN chunk")
 require("streetHighwayApproaches.length > 0" in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"),
         "the adjoining RoadParcel does not create a duplicate incoming-road sign")
 require("signs.populateIntersection(chunk, this.grid.roadShapes()" in road_parcel,

@@ -21,7 +21,8 @@ public final class HighwayOverheadSignPolicyProbe {
   require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_C_NE,false,HighwayNetwork.Shape.T),"do not place an extra gantry in the T's C core");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_C_NE,false,HighwayNetwork.Shape.X),"retain four-way crossing sign support");
   require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TURN_NE,false,HighwayNetwork.Shape.BEND),"ordinary bend excluded");
-  require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,false,HighwayNetwork.Shape.T),"highway T junction");
+  require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_T_E,false,HighwayNetwork.Shape.STRAIGHT),"incoming lane T owns the highway sign");
+  require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,false,HighwayNetwork.Shape.T),"parallel TIN lane does not get a duplicate T gantry");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N,true,HighwayNetwork.Shape.BEND),"road joins outer highway bend");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TINM_E,true,HighwayNetwork.Shape.BEND),"mirrored outer highway bend road join");
   require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_C_NE,false,HighwayNetwork.Shape.X),"highway cross junction");
