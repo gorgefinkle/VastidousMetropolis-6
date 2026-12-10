@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""R101 acceptance checks for the user's exact highway support and supplied sign model."""
+from __future__ import annotations
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R101 highway signpost audit: " + message)
+
+model_path = ROOT / "src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"
+model = json.loads(model_path.read_text(encoding="utf-8"))
+require(len(model.get("elements", [])) == 30, "retain all 30 Blockbench cuboids")
+mins = [min(element["from"][axis] for element in model["elements"]) for axis in range(3)]
+maxs = [max(element["to"][axis] for element in model["elements"]) for axis in range(3)]
+require(mins == [12, 2, -16] and maxs == [15, 14.25, 32],
+        f"source geometry bounds changed: {mins}..{maxs}")
+require(model["textures"]["face"] == "minecraft:block/yellow_concrete_powder"
+        and model["textures"]["frame"] == "minecraft:block/iron_bars",
+        "use the supplied yellow face and iron-bar frame textures")
+require(all(face.get("texture") in ("#face", "#frame")
+            for element in model["elements"] for face in element["faces"].values()),
+        "all original model faces remain mapped")
+
+config = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
+contribution = read("src/main/java/ch/k42/metropolis/plugin/CraftEngineContribution.java")
+placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
+highway_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
+road_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+
+require("metropolis:highway_sign:" in config and "model: metropolis:item/highway_sign" in config,
+        "register the dedicated highway sign item")
+require("resourcepack/assets/metropolis/models/item/highway_sign.json" in contribution,
+        "install the exact highway model through CraftEngineContribution")
+require("ItemDisplay" in placer and "CraftEngineItems.byId(ITEM_ID)" in placer,
+        "render the supplied model as two separate model attachments")
+require("← " in placer and " →" in placer,
+        "both sign blades display directional arrows")
+require("streetName + \" →\"" in placer,
+        "the right highway blade can name a road turn-off while remaining a highway sign")
+require("POLISHED_TUFF_WALL" in placer and "SMOOTH_QUARTZ" in placer
+        and "IRON_TRAPDOOR" in placer and "SMOOTH_STONE_SLAB" in placer,
+        "place the user's actual multiblock materials")
+require("HighwaySignpostLayout.incomingDirection" not in placer
+        and "HighwaySignpostLayout.map(incoming" in placer,
+        "support template is placed using cardinal chunk transforms")
+require("canonicalT(mask" not in placer and "canonicalStreetLane(mask" not in placer,
+        "do not collapse all incoming approaches to one canonical signpost")
+require("HighwayOverheadSignPlacer.placeIfJunction" in highway_parcel,
+        "highway post-population still invokes highway signpost placement")
+require("signs.populateIntersection(chunk, this.grid.roadShapes()" in road_parcel,
+        "ordinary road intersections/adjoinments retain normal street signposts")
+require("GREEN_CONCRETE" not in placer and "WHITE_CONCRETE" not in placer
+        and "buildPanel(" not in placer and "buildStructure(" not in placer,
+        "reject the old improvised green/white gantry implementation")
+print("PASS R101 highway signpost audit: exact model, dedicated highway item, arrow destinations, user's support materials, separate road sign path.")
