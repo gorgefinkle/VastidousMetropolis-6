@@ -833,11 +833,13 @@ public class RiverParcel extends Parcel {
       if (alongIsZ) {
          boolean west = Math.floorMod(wallPos, 16) == 0;
          planned = (river.highwayBoundaryX && river.highwayBoundaryWest == west)
-                 || (river.highwayFrontageColumn && river.highwayFrontageWest == west);
+                 || (river.highwayFrontageColumn && river.highwayFrontageWest == west)
+                 || HighwayRiverBankWalls.capContinuation(false, grid, alongIsZ, along, wallPos);
       } else {
          boolean north = Math.floorMod(wallPos, 16) == 0;
          planned = (river.highwayBoundary && river.highwayBoundaryNorth == north)
-                 || (river.highwayCrossingZ && river.highwayCrossingNorth == north);
+                 || (river.highwayCrossingZ && river.highwayCrossingNorth == north)
+                 || HighwayRiverBankWalls.capContinuation(false, grid, alongIsZ, along, wallPos);
       }
       if (!planned) return false;
       int alongChunkBase = (alongIsZ ? chunkZ : chunkX) << 4;
