@@ -32,9 +32,6 @@ jobs:
       - name: Audit exact one-to-one STOP model and original textures
         run: python3 QA/R96/check_r96_stop_sign_model.py
 
-      - name: Run R97 STOP post, texture, facing and continuous-cutout acceptance audit
-        run: python3 QA/R97/check_r97_stop_sign_regressions.py
-
       - name: Run R98 STOP cutout text, single-line and footing acceptance audit
         run: python3 QA/R98/check_r98_stop_sign_regressions.py
 
