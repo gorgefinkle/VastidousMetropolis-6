@@ -43,6 +43,10 @@ public class MorphomosParcel extends Parcel {
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
       if (chunk.getX() == this.chunkX && chunk.getZ() == this.chunkZ) {
+         if (generator.getWorld() == null) {
+            throw new IllegalStateException("Morphomos parcel has no initialized world at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
+         }
          if (this.isForest()) {
             // generator.wilderness.vanilla.enabled: the server's own generation, eased to the street at the region's edges.
             // If vanilla cannot be had for this chunk (see VanillaSource) the Metropolis forest is the fallback.
