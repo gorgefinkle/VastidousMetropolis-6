@@ -77,9 +77,12 @@ require('"deferred chunk async disk staging timeout"' in generator
 # A failed overflow slice may not be dropped: report it while retaining/requeueing the job.
 require("PopulationFailureLog.recordFailure" in overflow
         and '"schematic overflow slice"' in overflow
+        and '"schematic overflow owner resolution"' in overflow
+        and "PopulationFailureLog.recordWarning" in overflow
+        and '"schematic overflow queue record parsing"' in overflow
         and "jobs.addLast(job);" in overflow
         and "persistQueueQuietly();" in overflow,
-        "overflow slice failure must reach the report and remain durably queued")
+        "overflow paste, unresolved-owner and malformed-queue failures must reach the report while jobs stay retained")
 
 # Previously swallowed boat failure: a failed paste must bubble to populateComplete().
 require("Ocean boat schematic paste failed" in boat
