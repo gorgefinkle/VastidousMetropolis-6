@@ -29,12 +29,15 @@ public class OceanBoatTailParcel extends OceanParcel {
     void carveForBoat(MetropolisGenerator generator) {
         if (this.carved) return;
         World world = generator.getWorld();
-        if (world == null) return;
+        if (world == null) {
+            throw new IllegalStateException("Cannot carve reserved boat tail chunk ["
+                    + this.chunkX + "," + this.chunkZ + "] without an initialized world");
+        }
         // A boat tail is carved before its own normal population callback.
         // Load its chunk once here so every column can use the chunk-local
         // heightmap instead of triggering synchronous world-level chunk lookups.
         Chunk chunk = world.getChunkAt(this.chunkX, this.chunkZ);
-        this.carved = true;
         carveChunk(generator, chunk);
+        this.carved = true;
     }
 }
