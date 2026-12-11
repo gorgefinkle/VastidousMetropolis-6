@@ -6,6 +6,7 @@ on:
     branches:
       - feature/r102-population-signage-repair
       - fix/fallback-street-display-names
+      - fix/stop-highway-sign-placement
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,9 @@ jobs:
 
       - name: Audit exact one-to-one STOP model and original textures
         run: python3 QA/R96/check_r96_stop_sign_model.py
+
+      - name: Verify CraftEngine STOP model orientation and text-anchor repair
+        run: python3 QA/R102/check_r102_stop_model_direction.py
 
       - name: Run R102 population, cutout and route naming acceptance audit
         run: python3 QA/R102/check_r102_population_signage.py
