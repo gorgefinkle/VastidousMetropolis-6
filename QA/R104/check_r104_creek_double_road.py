@@ -17,7 +17,7 @@ def require(ok: bool, why: str) -> None:
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 urban_grid = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 frontage = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayFrontageRoads.java")
-probe = read("QA/R102/BoundedParkRingRoadsProbe.java")
+probe = read("QA/R104/BoundedParkRingRoadsProbe.java")
 
 require("plannedBoundaryStreetAtIgnoringWater" in world_layout,
         "WorldLayout must expose the exact seed-stable boundary street predicate")
