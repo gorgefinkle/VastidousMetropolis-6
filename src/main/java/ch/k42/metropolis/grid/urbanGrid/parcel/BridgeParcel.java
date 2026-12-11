@@ -166,7 +166,8 @@ public class BridgeParcel extends StreetParcel {
       }
       World world = generator.getWorld();
       if (world == null) {
-         return;
+         throw new IllegalStateException("Bridge population has no initialized world at ["
+                 + this.chunkX + "," + this.chunkZ + "]");
       }
 
       RiverProvider river = this.carrier != null ? this.carrier : this.grid.getRiverProviderAt(this.chunkX, this.chunkZ);
