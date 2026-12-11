@@ -22,9 +22,12 @@ public final class OceanPortInlandParcel extends OceanParcel {
     void carveForPort(MetropolisGenerator generator) {
         if (carved) return;
         World world = generator.getWorld();
-        if (world == null) return;
+        if (world == null) {
+            throw new IllegalStateException("Cannot carve reserved port tail chunk ["
+                    + this.chunkX + "," + this.chunkZ + "] without an initialized world");
+        }
         Chunk chunk = world.getChunkAt(this.chunkX, this.chunkZ);
-        carved = true;
         super.carveChunk(generator, chunk);
+        carved = true;
     }
 }
