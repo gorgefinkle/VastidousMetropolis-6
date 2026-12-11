@@ -37,6 +37,9 @@ jobs:
       - name: Run R102 population, cutout and route naming acceptance audit
         run: python3 QA/R102/check_r102_population_signage.py
 
+      - name: Audit parcel population lifecycle and uploadable failure report
+        run: python3 QA/R102/check_r102_population_failure_log.py
+
       - name: Audit R102 highway signpost attachment, half-post and breakable item
         run: python3 QA/R102/check_r102_highway_signpost.py
 
