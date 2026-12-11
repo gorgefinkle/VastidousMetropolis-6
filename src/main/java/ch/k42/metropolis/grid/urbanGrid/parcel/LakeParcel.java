@@ -29,7 +29,9 @@ public final class LakeParcel extends Parcel {
 
    @Override public void populate(MetropolisGenerator generator,Chunk chunk){
       if(chunk.getX()!=chunkX||chunk.getZ()!=chunkZ)return;
-      World world=generator.getWorld();if(world==null)return;
+      World world=generator.getWorld();
+      if(world==null)throw new IllegalStateException("Lake population has no initialized world at ["
+              +chunkX+","+chunkZ+"]");
       WildernessFeatures.announceLake(lake,world.getName());
       int baseX=chunkX<<4,baseZ=chunkZ<<4;
       int minY=Math.max(world.getMinHeight()+1,1),maxY=world.getMaxHeight()-1;
