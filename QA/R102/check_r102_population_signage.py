@@ -74,9 +74,12 @@ require("registerRestoredOverflow()" in clipboard and "SchematicOverflowDrain.re
         and "persistQueueQuietly();" in overflow,
         "restored overflow jobs must rebind to their owning parcel and survive shutdown")
 
-# Separate fallback street lines must not reuse the same small preferred-name list.
-require('String name = baseName + " " + (axisX ? "E/W " : "N/S ")' in routes,
-        "fallback route names must be unique per axis and line within a city")
+# Fallback identity remains unique internally, but player-facing signs show only
+# the configured proper street name (never coordinate/debug suffixes).
+require('String id = "fallback:" + (axisX ? "X:" : "Z:") + line;' in routes
+        and 'return new Route(id, baseName, axisX ? Axis.X : Axis.Z);' in routes
+        and 'String name = baseName + " " + (axisX ? "E/W " : "N/S ")' not in routes,
+        "fallback route IDs must retain axis/line identity while displayed names stay clean")
 
 # STOP placement must be driven by authored cutout geometry, not damage scans.
 require("populateCutoutStopSign" in clipboard and "CutoutStopSignLayout.touchesRoad" in clipboard,
