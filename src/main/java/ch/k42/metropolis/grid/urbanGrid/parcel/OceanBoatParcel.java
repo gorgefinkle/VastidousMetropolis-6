@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.generator.PopulationFailureLog;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.Clipboard;
 import ch.k42.metropolis.minions.Cartesian2D;
