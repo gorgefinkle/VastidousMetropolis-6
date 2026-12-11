@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R104 parcel population, cutout, naming and signage acceptance checks."""
+"""R105 parcel population, cutout, naming and signage acceptance checks."""
 from __future__ import annotations
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ def read(path: str) -> str:
 
 def require(ok: bool, why: str) -> None:
     if not ok:
-        raise SystemExit("FAIL R104 acceptance: " + why)
+        raise SystemExit("FAIL R105 acceptance: " + why)
 
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
@@ -29,10 +29,10 @@ municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/Municipal
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
 sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 
-require("<version>R104</version>" in pom and "<finalName>Metropolis_R104_DEV</finalName>" in pom,
-        "Maven version and JAR name must both be R104")
-require("version: R104" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
-        "plugin version and highway command usage must identify R104")
+require("<version>R105</version>" in pom and "<finalName>Metropolis_R105_DEV</finalName>" in pom,
+        "Maven version and JAR name must both be R105")
+require("version: R105" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
+        "plugin version and highway command usage must identify R105")
 
 # A failed stage must stay incomplete, get durably queued, and say exactly where it failed.
 require("catch (Throwable failure)" in generator
@@ -124,4 +124,4 @@ require('first.equals("highway")' in command and '"highway"' in command,
 
 model = json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
 require(len(model.get("elements", [])) == 30, "retain the exact supplied 30-cuboid highway model")
-print("PASS R104 population, cutout, route naming, highway T, portable highway blocks and model checks.")
+print("PASS R105 population, cutout, route naming, highway T, portable highway blocks and model checks.")
