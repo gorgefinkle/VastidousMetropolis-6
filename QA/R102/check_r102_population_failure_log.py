@@ -42,7 +42,7 @@ for value, label in (
     ('"stage: "', "population stage"),
     ('"chunk: ["', "chunk coordinates"),
     ('"parcel-class: "', "owning parcel class"),
-    ('"parcel-anchor: "', "parcel anchor"),
+    ('"parcel-anchor: ["', "parcel anchor"),
     ('"parcel-footprint-chunks: "', "parcel footprint"),
     ('"parcel-context: "', "parcel context"),
     ('"schematic-group: "', "schematic group"),
