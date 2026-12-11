@@ -349,7 +349,7 @@ public final class SchematicOverflowDrain {
             if (job.failures == 1 || job.failures % 20 == 0) {
                 Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s): %s",
                         job.x, job.z, job.rootX, job.rootZ, job.failures, problem.toString());
-                Minions.e(problem);
+                Minions.e(new Exception("Schematic overflow slice failed at [" + job.x + "," + job.z + "]", problem));
             }
             if (jobs.peekFirst() == job) jobs.removeFirst();
             else jobs.remove(job);

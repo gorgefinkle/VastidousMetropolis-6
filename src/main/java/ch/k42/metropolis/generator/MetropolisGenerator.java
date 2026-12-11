@@ -619,7 +619,8 @@ public class MetropolisGenerator extends ChunkGenerator {
                     this.owner.getName(), chunk.getX(), chunk.getZ(), stage,
                     queued ? "durably queued" : "already queued or queue-write-failed",
                     this.deferred.pending(), failure.getClass().getName(), String.valueOf(failure.getMessage()));
-            Minions.e(failure);
+            Minions.e(new Exception("Population stage " + stage + " failed for chunk ["
+                     + chunk.getX() + "," + chunk.getZ() + "]", failure));
             if (failure instanceof Error error) throw error;
          } finally {
             if (populationFlagStarted) {
