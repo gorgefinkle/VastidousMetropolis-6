@@ -59,6 +59,17 @@ final class HighwayFrontageRoads {
 
    static int preventDryGaps(WorldLayout.Domain d, WorldLayout.Mask water,
                                      HighwayNetwork.Mask highway, int minimum, int maximum) {
+      return preventDryGaps(d, water, highway, minimum, maximum, null);
+   }
+
+   /**
+    * The fixed FARM boundary-cap exception can sit on a domain edge. Include
+    * the seed-stable roads just outside that domain when deciding whether the
+    * donated cap would create a second parallel street row.
+    */
+   static int preventDryGaps(WorldLayout.Domain d, WorldLayout.Mask water,
+                             HighwayNetwork.Mask highway, int minimum, int maximum,
+                             WorldLayout.Mask externalRoads) {
       int changed = 0;
       List<WorldLayout.Rect> original = new ArrayList<>(d.blocks);
       original.sort(Comparator.comparingInt((WorldLayout.Rect r) -> r.minZ)
@@ -72,7 +83,7 @@ final class HighwayFrontageRoads {
             boolean donateBoundaryCap = false;
             if (!eligibleAcrossDryGap(d, water, highway, rect, side, maximum)) {
                working = eligibleFarmBoundaryCapCore(d, water, highway, rect,
-                       side, minimum, maximum);
+                       side, minimum, maximum, externalRoads);
                if (working == null) continue;
                donateBoundaryCap = true;
             }
@@ -136,6 +147,13 @@ final class HighwayFrontageRoads {
    static WorldLayout.Rect eligibleFarmBoundaryCapCore(WorldLayout.Domain d, WorldLayout.Mask water,
                                                          HighwayNetwork.Mask highway, WorldLayout.Rect rect,
                                                          int side, int minimum, int maximum) {
+      return eligibleFarmBoundaryCapCore(d, water, highway, rect, side, minimum, maximum, null);
+   }
+
+   static WorldLayout.Rect eligibleFarmBoundaryCapCore(WorldLayout.Domain d, WorldLayout.Mask water,
+                                                         HighwayNetwork.Mask highway, WorldLayout.Rect rect,
+                                                         int side, int minimum, int maximum,
+                                                         WorldLayout.Mask externalRoads) {
       if (side != 3 || rect.maxZ != d.maxZ
               || d.contexts.get(rect) != ContextType.FARM
               || d.landmarks.containsKey(rect)) return null;
@@ -147,6 +165,18 @@ final class HighwayFrontageRoads {
       if (!eligibleAcrossDryGapCore(d, water, highway, core, side, maximum)) return null;
 
       int capZ = rect.maxZ;
+      // A two-cell run immediately beyond this domain edge is already a
+      // committed road, not open land. Donating the FARM row in that case
+      // would produce the exact doubled, two-chunk-wide street strip this
+      // pass is meant to eliminate.
+      int parallelRun = 0;
+      for (int x = rect.minX; x <= rect.maxX; x++) {
+         boolean outsideRoad = d.kindAt(x, capZ + 1) == WorldLayout.STREET
+                 || d.kindAt(x, capZ + 1) == WorldLayout.LANE
+                 || externalRoads != null && externalRoads.at(x, capZ + 1);
+         parallelRun = outsideRoad ? parallelRun + 1 : 0;
+         if (parallelRun >= 2) return null;
+      }
       for (int x = rect.minX; x <= rect.maxX; x++) {
          int ix = x - d.minX, iz = capZ - d.minZ;
          if (ix < 0 || iz < 0 || ix >= d.kind.length || iz >= d.kind[0].length
