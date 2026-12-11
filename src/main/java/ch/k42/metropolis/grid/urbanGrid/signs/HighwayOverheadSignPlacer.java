@@ -5,6 +5,8 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes;
+import ch.k42.metropolis.plugin.MetropolisPlugin;
+import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -79,52 +81,38 @@ public final class HighwayOverheadSignPlacer {
         int incomingDirection = HighwayOverheadSignPolicy.incomingTrafficDirection(piece, axis);
         String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + incomingDirection;
 
-        var definition = CraftEngineItems.byId(ITEM_ID);
-        if (definition == null) {
-            warnOnce(plugin, "missing-highway-item",
-                    "CraftEngine item " + ITEM_ID + " is not registered; highway signposts are deferred.");
-            return 0;
-        }
-
-        ItemStack modelItem;
-        try {
-            // CraftEngine's item builder accepts a nullable player context for
-            // server-created display entities.
-            modelItem = definition.buildBukkitItem();
-        } catch (RuntimeException failure) {
-            warnOnce(plugin, "highway-item-build",
-                    "Could not build the CraftEngine highway sign item: " + failure.getMessage());
-            return 0;
-        }
-        if (modelItem == null || modelItem.getType().isAir()) {
-            warnOnce(plugin, "highway-item-empty", "CraftEngine returned an empty highway sign item.");
-            return 0;
-        }
-
+        // Remove only the obsolete R102 display assembly. The replacement
+        // boards are real CraftEngine blocks and are deliberately not entities.
         removePreviousDisplays(chunk, assembly);
         placeSupport(world, chunkX, chunkZ, incomingDirection);
         List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
                 chunkX, chunkZ, incomingDirection, streetJoins);
         if (labels.size() != 2) return 0;
 
+        if (!(plugin instanceof MetropolisPlugin metropolis)
+                || metropolis.getMunicipalSignPlacer() == null) {
+            warnOnce(plugin, "missing-municipal-sign-handler",
+                    "The municipal CraftEngine sign handler is unavailable; highway sign requests cannot be retained.");
+            return 0;
+        }
         int[] laterals = HighwaySignpostLayout.signLaterals();
         int placed = 0;
-        for (int slot = 0; slot < 2; slot++) {
+        int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
+        for (int later = 0; later < laterals.length; later++) {
             HighwaySignpostLayout.LocalPosition local =
-                    HighwaySignpostLayout.map(incomingDirection, laterals[slot]);
+                    HighwaySignpostLayout.map(incomingDirection, laterals[later]);
             int worldX = (chunkX << 4) + local.x();
             int worldZ = (chunkZ << 4) + local.z();
             int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
             Block mount = world.getBlockAt(worldX, worldY, worldZ);
-            if (mount.getType() != Material.SMOOTH_QUARTZ) {
-                plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mounting block at "
+            if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
+                plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mount or existing highway sign at "
                         + world.getName() + " " + worldX + "," + worldY + "," + worldZ
                         + " but found " + mount.getType() + ".");
                 continue;
             }
-            placeModelAndText(plugin, chunk, mount, modelItem, incomingDirection, labels.get(slot),
-                    assembly, slot);
-            placed++;
+            placed += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
+                    mount, faceDirection, labels.get(later));
         }
         return placed;
     }
@@ -152,27 +140,23 @@ public final class HighwayOverheadSignPlacer {
             if ((open & bits[direction]) == 0) continue;
             int highwayX = chunkX + DX[direction];
             int highwayZ = chunkZ + DZ[direction];
-            RoadType highwayPiece = grid.networkPieceAt(highwayX, highwayZ);
+            // A city street turns the base lane into a directional HIGHWAY_T
+            // piece. Test the resolved piece, not the pre-junction network mask,
+            // or the approach sign is silently omitted on those lanes.
+            RoadShapes shapes = grid.roadShapes();
+            RoadType highwayPiece = shapes == null ? null : shapes.roadTypeAt(highwayX, highwayZ);
+            if (highwayPiece == null) highwayPiece = grid.networkPieceAt(highwayX, highwayZ);
             if (highwayPiece == null || !highwayPiece.name().startsWith("HIGHWAY_")
                     || !ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opens(
                             highwayPiece, ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opposite(bits[direction]))) continue;
             HighwayRouteNames.Route route = HighwayRouteNames.routeAt(
                     world, highwayX, highwayZ, (direction + 2) & 3);
-            if (route == null) {
-                warnOnce(plugin, "missing-road-approach-route:" + highwayX + ":" + highwayZ,
-                        "No authoritative highway route name for street approach " + world.getName()
-                                + " [" + chunkX + "," + chunkZ + "] toward [" + highwayX + "," + highwayZ
-                                + "]; refusing to invent a destination label.");
-                return 0;
-            }
-            var definition = CraftEngineItems.byId(ITEM_ID);
-            if (definition == null) {
-                warnOnce(plugin, "missing-highway-item",
-                        "CraftEngine item " + ITEM_ID + " is not registered; highway approach signpost is not placed.");
-                return 0;
-            }
-            ItemStack modelItem = definition.buildBukkitItem();
-            if (modelItem == null || modelItem.getType().isAir()) return 0;
+            // If the route index is temporarily unavailable, still put up a
+            // useful, non-invented straight-ahead instruction rather than
+            // silently losing the entire approach signpost.
+            String approachLabel = route == null ? "↑ Continue" : "↑ Continue on " + route.name();
+            if (!(plugin instanceof MetropolisPlugin metropolis)
+                    || metropolis.getMunicipalSignPlacer() == null) return 0;
             String assembly = OWNER + ":street-approach:" + world.getUID() + ":"
                     + chunkX + ":" + chunkZ + ":" + direction;
             removePreviousDisplays(chunk, assembly);
@@ -182,14 +166,14 @@ public final class HighwayOverheadSignPlacer {
             Block mount = world.getBlockAt((chunkX << 4) + local.x(),
                     HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW),
                     (chunkZ << 4) + local.z());
-            if (mount.getType() != Material.SMOOTH_QUARTZ) {
+            if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
                 plugin.getLogger().severe("[HIGHWAY-SIGNS] Half-signpost mount missing at "
                         + world.getName() + " " + mount.getX() + "," + mount.getY() + "," + mount.getZ()
                         + ": found " + mount.getType());
                 return 0;
             }
-            placeModelAndText(plugin, chunk, mount, modelItem, direction,
-                    "↑ Continue on " + route.name(), assembly, 0);
+            metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
+                    mount, HighwayOverheadSignPolicy.facingDirection(direction), approachLabel);
             return 1;
         }
         return 0;
@@ -310,6 +294,9 @@ public final class HighwayOverheadSignPlacer {
             int z = (chunkZ << 4) + local.z();
             int y = HighwaySignpostLayout.worldY(cell.row());
             Block block = world.getBlockAt(x, y, z);
+            // A generated custom highway board occupies one of the quartz
+            // mounts. Re-population may rebuild support around it, never over it.
+            if (isHighwaySignBlock(block)) continue;
             switch (cell.kind()) {
                 case LOWER_IRON_TRAPDOOR -> setTrapdoor(block, TrapDoor.Half.BOTTOM);
                 case UPPER_IRON_TRAPDOOR -> setTrapdoor(block, TrapDoor.Half.TOP);
@@ -387,90 +374,10 @@ public final class HighwayOverheadSignPlacer {
         return List.of(left, right);
     }
 
-    private static void placeModelAndText(Plugin plugin, Chunk chunk, Block mount,
-                                          ItemStack modelItem, int incomingTrafficDirection,
-                                          String label, String assembly, int slot) {
-        World world = mount.getWorld();
-        int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingTrafficDirection);
-        int faceX = DX[faceDirection];
-        int faceZ = DZ[faceDirection];
-        double yaw = modelYaw(faceX, faceZ);
-        Quaternionf rotation = new Quaternionf().rotationY((float) yaw);
-
-        // The converted Blockbench model's yellow face is the local +X plane
-        // at X=14.75; the item-model origin is centred at X=8. Its authored
-        // face centre is therefore 6.75/16 blocks from the display origin.
-        // Keep the face itself flush on the mounting block's oncoming-facing
-        // side; using the old 5.5/16 offset buried the visible panel by 1.25
-        // model units inside the support block.
-        Vector3f faceOffset = new Vector3f(0.421875f, 0.0078125f, 0.0f)
-                .rotate(rotation);
-        Location mountCenter = mount.getLocation().add(0.5d, 0.5d, 0.5d);
-        Location faceCenter = mountCenter.clone().add(faceX * 0.5d, 0.0d, faceZ * 0.5d);
-        Location modelOrigin = faceCenter.clone().subtract(
-                faceOffset.x(), faceOffset.y(), faceOffset.z());
-
-        ItemDisplay model = world.spawn(modelOrigin, ItemDisplay.class);
-        model.setItemStack(modelItem.clone());
-        model.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-        model.setTransformation(new Transformation(new Vector3f(), rotation,
-                new Vector3f(1.0f, 1.0f, 1.0f), new Quaternionf()));
-        model.setPersistent(true);
-        model.setGravity(false);
-        model.setInvulnerable(true);
-        model.setSilent(true);
-        model.setViewRange(2.0f);
-        mark(model, assembly, slot);
-
-        float frontYaw = textYaw(faceX, faceZ);
-        spawnLabel(world, faceCenter.clone().add(faceX * 0.018d, 0.0d, faceZ * 0.018d),
-                frontYaw, label, assembly, slot);
-        spawnLabel(world, faceCenter.clone().subtract(faceX * 0.018d, 0.0d, faceZ * 0.018d),
-                frontYaw + 180.0f, label, assembly, slot);
-    }
-
-    private static void spawnLabel(World world, Location faceCenter, float yaw,
-                                   String value, String assembly, int slot) {
-        Location origin = faceCenter.clone().subtract(
-                0.0d, 9.0d * (double) LETTER_SCALE / 80.0d, 0.0d);
-        TextDisplay display = world.spawn(origin, TextDisplay.class);
-        display.text(Component.text(value)
-                .color(NamedTextColor.WHITE)
-                .decoration(TextDecoration.BOLD, true)
-                .decoration(TextDecoration.ITALIC, false));
-        display.setAlignment(TextDisplay.TextAlignment.CENTER);
-        display.setLineWidth(4096);
-        display.setTextOpacity((byte) 255);
-        display.setSeeThrough(false);
-        display.setBillboard(Display.Billboard.FIXED);
-        display.setRotation(yaw, 0.0f);
-        display.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
-                new Vector3f(LETTER_SCALE, LETTER_SCALE, LETTER_SCALE), new Quaternionf()));
-        display.setPersistent(true);
-        display.setGravity(false);
-        display.setInvulnerable(true);
-        display.setSilent(true);
-        display.setViewRange(2.0f);
-        mark(display, assembly, slot);
-    }
-
-    private static double modelYaw(int faceX, int faceZ) {
-        if (faceX > 0) return 0.0d;
-        if (faceX < 0) return Math.PI;
-        return faceZ > 0 ? -Math.PI / 2.0d : Math.PI / 2.0d;
-    }
-
-    private static float textYaw(int faceX, int faceZ) {
-        if (faceZ > 0) return 0.0f;
-        if (faceZ < 0) return 180.0f;
-        return faceX > 0 ? -90.0f : 90.0f;
-    }
-
-    private static void mark(Entity entity, String assembly, int slot) {
-        PersistentDataContainer data = entity.getPersistentDataContainer();
-        data.set(OWNER_KEY, PersistentDataType.STRING, OWNER);
-        data.set(ASSEMBLY_KEY, PersistentDataType.STRING, assembly);
-        data.set(SLOT_KEY, PersistentDataType.INTEGER, slot);
+    private static boolean isHighwaySignBlock(Block block) {
+        var state = CraftEngineBlocks.getCustomBlockState(block);
+        return state != null
+                && "metropolis:highway_sign_block".equals(state.owner().value().id().toString());
     }
 
     private static void removePreviousDisplays(Chunk chunk, String assembly) {
