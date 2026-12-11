@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R102
+version: R103
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R102 population recovery and highway signage
+description: Metropolis (1927) — R103 parcel-population diagnostics
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
