@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R103 parcel population, cutout, naming and signage acceptance checks."""
+"""R104 parcel population, cutout, naming and signage acceptance checks."""
 from __future__ import annotations
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ def read(path: str) -> str:
 
 def require(ok: bool, why: str) -> None:
     if not ok:
-        raise SystemExit("FAIL R103 acceptance: " + why)
+        raise SystemExit("FAIL R104 acceptance: " + why)
 
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
@@ -29,10 +29,10 @@ municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/Municipal
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
 sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 
-require("<version>R103</version>" in pom and "<finalName>Metropolis_R103_DEV</finalName>" in pom,
-        "Maven version and JAR name must both be R103")
-require("version: R103" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
-        "plugin version and highway command usage must identify R103")
+require("<version>R104</version>" in pom and "<finalName>Metropolis_R104_DEV</finalName>" in pom,
+        "Maven version and JAR name must both be R104")
+require("version: R104" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
+        "plugin version and highway command usage must identify R104")
 
 # A failed stage must stay incomplete, get durably queued, and say exactly where it failed.
 require("catch (Throwable failure)" in generator
@@ -100,12 +100,16 @@ require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_sign
 require("populateHighwayTIntersection" not in highway_parcel,
         "a highway T must not spawn a municipal street-name post in place of its highway signpost")
 require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
-        and "for (int row = 10; row <= 15; row++)" in layout
+        and "for (int row = 10; row <= 14; row++)" in layout
+        and "Cell(15, 1, BlockKind.POLISHED_TUFF)" in layout
         and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout
         and "rightHalfSignLateral()" in layout,
-        "highway signpost must be one block taller, one block closer to the edge, and support a half-post")
-require("new Vector3f(0.421875f, 0.0078125f, 0.0f)" in highway_signs,
-        "highway blade model origin must align its visual centre with the mount face")
+        "highway signpost must retain its edge position, five wall courses, roof cap and half-post")
+require("placeGeneratedHighwaySign" in highway_signs
+        and "placeGeneratedHighwaySign" in municipal
+        and "position: 0.5,0.5,0.421875" in sign_yaml
+        and "position: 0.578125,0.5,0.5" in sign_yaml,
+        "highway model must be a portable block with per-facing offsets that put the model face flush on the holder")
 
 # Highway blade item is a real CraftEngine block item and survives the /metrosign command path.
 require("metropolis:highway_sign_block" in sign_yaml
@@ -120,4 +124,4 @@ require('first.equals("highway")' in command and '"highway"' in command,
 
 model = json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
 require(len(model.get("elements", [])) == 30, "retain the exact supplied 30-cuboid highway model")
-print("PASS R103 population, cutout, route naming, highway T, breakable highway item and model checks.")
+print("PASS R104 population, cutout, route naming, highway T, portable highway blocks and model checks.")
