@@ -138,8 +138,11 @@ public final class SchematicOverflowDrain {
                     }
                 } catch (IOException failure) {
                     diskLoaded = false;
-                    Minions.w("[SCHEMATIC-OVERFLOW] Could not read durable queue %s: %s", queueFile, failure.toString());
-                    Minions.e(failure);
+                    PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
+                            -1, -1, "schematic overflow queue restore", null, null, failure,
+                            "queue was left untouched at " + queueFile + "; slice callbacks remain unavailable");
+                    Minions.w("[SCHEMATIC-OVERFLOW] Could not read durable queue %s; details saved to population-failures.log",
+                            queueFile);
                     return;
                 }
             }
@@ -320,8 +323,11 @@ public final class SchematicOverflowDrain {
             try {
                 persistQueue();
             } catch (RuntimeException failure) {
-                Minions.w("[SCHEMATIC-OVERFLOW] Durable queue write failed for %s: %s", queueFile, failure.toString());
-                Minions.e(failure);
+                PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
+                        -1, -1, "schematic overflow queue persistence", null, null, failure,
+                        "durable queue may not reflect the in-memory retry state; queue=" + queueFile);
+                Minions.w("[SCHEMATIC-OVERFLOW] Durable queue write failed for %s; details saved to population-failures.log",
+                        queueFile);
             }
         }
 
@@ -352,9 +358,8 @@ public final class SchematicOverflowDrain {
                     null, job.building, problem,
                     "slice remains queued for retry; failed attempts=" + job.failures);
             if (job.failures == 1 || job.failures % 20 == 0) {
-                Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s): %s",
-                        job.x, job.z, job.rootX, job.rootZ, job.failures, problem.toString());
-                Minions.e(new Exception("Schematic overflow slice failed at [" + job.x + "," + job.z + "]", problem));
+                Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s); details saved to population-failures.log",
+                        job.x, job.z, job.rootX, job.rootZ, job.failures);
             }
             if (jobs.peekFirst() == job) jobs.removeFirst();
             else jobs.remove(job);
