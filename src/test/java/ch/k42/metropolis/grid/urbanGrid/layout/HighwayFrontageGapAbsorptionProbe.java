@@ -197,6 +197,18 @@ public final class HighwayFrontageGapAbsorptionProbe {
     private static void testUrbanBoundaryHighwayFrontageIsReclaimed() {
         Fixture f = new Fixture(3);
         int x = f.block.maxX + 1;
+        // The original fixture represents BLOCK | STREET | ZONE | LANE | LANE
+        // for preventDryGaps(). This direct-frontage case must instead be the
+        // audited BLOCK | STREET | LANE | LANE topology, including both end caps.
+        for (int z = f.block.minZ - 1; z <= f.block.maxZ + 1; z++) {
+            f.laneCells.remove(key(x + 2, z));
+            f.laneCells.remove(key(x + 3, z));
+            f.set(x + 1, z, WorldLayout.LANE);
+            f.laneCells.add(key(x + 1, z));
+            f.set(x + 2, z, WorldLayout.LANE);
+            f.laneCells.add(key(x + 2, z));
+            f.set(x + 3, z, WorldLayout.ZONE);
+        }
         for (int z = f.block.minZ; z <= f.block.maxZ; z++) f.domain.urbanBoundaryRoads.add(key(x, z));
         int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17);
         require(changed == FACE_LENGTH, "complete highway should absorb ordinary urban frontage");
