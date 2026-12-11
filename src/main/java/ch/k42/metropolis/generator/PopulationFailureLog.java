@@ -42,10 +42,10 @@ public final class PopulationFailureLog {
         if (plugin == null) return;
         Path log = plugin.getDataFolder().toPath().resolve("population-failures.log");
         Path previous = plugin.getDataFolder().toPath().resolve("population-failures.previous.log");
-        String session = "====================================================================\\n"
-                + "METROPOLIS POPULATION LOG SESSION\\n"
-                + "started: " + Instant.now() + "\\n"
-                + "No population failures have been recorded in this session yet.\\n\\n";
+        String session = "====================================================================\n"
+                + "METROPOLIS POPULATION LOG SESSION\n"
+                + "started: " + Instant.now() + "\n"
+                + "No population failures have been recorded in this session yet.\n\n";
         try {
             synchronized (WRITE_LOCK) {
                 Files.createDirectories(log.getParent());
