@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""R105 parcel population, cutout, naming and signage acceptance checks."""
+"""R105/R106 parcel population, cutout, naming and signage acceptance checks."""
 from __future__ import annotations
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -11,7 +12,7 @@ def read(path: str) -> str:
 
 def require(ok: bool, why: str) -> None:
     if not ok:
-        raise SystemExit("FAIL R105 acceptance: " + why)
+        raise SystemExit("FAIL population/signage acceptance: " + why)
 
 pom = read("pom.xml")
 plugin = read("src/main/resources/plugin.yml")
@@ -91,20 +92,26 @@ require("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         and "stopLabelRenderOrigin(block.getLocation(), trafficDirection)" in municipal,
         "STOP label must remain on the model's visible face and stale world anchors must be repaired")
 
-# Highway T: through blade names the current highway, and the joining street owns one right-half highway post.
+# Highway T signs use the normal lane-owned municipal intersection flow. Older
+# R105 keeps the historical street half-post expectation for its own branch.
 require('streetJoins ? "↑ Continue on " + highwayName' in highway_signs
         and "world, chunkX, chunkZ, incomingDirection" in highway_signs,
         "the through blade must use the current highway route, not invent a left-turn destination")
-require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_signs,
-        "the joining street must receive only the driver-right half highway signpost")
-require("populateHighwayTIntersection" not in highway_parcel,
-        "a highway T must not spawn a municipal street-name post in place of its highway signpost")
+if release_version == "R105":
+    require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_signs
+            and "populateHighwayTIntersection" not in highway_parcel,
+            "R105 must retain its historical half-post implementation")
+else:
+    require("placeStreetApproachHalf" not in road
+            and "populateHighwayTIntersection" in highway_parcel
+            and "placeStreetApproachHalf" not in highway_signs
+            and "rightHalfCells()" not in highway_signs,
+            "R106 highway T signs must be owned by the highway lane, not a street-side half-post")
 require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
         and "for (int row = 10; row <= 14; row++)" in layout
         and "Cell(15, 1, BlockKind.POLISHED_TUFF)" in layout
-        and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout
-        and "rightHalfSignLateral()" in layout,
-        "highway signpost must retain its edge position, five wall courses, roof cap and half-post")
+        and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout,
+        "highway signpost must retain its edge position, five wall courses and roof cap")
 require("placeGeneratedHighwaySign" in highway_signs
         and "placeGeneratedHighwaySign" in municipal
         and "position: 0.5,0.5,0.421875" in sign_yaml
@@ -124,4 +131,4 @@ require('first.equals("highway")' in command and '"highway"' in command,
 
 model = json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
 require(len(model.get("elements", [])) == 30, "retain the exact supplied 30-cuboid highway model")
-print("PASS R105 population, cutout, route naming, highway T, portable highway blocks and model checks.")
+print(f"PASS {release_version} population, cutout, route naming, highway T, portable highway blocks and model checks.")

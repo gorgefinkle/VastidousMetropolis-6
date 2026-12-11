@@ -1,5 +1,5 @@
 name: R106 highway junction signage and single-width road repair
-# R104 CI/release workflow for Java 25 / Paper 26.2.
+# R106 CI/release workflow for Java 25 / Paper 26.2.
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
       - name: Audit R104 creek-origin adjacent-segment and double-road fixes
         run: python3 QA/R104/check_r104_creek_double_road.py
 
-      - name: Audit R106 creek-origin recursion guard
+      - name: Audit retained R105 creek-origin recursion guard
         run: python3 QA/R105/check_r105_creek_recursion_guard.py
 
       - name: Audit R106 single-width road regressions
@@ -192,9 +192,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r105-install
-          cp target/Metropolis_R106_DEV.jar target/r105-install/
-          (cd target/r105-install && zip -q ../Metropolis_R106_DEV_Install.zip Metropolis_R106_DEV.jar)
+          mkdir -p target/r106-install
+          cp target/Metropolis_R106_DEV.jar target/r106-install/
+          (cd target/r106-install && zip -q ../Metropolis_R106_DEV_Install.zip Metropolis_R106_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R106_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R106_DEV_Install.zip
 
@@ -205,7 +205,7 @@ jobs:
           unzip -t target/Metropolis_R106_Source.zip
 
       - name: Publish R106 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r105-creek-site-planning-recursion'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r106-highway-junction-and-single-width-roads'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -220,5 +220,5 @@ jobs:
             target/Metropolis_R106_Source.zip \
             --target "$GITHUB_SHA" \
             --title "Metropolis R106 DEV — Highway Junction Sign and Single-Width Road Repair" \
-            --notes "R106 fixes a recursive creek-origin planning cycle: creek-alignment boundary checks now evaluate highway proximity without querying the live creek/water mask, while ordinary district planning retains its water-aware checks. Includes a runtime re-entry regression under Java 25 and carries forward the R104 road-ownership and portable highway-sign changes. Live Paper verification remains required." \
+            --notes "R106 corrects highway intersection sign ownership and one-sided model/text placement, and repairs the audited doubled-road patterns through same-context frontage reduction, direct-only rural-boundary ownership, and eligible highway-frontage absorption. Fixed, creek, shoreline and mixed rural boundary roads remain protected. Java 25 source/JAR packaging and targeted regression probes are included; live Paper verification remains required." \
             --prerelease
