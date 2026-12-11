@@ -124,15 +124,15 @@ public final class PopulationFailureLog {
             // Diagnostics must never replace or mask the population failure that triggered them.
             StringWriter trace = new StringWriter();
             if (failure != null) failure.printStackTrace(new PrintWriter(trace));
-            entry = "====================================================================\\n"
-                    + "METROPOLIS POPULATION " + severity + " (PARTIAL DIAGNOSTICS)\\n"
-                    + "time: " + Instant.now() + "\\n"
-                    + "stage: " + value(stage) + "\\n"
-                    + "world: " + (world == null ? "<unavailable>" : value(world.getName())) + "\\n"
-                    + "chunk: [" + chunkX + "," + chunkZ + "]\\n"
-                    + "parcel-class: " + (parcel == null ? "<unresolved>" : parcel.getClass().getName()) + "\\n"
-                    + "diagnostic-format-failure: " + formattingFailure + "\\n"
-                    + "original-stack-trace:\\n" + trace + "\\n";
+            entry = "====================================================================\n"
+                    + "METROPOLIS POPULATION " + severity + " (PARTIAL DIAGNOSTICS)\n"
+                    + "time: " + Instant.now() + "\n"
+                    + "stage: " + value(stage) + "\n"
+                    + "world: " + (world == null ? "<unavailable>" : value(world.getName())) + "\n"
+                    + "chunk: [" + chunkX + "," + chunkZ + "]\n"
+                    + "parcel-class: " + (parcel == null ? "<unresolved>" : parcel.getClass().getName()) + "\n"
+                    + "diagnostic-format-failure: " + formattingFailure + "\n"
+                    + "original-stack-trace:\n" + trace + "\n";
         }
 
         try {
