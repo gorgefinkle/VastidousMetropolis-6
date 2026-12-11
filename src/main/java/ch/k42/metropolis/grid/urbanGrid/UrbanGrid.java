@@ -3774,12 +3774,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
          BoundedRiverSites sites = new BoundedRiverSites(seed, water.mainRiver(), water.zBoundRiver(),
                  generator.getClipboardProvider(), new BoundedRiverSites.Rules() {
             private boolean roadAt(HighwayNetwork.Snapshot lanes, int x, int z, int minX, int minZ) {
-               if (lanes.at(x,z)) return true;
-               int pitch = layout.pitch();
-               return (Math.floorMod(x-layout.offX(),pitch)==0 &&
-                       Math.floorDiv(z-layout.offZ(),pitch)==Math.floorDiv(minZ-layout.offZ(),pitch)) ||
-                      (Math.floorMod(z-layout.offZ(),pitch)==0 &&
-                       Math.floorDiv(x-layout.offX(),pitch)==Math.floorDiv(minX-layout.offX(),pitch));
+               // Use the exact segment and conflict predicate the layout solver
+               // uses for this individual ring cell. The previous same-segment-
+               // as-minX/minZ shortcut missed a road when a park's one-chunk
+               // ring crossed the adjacent super-cell boundary, so site choice
+               // accepted a park whose mandatory ring was rejected at commit.
+               return lanes.at(x,z) || layout.plannedBoundaryStreetAtIgnoringWater(x,z);
             }
             @Override public int[] alignedParkBase(int x, int z, int w, int h) {
                int[] a = BoundedParkAlignment.align(x,z,w,h,layout.pitch(),layout.offX(),layout.offZ(),
