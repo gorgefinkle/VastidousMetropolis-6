@@ -27,6 +27,7 @@ port_tail = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanPor
 port_inland = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanPortInlandParcel.java")
 empty = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/EmptyParcel.java")
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 
 # The uploaded file is separate from the shared console, append-only, bounded,
 # stack-rich, and contains enough ownership information to diagnose the parcel.
@@ -52,11 +53,13 @@ for value, label in (
 ):
     require(value in report, label + " must be present in the separate failure report")
 
-require("PopulationFailureLog.recordFailure" in generator
+require("PopulationFailureLog.initialize(this)" in plugin
+        and "No population failures have been recorded in this session yet." in report
+        and "PopulationFailureLog.recordFailure" in generator
         and "PopulationFailureLog.recordFailure" in overflow
         and "PopulationFailureLog.recordFailure" in river
         and "PopulationFailureLog.recordWarning" in boat,
-        "ordinary, overflow, delayed river and ancillary boat failures must use the report")
+        "the log must exist from startup and receive ordinary, overflow, delayed river and ancillary boat failures")
 require("Grid grid = null;" in generator
         and "Parcel parcel = null;" in generator
         and "parcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());" in generator
