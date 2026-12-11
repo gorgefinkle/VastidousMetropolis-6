@@ -26,6 +26,8 @@ port = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanPortParc
 port_tail = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanPortTailParcel.java")
 port_inland = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanPortInlandParcel.java")
 empty = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/EmptyParcel.java")
+ocean = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/OceanParcel.java")
+morphomos = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/MorphomosParcel.java")
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
 
@@ -116,6 +118,14 @@ require("PopulationFailureLog.recordFailure" in river
 # neighbour growth dependencies instead of remaining permanently unpopulated.
 require("this.markPopulated();" in empty,
         "EmptyParcel must acknowledge its intentional no-op population")
+require("Ocean parcel has no initialized world" in ocean
+        and "if (world == null)" in ocean
+        and "throw new IllegalStateException" in ocean,
+        "ordinary OceanParcel must not silently return and let the wrapper accept an uncarved chunk")
+require("Morphomos parcel has no initialized world" in morphomos
+        and "generator.getWorld() == null" in morphomos
+        and "throw new IllegalStateException" in morphomos,
+        "Morphomos forest/farm parcel must not acknowledge population without a world")
 require("p.populate(this.generator, chunk);" in urban
         and "p.postPopulate(this.generator, chunk);" in urban,
         "the top-level wrapper must still invoke both parcel phases")
