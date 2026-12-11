@@ -10,6 +10,7 @@ import ch.k42.metropolis.grid.urbanGrid.farm.FarmPainter;
 import ch.k42.metropolis.generator.ChunkyMemoryValve;
 import ch.k42.metropolis.generator.LodCompletionSync;
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.generator.PopulationFailureLog;
 import ch.k42.metropolis.generator.populators.PopulatorConfig;
 import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata;
@@ -188,6 +189,7 @@ public class MetropolisPlugin extends JavaPlugin {
       SchematicOverflowDrain.resume();
       this.loadJsonConfigs();
       this.loadPluginConfig();
+      PopulationFailureLog.initialize(this);
       // Migrate persisted Metro PlotSquared areas from R52/R55/R57/R58. The
       // migration removes only Metro's worlds.yml autoload entries, never
       // world folders, chunks, or unrelated PlotSquared areas.
