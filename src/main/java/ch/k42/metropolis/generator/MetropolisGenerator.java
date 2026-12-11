@@ -555,8 +555,16 @@ public class MetropolisGenerator extends ChunkGenerator {
 
          int level = this.depth.get();
          if (level >= MAX_NESTED_POPULATES) {
-            this.defer(chunk);
-            return false;
+            try {
+               this.defer(chunk);
+               return false;
+            } catch (Throwable failure) {
+               PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, aWorld,
+                       chunk.getX(), chunk.getZ(), "nested-population deferral",
+                       null, null, failure, "not safely deferred; original callback aborted");
+               if (failure instanceof Error error) throw error;
+               throw failure;
+            }
          }
          if (level == 0) {
             this.startWatchdog();
@@ -578,11 +586,20 @@ public class MetropolisGenerator extends ChunkGenerator {
          boolean populationSucceeded = false;
          boolean populationFlagStarted = false;
          String stage = "population flag begin";
+         Grid grid = null;
+         Parcel parcel = null;
          try {
             ChunkPopulationFlags.begin(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey);
             populationFlagStarted = true;
             stage = "grid lookup";
-            Grid grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
+            grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
+            if (grid instanceof UrbanGrid urbanGrid) {
+               stage = "parcel ownership lookup";
+               parcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());
+               if (parcel == null) {
+                  throw new IllegalStateException("UrbanGrid returned no owning parcel for generated chunk");
+               }
+            }
             stage = "grid.populate";
             grid.populate(chunk);
             stage = "grid.postPopulate";
@@ -594,9 +611,11 @@ public class MetropolisGenerator extends ChunkGenerator {
             ContextType cityContext = null;
             if (grid instanceof UrbanGrid urbanGrid) {
                stage = "city parcel context";
-               Parcel cityParcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());
-               if (cityParcel == null) throw new IllegalStateException("UrbanGrid returned no parcel after both population phases");
-               cityContext = cityParcel.getContextType();
+               if (parcel == null) parcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());
+               if (parcel == null) {
+                  throw new IllegalStateException("UrbanGrid returned no owning parcel after population phases");
+               }
+               cityContext = parcel.getContextType();
             }
             stage = "city chunk registry";
             MetropolisGenerator.this.plugin.recordCityChunk(aWorld, chunk.getX(), chunk.getZ(), cityContext);
@@ -615,10 +634,16 @@ public class MetropolisGenerator extends ChunkGenerator {
             } catch (Throwable queueFailure) {
                failure.addSuppressed(queueFailure);
             }
-            Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s retry=%s pending=%d cause=%s: %s",
+            String retryStatus = queued ? "durably queued"
+                    : "already queued or queue-write-failed";
+            PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, aWorld,
+                    chunk.getX(), chunk.getZ(), stage, grid, parcel, failure,
+                    retryStatus + "; pending deferred chunks=" + this.deferred.pending());
+            Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s parcel=%s retry=%s pending=%d cause=%s: %s",
                     this.owner.getName(), chunk.getX(), chunk.getZ(), stage,
-                    queued ? "durably queued" : "already queued or queue-write-failed",
-                    this.deferred.pending(), failure.getClass().getName(), String.valueOf(failure.getMessage()));
+                    parcel == null ? "<unresolved>" : parcel.getClass().getSimpleName(),
+                    retryStatus, this.deferred.pending(), failure.getClass().getName(),
+                    String.valueOf(failure.getMessage()));
             Minions.e(new Exception("Population stage " + stage + " failed for chunk ["
                      + chunk.getX() + "," + chunk.getZ() + "]", failure));
             if (failure instanceof Error error) throw error;
