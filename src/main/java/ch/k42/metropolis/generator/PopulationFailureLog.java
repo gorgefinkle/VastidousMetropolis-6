@@ -116,8 +116,24 @@ public final class PopulationFailureLog {
         if (plugin == null) return;
         Path log = plugin.getDataFolder().toPath().resolve("population-failures.log");
         Path previous = plugin.getDataFolder().toPath().resolve("population-failures.previous.log");
-        String entry = format(severity, world, chunkX, chunkZ, stage, grid,
-                parcel, failure, outcome, occurrence);
+        String entry;
+        try {
+            entry = format(severity, world, chunkX, chunkZ, stage, grid,
+                    parcel, failure, outcome, occurrence);
+        } catch (Throwable formattingFailure) {
+            // Diagnostics must never replace or mask the population failure that triggered them.
+            StringWriter trace = new StringWriter();
+            if (failure != null) failure.printStackTrace(new PrintWriter(trace));
+            entry = "====================================================================\\n"
+                    + "METROPOLIS POPULATION " + severity + " (PARTIAL DIAGNOSTICS)\\n"
+                    + "time: " + Instant.now() + "\\n"
+                    + "stage: " + value(stage) + "\\n"
+                    + "world: " + (world == null ? "<unavailable>" : value(world.getName())) + "\\n"
+                    + "chunk: [" + chunkX + "," + chunkZ + "]\\n"
+                    + "parcel-class: " + (parcel == null ? "<unresolved>" : parcel.getClass().getName()) + "\\n"
+                    + "diagnostic-format-failure: " + formattingFailure + "\\n"
+                    + "original-stack-trace:\\n" + trace + "\\n";
+        }
 
         try {
             synchronized (WRITE_LOCK) {
