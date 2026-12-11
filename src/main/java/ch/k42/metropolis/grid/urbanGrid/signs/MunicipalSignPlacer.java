@@ -742,18 +742,44 @@ public final class MunicipalSignPlacer implements Listener {
     private int repairStopSignLabel(Block block, int trafficDirection, String assembly, boolean cutoutStop) {
         List<TextDisplay> owned = ownedLabels(block.getChunk(), assembly);
         float expectedYaw = stopFaceYaw(stopTextFacingDirection(trafficDirection, cutoutStop));
-        if (owned.size() == 1
-                && Math.abs(wrapDegrees(owned.get(0).getLocation().getYaw() - expectedYaw)) < 1.0f
-                && Integer.valueOf(STOP_TEXT_LINE_WIDTH).equals(owned.get(0).getPersistentDataContainer().get(
-                        this.labelLineWidthKey, PersistentDataType.INTEGER))) return 0;
+        Location expectedOrigin = stopLabelRenderOrigin(block.getLocation(), trafficDirection);
+        if (owned.size() == 1) {
+            TextDisplay label = owned.get(0);
+            Location actual = label.getLocation();
+            PersistentDataContainer data = label.getPersistentDataContainer();
+            Float storedScale = data.get(this.labelScaleKey, PersistentDataType.FLOAT);
+            Integer storedWidth = data.get(this.labelLineWidthKey, PersistentDataType.INTEGER);
+            boolean positionMatches = actual.getWorld() == expectedOrigin.getWorld()
+                    && Math.abs(actual.getX() - expectedOrigin.getX()) < 0.01d
+                    && Math.abs(actual.getY() - expectedOrigin.getY()) < 0.01d
+                    && Math.abs(actual.getZ() - expectedOrigin.getZ()) < 0.01d;
+            boolean textMatches = "STOP".equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
+                    && "STOP".equals(data.get(this.labelBackTextKey, PersistentDataType.STRING));
+            boolean layoutMatches = storedScale != null
+                    && Math.abs(storedScale - STOP_TEXT_SCALE) < 0.0001f
+                    && Integer.valueOf(STOP_TEXT_LINE_WIDTH).equals(storedWidth);
+            if (positionMatches && textMatches && layoutMatches
+                    && hasTransparentShadowlessAppearance(label)
+                    && Math.abs(wrapDegrees(actual.getYaw() - expectedYaw)) < 1.0f) return 0;
+        }
         removeLabelsForBlock(block, assembly);
         return spawnStopLabel(block.getLocation(), trafficDirection, assembly, cutoutStop) == null ? 0 : 1;
     }
 
     private TextDisplay spawnStopLabel(Location blockLocation, int trafficDirection, String assembly,
                                        boolean cutoutStop) {
-        World world = blockLocation.getWorld();
-        if (world == null) return null;
+        if (blockLocation.getWorld() == null) return null;
+        Location face = stopLabelFace(blockLocation, trafficDirection);
+        // Cutout anchors encode traffic from road toward the building. The STOP model
+        // already faces the road, but TextDisplay's yaw for this path must use the
+        // opposite cardinal. Ordinary intersection signs keep their R97 orientation.
+        int textFacingDirection = stopTextFacingDirection(trafficDirection, cutoutStop);
+        return spawnLabel(face, stopFaceYaw(textFacingDirection), "STOP", assembly,
+                blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
+    }
+
+    /** Canonical centre of the authored red (+X) STOP face, before TextDisplay's pivot correction. */
+    private static Location stopLabelFace(Location blockLocation, int trafficDirection) {
         int dx = trafficDirection == PieceOpenness.E ? 1
                 : trafficDirection == PieceOpenness.W ? -1 : 0;
         int dz = trafficDirection == PieceOpenness.S ? 1
@@ -763,17 +789,17 @@ public final class MunicipalSignPlacer implements Listener {
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        // The model's local +X board-centre offset follows its outward road-facing normal.
         face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
-        // The support post is behind the panel on local -X; the visible red
-        // face is local +X. Place the text just beyond the panel's front surface.
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
-        // Cutout anchors encode traffic from road toward the building. The STOP model
-        // already faces the road, but TextDisplay's yaw for this path must use the
-        // opposite cardinal. Ordinary intersection signs keep their R97 orientation.
-        int textFacingDirection = stopTextFacingDirection(trafficDirection, cutoutStop);
-        return spawnLabel(face, stopFaceYaw(textFacingDirection), "STOP", assembly,
-                blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
+        return face;
+    }
+
+    /** Exact world anchor after the same bottom-centre pivot correction used by spawnLabel(). */
+    private static Location stopLabelRenderOrigin(Location blockLocation, int trafficDirection) {
+        return stopLabelFace(blockLocation, trafficDirection).subtract(0.0d,
+                DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) STOP_TEXT_SCALE
+                        / (2.0d * FONT_PIXELS_PER_BLOCK),
+                0.0d);
     }
 
     private static int stopTextFacingDirection(int trafficDirection, boolean cutoutStop) {
