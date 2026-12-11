@@ -163,20 +163,20 @@ jobs:
           unzip -t target/Metropolis_R102_Source.zip
 
       - name: Publish R102 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/r102-population-signage-repair'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/fallback-street-display-names'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view R102-DEV >/dev/null 2>&1; then
-            echo "R102-DEV already exists; refusing to overwrite an existing revision."
+          if gh release view R102-DEV-FIX >/dev/null 2>&1; then
+            echo "R102-DEV-FIX already exists; refusing to overwrite an existing revision."
             exit 1
           fi
-          gh release create R102-DEV \
+          gh release create R102-DEV-FIX \
             target/Metropolis_R102_DEV.jar \
             target/Metropolis_R102_DEV_Install.zip \
             target/Metropolis_R102_Source.zip \
             --target "$GITHUB_SHA" \
-            --title "Metropolis R102 DEV" \
-            --notes "R102 adds explicit population-failure reporting and durable retry handoff, rejects missing road/highway schematics instead of silently marking them complete, fixes rounded-up schematic footprints/cutout boundaries, makes overflow-schematic slices disk-backed across restarts and retries failed completion callbacks, and corrects highway T through/approach signage. The joining street receives a driver-right half highway signpost; /metrosign highway gives a breakable CraftEngine block item. Java 25 probes and resource/model audits are included; live Paper visual confirmation remains outstanding." \
+            --title "Metropolis R102 DEV — Street Name Fix" \
+            --notes "R102 adds explicit population-failure reporting and durable retry handoff, rejects missing road/highway schematics instead of silently marking them complete, fixes rounded-up schematic footprints/cutout boundaries, makes overflow-schematic slices disk-backed across restarts and retries failed completion callbacks, and corrects highway T through/approach signage. The joining street receives a driver-right half highway signpost; /metrosign highway gives a breakable CraftEngine block item. Java 25 probes and resource/model audits are included; fallback street-name labels now remain clean without coordinate suffixes. Live Paper visual confirmation remains outstanding." \
             --prerelease
