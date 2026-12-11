@@ -30,10 +30,15 @@ municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/Municipal
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
 sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 
-require("<version>R105</version>" in pom and "<finalName>Metropolis_R105_DEV</finalName>" in pom,
-        "Maven version and JAR name must both be R105")
-require("version: R105" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
-        "plugin version and highway command usage must identify R105")
+version_match = re.search(r"<version>(R\\d+)</version>", pom)
+require(version_match is not None, "Maven project version is missing")
+release_version = version_match.group(1)
+require(release_version in {"R105", "R106"}
+        and f"<finalName>Metropolis_{release_version}_DEV</finalName>" in pom,
+        "Maven project version and JAR name must agree")
+require(f"version: {release_version}" in plugin
+        and "usage: /metrosign [road|stop|highway] [player]" in plugin,
+        "plugin version and highway command usage must agree")
 
 # A failed stage must stay incomplete, get durably queued, and say exactly where it failed.
 require("catch (Throwable failure)" in generator
