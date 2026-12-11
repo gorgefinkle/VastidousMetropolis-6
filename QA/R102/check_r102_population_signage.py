@@ -30,7 +30,7 @@ municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/Municipal
 command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
 sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 
-version_match = re.search(r"<version>(R\\d+)</version>", pom)
+version_match = re.search(r"<version>(R\d+)</version>", pom)
 require(version_match is not None, "Maven project version is missing")
 release_version = version_match.group(1)
 require(release_version in {"R105", "R106"}
