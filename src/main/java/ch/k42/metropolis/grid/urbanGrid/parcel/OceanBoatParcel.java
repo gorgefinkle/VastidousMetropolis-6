@@ -66,9 +66,13 @@ public class OceanBoatParcel extends OceanParcel {
             return;
         }
         World world = generator.getWorld();
-        if (world == null || this.boat == null) {
-            super.populate(generator, chunk);
-            return;
+        if (world == null) {
+            throw new IllegalStateException("Ocean boat population has no initialized world at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
+        }
+        if (this.boat == null) {
+            throw new IllegalStateException("Ocean boat parcel has no assigned schematic at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
         }
 
         // Carve every chunk under the boat FIRST (tails included), so no carve
@@ -78,10 +82,15 @@ public class OceanBoatParcel extends OceanParcel {
                 if (cx == 0 && cz == 0) {
                     continue;
                 }
-                Parcel p = this.grid.peekParcel(this.chunkX + cx, this.chunkZ + cz);
-                if (p instanceof OceanBoatTailParcel) {
-                    ((OceanBoatTailParcel) p).carveForBoat(generator);
+                int tailX = this.chunkX + cx;
+                int tailZ = this.chunkZ + cz;
+                Parcel p = this.grid.peekParcel(tailX, tailZ);
+                if (!(p instanceof OceanBoatTailParcel tail)) {
+                    throw new IllegalStateException("Ocean boat tail reservation missing at ["
+                            + tailX + "," + tailZ + "]; found "
+                            + (p == null ? "<no parcel>" : p.getClass().getSimpleName()));
                 }
+                tail.carveForBoat(generator);
             }
         }
         super.populate(generator, chunk);
@@ -93,13 +102,13 @@ public class OceanBoatParcel extends OceanParcel {
         try {
             this.boat.paste(generator, new Cartesian2D(this.chunkX, this.chunkZ), waterY);
         } catch (Exception e) {
-            Minions.w("Ocean boat paste failed at chunk (" + this.chunkX + "," + this.chunkZ + "): " + e);
-            return;
+            throw new IllegalStateException("Ocean boat schematic paste failed at chunk ["
+                    + this.chunkX + "," + this.chunkZ + "] schematic=" + this.boat.getGroupId(), e);
         }
 
         Cartesian3D size = this.boat.getSize();
         refillExteriorWater(world, baseX, baseZ, size.X, size.Z, Math.max(1, this.boat.getBottom(waterY)), waterY);
-        nameChestsAfterPaste(world, baseX, baseZ, size, this.boat.getBottom(waterY));
+        nameChestsAfterPaste(generator, world, baseX, baseZ, size, this.boat.getBottom(waterY));
     }
 
     /**
@@ -112,14 +121,19 @@ public class OceanBoatParcel extends OceanParcel {
      * lootMaxLevel. Chests that were already named are left alone, and no chest is
      * ever removed here (the schematic's chestOddsInPercent is applied by the paste).
      */
-    private void nameChestsAfterPaste(World world, int baseX, int baseZ, Cartesian3D size, int bottomY) {
+    private void nameChestsAfterPaste(MetropolisGenerator generator, World world, int baseX, int baseZ, Cartesian3D size, int bottomY) {
         if (!ch.k42.metropolis.plugin.PluginConfig.isChestRenaming()) {
             return;
         }
         try {
             ch.k42.metropolis.grid.urbanGrid.config.SchematicConfig config = this.boat.getConfig();
             if (config.getLootCollections() == null || config.getLootCollections().length == 0) {
-                Minions.w("Boat " + config.getBuildName() + " has no lootCollections; its chests stay empty.");
+                IllegalStateException missingLoot = new IllegalStateException(
+                        "Boat " + config.getBuildName() + " has no lootCollections; its chests stay empty.");
+                PopulationFailureLog.recordWarning(generator.getPlugin(), world,
+                        this.chunkX, this.chunkZ, "boat chest loot configuration", null, this,
+                        missingLoot, "boat schematic placed; loot naming skipped; chunk remains successful");
+                Minions.w(missingLoot.getMessage());
                 return;
             }
             GridRandom rand = this.grid.getRandom();
@@ -158,6 +172,9 @@ public class OceanBoatParcel extends OceanParcel {
             Minions.dOcean("[BOAT_CHEST] %s at chunk (%d,%d): %d chest(s), %d already named by paste, %d named here",
                     config.getBuildName(), this.chunkX, this.chunkZ, found, alreadyNamed, renamed);
         } catch (Exception e) {
+            PopulationFailureLog.recordWarning(generator.getPlugin(), world,
+                    this.chunkX, this.chunkZ, "boat chest naming", null, this, e,
+                    "boat schematic placed; chest naming is incomplete; chunk was not retried");
             Minions.w("Boat chest naming failed at chunk (" + this.chunkX + "," + this.chunkZ + "): " + e);
         }
     }
