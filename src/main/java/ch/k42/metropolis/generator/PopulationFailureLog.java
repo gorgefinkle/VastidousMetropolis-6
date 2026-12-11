@@ -37,6 +37,36 @@ public final class PopulationFailureLog {
 
     private PopulationFailureLog() { }
 
+    /** Creates the uploadable log on every plugin start, even before the first failure. */
+    public static void initialize(Plugin plugin) {
+        if (plugin == null) return;
+        Path log = plugin.getDataFolder().toPath().resolve("population-failures.log");
+        Path previous = plugin.getDataFolder().toPath().resolve("population-failures.previous.log");
+        String session = "====================================================================\\n"
+                + "METROPOLIS POPULATION LOG SESSION\\n"
+                + "started: " + Instant.now() + "\\n"
+                + "No population failures have been recorded in this session yet.\\n\\n";
+        try {
+            synchronized (WRITE_LOCK) {
+                Files.createDirectories(log.getParent());
+                if (Files.exists(log) && Files.size(log) > MAX_LOG_BYTES) {
+                    try {
+                        Files.move(log, previous, StandardCopyOption.ATOMIC_MOVE,
+                                StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException unsupported) {
+                        Files.move(log, previous, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+                Files.writeString(log, session, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+            }
+        } catch (Exception failure) {
+            ch.k42.metropolis.minions.Minions.w(
+                    "[POPULATION-FAILURE-LOG] Could not initialize %s: %s",
+                    log, failure.toString());
+        }
+    }
+
     public static long recordFailure(Plugin plugin, World world, int chunkX, int chunkZ,
                                      String stage, Grid grid, Parcel parcel,
                                      Throwable failure, String retryStatus) {
