@@ -186,15 +186,20 @@ public final class CityStreetRouteIndex {
         long axisSalt = axisX ? 0x58A7D1E4C39B2F61L : 0x2D6F8A91B4C357E9L;
         long hash = mix(world.getSeed() ^ axisSalt ^ ((long) line * 0x9E3779B97F4A7C15L));
         String[] preferred = configuredNames("namedStreetNames", PREFERRED_STREET_NAMES);
-        String name;
+        String baseName;
         if (preferred.length > 0) {
-            name = preferred[Math.floorMod(hash, preferred.length)];
+            baseName = preferred[Math.floorMod(hash, preferred.length)];
         } else {
             String[] roots = configuredNames("namedStreetRoots", STREET_ROOTS);
             String[] suffixes = configuredNames("namedStreetSuffixes", STREET_SUFFIXES);
-            name = roots[Math.floorMod(hash, roots.length)] + " "
+            baseName = roots[Math.floorMod(hash, roots.length)] + " "
                     + suffixes[Math.floorMod(hash >>> 17, suffixes.length)];
         }
+        // Fallback lines are outside the immutable city graph. Hashing a short
+        // preferred list reused names on distinct lines; append a stable axis
+        // and coordinate discriminator so separate fallback routes stay unique.
+        String name = baseName + " " + (axisX ? "E/W " : "N/S ")
+                + (line < 0 ? "m" + -(long) line : "p" + line);
         String id = "fallback:" + (axisX ? "X:" : "Z:") + line;
         return new Route(id, name, axisX ? Axis.X : Axis.Z);
     }

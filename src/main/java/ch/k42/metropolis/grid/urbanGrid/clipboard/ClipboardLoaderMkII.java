@@ -184,7 +184,10 @@ public class ClipboardLoaderMkII implements ClipboardLoader {
          // the now-removed CuboidClipboard load here, once again inside
          // FileClipboard itself).
          Region region = clip.loadClipboard().getRegion();
-         Cartesian2D size = new Cartesian2D(region.getWidth() >> 4, region.getLength() >> 4);
+         // Footprints round UP: even one block beyond a chunk boundary owns the next chunk.
+          Cartesian2D size = new Cartesian2D(
+                  Math.floorDiv(region.getWidth() + 15, 16),
+                  Math.floorDiv(region.getLength() + 15, 16));
          this.dao.storeClipboard(thash, file.getName(), direction, config, size);
          if (!config.getRoadFacing()) {
             this.dao.storeClipboard(thash, file.getName(), Direction.NONE, config, size);

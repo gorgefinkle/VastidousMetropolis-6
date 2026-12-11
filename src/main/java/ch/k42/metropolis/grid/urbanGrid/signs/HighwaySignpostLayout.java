@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The user's 16 x 16 highway signpost support footprint, viewed as a Y-Z
- * elevation and placed in the chunk at a depth of two blocks from the entry
- * edge. Row zero is the top of the drawing; row fifteen is road level.
+ * The user's 16 x 17 highway signpost support footprint, viewed as a Y-Z
+ * elevation and placed one block from the entry edge. Row zero is the top;
+ * row sixteen is road level, making the complete support one block taller.
  *
  * Lateral coordinates are driver's left-to-right, so the same pattern can be
  * rotated into each cardinal incoming carriageway without recentering it.
@@ -14,7 +14,7 @@ import java.util.List;
 public final class HighwaySignpostLayout {
     public static final int NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3;
     public static final int ROAD_SURFACE_Y = 63;
-    public static final int SUPPORT_DEPTH = 2;
+    public static final int SUPPORT_DEPTH = 1;
     public static final int SIGN_ROW = 8;
     private static final int[] SIGN_LATERALS = {4, 10};
 
@@ -60,14 +60,23 @@ public final class HighwaySignpostLayout {
         };
     }
 
-    /** Top-down drawing row to world height, with row fifteen sitting at road level. */
+    /** Top-down drawing row to world height, with row sixteen sitting at road level. */
     public static int worldY(int row) {
-        if (row < 0 || row > 15) throw new IllegalArgumentException("row must be in 0..15");
-        return ROAD_SURFACE_Y + 15 - row;
+        if (row < 0 || row > 16) throw new IllegalArgumentException("row must be in 0..16");
+        return ROAD_SURFACE_Y + 16 - row;
+    }
+
+    /** Driver-right half of the support for the single joining-street approach lane. */
+    public static List<Cell> rightHalfCells() {
+        return CELLS.stream().filter(cell -> cell.lateral() >= 7).toList();
+    }
+
+    public static int rightHalfSignLateral() {
+        return 10;
     }
 
     private static List<Cell> buildCells() {
-        List<Cell> out = new ArrayList<>(55);
+        List<Cell> out = new ArrayList<>(66);
         for (int lateral = 1; lateral <= 13; lateral++) {
             out.add(new Cell(6, lateral, BlockKind.LOWER_IRON_TRAPDOOR));
         }
@@ -85,12 +94,12 @@ public final class HighwaySignpostLayout {
                     : BlockKind.UPPER_IRON_TRAPDOOR;
             out.add(new Cell(9, lateral, kind));
         }
-        for (int row = 10; row <= 14; row++) {
+        for (int row = 10; row <= 15; row++) {
             out.add(new Cell(row, 1, BlockKind.POLISHED_TUFF_WALL));
             out.add(new Cell(row, 13, BlockKind.POLISHED_TUFF_WALL));
         }
-        out.add(new Cell(15, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
-        out.add(new Cell(15, 13, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
+        out.add(new Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
+        out.add(new Cell(16, 13, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
         return List.copyOf(out);
     }
 }

@@ -104,7 +104,7 @@ public final class HighwayOverheadSignPlacer {
         removePreviousDisplays(chunk, assembly);
         placeSupport(world, chunkX, chunkZ, incomingDirection);
         List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
-                chunkX, chunkZ, streetJoins);
+                chunkX, chunkZ, incomingDirection, streetJoins);
         if (labels.size() != 2) return 0;
 
         int[] laterals = HighwaySignpostLayout.signLaterals();
@@ -127,6 +127,72 @@ public final class HighwayOverheadSignPlacer {
             placed++;
         }
         return placed;
+    }
+
+    /**
+     * Places the driver-right half of the highway signpost in the single
+     * street lane approaching a highway T. This is a highway signpost, not
+     * a municipal road-name post or a duplicate two-lane gantry.
+     */
+    public static int placeStreetApproachHalf(Plugin plugin, UrbanGrid grid, Chunk chunk,
+                                               RoadType streetPiece) {
+        if (plugin == null || grid == null || chunk == null || streetPiece == null
+                || !plugin.isEnabled() || !Bukkit.isPrimaryThread()
+                || !streetPiece.name().startsWith("STREET_")) return 0;
+        World world = chunk.getWorld();
+        int chunkX = chunk.getX(), chunkZ = chunk.getZ();
+        int[] bits = {
+                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.N,
+                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.E,
+                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.S,
+                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.W
+        };
+        int open = ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(streetPiece);
+        for (int direction = 0; direction < 4; direction++) {
+            if ((open & bits[direction]) == 0) continue;
+            int highwayX = chunkX + DX[direction];
+            int highwayZ = chunkZ + DZ[direction];
+            RoadType highwayPiece = grid.networkPieceAt(highwayX, highwayZ);
+            if (highwayPiece == null || !highwayPiece.name().startsWith("HIGHWAY_")
+                    || !ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opens(
+                            highwayPiece, ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opposite(bits[direction]))) continue;
+            HighwayRouteNames.Route route = HighwayRouteNames.routeAt(
+                    world, highwayX, highwayZ, (direction + 2) & 3);
+            if (route == null) {
+                warnOnce(plugin, "missing-road-approach-route:" + highwayX + ":" + highwayZ,
+                        "No authoritative highway route name for street approach " + world.getName()
+                                + " [" + chunkX + "," + chunkZ + "] toward [" + highwayX + "," + highwayZ
+                                + "]; refusing to invent a destination label.");
+                return 0;
+            }
+            var definition = CraftEngineItems.byId(ITEM_ID);
+            if (definition == null) {
+                warnOnce(plugin, "missing-highway-item",
+                        "CraftEngine item " + ITEM_ID + " is not registered; highway approach signpost is not placed.");
+                return 0;
+            }
+            ItemStack modelItem = definition.buildBukkitItem();
+            if (modelItem == null || modelItem.getType().isAir()) return 0;
+            String assembly = OWNER + ":street-approach:" + world.getUID() + ":"
+                    + chunkX + ":" + chunkZ + ":" + direction;
+            removePreviousDisplays(chunk, assembly);
+            placeRightHalfSupport(world, chunkX, chunkZ, direction);
+            HighwaySignpostLayout.LocalPosition local = HighwaySignpostLayout.map(
+                    direction, HighwaySignpostLayout.rightHalfSignLateral());
+            Block mount = world.getBlockAt((chunkX << 4) + local.x(),
+                    HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW),
+                    (chunkZ << 4) + local.z());
+            if (mount.getType() != Material.SMOOTH_QUARTZ) {
+                plugin.getLogger().severe("[HIGHWAY-SIGNS] Half-signpost mount missing at "
+                        + world.getName() + " " + mount.getX() + "," + mount.getY() + "," + mount.getZ()
+                        + ": found " + mount.getType());
+                return 0;
+            }
+            placeModelAndText(plugin, chunk, mount, modelItem, direction,
+                    "↑ Continue on " + route.name(), assembly, 0);
+            return 1;
+        }
+        return 0;
     }
 
     /**
@@ -228,7 +294,16 @@ public final class HighwayOverheadSignPlacer {
     }
 
     private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
-        for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
+        placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
+    }
+
+    private static void placeRightHalfSupport(World world, int chunkX, int chunkZ, int incoming) {
+        placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.rightHalfCells());
+    }
+
+    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
+                                          List<HighwaySignpostLayout.Cell> cells) {
+        for (HighwaySignpostLayout.Cell cell : cells) {
             HighwaySignpostLayout.LocalPosition local =
                     HighwaySignpostLayout.map(incoming, cell.lateral());
             int x = (chunkX << 4) + local.x();
@@ -263,7 +338,7 @@ public final class HighwayOverheadSignPlacer {
 
     private static List<String> destinationLabels(World world, RoadShapes shapes,
                                                    HighwayNetwork.Mask mask,
-                                                   int chunkX, int chunkZ,
+                                                   int chunkX, int chunkZ, int incomingDirection,
                                                    boolean streetJoins) {
         List<String> highwayNames = new ArrayList<>();
         String streetName = null;
@@ -294,11 +369,13 @@ public final class HighwayOverheadSignPlacer {
             }
         }
 
-        String highwayName = highwayNames.isEmpty() ? "Highway" : highwayNames.get(0);
-        // The left blade identifies the highway continuation/bend. When a
-        // street turns off, its road name appears on the right blade with a
-        // right arrow, while the highway blade remains a highway sign.
-        String left = "← " + highwayName;
+        HighwayRouteNames.Route through = HighwayRouteNames.routeAt(
+                world, chunkX, chunkZ, incomingDirection);
+        String highwayName = through != null ? through.name()
+                : (highwayNames.isEmpty() ? "Highway" : highwayNames.get(0));
+        // The joining street is not a fictional left-turn highway branch.
+        // Its through blade explicitly names the current route and points straight.
+        String left = streetJoins ? "↑ Continue on " + highwayName : "← " + highwayName;
         String right;
         if (streetName != null) {
             right = streetName + " →";
@@ -323,7 +400,9 @@ public final class HighwayOverheadSignPlacer {
         // The Blockbench model's visual centre is (13.5, 8.125, 8) / 16;
         // its yellow sign face is on the +X side. Put that face flush on the
         // incoming-facing side of the lower smooth-quartz mounting block.
-        Vector3f faceOffset = new Vector3f(0.421875f, 0.0078125f, 0.0f)
+        // ItemDisplay model coordinates are centred around the block's 0.5
+        // origin. The model's visual centre (13.5, 8.125, 8)/16 gives X=0.34375.
+        Vector3f faceOffset = new Vector3f(0.34375f, 0.0078125f, 0.0f)
                 .rotate(rotation);
         Location mountCenter = mount.getLocation().add(0.5d, 0.5d, 0.5d);
         Location faceCenter = mountCenter.clone().add(faceX * 0.5d, 0.0d, faceZ * 0.5d);

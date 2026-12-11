@@ -100,10 +100,7 @@ public class HighwayParcel extends StreetParcel {
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null) {
          if (signs != null) {
-            // Both parts of a highway T's signage are owned by this T lane
-            // chunk: the incoming-road name sign and the highway through/turn-off
-            // sign. The adjoining StreetParcel does not own a duplicate road sign.
-            signs.populateHighwayTIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+            // The joining street owns a separate driver-right half highway signpost.
             // Four-way highway crossings retain their separate canonical anchor.
             signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
          }
@@ -128,7 +125,8 @@ public class HighwayParcel extends StreetParcel {
          this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
          this.decaySidewalk(generator, chunk, 64);
       } else {
-         Minions.d("Haven't found any HIGHWAY schem for: " + roadType.toString());
+         throw new IllegalStateException("HIGHWAY PAINTER MISSING SCHEMATIC chunk=[" + this.chunkX + ","
+                 + this.chunkZ + "] resolvedPiece=" + roadType + "; check highway schematic assets/config");
       }
    }
 

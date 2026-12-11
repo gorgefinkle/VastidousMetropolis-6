@@ -69,6 +69,8 @@ public class RoadParcel extends StreetParcel {
       if (this.road != null && signs != null && this.populatedRoadTypeForSigns != null) {
          signs.populateIntersection(chunk, this.grid.roadShapes(),
                  this.populatedRoadTypeForSigns);
+         ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeStreetApproachHalf(
+                 generator.getPlugin(), this.grid, chunk, this.populatedRoadTypeForSigns);
       }
       // The RoadParcel instance is already retained by PlacedParcels. Mark it
       // complete only after the road schematic, recut and intersection signs.
@@ -208,12 +210,10 @@ public class RoadParcel extends StreetParcel {
          this.decayRoadChunk(generator, chunk, StreetParcel.ROAD_SURFACE_Y);
          this.decaySidewalk(generator, chunk, 64);
       } else {
-         if (type != null) Minions.w("ROAD PAINTER MISSING SCHEMATIC chunk=(%d,%d) type=%s; this is a painter/library failure, NOT a road-plan disconnection",
-                 this.chunkX, this.chunkZ, type);
-         Minions.dReclaimRoads("populate() -- %s -- road type %s -- getRoadFit() returned no candidates for this combination",
-                 this, type);
+         throw new IllegalStateException("ROAD PAINTER MISSING SCHEMATIC chunk=[" + this.chunkX + ","
+                 + this.chunkZ + "] resolvedPiece=" + type + " candidates="
+                 + (clips == null ? "null" : clips.size()) + "; check schematic assets/config and road type mapping");
       }
-      // A road is branch-traversable after its own paste attempt has completed.
       this.markPopulated();
 
    }

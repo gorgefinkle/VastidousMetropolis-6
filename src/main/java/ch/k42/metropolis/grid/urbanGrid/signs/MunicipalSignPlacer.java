@@ -77,8 +77,10 @@ public final class MunicipalSignPlacer implements Listener {
 
     private static final String ROAD_BLOCK_ID = "metropolis:road_sign_block";
     private static final String STOP_BLOCK_ID = "metropolis:stop_sign_block";
+    private static final String HIGHWAY_BLOCK_ID = "metropolis:highway_sign_block";
     private static final String ROAD_ITEM_ID = "metropolis:road_sign";
     private static final String STOP_ITEM_ID = "metropolis:stop_sign";
+    private static final String HIGHWAY_ITEM_ID = "metropolis:highway_sign";
 
     private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
     private static final float STOP_TEXT_SCALE = 0.90f;
@@ -161,8 +163,10 @@ public final class MunicipalSignPlacer implements Listener {
         try {
             if (CraftEngineBlocks.byId(Key.of(ROAD_BLOCK_ID)) == null) missing.add(ROAD_BLOCK_ID + " (block)");
             if (CraftEngineBlocks.byId(Key.of(STOP_BLOCK_ID)) == null) missing.add(STOP_BLOCK_ID + " (block)");
+            if (CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID)) == null) missing.add(HIGHWAY_BLOCK_ID + " (block)");
             if (CraftEngineItems.byId(ROAD_ITEM_ID) == null) missing.add(ROAD_ITEM_ID + " (item)");
             if (CraftEngineItems.byId(STOP_ITEM_ID) == null) missing.add(STOP_ITEM_ID + " (item)");
+            if (CraftEngineItems.byId(HIGHWAY_ITEM_ID) == null) missing.add(HIGHWAY_ITEM_ID + " (item)");
         } catch (RuntimeException unavailableDuringReload) {
             lookupFailure = unavailableDuringReload.getClass().getSimpleName() + ": "
                     + String.valueOf(unavailableDuringReload.getMessage());
@@ -171,7 +175,7 @@ public final class MunicipalSignPlacer implements Listener {
         boolean wasReady = this.ready;
         this.ready = loaded;
         if (loaded) {
-            this.readinessDiagnostic = "street-name and STOP-sign CraftEngine block/item registry IDs are present";
+            this.readinessDiagnostic = "street-name, STOP-sign and highway-sign CraftEngine block/item registry IDs are present";
         } else if (lookupFailure != null) {
             this.readinessDiagnostic = "registry lookup threw " + lookupFailure
                     + (missing.isEmpty() ? "" : "; also missing " + String.join(", ", missing));
@@ -1269,7 +1273,7 @@ public final class MunicipalSignPlacer implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraftEngineBlockPlaced(CustomBlockPlaceEvent event) {
         SignKind kind = kindFromBlockId(event.customBlock().id().toString());
-        if (kind == null) return;
+        if (kind == null || kind == SignKind.HIGHWAY) return;
 
         ItemStack held = event.hand().name().equals("OFF_HAND")
                 ? event.getPlayer().getInventory().getItemInOffHand()
@@ -1428,6 +1432,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static SignKind kindFromBlockId(String id) {
         if (ROAD_BLOCK_ID.equals(id)) return SignKind.ROAD;
         if (STOP_BLOCK_ID.equals(id)) return SignKind.STOP;
+        if (HIGHWAY_BLOCK_ID.equals(id)) return SignKind.HIGHWAY;
         return null;
     }
 
@@ -1438,7 +1443,8 @@ public final class MunicipalSignPlacer implements Listener {
 
     private enum SignKind {
         ROAD("road", "Street Name Sign", "ROAD", ROAD_BLOCK_ID, ROAD_ITEM_ID),
-        STOP("stop", "Stop Sign", "STOP", STOP_BLOCK_ID, STOP_ITEM_ID);
+        STOP("stop", "Stop Sign", "STOP", STOP_BLOCK_ID, STOP_ITEM_ID),
+        HIGHWAY("highway", "Highway Direction Sign", "HIGHWAY", HIGHWAY_BLOCK_ID, HIGHWAY_ITEM_ID);
 
         final String id;
         final String displayName;
@@ -1459,8 +1465,9 @@ public final class MunicipalSignPlacer implements Listener {
             return switch (normalized) {
                 case "road", "street" -> ROAD;
                 case "stop" -> STOP;
+                case "highway" -> HIGHWAY;
                 default -> throw new IllegalArgumentException(
-                        "Unknown sign type '" + requested + "' (use road or stop).");
+                        "Unknown sign type '" + requested + "' (use road, stop or highway).");
             };
         }
     }

@@ -4,6 +4,9 @@ items:
     model: metropolis:item/highway_sign
     data:
       item_name: <!i><yellow>Metropolis Highway Direction Sign</yellow>
+    behavior:
+      type: block_item
+      block: metropolis:highway_sign_block
 
   metropolis:road_sign:
     material: paper
@@ -24,6 +27,37 @@ items:
       block: metropolis:stop_sign_block
 
 blocks:
+  metropolis:highway_sign_block:
+    settings:
+      item: metropolis:highway_sign
+      hardness: 0.8
+      resistance: 0.8
+      tags:
+        - minecraft:mineable/pickaxe
+      sounds:
+        break: minecraft:block.metal.break
+        fall: minecraft:block.metal.fall
+        hit: minecraft:block.metal.hit
+        place: minecraft:block.metal.place
+        step: minecraft:block.metal.step
+    loot:
+      template: metropolis:loot_table/municipal_sign
+      arguments:
+        item: metropolis:highway_sign
+    states:
+      appearances:
+        default:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:highway_sign
+            position: 0.5,0.5,0.5
+            display_transform: none
+            view_range: 1.0
+
   metropolis:road_sign_block:
     settings:
       item: metropolis:road_sign

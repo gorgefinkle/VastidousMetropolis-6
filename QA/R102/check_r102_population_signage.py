@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""R102 population, cutout, naming and signage acceptance checks."""
+from __future__ import annotations
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+def require(ok: bool, why: str) -> None:
+    if not ok:
+        raise SystemExit("FAIL R102 acceptance: " + why)
+
+pom = read("pom.xml")
+plugin = read("src/main/resources/plugin.yml")
+generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
+urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+road = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+highway_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
+loader = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardLoaderMkII.java")
+clipboard = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
+overflow = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
+routes = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/CityStreetRouteIndex.java")
+layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.java")
+highway_signs = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+command = read("src/main/java/ch/k42/metropolis/commands/CommandMetropolisSign.java")
+sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
+
+require("<version>R102</version>" in pom and "<finalName>Metropolis_R102_DEV</finalName>" in pom,
+        "Maven version and JAR name must both be R102")
+require("version: R102" in plugin and "usage: /metrosign [road|stop|highway] [player]" in plugin,
+        "plugin version and highway command usage must identify R102")
+
+# A failed stage must stay incomplete, get durably queued, and say exactly where it failed.
+require("catch (Throwable failure)" in generator
+        and "[POPULATION-FAILURE]" in generator
+        and "stage=%s" in generator
+        and "this.deferred.enqueue(chunk.getX(), chunk.getZ())" in generator
+        and "return populationSucceeded;" in generator,
+        "normal population exceptions must be reported with stage and retried")
+require("failed attempts %d" in generator and "this.failedTotal.get()" in generator,
+        "periodic population statistics must expose failed attempts")
+require("No parcel owns generated chunk" in urban and "No parcel owns post-population chunk" in urban,
+        "a missing UrbanGrid parcel must throw rather than silently count as populated")
+require('throw new IllegalStateException("ROAD PAINTER MISSING SCHEMATIC' in road
+        and 'throw new IllegalStateException("HIGHWAY PAINTER MISSING SCHEMATIC' in highway_parcel,
+        "road and highway schematic absence must be a hard, diagnosable population failure")
+
+# Schematic footprints and every east/south outer boundary must round up.
+require("Math.floorDiv(region.getWidth() + 15, 16)" in loader
+        and "Math.floorDiv(region.getLength() + 15, 16)" in loader,
+        "schematic chunk dimensions must use ceiling division")
+require("Math.floorDiv(sizeX + 15, 16)" in clipboard
+        and "Math.floorDiv(sizeZ + 15, 16)" in clipboard,
+        "cutout/creek outer edges must use the rounded-up footprint")
+require("Schematic decay failed for" in clipboard
+        and "Schematic slice reached postPopulate without a successful paste" in clipboard,
+        "decay or an unpasted slice must not be acknowledged as complete")
+require("completedOverflowCallbacks" in clipboard and "afterOverflow(this, chunkX, chunkZ, generator)" in clipboard,
+        "overflow completion callbacks must be retry-safe and idempotent")
+callback_at = overflow.index("job.building.overflowCompleted")
+remove_after_callback = overflow.index("jobs.removeFirst();", callback_at)
+require(remove_after_callback > callback_at and "fail(job, e);" in overflow,
+        "overflow jobs must remain queued until their completion callback succeeds")
+
+# Separate fallback street lines must not reuse the same small preferred-name list.
+require('String name = baseName + " " + (axisX ? "E/W " : "N/S ")' in routes,
+        "fallback route names must be unique per axis and line within a city")
+
+# STOP placement must be driven by authored cutout geometry, not damage scans.
+require("populateCutoutStopSign" in clipboard and "CutoutStopSignLayout.touchesRoad" in clipboard,
+        "cutout STOP signs must be queued from the authored cutout/road intersection")
+require("queueLegacyStopRepair(display)" in municipal and "BranchDamageWatch" not in municipal,
+        "chunk-load STOP handling may migrate existing owned labels but must not infer signs from sidewalk damage")
+require("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);" in municipal,
+        "STOP label must remain on the model's visible face")
+
+# Highway T: through blade names the current highway, and the joining street owns one right-half highway post.
+require('streetJoins ? "↑ Continue on " + highwayName' in highway_signs
+        and "world, chunkX, chunkZ, incomingDirection" in highway_signs,
+        "the through blade must use the current highway route, not invent a left-turn destination")
+require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_signs,
+        "the joining street must receive only the driver-right half highway signpost")
+require("populateHighwayTIntersection" not in highway_parcel,
+        "a highway T must not spawn a municipal street-name post in place of its highway signpost")
+require("SUPPORT_DEPTH = 1" in layout and "row <= 16" in layout
+        and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout
+        and "rightHalfSignLateral()" in layout,
+        "highway signpost must be one block taller, one block closer to the edge, and support a half-post")
+require("new Vector3f(0.34375f, 0.0078125f, 0.0f)" in highway_signs,
+        "highway blade model origin must align its visual centre with the mount face")
+
+# Highway blade item is a real CraftEngine block item and survives the /metrosign command path.
+require("metropolis:highway_sign_block" in sign_yaml
+        and "block: metropolis:highway_sign_block" in sign_yaml
+        and "type: block_item" in sign_yaml,
+        "highway sign item must place a breakable custom block")
+require("HIGHWAY_BLOCK_ID" in municipal and "HIGHWAY_ITEM_ID" in municipal
+        and "SignKind.HIGHWAY" in municipal,
+        "municipal sign lifecycle must recognize, drop and readiness-check the highway block")
+require('first.equals("highway")' in command and '"highway"' in command,
+        "/metrosign highway must give the breakable highway sign item")
+
+model = json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
+require(len(model.get("elements", [])) == 30, "retain the exact supplied 30-cuboid highway model")
+print("PASS R102 population, cutout, route naming, highway T, breakable highway item and model checks.")

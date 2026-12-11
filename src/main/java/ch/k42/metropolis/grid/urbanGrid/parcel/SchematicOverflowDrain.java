@@ -166,14 +166,14 @@ public final class SchematicOverflowDrain {
                 fail(job, e);
                 return;
             }
-            jobs.removeFirst();
             try {
-                // Keep the chunk ticket through the building callback: it
-                // records interior candidates from this already-loaded slice
-                // and may finish the logical BUILD after the final overflow.
+                // A slice is acknowledged only after the owning building has
+                // accepted its completion callback. Callback failures requeue it.
                 job.building.overflowCompleted(job.x, job.z, generator);
+                jobs.removeFirst();
             } catch (Throwable e) {
-                Minions.w("[R30bp] Overflow notification failed for [%d,%d]: %s", job.x, job.z, e.toString());
+                fail(job, e);
+                return;
             } finally {
                 release(job);
             }

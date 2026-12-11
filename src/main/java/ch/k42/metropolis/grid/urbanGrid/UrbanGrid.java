@@ -1914,7 +1914,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  "AFTER populate " + p.getClass().getSimpleName() + " parcel@"
                  + p.getChunkX() + "," + p.getChunkZ());
       } else {
-         Minions.w("Parcel not found");
+         throw new IllegalStateException("No parcel owns generated chunk [" + chunk.getX() + ","
+                 + chunk.getZ() + "] in UrbanGrid tile [" + this.root.X + "," + this.root.Y + "]");
       }
    }
 
@@ -1922,16 +1923,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
    public void postPopulate(Chunk chunk) {
       this.probeBoundedChunk(chunk, ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverLifecycleAudit.Stage.POST_BEFORE);
       Parcel p = this.getParcel(chunk.getX(), chunk.getZ());
-      if (p != null) {
-         p.postPopulate(this.generator, chunk);
-         this.probeBoundedChunk(chunk, ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverLifecycleAudit.Stage.POST_AFTER);
-         // Check only already-loaded neighbours which have a post-populated
-         // fingerprint; do not generate new chunks to perform the audit.
-         this.probeBoundedSurvivingNeighbours(chunk);
-         BranchDamageWatch.scanNearby(chunk.getWorld(), chunk.getX(), chunk.getZ(),
-                 "AFTER postPopulate " + p.getClass().getSimpleName() + " parcel@"
-                 + p.getChunkX() + "," + p.getChunkZ());
+      if (p == null) {
+         throw new IllegalStateException("No parcel owns post-population chunk [" + chunk.getX() + ","
+                 + chunk.getZ() + "] in UrbanGrid tile [" + this.root.X + "," + this.root.Y + "]");
       }
+      p.postPopulate(this.generator, chunk);
+      this.probeBoundedChunk(chunk, ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverLifecycleAudit.Stage.POST_AFTER);
+      this.probeBoundedSurvivingNeighbours(chunk);
+      BranchDamageWatch.scanNearby(chunk.getWorld(), chunk.getX(), chunk.getZ(),
+              "AFTER postPopulate " + p.getClass().getSimpleName() + " parcel@"
+              + p.getChunkX() + "," + p.getChunkZ());
    }
 
    /** R30ea's fixed diagnostic sampling. Debug-only, not a painting rule. */

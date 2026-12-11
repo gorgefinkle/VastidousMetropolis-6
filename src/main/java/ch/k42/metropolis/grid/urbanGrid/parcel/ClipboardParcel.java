@@ -32,6 +32,7 @@ public class ClipboardParcel extends Parcel {
    private final BitSet pastedSlices = new BitSet();
    private final BitSet finishedSlices = new BitSet();
    private final Set<Long> interiorScannedChunks = new HashSet<>();
+   private final Set<Long> completedOverflowCallbacks = new HashSet<>();
    private final List<MetropolisBuildFlagExporter.InteriorCandidate> interiorCandidates = new ArrayList<>();
    private boolean completionExported;
    private static final int cutoutDepth = 8;
@@ -115,27 +116,20 @@ public class ClipboardParcel extends Parcel {
 
    /** Overflow is a separate set of slices; the building is complete only after both finish. */
    synchronized void overflowCompleted(int chunkX, int chunkZ, MetropolisGenerator generator) {
-      if (outstandingOverflow <= 0) throw new IllegalStateException(
-              "Unexpected overflow completion at " + chunkX + "," + chunkZ);
-      try {
-         // SchematicOverflowDrain holds a plugin chunk ticket until this callback
-         // returns, so inspect this overflow slice without requesting a chunk load.
-         if (generator.getWorld() != null && generator.getWorld().isChunkLoaded(chunkX, chunkZ)) {
-            collectInteriorCandidates(generator, generator.getWorld().getChunkAt(chunkX, chunkZ));
+      long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
+      if (!this.completedOverflowCallbacks.contains(key)) {
+         if (outstandingOverflow <= 0) throw new IllegalStateException(
+                 "Unexpected overflow completion at " + chunkX + "," + chunkZ);
+         if (generator.getWorld() == null || !generator.getWorld().isChunkLoaded(chunkX, chunkZ)) {
+            throw new IllegalStateException("Overflow callback chunk is not loaded: [" + chunkX + "," + chunkZ + "]");
          }
-      } catch (RuntimeException failure) {
-         Minions.w("[BUILD-FLAGS] Could not inspect overflow slice (%d,%d) for %s: %s",
-                 chunkX, chunkZ, this.clipboard == null ? "<null>" : this.clipboard.getGroupId(), failure.toString());
-      } finally {
-         // A candidate-inspection failure must not strand the logical BUILD
-         // in an outstanding-overflow state forever.
+         collectInteriorCandidates(generator, generator.getWorld().getChunkAt(chunkX, chunkZ));
+         PlacedParcels.of(generator).afterOverflow(this, chunkX, chunkZ, generator);
+         this.completedOverflowCallbacks.add(key);
          --outstandingOverflow;
-         try {
-            PlacedParcels.of(generator).afterOverflow(this, chunkX, chunkZ, generator);
-         } finally {
-            reportSliceFinished(generator);
-         }
       }
+      // Retry final reporting separately if it fails after the once-only callback.
+      reportSliceFinished(generator);
    }
 
    @Override
@@ -326,7 +320,11 @@ public class ClipboardParcel extends Parcel {
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
       if (isChunkSliced()) {
          int i = sliceIndex(chunk.getX(),chunk.getZ());
-         if (i < 0 || !pastedSlices.get(i) || finishedSlices.get(i)) return;
+         if (i < 0 || finishedSlices.get(i)) return;
+          if (!pastedSlices.get(i)) {
+             throw new IllegalStateException("Schematic slice reached postPopulate without a successful paste: "
+                     + this.clipboard.getGroupId() + " slice [" + chunk.getX() + "," + chunk.getZ() + "]");
+          }
          if (!isLargeSchematic()) {
             try {
                generator.getDecayProvider().destroyChunks(chunk.getX(),chunk.getZ(),1,1,
@@ -334,9 +332,9 @@ public class ClipboardParcel extends Parcel {
                        this.clipboard.getSize().Y, this.clipboard.getConfig().getDecayOption(),
                        this.grid,this.getDistrict());
             } catch (Exception ex) {
-               Minions.e(ex);
-               return;  // Do not acknowledge a failed decay completion.
-            }
+                throw new IllegalStateException("Schematic decay failed for " + this.clipboard.getGroupId()
+                        + " slice [" + chunk.getX() + "," + chunk.getZ() + "]", ex);
+             }
          }
          PlacedParcels.of(generator).buildingChunkFinished(this,chunk.getX(),chunk.getZ(),generator);
          collectInteriorCandidates(generator, chunk);
@@ -361,16 +359,10 @@ public class ClipboardParcel extends Parcel {
          try {
             generator.getDecayProvider().destroyChunks(this.chunkX, this.chunkZ, this.chunkSizeX, this.chunkSizeZ, this.clipboard.getBottom(this.effectiveBuildHeight()), this.clipboard.getSize().Y, this.clipboard.getConfig().getDecayOption(), this.grid, this.getDistrict());
          } catch (Exception e) {
-            decayComplete = false;
-            Minions.d("CLIPBOARD PARCEL DECAY DIDNT WORK HERES SOME INFO");
-            Minions.d("Generator null? : " + (generator == null));
-            Minions.d("Generator decay provider null? : " + (generator.getDecayProvider() == null));
-            Minions.d("clipboard group ID : " + this.clipboard.getGroupId());
-            Minions.d("clipboard.hashCode null? : " + this.clipboard.hashCode());
-            Minions.d("clipboard.getConfig null? : " + (this.clipboard.getConfig() == null));
-            Minions.d("clipboard.getConfig.getDecayOption null? : " + (this.clipboard.getConfig().getDecayOption() == null));
-            e.printStackTrace();
-         }
+             throw new IllegalStateException("Schematic decay failed for " + this.clipboard.getGroupId()
+                     + " footprint [" + this.chunkX + "," + this.chunkZ + "] size "
+                     + this.chunkSizeX + "x" + this.chunkSizeZ, e);
+          }
 
          // destroyChunks() above caches this building's own growth
          // candidates and immediately checks whether its neighbourhood is
@@ -437,7 +429,7 @@ public class ClipboardParcel extends Parcel {
                break;
             }
             case EAST: {
-               if (this.chunkX + (sizeX >> 4) != roadX) break;
+               if (this.chunkX + Math.floorDiv(sizeX + 15, 16) != roadX) break;
                int effectiveStart = this.clipboard.isMirrored()
                        ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length) : cut.startPoint;
                int start = baseZ + sizeZ - effectiveStart;
@@ -446,7 +438,7 @@ public class ClipboardParcel extends Parcel {
                break;
             }
             case SOUTH: {
-               if (this.chunkZ + (sizeZ >> 4) != roadZ) break;
+               if (this.chunkZ + Math.floorDiv(sizeZ + 15, 16) != roadZ) break;
                int effectiveStart = this.clipboard.isMirrored()
                        ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length) : cut.startPoint;
                int start = baseX + effectiveStart - 1;
@@ -744,7 +736,7 @@ public class ClipboardParcel extends Parcel {
             }
             case EAST: {
                int esp = mirrored ? reflectStart(sizeZ, bound.startPoint, bound.length) : bound.startPoint;
-               int originChunkX = chunkX + (sizeX >> 4);
+               int originChunkX = chunkX + Math.floorDiv(sizeX + 15, 16);
                int originChunkZ = chunkZ + ((sizeZ - esp) >> 4);
                double across = baseZ + (sizeZ - esp) + 1 - bound.length / 2.0;
                origins.add(new CreekOrigin(originChunkX, originChunkZ, Direction.EAST, bound.length, across, originChunkX * 16.0));
@@ -753,7 +745,7 @@ public class ClipboardParcel extends Parcel {
             case SOUTH: {
                int esp = mirrored ? reflectStart(sizeX, bound.startPoint, bound.length) : bound.startPoint;
                int originChunkX = chunkX + ((esp - 1) >> 4);
-               int originChunkZ = chunkZ + (sizeZ >> 4);
+               int originChunkZ = chunkZ + Math.floorDiv(sizeZ + 15, 16);
                double across = baseX + (esp - 1) + bound.length / 2.0;
                origins.add(new CreekOrigin(originChunkX, originChunkZ, Direction.SOUTH, bound.length, across, originChunkZ * 16.0));
                break;
@@ -867,7 +859,7 @@ public class ClipboardParcel extends Parcel {
                int effectiveStartPoint = this.clipboard.isMirrored()
                        ? this.reflectStartPoint(sizeZ, cut.startPoint, cut.length)
                        : cut.startPoint;
-               int eastRoadX = this.chunkX + (sizeX >> 4);
+               int eastRoadX = this.chunkX + Math.floorDiv(sizeX + 15, 16);
                if (eastRoadX == roadX) {
                   { // Each block is clipped to the calling road chunk below.
                      Cartesian3D offset = new Cartesian3D(sizeX, 0, sizeZ - effectiveStartPoint);
@@ -886,7 +878,7 @@ public class ClipboardParcel extends Parcel {
                int effectiveStartPoint = this.clipboard.isMirrored()
                        ? this.reflectStartPoint(sizeX, cut.startPoint, cut.length)
                        : cut.startPoint;
-               int southRoadZ = this.chunkZ + (sizeZ >> 4);
+               int southRoadZ = this.chunkZ + Math.floorDiv(sizeZ + 15, 16);
                if (southRoadZ == roadZ) {
                   { // Each block is clipped to the calling road chunk below.
                      Cartesian3D offset = new Cartesian3D(effectiveStartPoint - 1, 0, sizeZ);

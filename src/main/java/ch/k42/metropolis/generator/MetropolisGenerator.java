@@ -514,6 +514,7 @@ public class MetropolisGenerator extends ChunkGenerator {
 
       // stats
       private final AtomicLong populatedTotal = new AtomicLong();
+      private final AtomicLong failedTotal = new AtomicLong();
       private final AtomicLong populatedNanos = new AtomicLong();
       private final AtomicLong deferredTotal = new AtomicLong();
       private final AtomicLong slowestMillis = new AtomicLong();
@@ -572,50 +573,75 @@ public class MetropolisGenerator extends ChunkGenerator {
          this.depth.set(level + 1);
          long started = System.nanoTime();
          boolean populationSucceeded = false;
-         ChunkPopulationFlags.begin(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey);
+         boolean populationFlagStarted = false;
+         String stage = "population flag begin";
          try {
-            // The same Grid must own both phases; R30ea also notifies the city registry
-            // and external LOD pipeline after completing both block-population stages.
+            ChunkPopulationFlags.begin(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey);
+            populationFlagStarted = true;
+            stage = "grid lookup";
             Grid grid = MetropolisGenerator.this.gridProvider.getGrid(chunk.getX(), chunk.getZ());
+            stage = "grid.populate";
             grid.populate(chunk);
+            stage = "grid.postPopulate";
             grid.postPopulate(chunk);
-            // Mother Willow is a cross-parcel landmark. Run its bounded chunk
-            // slice only after this chunk's own parcel has painted, regardless
-            // of whether the target chunk is forest, farm, road or another owner.
+            stage = "Mother Willow chunk decoration";
             if (grid instanceof UrbanGrid) {
                BiomeEcology.decorateMotherWillowChunk(chunk, MetropolisGenerator.this);
             }
             ContextType cityContext = null;
             if (grid instanceof UrbanGrid urbanGrid) {
+               stage = "city parcel context";
                Parcel cityParcel = urbanGrid.getParcel(chunk.getX(), chunk.getZ());
-               if (cityParcel != null) cityContext = cityParcel.getContextType();
+               if (cityParcel == null) throw new IllegalStateException("UrbanGrid returned no parcel after both population phases");
+               cityContext = cityParcel.getContextType();
             }
+            stage = "city chunk registry";
             MetropolisGenerator.this.plugin.recordCityChunk(aWorld, chunk.getX(), chunk.getZ(), cityContext);
+            stage = "LOD completion notification";
             LodCompletionSync.changed(aWorld, chunk.getX(), chunk.getZ());
             populationSucceeded = true;
+         } catch (Throwable failure) {
+            this.failedTotal.incrementAndGet();
+            boolean queued = false;
+            try {
+               queued = this.deferred.enqueue(chunk.getX(), chunk.getZ());
+               if (queued) this.deferredTotal.incrementAndGet();
+               this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
+               this.reportPending();
+               this.scheduleDrain(20L);
+            } catch (Throwable queueFailure) {
+               failure.addSuppressed(queueFailure);
+            }
+            Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s retry=%s pending=%d cause=%s: %s",
+                    this.owner.getName(), chunk.getX(), chunk.getZ(), stage,
+                    queued ? "durably queued" : "already queued or queue-write-failed",
+                    this.deferred.pending(), failure.getClass().getName(), String.valueOf(failure.getMessage()));
+            Minions.e(failure);
+            if (failure instanceof Error error) throw error;
          } finally {
-            ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey,
-                    populationSucceeded);
+            if (populationFlagStarted) {
+               ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey, populationSucceeded);
+            }
             this.depth.set(level);
             long elapsed = System.nanoTime() - started;
             long millis = elapsed / 1_000_000L;
             if (level == 0) {
                this.outermostStartNanos = 0;
-               // Only the outermost populate is counted: its time already includes
-               // everything nested inside it.
-               this.populatedTotal.incrementAndGet();
-               this.populatedNanos.addAndGet(elapsed);
-               if (millis > this.slowestMillis.get()) {
-                  this.slowestMillis.set(millis);
-                  this.slowestChunkX = chunk.getX();
-                  this.slowestChunkZ = chunk.getZ();
+               if (populationSucceeded) {
+                  this.populatedTotal.incrementAndGet();
+                  this.populatedNanos.addAndGet(elapsed);
+                  if (millis > this.slowestMillis.get()) {
+                     this.slowestMillis.set(millis);
+                     this.slowestChunkX = chunk.getX();
+                     this.slowestChunkZ = chunk.getZ();
+                  }
                }
             }
             if (millis >= SLOW_POPULATE_MS && this.slowLines.getAndIncrement() < DIAGNOSTIC_LINES) {
                Minions.w("SLOW populate: chunk [%d,%d] took %d ms (nesting depth %d)", chunk.getX(), chunk.getZ(), millis, level);
             }
          }
-         return true;
+         return populationSucceeded;
       }
 
       /** Queues a chunk whose populate would nest too deeply; it runs later from the top of the stack. */
@@ -857,9 +883,10 @@ public class MetropolisGenerator extends ChunkGenerator {
                   if (count != lastCount) {
                      long chunks = count - lastCount;
                      long totalMs = (nanos - lastNanos) / 1_000_000L;
-                     Minions.i("Populate stats (last %d s): %d chunk(s), %d ms of main-thread time (%d ms each on average), slowest %d ms at [%d,%d]; %d queued, %d deferred in total, deepest queue %d",
+                     Minions.i("Populate stats (last %d s): %d successful chunk(s), %d ms of main-thread time (%d ms each on average), slowest %d ms at [%d,%d]; failed attempts %d, %d queued, %d deferred in total, deepest queue %d",
                              (nowMillis - lastStats) / 1000, chunks, totalMs, totalMs / chunks, this.slowestMillis.getAndSet(0),
-                             this.slowestChunkX, this.slowestChunkZ, this.deferred.pending(), this.deferredTotal.get(), this.maxQueue);
+                             this.slowestChunkX, this.slowestChunkZ, this.failedTotal.get(),
+                             this.deferred.pending(), this.deferredTotal.get(), this.maxQueue);
                      lastCount = count;
                      lastNanos = nanos;
                   }

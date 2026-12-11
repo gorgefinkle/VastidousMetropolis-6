@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R101
+version: R102
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R101 user-built highway signposts and Blockbench highway signs
+description: Metropolis (1927) — R102 population recovery and highway signage
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
@@ -61,7 +61,7 @@ commands:
     permission: metropolis.command
   metrosign:
     description: Give a CraftEngine road or highway directional block
-    usage: /metrosign [road|stop] [player]
+    usage: /metrosign [road|stop|highway] [player]
     permission: metropolis.command
   repopulate:
     description: runs the Metropolis populate pass again on the chunks around you, to repair bare stone streets, missing buildings or boats
