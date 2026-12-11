@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/r102-population-signage-repair
+      - fix/fallback-street-display-names
   workflow_dispatch:
 
 permissions:
