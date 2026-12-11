@@ -94,10 +94,13 @@ public final class HighwaySignpostLayout {
                     : BlockKind.UPPER_IRON_TRAPDOOR;
             out.add(new Cell(9, lateral, kind));
         }
-        for (int row = 10; row <= 15; row++) {
+        // Exactly five exposed wall courses before the roof/cap block.
+        for (int row = 10; row <= 14; row++) {
             out.add(new Cell(row, 1, BlockKind.POLISHED_TUFF_WALL));
             out.add(new Cell(row, 13, BlockKind.POLISHED_TUFF_WALL));
         }
+        out.add(new Cell(15, 1, BlockKind.POLISHED_TUFF));
+        out.add(new Cell(15, 13, BlockKind.POLISHED_TUFF));
         out.add(new Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
         out.add(new Cell(16, 13, BlockKind.DOUBLE_SMOOTH_STONE_SLAB));
         return List.copyOf(out);
