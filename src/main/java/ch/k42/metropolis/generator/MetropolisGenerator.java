@@ -558,11 +558,10 @@ public class MetropolisGenerator extends ChunkGenerator {
             try {
                this.defer(chunk);
                return false;
-            } catch (Throwable failure) {
+            } catch (RuntimeException | Error failure) {
                PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, aWorld,
                        chunk.getX(), chunk.getZ(), "nested-population deferral",
                        null, null, failure, "not safely deferred; original callback aborted");
-               if (failure instanceof Error error) throw error;
                throw failure;
             }
          }
