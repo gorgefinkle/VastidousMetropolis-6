@@ -104,7 +104,7 @@ require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
         and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout
         and "rightHalfSignLateral()" in layout,
         "highway signpost must be one block taller, one block closer to the edge, and support a half-post")
-require("new Vector3f(0.34375f, 0.0078125f, 0.0f)" in highway_signs,
+require("new Vector3f(0.421875f, 0.0078125f, 0.0f)" in highway_signs,
         "highway blade model origin must align its visual centre with the mount face")
 
 # Highway blade item is a real CraftEngine block item and survives the /metrosign command path.
