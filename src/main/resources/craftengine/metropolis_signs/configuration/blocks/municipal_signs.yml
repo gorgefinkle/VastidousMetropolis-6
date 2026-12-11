@@ -45,8 +45,12 @@ blocks:
       arguments:
         item: metropolis:highway_sign
     states:
+      properties:
+        facing:
+          type: horizontal_direction
+          default: north
       appearances:
-        default:
+        facing_north:
           auto_state:
             type: sugar_cane
             id: transparent
@@ -54,9 +58,57 @@ blocks:
           entity_renderer:
             type: item_display
             item: metropolis:highway_sign
-            position: 0.5,0.5,0.5
+            # The converted Blockbench face lies 6.75/16 beyond its item origin.
+            # Offset that origin 1.25/16 toward the road so the yellow face sits
+            # flush with the holder's outside face; route text remains 0.018 out.
+            position: 0.5,0.5,0.578125
+            rotation: 0,90,0
             display_transform: none
             view_range: 1.0
+        facing_east:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:highway_sign
+            position: 0.578125,0.5,0.5
+            display_transform: none
+            view_range: 1.0
+        facing_south:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:highway_sign
+            position: 0.5,0.5,0.421875
+            rotation: 0,270,0
+            display_transform: none
+            view_range: 1.0
+        facing_west:
+          auto_state:
+            type: sugar_cane
+            id: transparent
+          transparent: true
+          entity_renderer:
+            type: item_display
+            item: metropolis:highway_sign
+            position: 0.421875,0.5,0.5
+            rotation: 0,180,0
+            display_transform: none
+            view_range: 1.0
+      variants:
+        facing=north:
+          appearance: facing_north
+        facing=east:
+          appearance: facing_east
+        facing=south:
+          appearance: facing_south
+        facing=west:
+          appearance: facing_west
 
   metropolis:road_sign_block:
     settings:
