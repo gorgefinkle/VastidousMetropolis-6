@@ -1,0 +1,209 @@
+name: R105 creek-origin planning recursion guard
+# R104 CI/release workflow for Java 25 / Paper 26.2.
+
+on:
+  push:
+    branches:
+      - fix/r105-creek-site-planning-recursion
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out R105 candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Audit exact one-to-one STOP model and original textures
+        run: python3 QA/R96/check_r96_stop_sign_model.py
+
+      - name: Verify CraftEngine STOP model orientation and text-anchor repair
+        run: python3 QA/R102/check_r102_stop_model_direction.py
+
+      - name: Run retained population, cutout and route naming acceptance audit
+        run: python3 QA/R102/check_r102_population_signage.py
+
+      - name: Audit parcel population lifecycle and uploadable failure report
+        run: python3 QA/R102/check_r102_population_failure_log.py
+
+      - name: Audit portable highway sign blocks, model face and corrected support
+        run: python3 QA/R102/check_r102_highway_signpost.py
+
+      - name: Audit R104 creek-origin adjacent-segment and double-road fixes
+        run: python3 QA/R104/check_r104_creek_double_road.py
+
+      - name: Audit R105 creek-origin recursion guard
+        run: python3 QA/R105/check_r105_creek_recursion_guard.py
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Audit centred PlotWorld selection markers
+        run: python3 QA/R82/check_r82_marker_center.py
+
+      - name: Audit creek bridge road ownership
+        run: python3 QA/R82/check_r82_creek_road_ownership.py
+
+      - name: Audit all-or-nothing Bloomlands trees
+        run: python3 QA/R81/check_r81_bloomlands_footprints.py
+
+      - name: Audit the user's exact R57 minimal missile-silo overlay
+        run: python3 QA/R81/check_r81_minimal_silo.py
+
+      - name: Run retained runtime-safety audit
+        run: python3 QA/R74/check_r74_runtime_safety.py
+
+      - name: Compile and package R105
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Run R105 live-water recursion regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-qa
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R105/BoundaryStreetNoCreekRecursionProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundaryStreetNoCreekRecursionProbe
+
+      - name: Run R104 creek-origin road-boundary regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-qa
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R104/BoundedParkRingRoadsProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundedParkRingRoadsProbe
+
+      - name: Run pure T/X sign-corner policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-qa
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R94/StreetSignCornerPolicyProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R97/CutoutStopSignLayoutProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R102/HighwaySignpostLayoutProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
+
+      - name: Run deterministic geometry, topology, route, cutout and permissions probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-qa
+          javac --release 25 -cp target/classes -d target/r105-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r105-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r105-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+
+      - name: Run all-or-nothing Bloomlands tree footprint probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-qa
+          javac --release 25 -cp target/classes -d target/r105-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r105-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+
+      - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R105_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
+          unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R105'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR R105 install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r105-install
+          cp target/Metropolis_R105_DEV.jar target/r105-install/
+          (cd target/r105-install && zip -q ../Metropolis_R105_DEV_Install.zip Metropolis_R104_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R105_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R105_DEV_Install.zip
+
+      - name: Create complete R105 source ZIP
+        run: |
+          git archive --format=zip --prefix=Metropolis_R105_Source/ HEAD -o target/Metropolis_R105_Source.zip
+          test -s target/Metropolis_R105_Source.zip
+          unzip -t target/Metropolis_R105_Source.zip
+
+      - name: Publish R105 DEV release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r105-creek-site-planning-recursion'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view R105-DEV >/dev/null 2>&1; then
+            echo "R105-DEV already exists; refusing to overwrite an existing revision."
+            exit 1
+          fi
+          gh release create R105-DEV \
+            target/Metropolis_R105_DEV.jar \
+            target/Metropolis_R105_DEV_Install.zip \
+            target/Metropolis_R105_Source.zip \
+            --target "$GITHUB_SHA" \
+            --title "Metropolis R105 DEV — Creek Origin Planning Recursion Guard" \
+            --notes "R105 fixes a recursive creek-origin planning cycle: creek-alignment boundary checks now evaluate highway proximity without querying the live creek/water mask, while ordinary district planning retains its water-aware checks. Includes a runtime re-entry regression under Java 25 and carries forward the R104 road-ownership and portable highway-sign changes. Live Paper verification remains required." \
+            --prerelease
