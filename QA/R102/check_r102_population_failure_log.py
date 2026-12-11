@@ -52,6 +52,8 @@ for value, label in (
     ('"root-cause: "', "root exception"),
     ('"stack-trace:', "full stack trace"),
     ("StandardOpenOption.APPEND", "append-only write"),
+    ("catch (Throwable formattingFailure)", "logger fallback must not mask an original population failure"),
+    ('"diagnostic-format-failure: "', "partial diagnostic-format fallback"),
 ):
     require(value in report, label + " must be present in the separate failure report")
 
