@@ -201,7 +201,8 @@ public class RiverParcel extends Parcel {
       }
       World world = generator.getWorld();
       if (world == null) {
-         return;
+         throw new IllegalStateException("River population has no initialized world at ["
+                 + this.chunkX + "," + this.chunkZ + "]");
       }
 
       RiverProvider river = this.carrier != null ? this.carrier : this.grid.getRiverProviderAt(this.chunkX, this.chunkZ);
