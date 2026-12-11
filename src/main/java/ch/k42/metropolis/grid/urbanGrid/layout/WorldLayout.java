@@ -1492,6 +1492,19 @@ public final class WorldLayout {
       return x>=0 && x<free.length && z>=0 && z<free[0].length && free[x][z];
    }
 
+   /**
+    * Tests the exact mandatory street at a world chunk without solving (or
+    * querying) another domain. This is used while creek-site candidates are
+    * being selected, before any layout domain exists; unlike WaterField.at(),
+    * it deliberately does not query creek ownership and therefore cannot
+    * recursively ask the creek-site provider to select itself.
+    */
+   public synchronized boolean plannedBoundaryStreetAtIgnoringWater(int wx, int wz) {
+      int a = fd(wx - offX, pitch), b = fd(wz - offZ, pitch);
+      return (wx == a * pitch + offX && !lineConflicts(true, a, b))
+              || (wz == b * pitch + offZ && !lineConflicts(false, b, a));
+   }
+
    /** The global lattice's mandatory road, without solving a foreign domain.
     * Used only when validating a redundant strip beside a fixed street. */
    private boolean plannedFixedBoundaryRoadAt(int wx, int wz) {
