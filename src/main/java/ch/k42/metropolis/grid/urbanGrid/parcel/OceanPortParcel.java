@@ -106,7 +106,10 @@ public final class OceanPortParcel extends OceanParcel {
     public void populate(MetropolisGenerator generator, Chunk chunk) {
         if (chunk.getX() != chunkX || chunk.getZ() != chunkZ) return;
         World world = generator.getWorld();
-        if (world == null) return;
+        if (world == null) {
+            throw new IllegalStateException("Ocean port population has no initialized world at ["
+                    + chunkX + "," + chunkZ + "]");
+        }
         // All reserved columns are carved BEFORE placing a single dock block. The tail parcels
         // never independently repaint over these finished blocks, no matter what loads first.
         for (int t = 0; t <= seawardCells(); t++) {
@@ -115,20 +118,24 @@ public final class OceanPortParcel extends OceanParcel {
                 int x = chunkX + dx * t - side * dz;
                 int z = chunkZ + dz * t + side * dx;
                 Parcel p = grid.peekParcel(x, z);
-                if (!(p instanceof OceanPortTailParcel)) {
-                    Minions.w("Port reservation lost near " + x + "," + z);
-                    return;
+                if (!(p instanceof OceanPortTailParcel tail)) {
+                    throw new IllegalStateException("Ocean port tail reservation missing at ["
+                            + x + "," + z + "] for anchor [" + chunkX + "," + chunkZ + "]; found "
+                            + (p == null ? "<no parcel>" : p.getClass().getSimpleName()));
                 }
-                ((OceanPortTailParcel) p).carveForPort(generator);
+                tail.carveForPort(generator);
             }
         }
         for (int t = 1; t < streetDistance; t++) {
-            Parcel p = grid.peekParcel(chunkX - dx * t, chunkZ - dz * t);
-            if (!(p instanceof OceanPortInlandParcel)) {
-                Minions.w("Port access reservation lost near " + chunkX + "," + chunkZ);
-                return;
+            int x = chunkX - dx * t;
+            int z = chunkZ - dz * t;
+            Parcel p = grid.peekParcel(x, z);
+            if (!(p instanceof OceanPortInlandParcel inland)) {
+                throw new IllegalStateException("Ocean port inland reservation missing at ["
+                        + x + "," + z + "] for anchor [" + chunkX + "," + chunkZ + "]; found "
+                        + (p == null ? "<no parcel>" : p.getClass().getSimpleName()));
             }
-            ((OceanPortInlandParcel) p).carveForPort(generator);
+            inland.carveForPort(generator);
         }
         super.populate(generator, chunk);
         build(world, grid.getOceanProvider());
