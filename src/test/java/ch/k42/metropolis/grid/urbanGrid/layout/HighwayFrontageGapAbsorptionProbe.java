@@ -121,6 +121,7 @@ public final class HighwayFrontageGapAbsorptionProbe {
         testValidHighwayBendAlongFrontageIsAccepted();
         testFarmBoundaryCapReframesDryGap();
         testBoundaryCapRejectsUnsafeOwnership();
+        testBoundaryCapRejectsParallelExternalStreet();
         testWetGapIsRejected();
         testProtectedFrontageIsRejected();
         testBrokenHighwayIsRejected();
@@ -367,6 +368,22 @@ public final class HighwayFrontageGapAbsorptionProbe {
         require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
                 missingLane.domain,missingLane.dry(),missingLane.highway(),missingLane.block,3,7,17)==null,
                 "missing highway lane must reject reframe");
+    }
+
+    private static void testBoundaryCapRejectsParallelExternalStreet() {
+        FarmBoundaryFixture f = new FarmBoundaryFixture();
+        // This road is owned by the neighboring domain and therefore does
+        // not appear in the local Domain.kind array.
+        WorldLayout.Mask outsideParallelRoad = (x,z) -> z == -189 && x >= -35 && x <= -30;
+        require(HighwayFrontageRoads.eligibleFarmBoundaryCapCore(
+                f.domain,f.dry(),f.highway(),f.block,3,7,17,outsideParallelRoad)==null,
+                "an existing two-chunk external street must veto the donated FARM cap");
+        require(HighwayFrontageRoads.preventDryGaps(
+                f.domain,f.dry(),f.highway(),7,17,outsideParallelRoad)==0,
+                "a domain-edge FARM cap must not create a second road beside an external street");
+        require(f.domain.blocks.size()==1 && f.domain.blocks.get(0)==f.block,
+                "external parallel-road veto must preserve the original FARM rectangle");
+        checks++;
     }
 
     private static void testWetGapIsRejected() {
