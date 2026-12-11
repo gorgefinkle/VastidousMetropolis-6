@@ -750,8 +750,8 @@ public class MetropolisGenerator extends ChunkGenerator {
                         PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
                                 staged.x(), staged.z(), "deferred chunk timeout retry persistence",
                                 null, null, retryFailure, "durable job may not have been rescheduled");
-                        Minions.w("Could not retry timed-out deferred chunk [%d,%d]: %s",
-                                staged.x(), staged.z(), retryFailure);
+                        Minions.w("Could not retry timed-out deferred chunk [%d,%d]; details saved to population-failures.log",
+                                staged.x(), staged.z());
                      }
                      this.reportPending();
                      this.drainScheduled.set(false);
@@ -794,8 +794,7 @@ public class MetropolisGenerator extends ChunkGenerator {
                              job.x(), job.z(), "deferred population disk staging",
                              null, null, failure, "durable job retained for retry");
                   }
-                  Minions.w("Deferred Metropolis population could not be staged; durable job retained: %s", failure);
-                  Minions.e(failure);
+                  Minions.w("Deferred Metropolis population could not be staged; durable job retained; details saved to population-failures.log");
                   followUpDelayTicks = 20L;
                   asyncInFlight = false;
                } finally {
@@ -839,9 +838,8 @@ public class MetropolisGenerator extends ChunkGenerator {
             PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
                     job.x(), job.z(), "deferred population completion / queue acknowledgement",
                     null, null, failure, "durable job retained for retry");
-            Minions.w("Deferred populate of chunk [%d,%d] failed; job retained on disk: %s",
-                    job.x(), job.z(), failure);
-            Minions.e(failure);
+            Minions.w("Deferred populate of chunk [%d,%d] failed; job retained on disk; details saved to population-failures.log",
+                    job.x(), job.z());
          } catch (Error fatal) {
             try { this.deferred.retry(System.nanoTime()); }
             catch (RuntimeException retryFailure) { fatal.addSuppressed(retryFailure); }
