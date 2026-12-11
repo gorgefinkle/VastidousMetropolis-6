@@ -188,7 +188,6 @@ public final class MunicipalSignPlacer implements Listener {
         if (report && loaded && !wasReady) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine street-name and STOP-sign definitions are ready.");
             processPendingChunks();
-            processPendingHighwaySigns();
         } else if (report && !loaded) {
             this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reload completed but Metropolis sign definitions are unavailable: "
                     + this.readinessDiagnostic
@@ -196,6 +195,7 @@ public final class MunicipalSignPlacer implements Listener {
         }
         if (report && loaded) processPendingLegacyStopRepairs();
         if (report && loaded) processPendingCutoutStopSigns();
+        if (report && loaded) processPendingHighwaySigns();
     }
 
     public String readinessDiagnostic() {
@@ -519,6 +519,7 @@ public final class MunicipalSignPlacer implements Listener {
         this.pendingHighwaySigns.put(key, new PendingHighwaySign(mount.getWorld(),
                 mount.getX(), mount.getY(), mount.getZ(), faceDirection,
                 boundedText(routeText, SignKind.HIGHWAY.defaultText)));
+        if (Bukkit.isPrimaryThread()) return processPendingHighwaySign(key);
         schedulePendingHighwaySign(key);
         return 0;
     }
@@ -573,7 +574,7 @@ public final class MunicipalSignPlacer implements Listener {
                 board.setType(Material.AIR, false);
                 clearedMount = true;
             }
-            boolean placed = CraftEngineBlocks.place(board.getLocation(), state, false, false);
+            boolean placed = existing || CraftEngineBlocks.place(board.getLocation(), state, false, false);
             if (!placed || !isSignBlockOfKind(board, SignKind.HIGHWAY)) {
                 if (clearedMount && board.getType().isAir()) board.setType(Material.SMOOTH_QUARTZ, false);
                 warnPlacementOnce("generated-highway-place:" + key,
@@ -1491,9 +1492,10 @@ public final class MunicipalSignPlacer implements Listener {
         SignKind kind = kindFromBlockId(event.customBlock().id().toString());
         if (kind == null) return;
 
-        ItemStack held = event.hand().name().equals("OFF_HAND")
-                ? event.getPlayer().getInventory().getItemInOffHand()
-                : event.getPlayer().getInventory().getItemInMainHand();
+        ItemStack held = event.getPlayer() == null ? null
+                : event.hand() != null && event.hand().name().equals("OFF_HAND")
+                    ? event.getPlayer().getInventory().getItemInOffHand()
+                    : event.getPlayer().getInventory().getItemInMainHand();
         String front = null;
         String back = null;
         if (held != null && held.hasItemMeta()) {
