@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.generator.PopulationFailureLog;
 import ch.k42.metropolis.generator.LodCompletionSync;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
@@ -245,21 +246,30 @@ public class RiverParcel extends Parcel {
               || (this.highwayCrossingZ && river.isZBound())) {
          final RiverProvider finalRiver = river;
          Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
-            if (this.highwayBoundary) {
-               buildHighwayBoundaryWall(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayBoundaryNorth);
+            try {
+               if (this.highwayBoundary) {
+                  buildHighwayBoundaryWall(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayBoundaryNorth);
+               }
+               if (this.highwayBoundaryX) {
+                  buildHighwayCrossingWallForRiver(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayBoundaryWest);
+               }
+               if (this.highwayFrontageColumn && finalRiver.isZBound()) {
+                  buildHighwayFrontageWallColumn(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayFrontageWest);
+               }
+               if (this.highwayCrossingZ && finalRiver.isZBound()) {
+                  buildHighwayCrossingWallForRiverZ(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayCrossingNorth);
+               }
+               // The bridge/retaining-wall correction runs a tick AFTER this parcel
+               // populated, and can edit neighbouring loaded highway chunks.
+               LodCompletionSync.changedLoadedAround(world, this.chunkX, this.chunkZ, 2);
+            } catch (Throwable failure) {
+               PopulationFailureLog.recordFailure(generator.getPlugin(), world,
+                       this.chunkX, this.chunkZ, "delayed river highway wall / drain repair",
+                       this.grid, this, failure,
+                       "main parcel population already completed; delayed repair was not automatically retried");
+               Minions.w("[RIVER-REPAIR-FAILURE] chunk=[%d,%d] delayed highway wall/drain repair failed: %s",
+                       this.chunkX, this.chunkZ, failure.toString());
             }
-            if (this.highwayBoundaryX) {
-               buildHighwayCrossingWallForRiver(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayBoundaryWest);
-            }
-            if (this.highwayFrontageColumn && finalRiver.isZBound()) {
-               buildHighwayFrontageWallColumn(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayFrontageWest);
-            }
-            if (this.highwayCrossingZ && finalRiver.isZBound()) {
-               buildHighwayCrossingWallForRiverZ(this.grid, world, finalRiver, this.chunkX, this.chunkZ, this.highwayCrossingNorth);
-            }
-            // The bridge/retaining-wall correction runs a tick AFTER this parcel
-            // populated, and can edit neighbouring loaded highway chunks.
-            LodCompletionSync.changedLoadedAround(world, this.chunkX, this.chunkZ, 2);
          });
       }
 
