@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.generator.PopulationFailureLog;
 import ch.k42.metropolis.grid.common.Grid;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.Clipboard;
@@ -346,6 +347,10 @@ public final class SchematicOverflowDrain {
             }
             release(job);
             ++job.failures;
+            PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
+                    job.x, job.z, "schematic overflow slice",
+                    null, job.building, problem,
+                    "slice remains queued for retry; failed attempts=" + job.failures);
             if (job.failures == 1 || job.failures % 20 == 0) {
                 Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s): %s",
                         job.x, job.z, job.rootX, job.rootZ, job.failures, problem.toString());
