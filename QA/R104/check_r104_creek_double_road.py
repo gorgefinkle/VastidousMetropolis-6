@@ -24,8 +24,9 @@ require("plannedBoundaryStreetAtIgnoringWater" in world_layout,
 helper = world_layout[world_layout.index("public synchronized boolean plannedBoundaryStreetAtIgnoringWater"):
                       world_layout.index("/** The global lattice's mandatory road", 
                                          world_layout.index("public synchronized boolean plannedBoundaryStreetAtIgnoringWater"))]
-require("lineConflicts(true, a, b)" in helper and "lineConflicts(false, b, a)" in helper,
-        "the boundary predicate must evaluate each coordinate's true super-cell segment")
+require("lineConflictsIgnoringWater(true, a, b)" in helper
+        and "lineConflictsIgnoringWater(false, b, a)" in helper,
+        "the boundary predicate must evaluate each coordinate's true super-cell segment without querying live creek water")
 require("layout.plannedBoundaryStreetAtIgnoringWater(x,z)" in urban_grid,
         "creek alignment and ring validation must share WorldLayout's real road predicate")
 require("floorDiv(z-layout.offZ(),pitch)==Math.floorDiv(minZ-layout.offZ(),pitch)" not in urban_grid,
