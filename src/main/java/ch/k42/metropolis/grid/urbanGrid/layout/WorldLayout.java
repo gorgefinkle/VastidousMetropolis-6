@@ -652,8 +652,27 @@ public final class WorldLayout {
     * runs parallel to the segment (three or more chunks in a row; a highway crossing it is only two) within
     * minBlock + 1 chunks of it, on either side, or on it.
     */
+   /** Standard district planning includes both highway proximity and the live water/creek zone. */
    private boolean lineConflicts(boolean vertical, int line, int seg) {
-      long ck = ((vertical ? 1L : 0L) << 62) ^ (key(line, seg) & 0x3fffffffffffffffL);
+      return lineConflicts(vertical, line, seg, true);
+   }
+
+   /**
+    * Creek-site selection runs while the creek source itself is being resolved.
+    * Its boundary-road query may inspect highways, but MUST NOT query the live
+    * water mask: WaterField delegates that query back to BoundedRiverSites and
+    * would recursively derive the same candidate.
+    */
+   private boolean lineConflictsIgnoringWater(boolean vertical, int line, int seg) {
+      return lineConflicts(vertical, line, seg, false);
+   }
+
+   private boolean lineConflicts(boolean vertical, int line, int seg, boolean includeWaterZone) {
+      // Keep the two answers separate. A water-independent road query must not
+      // inherit a water-aware cached conflict (or vice versa).
+      long ck = ((vertical ? 1L : 0L) << 63)
+              | ((includeWaterZone ? 1L : 0L) << 62)
+              | (key(line, seg) & 0x3fffffffffffffffL);
       Boolean c = conflicts.get(ck);
       if (c != null) {
          return c;
@@ -681,7 +700,7 @@ public final class WorldLayout {
             }
          }
       }
-      if (!conflict && zone != null) {
+      if (!conflict && includeWaterZone && zone != null) {
          conflict = zoneSliver(vertical, pos, s0, s1);
       }
       conflicts.put(ck, conflict);
@@ -1501,8 +1520,8 @@ public final class WorldLayout {
     */
    public synchronized boolean plannedBoundaryStreetAtIgnoringWater(int wx, int wz) {
       int a = fd(wx - offX, pitch), b = fd(wz - offZ, pitch);
-      return (wx == a * pitch + offX && !lineConflicts(true, a, b))
-              || (wz == b * pitch + offZ && !lineConflicts(false, b, a));
+      return (wx == a * pitch + offX && !lineConflictsIgnoringWater(true, a, b))
+              || (wz == b * pitch + offZ && !lineConflictsIgnoringWater(false, b, a));
    }
 
    /** The global lattice's mandatory road, without solving a foreign domain.
