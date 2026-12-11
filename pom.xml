@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R102</version>
+    <version>R103</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R102 population recovery and highway signage)</name>
-    <description>R102 closes population retry gaps, corrects schematic chunk footprints and cutouts, and completes highway signpost and breakable highway item placement.</description>
+    <name>Metropolis for Paper 26.2 (R103 parcel-population diagnostics)</name>
+    <description>R103 adds contextual parcel-population failure logging and retry diagnostics on top of the R102 population and highway-signage fixes.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R102_DEV</finalName>
+        <finalName>Metropolis_R103_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
