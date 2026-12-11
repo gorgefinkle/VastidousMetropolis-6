@@ -151,10 +151,17 @@ public class OceanParcel extends Parcel {
      * pasting (see OceanBoatParcel.populate()).
      */
     protected void carveChunk(MetropolisGenerator generator, Chunk chunk) {
-        World world = generator.getWorld();
-        if (world == null || chunk == null
-                || chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
+        if (chunk == null) {
+            throw new IllegalStateException("Ocean carve was called without its owning chunk at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
+        }
+        if (chunk.getX() != this.chunkX || chunk.getZ() != this.chunkZ) {
             return;
+        }
+        World world = generator.getWorld();
+        if (world == null) {
+            throw new IllegalStateException("Ocean parcel has no initialized world at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
         }
 
         OceanProvider ocean = this.grid.getOceanProvider();
