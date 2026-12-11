@@ -160,13 +160,22 @@ public final class SchematicOverflowDrain {
                     Job job = resolve(rootX, rootZ, x, z, failures);
                     if (job == null) {
                         remaining.add(record);
+                        PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
+                                x, z, "schematic overflow owner resolution", null, null,
+                                new IllegalStateException("No current UrbanGrid ClipboardParcel/FileClipboard "
+                                        + "could be resolved for root [" + rootX + "," + rootZ + "]"),
+                                "durable record retained for later owner-resolution retry; root=["
+                                        + rootX + "," + rootZ + "]");
                     } else if (!contains(rootX, rootZ, x, z)) {
                         job.building.registerRestoredOverflow();
                         jobs.addLast(job);
                     }
                 } catch (Throwable failure) {
                     remaining.add(record);
-                    Minions.w("[SCHEMATIC-OVERFLOW] Cannot restore queue record '%s': %s", record, failure.toString());
+                    PopulationFailureLog.recordWarning(generator.getPlugin(), generator.getWorld(),
+                            -1, -1, "schematic overflow queue record parsing", null, null, failure,
+                            "malformed queue record retained for manual inspection: " + record);
+                    Minions.w("[SCHEMATIC-OVERFLOW] Cannot restore a queue record; details saved to population-failures.log");
                 }
             }
             unresolved.clear();
