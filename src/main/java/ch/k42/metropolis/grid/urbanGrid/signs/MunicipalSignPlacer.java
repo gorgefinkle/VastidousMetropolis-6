@@ -129,6 +129,9 @@ public final class MunicipalSignPlacer implements Listener {
    private final Map<String, PendingChunk> pendingChunks = new ConcurrentHashMap<>();
    private final Map<String, PendingCutoutStopSign> pendingCutoutStopSigns = new ConcurrentHashMap<>();
    private final Map<String, PendingLegacyStopRepair> pendingLegacyStopRepairs = new ConcurrentHashMap<>();
+   // Exact generated highway-board requests survive missing CraftEngine readiness
+   // and are retried on reload or when their owning chunk is loaded.
+   private final Map<String, PendingHighwaySign> pendingHighwaySigns = new ConcurrentHashMap<>();
     private final Set<String> warnedPlacementConditions = ConcurrentHashMap.newKeySet();
     private boolean ready;
     private boolean reloadEventSeen;
@@ -185,6 +188,7 @@ public final class MunicipalSignPlacer implements Listener {
         if (report && loaded && !wasReady) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine street-name and STOP-sign definitions are ready.");
             processPendingChunks();
+            processPendingHighwaySigns();
         } else if (report && !loaded) {
             this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reload completed but Metropolis sign definitions are unavailable: "
                     + this.readinessDiagnostic
@@ -232,6 +236,7 @@ public final class MunicipalSignPlacer implements Listener {
         // yaw in PDC; queue only those anchors for model/post migration.
         schedulePendingLegacyStopRepairs(event.getChunk());
         schedulePendingChunk(pendingChunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()));
+        processPendingHighwaySigns(event.getChunk());
         schedulePendingCutoutStopSigns(null);
     }
 
@@ -501,6 +506,191 @@ public final class MunicipalSignPlacer implements Listener {
      * exact request to it. No generated-intersection request is discarded just
      * because the chunk's asynchronous population has not reached load completion.
      */
+    /**
+     * Retains an exact generated highway sign request until CraftEngine's real
+     * breakable custom block can be placed. The target is the support's quartz
+     * mounting block; its two text faces use the same owner/PDC lifecycle as
+     * road-name signs, so mining and re-placing preserves the route text.
+     */
+    public int placeGeneratedHighwaySign(Block mount, int faceDirection, String routeText) {
+        if (mount == null || mount.getWorld() == null || !this.plugin.isEnabled()) return 0;
+        if (faceDirection < HighwaySignpostLayout.NORTH || faceDirection > HighwaySignpostLayout.WEST) return 0;
+        String key = highwaySignKey(mount.getWorld(), mount.getX(), mount.getY(), mount.getZ());
+        this.pendingHighwaySigns.put(key, new PendingHighwaySign(mount.getWorld(),
+                mount.getX(), mount.getY(), mount.getZ(), faceDirection,
+                boundedText(routeText, SignKind.HIGHWAY.defaultText)));
+        schedulePendingHighwaySign(key);
+        return 0;
+    }
+
+    private static String highwaySignKey(World world, int x, int y, int z) {
+        return world.getUID() + ":generated-highway:" + x + ":" + y + ":" + z;
+    }
+
+    private void schedulePendingHighwaySign(String key) {
+        try {
+            if (Bukkit.isPrimaryThread()) {
+                processPendingHighwaySign(key);
+            } else {
+                Bukkit.getScheduler().runTask(this.plugin, () -> processPendingHighwaySign(key));
+            }
+        } catch (RuntimeException schedulingFailure) {
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not schedule generated highway sign "
+                    + key + ": " + schedulingFailure.getClass().getSimpleName() + ": "
+                    + String.valueOf(schedulingFailure.getMessage()));
+        }
+    }
+
+    private int processPendingHighwaySign(String key) {
+        if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled() || !this.ready) return 0;
+        PendingHighwaySign request = this.pendingHighwaySigns.get(key);
+        if (request == null) return 0;
+        int chunkX = Math.floorDiv(request.worldX(), 16);
+        int chunkZ = Math.floorDiv(request.worldZ(), 16);
+        if (!request.world().isChunkLoaded(chunkX, chunkZ)) return 0;
+
+        Block board = request.world().getBlockAt(request.worldX(), request.worldY(), request.worldZ());
+        boolean existing = isSignBlockOfKind(board, SignKind.HIGHWAY);
+        if (!existing && board.getType() != Material.SMOOTH_QUARTZ) {
+            warnPlacementOnce("generated-highway-mount:" + key,
+                    "Generated highway sign mount is no longer smooth quartz at "
+                    + locationString(board) + " (found " + board.getType()
+                    + "); retaining the request rather than replacing an unrelated block.");
+            return 0;
+        }
+
+        boolean clearedMount = false;
+        try {
+            var definition = CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID));
+            if (definition == null) throw new IllegalStateException("CraftEngine highway sign block is not loaded");
+            ImmutableBlockState state = definition.defaultState();
+            Property<Direction> facingProperty = state.getProperty("facing");
+            if (facingProperty == null) {
+                throw new IllegalStateException("CraftEngine highway sign block is missing its facing property");
+            }
+            state = state.with(facingProperty, highwayModelFacing(request.faceDirection()));
+            if (!existing) {
+                board.setType(Material.AIR, false);
+                clearedMount = true;
+            }
+            boolean placed = CraftEngineBlocks.place(board.getLocation(), state, false, false);
+            if (!placed || !isSignBlockOfKind(board, SignKind.HIGHWAY)) {
+                if (clearedMount && board.getType().isAir()) board.setType(Material.SMOOTH_QUARTZ, false);
+                warnPlacementOnce("generated-highway-place:" + key,
+                        "CraftEngine refused the generated highway sign at " + locationString(board)
+                        + "; the exact request remains queued for retry.");
+                return 0;
+            }
+
+            String assembly = assemblyId(board);
+            int labels = spawnHighwayLabelDisplays(board, request.faceDirection(), request.text(), assembly);
+            if (labels != 2) {
+                warnPlacementOnce("generated-highway-labels:" + key,
+                        "The breakable highway block was placed but its two text faces are still pending at "
+                        + locationString(board) + ".");
+                return 0;
+            }
+            this.pendingHighwaySigns.remove(key, request);
+            return 1;
+        } catch (RuntimeException failure) {
+            if (clearedMount && board.getType().isAir()) board.setType(Material.SMOOTH_QUARTZ, false);
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Generated highway sign failed at "
+                    + locationString(board) + ": " + failure.getClass().getSimpleName() + ": "
+                    + String.valueOf(failure.getMessage()) + "; retained for retry.");
+            return 0;
+        }
+    }
+
+    private int processPendingHighwaySigns() {
+        if (!this.ready || this.pendingHighwaySigns.isEmpty()) return 0;
+        int placed = 0;
+        for (String key : new ArrayList<>(this.pendingHighwaySigns.keySet())) {
+            placed += processPendingHighwaySign(key);
+        }
+        return placed;
+    }
+
+    private int processPendingHighwaySigns(Chunk loadedChunk) {
+        if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled() || !this.ready
+                || loadedChunk == null) return 0;
+        int placed = 0;
+        for (Map.Entry<String, PendingHighwaySign> entry : this.pendingHighwaySigns.entrySet()) {
+            PendingHighwaySign request = entry.getValue();
+            if (!request.world().getUID().equals(loadedChunk.getWorld().getUID())
+                    || Math.floorDiv(request.worldX(), 16) != loadedChunk.getX()
+                    || Math.floorDiv(request.worldZ(), 16) != loadedChunk.getZ()) continue;
+            placed += processPendingHighwaySign(entry.getKey());
+        }
+        return placed;
+    }
+
+    private static Direction highwayModelFacing(int faceDirection) {
+        return switch (faceDirection) {
+            case HighwaySignpostLayout.NORTH -> Direction.NORTH;
+            case HighwaySignpostLayout.EAST -> Direction.EAST;
+            case HighwaySignpostLayout.SOUTH -> Direction.SOUTH;
+            case HighwaySignpostLayout.WEST -> Direction.WEST;
+            default -> throw new IllegalArgumentException("highway signs require a cardinal face direction");
+        };
+    }
+
+    private int spawnHighwayLabelDisplays(Block block, int faceDirection, String text, String assembly) {
+        if (block == null || block.getWorld() == null) return 0;
+        String normalized = boundedText(text, SignKind.HIGHWAY.defaultText);
+        List<TextDisplay> owned = new ArrayList<>(2);
+        for (Entity entity : block.getChunk().getEntities()) {
+            if (!(entity instanceof TextDisplay display)) continue;
+            if (belongsToBlock(display.getPersistentDataContainer(), block)) owned.add(display);
+        }
+        if (owned.size() == 2) {
+            boolean exact = true;
+            for (TextDisplay display : owned) {
+                PersistentDataContainer data = display.getPersistentDataContainer();
+                exact &= normalized.equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
+                        && hasTransparentShadowlessAppearance(display);
+            }
+            if (exact) return 2;
+        }
+        removeLabels(block, assembly);
+
+        int dx = faceDirection == HighwaySignpostLayout.EAST ? 1
+                : faceDirection == HighwaySignpostLayout.WEST ? -1 : 0;
+        int dz = faceDirection == HighwaySignpostLayout.SOUTH ? 1
+                : faceDirection == HighwaySignpostLayout.NORTH ? -1 : 0;
+        float frontYaw = switch (faceDirection) {
+            case HighwaySignpostLayout.NORTH -> 180.0f;
+            case HighwaySignpostLayout.EAST -> -90.0f;
+            case HighwaySignpostLayout.SOUTH -> 0.0f;
+            case HighwaySignpostLayout.WEST -> 90.0f;
+            default -> throw new IllegalArgumentException("invalid highway sign face");
+        };
+        Location center = block.getLocation().add(0.5d, 0.5d, 0.5d);
+        try {
+            spawnLabel(center.clone().add(dx * 0.518d, 0.0d, dz * 0.518d),
+                    frontYaw, normalized, assembly, block.getLocation(),
+                    STOP_TEXT_LINE_WIDTH, 0.60f);
+            spawnLabel(center.clone().subtract(dx * 0.518d, 0.0d, dz * 0.518d),
+                    frontYaw + 180.0f, normalized, assembly, block.getLocation(),
+                    STOP_TEXT_LINE_WIDTH, 0.60f);
+            return 2;
+        } catch (RuntimeException failure) {
+            removeLabels(block, assembly);
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not create both highway text faces at "
+                    + locationString(block) + ": " + failure.getClass().getSimpleName() + ": "
+                    + String.valueOf(failure.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int highwayDirectionFromProperties(String properties) {
+        String value = properties == null ? "" : properties.toLowerCase(Locale.ROOT);
+        if (value.contains("facing=north")) return HighwaySignpostLayout.NORTH;
+        if (value.contains("facing=east")) return HighwaySignpostLayout.EAST;
+        if (value.contains("facing=south")) return HighwaySignpostLayout.SOUTH;
+        if (value.contains("facing=west")) return HighwaySignpostLayout.WEST;
+        return HighwaySignpostLayout.NORTH;
+    }
+
     private void schedulePendingChunk(String key) {
         try {
             if (Bukkit.isPrimaryThread()) {
@@ -1299,7 +1489,7 @@ public final class MunicipalSignPlacer implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraftEngineBlockPlaced(CustomBlockPlaceEvent event) {
         SignKind kind = kindFromBlockId(event.customBlock().id().toString());
-        if (kind == null || kind == SignKind.HIGHWAY) return;
+        if (kind == null) return;
 
         ItemStack held = event.hand().name().equals("OFF_HAND")
                 ? event.getPlayer().getInventory().getItemInOffHand()
@@ -1318,8 +1508,16 @@ public final class MunicipalSignPlacer implements Listener {
         // route label. Ignore legacy/hand-authored divergent back-face values.
         back = front;
 
-        MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromProperties(event.blockState().getPropertiesAsString());
         String assembly = assemblyId(event.bukkitBlock());
+        if (kind == SignKind.HIGHWAY) {
+            int faceDirection = highwayDirectionFromProperties(event.blockState().getPropertiesAsString());
+            if (spawnHighwayLabelDisplays(event.bukkitBlock(), faceDirection, front, assembly) != 2) {
+                this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Custom highway block was placed without both text faces at "
+                        + locationString(event.bukkitBlock()));
+            }
+            return;
+        }
+        MunicipalSignAxis.Axis axis = MunicipalSignAxis.fromProperties(event.blockState().getPropertiesAsString());
         if (kind == SignKind.STOP) {
             int defaultTrafficDirection = axis == MunicipalSignAxis.Axis.X
                     ? PieceOpenness.N : PieceOpenness.W;
@@ -1508,6 +1706,8 @@ public final class MunicipalSignPlacer implements Listener {
                                          boolean roadChunkFinished) { }
     private record PendingLegacyStopRepair(World world, int worldX, int recordedY, int worldZ,
                                             int trafficDirection, String assembly, boolean cutoutStop) { }
+    private record PendingHighwaySign(World world, int worldX, int worldY, int worldZ,
+                                      int faceDirection, String text) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
