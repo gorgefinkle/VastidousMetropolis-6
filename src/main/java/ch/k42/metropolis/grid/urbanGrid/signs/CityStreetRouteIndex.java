@@ -195,13 +195,11 @@ public final class CityStreetRouteIndex {
             baseName = roots[Math.floorMod(hash, roots.length)] + " "
                     + suffixes[Math.floorMod(hash >>> 17, suffixes.length)];
         }
-        // Fallback lines are outside the immutable city graph. Hashing a short
-        // preferred list reused names on distinct lines; append a stable axis
-        // and coordinate discriminator so separate fallback routes stay unique.
-        String name = baseName + " " + (axisX ? "E/W " : "N/S ")
-                + (line < 0 ? "m" + -(long) line : "p" + line);
+        // Keep the route's player-facing label as the configured street name.
+        // The axis and coordinate discriminator belongs only in the internal ID;
+        // leaking it into the label produced suffixes such as "E/W p71" on signs.
         String id = "fallback:" + (axisX ? "X:" : "Z:") + line;
-        return new Route(id, name, axisX ? Axis.X : Axis.Z);
+        return new Route(id, baseName, axisX ? Axis.X : Axis.Z);
     }
 
     private static String preferredName(long hash, String[] candidates, Set<String> namesUsed) {
