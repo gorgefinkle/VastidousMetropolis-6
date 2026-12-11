@@ -14,6 +14,10 @@ public class EmptyParcel extends Parcel {
 
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
+      if (chunk.getX() == this.chunkX && chunk.getZ() == this.chunkZ) {
+         // An intentionally empty parcel is still a successful no-op owner.
+         this.markPopulated();
+      }
    }
 
    @Override
