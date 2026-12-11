@@ -4541,6 +4541,44 @@ public class UrbanGrid extends Grid implements DistrictHost {
       return cityRoad || kind == WorldLayout.STREET || kind == WorldLayout.LANE;
    }
 
+   /**
+    * Assign the final natural owner to a retired creek-road cell before
+    * population. Creek-bank columns stay with their exact carrier; dry cells
+    * are joined to the tile's shared forest region so biome/terrain masks agree.
+    */
+   private void reclaimRetiredCreekRoadCell(int chunkX, int chunkZ) {
+      RiverProvider creekOwner = null;
+      for (RiverProvider candidate : this.creekCarriers) {
+         if (creekOwner != null) break;
+         for (int lz = 0; lz < 16 && creekOwner == null; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+               if (this.creekBankAt((chunkX << 4) + lx, (chunkZ << 4) + lz) == candidate) {
+                  creekOwner = candidate;
+                  break;
+               }
+            }
+         }
+      }
+      if (creekOwner != null) {
+         this.setParcel(chunkX, chunkZ,
+                 new RiverParcel(this, new Cartesian2D(chunkX, chunkZ), creekOwner));
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-PREPAINT-HANDOFF-12] tile=("
+                 + this.root.X + "," + this.root.Y + ") chunk=(" + chunkX + "," + chunkZ + ") owner=CREEK");
+      } else {
+         if (this.creekNaturalGround == null) {
+            this.creekNaturalGround = new ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion(
+                    (this.root.X * 31) ^ this.root.Y ^ 0x6c37, ContextType.FOREST);
+         }
+         this.creekNaturalGround.addRect(chunkX, chunkZ, chunkX, chunkZ);
+         this.setParcel(chunkX, chunkZ,
+                 new MorphomosParcel(new Cartesian2D(chunkX, chunkZ), ContextType.FOREST,
+                         this, this.creekNaturalGround));
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-PREPAINT-HANDOFF-12] tile=("
+                 + this.root.X + "," + this.root.Y + ") chunk=(" + chunkX + "," + chunkZ + ") owner=DRY_FOREST");
+      }
+      this.creekApproachCells.remove(cellKey(chunkX, chunkZ));
+   }
+
    private void retireCreekRoadBranches() {
       if (this.creekBands.isEmpty()) return;
       // A creek-only provisional road can be retired, but a road that the
@@ -4604,40 +4642,30 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (!eligible || !anchored || branch.isEmpty()) continue;
          for (int[] v:branch) {
             int bx=v[0],bz=v[1];
-            // Finalize parcel ownership before any chunk terrain is painted.
-            // Retired road cells falling anywhere within the creek's water/bank
-            // footprint MUST use the same RiverParcel painter as adjacent
-            // creek chunks. ForestGenerator must not repaint those columns.
-            RiverProvider creekOwner = null;
-            for (RiverProvider candidate : this.creekCarriers) {
-               if (creekOwner != null) break;
-               for (int lz = 0; lz < 16 && creekOwner == null; lz++) {
-                  for (int lx = 0; lx < 16; lx++) {
-                     if (this.creekBankAt((bx << 4) + lx, (bz << 4) + lz) == candidate) {
-                        creekOwner = candidate;
-                        break;
-                     }
-                  }
-               }
-            }
-            if (creekOwner != null) {
-               this.setParcel(bx,bz,new RiverParcel(this,new Cartesian2D(bx,bz),creekOwner));
-               Minions.dRiver("%s", "[METROPOLIS-CREEK-PREPAINT-HANDOFF-12] tile=("+this.root.X+","+this.root.Y+") chunk=("+bx+","+bz+") owner=CREEK");
-            } else {
-               if (this.creekNaturalGround == null) {
-                  this.creekNaturalGround=new ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion(
-                      (this.root.X*31)^this.root.Y^0x6c37,ContextType.FOREST);
-               }
-               this.creekNaturalGround.addRect(bx,bz,bx,bz);
-               this.setParcel(bx,bz,new MorphomosParcel(new Cartesian2D(bx,bz),ContextType.FOREST,this,this.creekNaturalGround));
-               Minions.dRiver("%s", "[METROPOLIS-CREEK-PREPAINT-HANDOFF-12] tile=("+this.root.X+","+this.root.Y+") chunk=("+bx+","+bz+") owner=DRY_FOREST");
-            }
-            this.creekApproachCells.add(cellKey(bx,bz));
+            // A retired road is no longer an accepted creek approach. Its
+            // final owner is the actual creek bank when covered by that creek,
+            // otherwise the natural forest owner.
+            this.reclaimRetiredCreekRoadCell(bx, bz);
             visited.add(cellKey(bx,bz));removed++;
          }
-         // Overridden road types must read the final neighboring parcels,
-         // not assume the original city street line still exists here.
-         this.creekApproachCells.add(cellKey(cx,cz));
+         // The old branch tip is not automatically a creek approach.
+         // Once the branch has been removed, keep the endpoint only if an
+         // immutable city/road plan owns it, an accepted route edge requires
+         // it, or it still resolves to a real road piece. Otherwise reclaim
+         // the now-isolated endpoint using the same creek/forest handoff.
+         Parcel anchor = this.peekParcel(cx, cz);
+         boolean plannedAnchor = committed != null
+                 && plannedRoadMustSurviveCreekPrune(committed.kindAt(cx, cz),
+                         committed.isCityRoadCell(cx, cz));
+         boolean requiredAnchor = this.creekRequiredSides(cx, cz) != 0;
+         boolean resolvedAnchor = anchor instanceof RoadParcel
+                 && ((RoadParcel) anchor).resolveRoadType() != null;
+         if (CreekRoadOwnership.shouldReclaimRetiredAnchor(
+                 plannedAnchor, requiredAnchor, resolvedAnchor)) {
+            this.reclaimRetiredCreekRoadCell(cx, cz);
+            visited.add(cellKey(cx, cz));
+            removed++;
+         }
          branches++;
       }
       if (branches>0) Minions.dRiver("%s", "[METROPOLIS-CREEK-ROAD-PRUNE-06] tile=("+this.root.X+","+this.root.Y+") branches="+branches+" retiredCells="+removed);
