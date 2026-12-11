@@ -51,7 +51,8 @@ public class TerrainFallbackParcel extends Parcel {
 
         World world = generator.getWorld();
         if (world == null) {
-            return;
+            throw new IllegalStateException("Terrain fallback has no initialized world at ["
+                    + this.chunkX + "," + this.chunkZ + "]");
         }
 
         int baseX = this.chunkX << 4;
