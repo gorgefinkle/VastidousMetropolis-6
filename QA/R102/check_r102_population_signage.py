@@ -86,7 +86,8 @@ require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_sign
         "the joining street must receive only the driver-right half highway signpost")
 require("populateHighwayTIntersection" not in highway_parcel,
         "a highway T must not spawn a municipal street-name post in place of its highway signpost")
-require("SUPPORT_DEPTH = 1" in layout and "row <= 16" in layout
+require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
+        and "for (int row = 10; row <= 15; row++)" in layout
         and "Cell(16, 1, BlockKind.DOUBLE_SMOOTH_STONE_SLAB)" in layout
         and "rightHalfSignLateral()" in layout,
         "highway signpost must be one block taller, one block closer to the edge, and support a half-post")
