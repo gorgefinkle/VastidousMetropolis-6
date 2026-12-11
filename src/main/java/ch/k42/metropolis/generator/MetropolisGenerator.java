@@ -741,9 +741,17 @@ public class MetropolisGenerator extends ChunkGenerator {
                      if (!settled.compareAndSet(false, true)) return;
                      try {
                         this.deferred.retry(System.nanoTime());
+                        PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                                staged.x(), staged.z(), "deferred chunk async disk staging timeout",
+                                null, null, new IllegalStateException("Async disk staging exceeded "
+                                        + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"),
+                                "durable job returned to retry queue");
                         Minions.w("Deferred chunk [%d,%d] async disk staging exceeded %d ticks; durable job returned to retry queue",
                                 staged.x(), staged.z(), ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
                      } catch (RuntimeException retryFailure) {
+                        PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                                staged.x(), staged.z(), "deferred chunk timeout retry persistence",
+                                null, null, retryFailure, "durable job may not have been rescheduled");
                         Minions.w("Could not retry timed-out deferred chunk [%d,%d]: %s",
                                 staged.x(), staged.z(), retryFailure);
                      }
@@ -764,6 +772,9 @@ public class MetropolisGenerator extends ChunkGenerator {
                                    } catch (RuntimeException retryFailure) {
                                       schedulingFailure.addSuppressed(retryFailure);
                                    }
+                                   PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                                           staged.x(), staged.z(), "deferred population completion scheduling",
+                                           null, null, schedulingFailure, "job retained for a later drain attempt");
                                    Minions.w("Could not schedule deferred populate completion for chunk [%d,%d]; job retained: %s",
                                            staged.x(), staged.z(), schedulingFailure);
                                    this.reportPending();
@@ -779,6 +790,11 @@ public class MetropolisGenerator extends ChunkGenerator {
                   if (job != null && asyncInFlight) {
                      try { this.deferred.retry(System.nanoTime()); }
                      catch (RuntimeException retryFailure) { failure.addSuppressed(retryFailure); }
+                  }
+                  if (job != null) {
+                     PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                             job.x(), job.z(), "deferred population disk staging",
+                             null, null, failure, "durable job retained for retry");
                   }
                   Minions.w("Deferred Metropolis population could not be staged; durable job retained: %s", failure);
                   Minions.e(failure);
@@ -806,8 +822,14 @@ public class MetropolisGenerator extends ChunkGenerator {
          try {
             if (loadFailure != null || loaded == null) {
                this.deferred.retry(System.nanoTime());
+               Throwable cause = loadFailure == null
+                       ? new IllegalStateException("Async disk load returned no chunk")
+                       : loadFailure;
+               PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                       job.x(), job.z(), "deferred chunk disk load", null, null, cause,
+                       "durable job retained for retry");
                Minions.w("Deferred chunk [%d,%d] was not available from disk; job retained for retry: %s",
-                       job.x(), job.z(), loadFailure == null ? "chunk absent" : loadFailure);
+                       job.x(), job.z(), cause);
             } else {
                boolean finished = this.populateComplete(this.owner, new Random(), loaded);
                if (finished) this.deferred.complete();
@@ -816,12 +838,18 @@ public class MetropolisGenerator extends ChunkGenerator {
          } catch (IOException | RuntimeException failure) {
             try { this.deferred.retry(System.nanoTime()); }
             catch (RuntimeException retryFailure) { failure.addSuppressed(retryFailure); }
+            PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                    job.x(), job.z(), "deferred population completion / queue acknowledgement",
+                    null, null, failure, "durable job retained for retry");
             Minions.w("Deferred populate of chunk [%d,%d] failed; job retained on disk: %s",
                     job.x(), job.z(), failure);
             Minions.e(failure);
          } catch (Error fatal) {
             try { this.deferred.retry(System.nanoTime()); }
             catch (RuntimeException retryFailure) { fatal.addSuppressed(retryFailure); }
+            PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                    job.x(), job.z(), "fatal deferred population completion",
+                    null, null, fatal, "durable job returned to retry queue before fatal error propagation");
             throw fatal;
          } finally {
             this.reportPending();
