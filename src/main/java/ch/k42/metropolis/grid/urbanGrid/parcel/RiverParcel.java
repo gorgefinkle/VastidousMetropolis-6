@@ -267,8 +267,6 @@ public class RiverParcel extends Parcel {
                        this.chunkX, this.chunkZ, "delayed river highway wall / drain repair",
                        this.grid, this, failure,
                        "main parcel population already completed; delayed repair was not automatically retried");
-               Minions.w("[RIVER-REPAIR-FAILURE] chunk=[%d,%d] delayed highway wall/drain repair failed: %s",
-                       this.chunkX, this.chunkZ, failure.toString());
             }
          });
       }
