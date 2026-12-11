@@ -142,9 +142,10 @@ public class ClipboardParcel extends Parcel {
                  chunk.getX(),chunk.getZ());
          pastedSlices.set(i);
          if (!overflowRegistered) {
-            overflowRegistered=true;
-            outstandingOverflow=SchematicOverflowDrain.register(this,generator);
-         }
+             // Only close the guard after the durable queue write succeeds.
+             outstandingOverflow=SchematicOverflowDrain.register(this,generator);
+             overflowRegistered=true;
+          }
          return;
       }
       if (chunk.getX() == this.chunkX && chunk.getZ() == this.chunkZ) {
@@ -315,6 +316,12 @@ public class ClipboardParcel extends Parcel {
 
    public Clipboard getClipboard() {
       return this.clipboard;
+   }
+
+   /** Rebind one durable overflow job to this reconstructed parcel. */
+   synchronized void registerRestoredOverflow() {
+      this.overflowRegistered = true;
+      this.outstandingOverflow++;
    }
 
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {

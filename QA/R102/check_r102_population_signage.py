@@ -63,8 +63,16 @@ require("completedOverflowCallbacks" in clipboard and "afterOverflow(this, chunk
         "overflow completion callbacks must be retry-safe and idempotent")
 callback_at = overflow.index("job.building.overflowCompleted")
 remove_after_callback = overflow.index("jobs.removeFirst();", callback_at)
-require(remove_after_callback > callback_at and "fail(job, e);" in overflow,
+require(remove_after_callback > callback_at and "fail(job, failure);" in overflow,
         "overflow jobs must remain queued until their completion callback succeeds")
+require("queuePath(MetropolisGenerator generator)" in overflow
+        and "void persistQueue()" in overflow
+        and "public static synchronized void restore(MetropolisGenerator generator)" in overflow
+        and "Files.write(temporary, records, StandardCharsets.UTF_8)" in overflow,
+        "overflow jobs must be disk-backed and restored after world startup")
+require("registerRestoredOverflow()" in clipboard and "SchematicOverflowDrain.restore(this)" in generator
+        and "persistQueueQuietly();" in overflow,
+        "restored overflow jobs must rebind to their owning parcel and survive shutdown")
 
 # Separate fallback street lines must not reuse the same small preferred-name list.
 require('String name = baseName + " " + (axisX ? "E/W " : "N/S ")' in routes,

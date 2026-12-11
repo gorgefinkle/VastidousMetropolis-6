@@ -146,6 +146,9 @@ public class MetropolisGenerator extends ChunkGenerator {
       this.contextProvider = Factory.getDefaultContextProvider(this, this.plugin.getContextConfig());
       // R30ea: initialize the shared world plan before the first tile can solve a domain.
       UrbanGrid.prepareWorldPlan(this);
+       // Restore pending oversized-schematic slices before the world can
+       // encounter a previously generated building without its overflow work.
+       ch.k42.metropolis.grid.urbanGrid.parcel.SchematicOverflowDrain.restore(this);
       this.blockPopulator = new MetropolisBlockPopulator(world);
       populators.add(this.blockPopulator);
       // vanilla wilderness chunks already have their own caves, ores and bedrock
