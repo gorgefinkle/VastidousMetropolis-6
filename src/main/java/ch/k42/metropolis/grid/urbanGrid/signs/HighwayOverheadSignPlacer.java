@@ -397,12 +397,13 @@ public final class HighwayOverheadSignPlacer {
         double yaw = modelYaw(faceX, faceZ);
         Quaternionf rotation = new Quaternionf().rotationY((float) yaw);
 
-        // The Blockbench model's visual centre is (13.5, 8.125, 8) / 16;
-        // its yellow sign face is on the +X side. Put that face flush on the
-        // incoming-facing side of the lower smooth-quartz mounting block.
-        // ItemDisplay model coordinates are centred around the block's 0.5
-        // origin. The model's visual centre (13.5, 8.125, 8)/16 gives X=0.34375.
-        Vector3f faceOffset = new Vector3f(0.34375f, 0.0078125f, 0.0f)
+        // The converted Blockbench model's yellow face is the local +X plane
+        // at X=14.75; the item-model origin is centred at X=8. Its authored
+        // face centre is therefore 6.75/16 blocks from the display origin.
+        // Keep the face itself flush on the mounting block's oncoming-facing
+        // side; using the old 5.5/16 offset buried the visible panel by 1.25
+        // model units inside the support block.
+        Vector3f faceOffset = new Vector3f(0.421875f, 0.0078125f, 0.0f)
                 .rotate(rotation);
         Location mountCenter = mount.getLocation().add(0.5d, 0.5d, 0.5d);
         Location faceCenter = mountCenter.clone().add(faceX * 0.5d, 0.0d, faceZ * 0.5d);
