@@ -638,13 +638,11 @@ public class MetropolisGenerator extends ChunkGenerator {
             PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, aWorld,
                     chunk.getX(), chunk.getZ(), stage, grid, parcel, failure,
                     retryStatus + "; pending deferred chunks=" + this.deferred.pending());
-            Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s parcel=%s retry=%s pending=%d cause=%s: %s",
+            Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s parcel=%s retry=%s pending=%d; full details saved to %s",
                     this.owner.getName(), chunk.getX(), chunk.getZ(), stage,
                     parcel == null ? "<unresolved>" : parcel.getClass().getSimpleName(),
-                    retryStatus, this.deferred.pending(), failure.getClass().getName(),
-                    String.valueOf(failure.getMessage()));
-            Minions.e(new Exception("Population stage " + stage + " failed for chunk ["
-                     + chunk.getX() + "," + chunk.getZ() + "]", failure));
+                    retryStatus, this.deferred.pending(),
+                    MetropolisGenerator.this.plugin.getDataFolder().toPath().resolve("population-failures.log"));
             if (failure instanceof Error error) throw error;
          } finally {
             if (populationFlagStarted) {
