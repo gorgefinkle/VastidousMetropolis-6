@@ -86,8 +86,10 @@ require("populateCutoutStopSign" in clipboard and "CutoutStopSignLayout.touchesR
         "cutout STOP signs must be queued from the authored cutout/road intersection")
 require("queueLegacyStopRepair(display)" in municipal and "BranchDamageWatch" not in municipal,
         "chunk-load STOP handling may migrate existing owned labels but must not infer signs from sidewalk damage")
-require("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);" in municipal,
-        "STOP label must remain on the model's visible face")
+require("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);" in municipal
+        and "positionMatches" in municipal
+        and "stopLabelRenderOrigin(block.getLocation(), trafficDirection)" in municipal,
+        "STOP label must remain on the model's visible face and stale world anchors must be repaired")
 
 # Highway T: through blade names the current highway, and the joining street owns one right-half highway post.
 require('streetJoins ? "↑ Continue on " + highwayName' in highway_signs
