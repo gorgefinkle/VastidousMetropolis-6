@@ -61,7 +61,7 @@ blocks:
             # The converted Blockbench face lies 6.75/16 beyond its item origin.
             # Offset that origin 1.25/16 toward the road so the yellow face sits
             # flush with the holder's outside face; route text remains 0.018 out.
-            position: 0.5,0.5,0.578125
+            position: 0.5,0.5,0.421875
             rotation: 0,90,0
             display_transform: none
             view_range: 1.0
@@ -84,7 +84,7 @@ blocks:
           entity_renderer:
             type: item_display
             item: metropolis:highway_sign
-            position: 0.5,0.5,0.421875
+            position: 0.5,0.5,0.578125
             rotation: 0,270,0
             display_transform: none
             view_range: 1.0
