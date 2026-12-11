@@ -1,5 +1,5 @@
-name: R102 population recovery and highway signage
-# R102 CI candidate workflow for Java 25 / Paper 26.2.
+name: R103 parcel population diagnostics
+# R103 CI candidate workflow for Java 25 / Paper 26.2.
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out R102 candidate
+      - name: Check out R103 candidate
         uses: actions/checkout@v4
 
       - name: Set up Java 25
@@ -34,13 +34,13 @@ jobs:
       - name: Verify CraftEngine STOP model orientation and text-anchor repair
         run: python3 QA/R102/check_r102_stop_model_direction.py
 
-      - name: Run R102 population, cutout and route naming acceptance audit
+      - name: Run retained population, cutout and route naming acceptance audit
         run: python3 QA/R102/check_r102_population_signage.py
 
       - name: Audit parcel population lifecycle and uploadable failure report
         run: python3 QA/R102/check_r102_population_failure_log.py
 
-      - name: Audit R102 highway signpost attachment, half-post and breakable item
+      - name: Audit highway signpost attachment, half-post and breakable item
         run: python3 QA/R102/check_r102_highway_signpost.py
 
       - name: Run Windows deferred-queue compatibility audit
@@ -61,7 +61,7 @@ jobs:
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 
-      - name: Compile and package R102
+      - name: Compile and package R103
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
       - name: Run pure T/X sign-corner policy probe
@@ -120,7 +120,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR=target/Metropolis_R102_DEV.jar
+          JAR=target/Metropolis_R103_DEV.jar
           test -s "$JAR"
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
@@ -146,44 +146,56 @@ jobs:
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
           unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
-          unzip -p "$JAR" plugin.yml | grep -q 'version: R102'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R103'
           unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
           if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
             echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
             exit 1
           fi
 
-      - name: Create one-JAR R102 install ZIP
+      - name: Create one-JAR R103 install ZIP
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r102-install
-          cp target/Metropolis_R102_DEV.jar target/r102-install/
-          (cd target/r102-install && zip -q ../Metropolis_R102_DEV_Install.zip Metropolis_R102_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R102_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R102_DEV_Install.zip
+          mkdir -p target/r103-install
+          cp target/Metropolis_R103_DEV.jar target/r103-install/
+          (cd target/r103-install && zip -q ../Metropolis_R103_DEV_Install.zip Metropolis_R103_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R103_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R103_DEV_Install.zip
 
-      - name: Create complete R102 source ZIP
+      - name: Create complete R103 source ZIP
         run: |
-          git archive --format=zip --prefix=Metropolis_R102_Source/ HEAD -o target/Metropolis_R102_Source.zip
-          test -s target/Metropolis_R102_Source.zip
-          unzip -t target/Metropolis_R102_Source.zip
+          git archive --format=zip --prefix=Metropolis_R103_Source/ HEAD -o target/Metropolis_R103_Source.zip
+          test -s target/Metropolis_R103_Source.zip
+          unzip -t target/Metropolis_R103_Source.zip
 
-      - name: Publish R102 DEV release assets
+
+      - name: Upload complete R103 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R103_DEV_Package
+          path: |
+            target/Metropolis_R103_DEV.jar
+            target/Metropolis_R103_DEV_Install.zip
+            target/Metropolis_R103_Source.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish R103 DEV release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/fallback-street-display-names'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view R102-DEV-FIX >/dev/null 2>&1; then
-            echo "R102-DEV-FIX already exists; refusing to overwrite an existing revision."
+          if gh release view R103-DEV >/dev/null 2>&1; then
+            echo "R103-DEV already exists; refusing to overwrite an existing revision."
             exit 1
           fi
-          gh release create R102-DEV-FIX \
-            target/Metropolis_R102_DEV.jar \
-            target/Metropolis_R102_DEV_Install.zip \
-            target/Metropolis_R102_Source.zip \
+          gh release create R103-DEV \
+            target/Metropolis_R103_DEV.jar \
+            target/Metropolis_R103_DEV_Install.zip \
+            target/Metropolis_R103_Source.zip \
             --target "$GITHUB_SHA" \
-            --title "Metropolis R102 DEV — Street Name Fix" \
-            --notes "R102 adds explicit population-failure reporting and durable retry handoff, rejects missing road/highway schematics instead of silently marking them complete, fixes rounded-up schematic footprints/cutout boundaries, makes overflow-schematic slices disk-backed across restarts and retries failed completion callbacks, and corrects highway T through/approach signage. The joining street receives a driver-right half highway signpost; /metrosign highway gives a breakable CraftEngine block item. Java 25 probes and resource/model audits are included; fallback street-name labels now remain clean without coordinate suffixes. Live Paper visual confirmation remains outstanding." \
+            --title "Metropolis R103 DEV — Parcel Population Diagnostics" \
+            --notes "R103 adds explicit population-failure reporting and durable retry handoff, rejects missing road/highway schematics instead of silently marking them complete, fixes rounded-up schematic footprints/cutout boundaries, makes overflow-schematic slices disk-backed across restarts and retries failed completion callbacks, and corrects highway T through/approach signage. The joining street receives a driver-right half highway signpost; /metrosign highway gives a breakable CraftEngine block item. Java 25 probes and resource/model audits are included; fallback street-name labels now remain clean without coordinate suffixes. Live Paper visual confirmation remains outstanding." \
             --prerelease
