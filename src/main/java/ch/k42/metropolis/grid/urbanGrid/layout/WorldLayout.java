@@ -452,7 +452,8 @@ public final class WorldLayout {
       // when a complete, connected two-lane highway is the outer frontage.
       HighwayFrontageRoads.preventDryGaps(d, this.zone,
               this.network.snapshot(d.minX - 5, d.minZ - 5, d.maxX + 5, d.maxZ + 5),
-              this.baseMin, this.baseMax + this.blockSlack);
+              this.baseMin, this.baseMax + this.blockSlack,
+              (x,z) -> preexistingRoadAt(d, x - d.minX, z - d.minZ));
       // Commit omitted DRY corners only while the zoning plan still owns
       // rectangle/road layout. DryRemainderOwnership must never claim an
       // otherwise complete accepted wrapper corner as natural woodland.
