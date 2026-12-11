@@ -170,19 +170,9 @@ jobs:
           unzip -t target/Metropolis_R103_Source.zip
 
 
-      - name: Upload complete R103 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: Metropolis_R103_DEV_Package
-          path: |
-            target/Metropolis_R103_DEV.jar
-            target/Metropolis_R103_DEV_Install.zip
-            target/Metropolis_R103_Source.zip
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Publish R103 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/fallback-street-display-names'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/fix/fallback-street-display-names' || github.ref == 'refs/heads/fix/stop-highway-sign-placement')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
