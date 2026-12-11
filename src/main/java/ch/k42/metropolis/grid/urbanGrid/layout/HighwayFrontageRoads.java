@@ -44,6 +44,7 @@ final class HighwayFrontageRoads {
             for (int at = first; at <= last; at++) {
                int x = alongX ? at : beyond, z = alongX ? beyond : at;
                d.kind[x-d.minX][z-d.minZ] = 3;
+               d.urbanBoundaryRoads.remove(key(x, z));
             }
             d.blocks.remove(rect);
             d.blocks.add(next);
@@ -347,6 +348,16 @@ final class HighwayFrontageRoads {
               || d.provisionalRecoveredFrameRoads.contains(key(x, z));
    }
 
+   private static boolean immutableForDirectHighwayFrontage(WorldLayout.Domain d, int x, int z) {
+      int ix = x - d.minX, iz = z - d.minZ;
+      if (ix < 0 || iz < 0 || ix >= d.kind.length || iz >= d.kind[0].length) return true;
+      return d.ruralBoundaryRoads.contains(key(x, z))
+              || d.provisionalRecoveredFrameRoads.contains(key(x, z))
+              || d.creekOutletRing.containsKey(key(x, z))
+              || d.shoreRoad != null && d.shoreRoad[ix][iz]
+              || d.fixedRoadBeforeCarve != null && d.fixedRoadBeforeCarve[ix][iz];
+   }
+
    private static boolean eligible(WorldLayout.Domain d, HighwayNetwork.Mask highway,
                                    WorldLayout.Rect rect, int side, int minimum) {
       boolean alongX = side < 2;
@@ -360,7 +371,7 @@ final class HighwayFrontageRoads {
       for (int at = first; at <= last; at++) {
          int x = alongX ? at : side == 2 ? rect.minX : rect.maxX;
          int z = alongX ? side == 0 ? rect.minZ : rect.maxZ : at;
-         if (d.kindAt(x+dx,z+dz) != 2 || immutable(d,x+dx,z+dz)) return false;
+         if (d.kindAt(x+dx,z+dz) != 2 || immutableForDirectHighwayFrontage(d,x+dx,z+dz)) return false;
          for (int distance = 2; distance <= 3; distance++) {
             int hx=x+dx*distance,hz=z+dz*distance;
             if (!highway.at(hx,hz)) return false;

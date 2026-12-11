@@ -445,6 +445,12 @@ public final class WorldLayout {
       // represented by a ContextType.FOREST block. Protect its already
       // committed mixed-boundary pieces and reciprocal street corners.
       RuralBoundaryLinks.protect(d,this.zone);
+      // Repeat legal single-width reducers after rural boundary ownership is final.
+      // Explicitly retained mixed, fixed, creek and shore roads remain protected.
+      DoubleFrontageRoads.preventWithPlan(d, this.baseMax + this.blockSlack,
+              (wx,wz) -> plannedFixedBoundaryRoadAt(wx,wz), this);
+      HighwayFrontageRoads.prevent(d, this.network.snapshot(d.minX - 2, d.minZ - 2,
+              d.maxX + 2, d.maxZ + 2), this.baseMax + this.blockSlack);
       // Only after every urban/rural boundary contribution is committed and
       // protected may a dry ZONE strip be reclaimed into an adjacent district.
       // This second pass is narrower than the legacy frontage optimizer: it

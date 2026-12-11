@@ -100,9 +100,11 @@ public class HighwayParcel extends StreetParcel {
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null) {
          if (signs != null) {
-            // The joining street owns a separate driver-right half highway signpost.
-            // Four-way highway crossings retain their separate canonical anchor.
+            // One canonical HIGHWAY_C_NE owns each four-way crossing. Highway
+            // T lanes use the same normal intersection-sign lifecycle on their
+            // own HighwayParcel; the joining RoadParcel does not add a half-post.
             signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
+            signs.populateHighwayTIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
          }
          ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
                  generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());

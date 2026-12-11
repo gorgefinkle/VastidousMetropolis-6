@@ -118,68 +118,6 @@ public final class HighwayOverheadSignPlacer {
     }
 
     /**
-     * Places the driver-right half of the highway signpost in the single
-     * street lane approaching a highway T. This is a highway signpost, not
-     * a municipal road-name post or a duplicate two-lane gantry.
-     */
-    public static int placeStreetApproachHalf(Plugin plugin, UrbanGrid grid, Chunk chunk,
-                                               RoadType streetPiece) {
-        if (plugin == null || grid == null || chunk == null || streetPiece == null
-                || !plugin.isEnabled() || !Bukkit.isPrimaryThread()
-                || !streetPiece.name().startsWith("STREET_")) return 0;
-        World world = chunk.getWorld();
-        int chunkX = chunk.getX(), chunkZ = chunk.getZ();
-        int[] bits = {
-                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.N,
-                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.E,
-                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.S,
-                ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.W
-        };
-        int open = ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.sides(streetPiece);
-        for (int direction = 0; direction < 4; direction++) {
-            if ((open & bits[direction]) == 0) continue;
-            int highwayX = chunkX + DX[direction];
-            int highwayZ = chunkZ + DZ[direction];
-            // A city street turns the base lane into a directional HIGHWAY_T
-            // piece. Test the resolved piece, not the pre-junction network mask,
-            // or the approach sign is silently omitted on those lanes.
-            RoadShapes shapes = grid.roadShapes();
-            RoadType highwayPiece = shapes == null ? null : shapes.roadTypeAt(highwayX, highwayZ);
-            if (highwayPiece == null) highwayPiece = grid.networkPieceAt(highwayX, highwayZ);
-            if (highwayPiece == null || !highwayPiece.name().startsWith("HIGHWAY_")
-                    || !ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opens(
-                            highwayPiece, ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness.opposite(bits[direction]))) continue;
-            HighwayRouteNames.Route route = HighwayRouteNames.routeAt(
-                    world, highwayX, highwayZ, (direction + 2) & 3);
-            // If the route index is temporarily unavailable, still put up a
-            // useful, non-invented straight-ahead instruction rather than
-            // silently losing the entire approach signpost.
-            String approachLabel = route == null ? "↑ Continue" : "↑ Continue on " + route.name();
-            if (!(plugin instanceof MetropolisPlugin metropolis)
-                    || metropolis.getMunicipalSignPlacer() == null) return 0;
-            String assembly = OWNER + ":street-approach:" + world.getUID() + ":"
-                    + chunkX + ":" + chunkZ + ":" + direction;
-            removePreviousDisplays(chunk, assembly);
-            placeRightHalfSupport(world, chunkX, chunkZ, direction);
-            HighwaySignpostLayout.LocalPosition local = HighwaySignpostLayout.map(
-                    direction, HighwaySignpostLayout.rightHalfSignLateral());
-            Block mount = world.getBlockAt((chunkX << 4) + local.x(),
-                    HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW),
-                    (chunkZ << 4) + local.z());
-            if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
-                plugin.getLogger().severe("[HIGHWAY-SIGNS] Half-signpost mount missing at "
-                        + world.getName() + " " + mount.getX() + "," + mount.getY() + "," + mount.getZ()
-                        + ": found " + mount.getType());
-                return 0;
-            }
-            metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
-                    mount, HighwayOverheadSignPolicy.facingDirection(direction), approachLabel);
-            return 1;
-        }
-        return 0;
-    }
-
-    /**
      * R99/R100 tagged their provisional overhead panels with a dedicated
      * TextDisplay owner marker. Use only that marker to find and remove the
      * old exact geometry; never discover or erase ordinary highway lighting.
@@ -279,13 +217,7 @@ public final class HighwayOverheadSignPlacer {
 
     private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
         placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
-    }
-
-    private static void placeRightHalfSupport(World world, int chunkX, int chunkZ, int incoming) {
-        placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.rightHalfCells());
-    }
-
-    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
+    }    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
                                           List<HighwaySignpostLayout.Cell> cells) {
         for (HighwaySignpostLayout.Cell cell : cells) {
             HighwaySignpostLayout.LocalPosition local =

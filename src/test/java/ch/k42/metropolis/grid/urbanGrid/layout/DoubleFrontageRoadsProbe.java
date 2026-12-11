@@ -131,6 +131,28 @@ public final class DoubleFrontageRoadsProbe {
          must(DoubleFrontageRoads.prevent(gap,17,interrupted)==0,"broken neighboring lattice falsely accepted");
          cases++;
       }
+      for (int orientation=0;orientation<2;orientation++) {
+         WorldLayout.Domain urban=fixture(orientation,17,5);
+         WorldLayout.Rect urbanA=urban.blocks.get(0), urbanB=urban.blocks.get(1);
+         urban.contexts.put(urbanA,ContextType.RESIDENTIAL);
+         urban.contexts.put(urbanB,ContextType.RESIDENTIAL);
+         run("urban/urban/"+orientation,urban,orientation,17,5,true); cases++;
+         WorldLayout.Domain farm=fixture(orientation,43,5);
+         WorldLayout.Rect farmA=farm.blocks.get(0), farmB=farm.blocks.get(1);
+         farm.contexts.put(farmA,ContextType.FARM);
+         farm.contexts.put(farmB,ContextType.FARM);
+         run("farm/farm/"+orientation,farm,orientation,43,5,true); cases++;
+         WorldLayout.Domain forest=fixture(orientation,261,5);
+         WorldLayout.Rect forestA=forest.blocks.get(0), forestB=forest.blocks.get(1);
+         forest.contexts.put(forestA,ContextType.FOREST);
+         forest.contexts.put(forestB,ContextType.FOREST);
+         run("forest/forest/"+orientation,forest,orientation,261,5,true); cases++;
+         WorldLayout.Domain mixed=fixture(orientation,-17,5);
+         WorldLayout.Rect mixedA=mixed.blocks.get(0), mixedB=mixed.blocks.get(1);
+         mixed.contexts.put(mixedA,ContextType.FARM);
+         mixed.contexts.put(mixedB,ContextType.FOREST);
+         run("farm/forest/"+orientation,mixed,orientation,-17,5,false); cases++;
+      }
       System.out.println("PASS double-frontage road prevention cases="+cases);
    }
 }

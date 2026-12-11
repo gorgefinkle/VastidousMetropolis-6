@@ -112,7 +112,8 @@ final class DoubleFrontageRoads {
                 if (domain.kindAt(farX,farZ) != 3) return false;
                 WorldLayout.Rect adjacent = blockAt(domain,farX,farZ);
                 ContextType other = adjacent == null ? null : domain.contexts.get(adjacent);
-                if (other == null || isCountryside(context) == isCountryside(other)) return false;
+                if (other == null) return false;
+                if (context.isMorphomos() && other.isMorphomos() && context != other) return false;
             }
         }
         int outsideConnections = 0;
@@ -143,7 +144,9 @@ final class DoubleFrontageRoads {
         return fixed.at(x + 2 * dx,z + 2 * dz);
     }
     private static boolean isImmutableRoad(WorldLayout.Domain d, int x, int z, boolean fixedOutside) {
-        if ((!fixedOutside && d.urbanBoundaryRoads.contains(key(x,z))) || d.creekOutletRing.containsKey(key(x,z))) return true;
+        if ((!fixedOutside && d.urbanBoundaryRoads.contains(key(x,z)))
+                || d.ruralBoundaryRoads.contains(key(x,z))
+                || d.creekOutletRing.containsKey(key(x,z))) return true;
         int ix = x - d.minX, iz = z - d.minZ;
         if (ix < 0 || iz < 0 || ix >= d.kind.length || iz >= d.kind[0].length) return true;
         boolean shore = d.shoreRoad != null && d.shoreRoad[ix][iz];

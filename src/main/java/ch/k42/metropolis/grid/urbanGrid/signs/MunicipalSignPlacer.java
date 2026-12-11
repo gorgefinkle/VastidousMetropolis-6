@@ -546,21 +546,37 @@ public final class MunicipalSignPlacer implements Listener {
         if (!Bukkit.isPrimaryThread() || !this.plugin.isEnabled() || !this.ready) return 0;
         PendingHighwaySign request = this.pendingHighwaySigns.get(key);
         if (request == null) return 0;
-        int chunkX = Math.floorDiv(request.worldX(), 16);
-        int chunkZ = Math.floorDiv(request.worldZ(), 16);
-        if (!request.world().isChunkLoaded(chunkX, chunkZ)) return 0;
-
-        Block board = request.world().getBlockAt(request.worldX(), request.worldY(), request.worldZ());
+        int dx = request.faceDirection() == HighwaySignpostLayout.EAST ? 1
+                : request.faceDirection() == HighwaySignpostLayout.WEST ? -1 : 0;
+        int dz = request.faceDirection() == HighwaySignpostLayout.SOUTH ? 1
+                : request.faceDirection() == HighwaySignpostLayout.NORTH ? -1 : 0;
+        int mountChunkX = Math.floorDiv(request.worldX(), 16);
+        int mountChunkZ = Math.floorDiv(request.worldZ(), 16);
+        int boardX = request.worldX() + dx;
+        int boardZ = request.worldZ() + dz;
+        int boardChunkX = Math.floorDiv(boardX, 16);
+        int boardChunkZ = Math.floorDiv(boardZ, 16);
+        if (!request.world().isChunkLoaded(mountChunkX, mountChunkZ)
+                || !request.world().isChunkLoaded(boardChunkX, boardChunkZ)) return 0;
+        Block mount = request.world().getBlockAt(request.worldX(), request.worldY(), request.worldZ());
+        Block board = request.world().getBlockAt(boardX, request.worldY(), boardZ);
+        boolean legacyAtMount = isSignBlockOfKind(mount, SignKind.HIGHWAY);
         boolean existing = isSignBlockOfKind(board, SignKind.HIGHWAY);
-        if (!existing && board.getType() != Material.SMOOTH_QUARTZ) {
+        // Keep the quartz support. Migrate an older block-at-mount assembly
+        // only after the new target block and its front text have succeeded.
+        if (!legacyAtMount && mount.getType() != Material.SMOOTH_QUARTZ) {
             warnPlacementOnce("generated-highway-mount:" + key,
-                    "Generated highway sign mount is no longer smooth quartz at "
-                    + locationString(board) + " (found " + board.getType()
-                    + "); retaining the request rather than replacing an unrelated block.");
+                    "Generated highway sign quartz mount is missing at " + locationString(mount)
+                    + " (found " + mount.getType() + "); retaining the request.");
             return 0;
         }
-
-        boolean clearedMount = false;
+        if (!existing && !board.getType().isAir()) {
+            warnPlacementOnce("generated-highway-target:" + key,
+                    "Generated highway sign target is occupied at " + locationString(board)
+                    + " (found " + board.getType()
+                    + "); refusing to overwrite it and retaining the request.");
+            return 0;
+        }
         try {
             var definition = CraftEngineBlocks.byId(Key.of(HIGHWAY_BLOCK_ID));
             if (definition == null) throw new IllegalStateException("CraftEngine highway sign block is not loaded");
@@ -570,31 +586,29 @@ public final class MunicipalSignPlacer implements Listener {
                 throw new IllegalStateException("CraftEngine highway sign block is missing its facing property");
             }
             state = state.with(facingProperty, highwayModelFacing(request.faceDirection()));
-            if (!existing) {
-                board.setType(Material.AIR, false);
-                clearedMount = true;
-            }
             boolean placed = existing || CraftEngineBlocks.place(board.getLocation(), state, false, false);
             if (!placed || !isSignBlockOfKind(board, SignKind.HIGHWAY)) {
-                if (clearedMount && board.getType().isAir()) board.setType(Material.SMOOTH_QUARTZ, false);
                 warnPlacementOnce("generated-highway-place:" + key,
-                        "CraftEngine refused the generated highway sign at " + locationString(board)
-                        + "; the exact request remains queued for retry.");
+                        "CraftEngine refused the offset highway sign at " + locationString(board)
+                        + "; the exact request remains queued.");
                 return 0;
             }
-
             String assembly = assemblyId(board);
-            int labels = spawnHighwayLabelDisplays(board, request.faceDirection(), request.text(), assembly);
-            if (labels != 2) {
+            int labels = spawnHighwayLabelDisplays(board, request.faceDirection(),
+                    request.text(), assembly, true);
+            if (labels != 1) {
                 warnPlacementOnce("generated-highway-labels:" + key,
-                        "The breakable highway block was placed but its two text faces are still pending at "
+                        "The offset highway block is present but its single front text face is pending at "
                         + locationString(board) + ".");
                 return 0;
+            }
+            if (legacyAtMount) {
+                removeLabels(mount, assemblyId(mount));
+                mount.setType(Material.SMOOTH_QUARTZ, false);
             }
             this.pendingHighwaySigns.remove(key, request);
             return 1;
         } catch (RuntimeException failure) {
-            if (clearedMount && board.getType().isAir()) board.setType(Material.SMOOTH_QUARTZ, false);
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Generated highway sign failed at "
                     + locationString(board) + ": " + failure.getClass().getSimpleName() + ": "
                     + String.valueOf(failure.getMessage()) + "; retained for retry.");
@@ -635,25 +649,14 @@ public final class MunicipalSignPlacer implements Listener {
         };
     }
 
-    private int spawnHighwayLabelDisplays(Block block, int faceDirection, String text, String assembly) {
+    private int spawnHighwayLabelDisplays(Block block, int faceDirection,
+                                            String text, String assembly) {
+        return spawnHighwayLabelDisplays(block, faceDirection, text, assembly, false);
+    }
+    private int spawnHighwayLabelDisplays(Block block, int faceDirection, String text,
+                                            String assembly, boolean generatedBoard) {
         if (block == null || block.getWorld() == null) return 0;
         String normalized = boundedText(text, SignKind.HIGHWAY.defaultText);
-        List<TextDisplay> owned = new ArrayList<>(2);
-        for (Entity entity : block.getChunk().getEntities()) {
-            if (!(entity instanceof TextDisplay display)) continue;
-            if (belongsToBlock(display.getPersistentDataContainer(), block)) owned.add(display);
-        }
-        if (owned.size() == 2) {
-            boolean exact = true;
-            for (TextDisplay display : owned) {
-                PersistentDataContainer data = display.getPersistentDataContainer();
-                exact &= normalized.equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
-                        && hasTransparentShadowlessAppearance(display);
-            }
-            if (exact) return 2;
-        }
-        removeLabels(block, assembly);
-
         int dx = faceDirection == HighwaySignpostLayout.EAST ? 1
                 : faceDirection == HighwaySignpostLayout.WEST ? -1 : 0;
         int dz = faceDirection == HighwaySignpostLayout.SOUTH ? 1
@@ -665,18 +668,39 @@ public final class MunicipalSignPlacer implements Listener {
             case HighwaySignpostLayout.WEST -> 90.0f;
             default -> throw new IllegalArgumentException("invalid highway sign face");
         };
-        Location center = block.getLocation().add(0.5d, 0.5d, 0.5d);
+        double faceOffset = generatedBoard ? -0.482d : 0.518d;
+        Location face = block.getLocation().add(0.5d, 0.5d, 0.5d)
+                .add(dx * faceOffset, 0.0d, dz * faceOffset);
+        Location expectedOrigin = face.clone().subtract(0.0d,
+                DEFAULT_FONT_LINE_HEIGHT_PIXELS * 0.60d
+                        / (2.0d * FONT_PIXELS_PER_BLOCK), 0.0d);
+        List<TextDisplay> owned = new ArrayList<>(1);
+        for (Entity entity : block.getChunk().getEntities()) {
+            if (!(entity instanceof TextDisplay display)) continue;
+            if (belongsToBlock(display.getPersistentDataContainer(), block)) owned.add(display);
+        }
+        if (owned.size() == 1) {
+            TextDisplay display = owned.get(0);
+            PersistentDataContainer data = display.getPersistentDataContainer();
+            Location actual = display.getLocation();
+            boolean positionMatches = actual.getWorld() == expectedOrigin.getWorld()
+                    && Math.abs(actual.getX() - expectedOrigin.getX()) < 0.01d
+                    && Math.abs(actual.getY() - expectedOrigin.getY()) < 0.01d
+                    && Math.abs(actual.getZ() - expectedOrigin.getZ()) < 0.01d;
+            boolean exact = normalized.equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
+                    && hasTransparentShadowlessAppearance(display)
+                    && positionMatches
+                    && Math.abs(wrapDegrees(actual.getYaw() - frontYaw)) < 1.0f;
+            if (exact) return 1;
+        }
+        removeLabels(block, assembly);
         try {
-            spawnLabel(center.clone().add(dx * 0.518d, 0.0d, dz * 0.518d),
-                    frontYaw, normalized, assembly, block.getLocation(),
+            spawnLabel(face, frontYaw, normalized, assembly, block.getLocation(),
                     STOP_TEXT_LINE_WIDTH, 0.60f);
-            spawnLabel(center.clone().subtract(dx * 0.518d, 0.0d, dz * 0.518d),
-                    frontYaw + 180.0f, normalized, assembly, block.getLocation(),
-                    STOP_TEXT_LINE_WIDTH, 0.60f);
-            return 2;
+            return 1;
         } catch (RuntimeException failure) {
             removeLabels(block, assembly);
-            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not create both highway text faces at "
+            this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Could not create the front highway text face at "
                     + locationString(block) + ": " + failure.getClass().getSimpleName() + ": "
                     + String.valueOf(failure.getMessage()));
             return 0;
@@ -1513,8 +1537,8 @@ public final class MunicipalSignPlacer implements Listener {
         String assembly = assemblyId(event.bukkitBlock());
         if (kind == SignKind.HIGHWAY) {
             int faceDirection = highwayDirectionFromProperties(event.blockState().getPropertiesAsString());
-            if (spawnHighwayLabelDisplays(event.bukkitBlock(), faceDirection, front, assembly) != 2) {
-                this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Custom highway block was placed without both text faces at "
+            if (spawnHighwayLabelDisplays(event.bukkitBlock(), faceDirection, front, assembly) != 1) {
+                this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Custom highway block was placed without its front text face at "
                         + locationString(event.bukkitBlock()));
             }
             return;

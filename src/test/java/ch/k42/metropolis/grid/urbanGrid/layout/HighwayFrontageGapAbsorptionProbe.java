@@ -118,6 +118,8 @@ public final class HighwayFrontageGapAbsorptionProbe {
     public static void main(String[] args) {
         for (int side = 0; side < 4; side++) testEverySide(side);
         testOriginalSingleRowFrontageStillWorks();
+        testUrbanBoundaryHighwayFrontageIsReclaimed();
+        testFixedHighwayFrontageIsRetained();
         testValidHighwayBendAlongFrontageIsAccepted();
         testFarmBoundaryCapReframesDryGap();
         testBoundaryCapRejectsUnsafeOwnership();
@@ -190,6 +192,33 @@ public final class HighwayFrontageGapAbsorptionProbe {
                             && f.domain.kindAt(f.block.maxX + 3,z) == WorldLayout.LANE,
                     "legacy direct frontage highway must remain two lanes");
         }
+    }
+
+    private static void testUrbanBoundaryHighwayFrontageIsReclaimed() {
+        Fixture f = new Fixture(3);
+        int x = f.block.maxX + 1;
+        for (int z = f.block.minZ; z <= f.block.maxZ; z++) f.domain.urbanBoundaryRoads.add(key(x, z));
+        int changed = HighwayFrontageRoads.prevent(f.domain, f.highway(), 17);
+        require(changed == FACE_LENGTH, "complete highway should absorb ordinary urban frontage");
+        require(f.domain.blocks.get(0).maxX == f.block.maxX + 1, "block should grow one frontage row");
+        for (int z = f.block.minZ; z <= f.block.maxZ; z++) {
+            require(f.domain.kindAt(x, z) == WorldLayout.BLOCK, "frontage must become block");
+            require(!f.domain.urbanBoundaryRoads.contains(key(x, z)), "stale frontage marker must be removed");
+            require(f.domain.kindAt(x + 1, z) == WorldLayout.LANE
+                    && f.domain.kindAt(x + 2, z) == WorldLayout.LANE, "both highway lanes must remain");
+        }
+        checks++;
+    }
+    private static void testFixedHighwayFrontageIsRetained() {
+        Fixture f = new Fixture(3);
+        f.domain.fixedRoadBeforeCarve = new boolean[f.domain.kind.length][f.domain.kind[0].length];
+        int x = f.block.maxX + 1;
+        for (int z = f.block.minZ; z <= f.block.maxZ; z++) {
+            f.domain.fixedRoadBeforeCarve[x - f.domain.minX][z - f.domain.minZ] = true;
+        }
+        require(HighwayFrontageRoads.prevent(f.domain, f.highway(), 17) == 0, "fixed frontage must remain");
+        require(f.domain.blocks.get(0).maxX == f.block.maxX, "fixed road must prevent expansion");
+        checks++;
     }
 
     private static void testValidHighwayBendAlongFrontageIsAccepted() {

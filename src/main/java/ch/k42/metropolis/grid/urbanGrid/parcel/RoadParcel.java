@@ -69,8 +69,6 @@ public class RoadParcel extends StreetParcel {
       if (this.road != null && signs != null && this.populatedRoadTypeForSigns != null) {
          signs.populateIntersection(chunk, this.grid.roadShapes(),
                  this.populatedRoadTypeForSigns);
-         ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeStreetApproachHalf(
-                 generator.getPlugin(), this.grid, chunk, this.populatedRoadTypeForSigns);
       }
       // The RoadParcel instance is already retained by PlacedParcels. Mark it
       // complete only after the road schematic, recut and intersection signs.
