@@ -36,7 +36,9 @@ require("FixedParkRingRoads.alignToExistingRoad" in urban_grid
 
 require("externalRoads" in frontage
         and "parallelRun >= 2" in frontage
-        and "eligibleFarmBoundaryCapCore(d, water, highway, rect, side, minimum, maximum, externalRoads)" in frontage,
+        and "eligibleFarmBoundaryCapCore(d, water, highway, rect," in frontage
+        and "side, minimum, maximum, externalRoads);" in frontage
+        and "externalRoads.at(x, capZ + 1)" in frontage,
         "the FARM domain-edge road-cap donation must reject an adjacent external road run")
 require("testBoundaryCapRejectsParallelExternalStreet" in read(
     "src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayFrontageGapAbsorptionProbe.java"),
