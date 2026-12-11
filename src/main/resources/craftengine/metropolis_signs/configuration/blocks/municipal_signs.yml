@@ -145,7 +145,7 @@ blocks:
             type: item_display
             item: metropolis:stop_sign
             position: 0.5,0.5,0.5
-            rotation: 0,90,0
+            rotation: 0,0,90
             display_transform: none
             view_range: 1.0
         facing_east:
@@ -157,6 +157,7 @@ blocks:
             type: item_display
             item: metropolis:stop_sign
             position: 0.5,0.5,0.5
+            rotation: 0,0,0
             display_transform: none
             view_range: 1.0
         facing_south:
@@ -168,7 +169,7 @@ blocks:
             type: item_display
             item: metropolis:stop_sign
             position: 0.5,0.5,0.5
-            rotation: 0,270,0
+            rotation: 0,0,270
             display_transform: none
             view_range: 1.0
         facing_west:
@@ -180,7 +181,7 @@ blocks:
             type: item_display
             item: metropolis:stop_sign
             position: 0.5,0.5,0.5
-            rotation: 0,180,0
+            rotation: 0,0,180
             display_transform: none
             view_range: 1.0
       variants:
