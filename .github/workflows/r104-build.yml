@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r104-qa
-          javac --release 25 -cp target/classes -d target/r104-qa QA/R102/BoundedParkRingRoadsProbe.java
+          javac --release 25 -cp target/classes -d target/r104-qa QA/R104/BoundedParkRingRoadsProbe.java
           java -cp target/classes:target/r104-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundedParkRingRoadsProbe
 
       - name: Run pure T/X sign-corner policy probe
