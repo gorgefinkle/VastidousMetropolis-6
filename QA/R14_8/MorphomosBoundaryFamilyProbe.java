@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 
 /** Standalone deterministic policy probe; no Bukkit/Paper dependency. */
 public final class MorphomosBoundaryFamilyProbe {
@@ -16,6 +17,19 @@ public final class MorphomosBoundaryFamilyProbe {
       check(MorphomosBoundaryFamily.of(ContextType.OCEAN) == natural, "OCEAN family");
       check(MorphomosBoundaryFamily.of(ContextType.FARM) == farm, "FARM family");
       check(MorphomosBoundaryFamily.of(ContextType.RESIDENTIAL) == MorphomosBoundaryFamily.NONE, "urban context family");
+
+      // City-specific street ownership must use the real disjoint generated
+      // city box, not WorldLayout.insideCityBox() (which covers the whole world).
+      long seed = 13L;
+      int lattice = 9;
+      HighwayNetwork network = new HighwayNetwork(seed, 230, 68, 0.50, 1.0, 0.0,
+              20, null, lattice);
+      WorldLayout layout = new WorldLayout(network, seed, 7, 14, 97, 0, 0);
+      HighwayNetwork.City city = network.city(0, 0);
+      check(city.present, "test city must have a generated box");
+      check(layout.isInsideGeneratedCity(city.cx, city.cz), "city centre belongs to the generated city box");
+      check(!layout.isInsideGeneratedCity(city.x0 - 1, city.cz), "cell outside city box must remain rural");
+
 
       ContextType[] naturalContexts = {ContextType.FOREST, ContextType.RIVER, ContextType.OCEAN};
       for (ContextType left : naturalContexts) for (ContextType right : naturalContexts) {
