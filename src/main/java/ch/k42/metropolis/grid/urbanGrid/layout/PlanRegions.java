@@ -31,6 +31,7 @@ import java.util.Map;
 public final class PlanRegions {
    private final WorldLayout layout;
    private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
+   private final Map<Long, Boolean> generatedCity = new HashMap<Long, Boolean>();
    private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
 
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
@@ -41,6 +42,16 @@ public final class PlanRegions {
 
    private static long key(int a, int b) {
       return ((long) a << 32) ^ (b & 0xffffffffL);
+   }
+
+   private boolean insideGeneratedCity(int x, int z) {
+      long cell = key(x, z);
+      Boolean known = this.generatedCity.get(cell);
+      if (known == null) {
+         known = this.layout.isInsideGeneratedCity(x, z);
+         this.generatedCity.put(cell, known);
+      }
+      return known;
    }
 
    // Boundary families are broader than MorphomosRegion ownership. FARM is
@@ -135,7 +146,11 @@ public final class PlanRegions {
       if (known != null) {
          return known;
       }
-      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
+      boolean inCity = this.insideGeneratedCity(x, z);
+      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET
+              && (this.ruleDissolves(x, z)
+                  || (MorphomosBoundaryFamily.shouldPruneDeadChain(inCity)
+                      && !this.kept(x, z, PASSES)));
       this.dissolved.put(k, result);
       return result;
    }
@@ -580,7 +595,24 @@ public final class PlanRegions {
       // FARM remains separate: only two or more FARM rectangles dissolve
       // their shared road. Natural land/water/creek seams dissolve when at
       // least one natural block owns the seam; no painter ownership is merged.
-      return MorphomosBoundaryFamily.shouldDissolve(family, seen.size(), naturalExterior);
+      return MorphomosBoundaryFamily.shouldDissolve(
+              family, seen.size(), naturalExterior, this.insideGeneratedCity(x, z));
+   }
+
+   /** Why a planned street was or was not dissolved; intended for ASCII ownership diagnostics. */
+   public synchronized String dissolutionReasonAt(int x, int z) {
+      if (this.layout.kindAt(x, z) != WorldLayout.STREET) return "not-street";
+      if (this.layout.urbanBoundaryRoadAt(x,z)
+              || this.layout.ruralBoundaryRoadAt(x,z)
+              || this.protectedCountrysideWaterFace(x,z)
+              || this.protectedCountrysideDryExteriorFace(x,z)
+              || this.protectedTwoAnchorJoin(x,z)
+              || this.protectedShortPlannedBoundaryTurn(x,z)
+              || this.protectedUrbanCorner(x,z)
+              || this.protectedWaterfrontContinuation(x,z)) return "protected-frontage";
+      if (this.ruleDissolves(x, z)) return "same-context-rule";
+      if (this.insideGeneratedCity(x, z)) return "city-road-retained";
+      return !this.kept(x, z, PASSES) ? "dead-chain" : "kept";
    }
 
    /**
