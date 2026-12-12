@@ -205,7 +205,7 @@ jobs:
           set -euo pipefail
           mkdir -p target/r107-install
           cp target/Metropolis_R107_DEV.jar target/r107-install/
-          (cd target/r106-install && zip -q ../Metropolis_R107_DEV_Install.zip Metropolis_R107_DEV.jar)
+          (cd target/r107-install && zip -q ../Metropolis_R107_DEV_Install.zip Metropolis_R107_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R107_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R107_DEV_Install.zip
 
