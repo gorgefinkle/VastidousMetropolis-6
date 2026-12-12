@@ -135,27 +135,9 @@ public final class PlanRegions {
       if (known != null) {
          return known;
       }
-      boolean insideCity = this.layout.isInsideGeneratedCity(x, z);
-      // Dead-chain pruning is a countryside operation; it must not turn
-      // ordinary city streets into forest. Explicit same-family block seams
-      // remain governed by the family rule below.
-      boolean pruneDeadChain = MorphomosBoundaryFamily.shouldPruneDeadChain(insideCity)
-              && !this.kept(x, z, PASSES);
-      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET
-              && (this.ruleDissolves(x, z) || pruneDeadChain);
+      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
       this.dissolved.put(k, result);
       return result;
-   }
-
-   /** Reason for a Morphomos street handoff; used by the ASCII forest-ownership audit. */
-   public synchronized String dissolutionReasonAt(int x, int z) {
-      if (this.layout.kindAt(x, z) != WorldLayout.STREET) return "not-street";
-      if (!this.dissolvedAt(x, z)) return "retained";
-      if (this.ruleDissolves(x, z)) {
-         return this.layout.isInsideGeneratedCity(x, z)
-                 ? "same-family-inside-city" : "same-family-rural";
-      }
-      return "dead-chain-rural";
    }
 
    /** A public road between a FARM rectangle and real river/creek/ocean
@@ -598,8 +580,7 @@ public final class PlanRegions {
       // FARM remains separate: only two or more FARM rectangles dissolve
       // their shared road. Natural land/water/creek seams dissolve when at
       // least one natural block owns the seam; no painter ownership is merged.
-      return MorphomosBoundaryFamily.shouldDissolve(family, seen.size(), naturalExterior,
-              this.layout.isInsideGeneratedCity(x, z));
+      return MorphomosBoundaryFamily.shouldDissolve(family, seen.size(), naturalExterior);
    }
 
    /**
