@@ -35,8 +35,27 @@ public final class MorphomosBoundaryFamily {
     * or changes which painter owns the terrain.
     */
    public static boolean shouldDissolve(int family, int distinctBlocks, boolean naturalExterior) {
+      return shouldDissolve(family, distinctBlocks, naturalExterior, false);
+   }
+
+   /**
+    * In a generated city, a street is a seam between actual countryside
+    * rectangles, not a shortcut for turning an ownerless natural-exterior
+    * pocket into forest. Two distinct same-family blocks may still merge.
+    * Outside a city, one real natural block may join a natural exterior.
+    */
+   public static boolean shouldDissolve(int family, int distinctBlocks,
+                                        boolean naturalExterior, boolean insideCity) {
       if (family == FARM) return distinctBlocks >= 2;
-      if (family == NATURAL) return distinctBlocks >= 2 || naturalExterior;
+      if (family == NATURAL) {
+         if (distinctBlocks >= 2) return true;
+         return !insideCity && distinctBlocks >= 1 && naturalExterior;
+      }
       return false;
+   }
+
+   /** Dead-chain pruning must not manufacture rootless forest inside a city. */
+   public static boolean shouldPruneDeadChain(boolean insideCity) {
+      return !insideCity;
    }
 }
