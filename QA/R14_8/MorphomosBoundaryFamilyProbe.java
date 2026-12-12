@@ -46,12 +46,16 @@ public final class MorphomosBoundaryFamilyProbe {
       check(MorphomosBoundaryFamily.shouldDissolve(natural, 2, false), "natural/natural blocks dissolve");
       check(MorphomosBoundaryFamily.shouldDissolve(natural, 1, true), "one natural block + natural exterior dissolves outside a city");
       check(!MorphomosBoundaryFamily.shouldDissolve(natural, 0, true), "natural exterior without a real natural block must retain its street");
-      check(!MorphomosBoundaryFamily.shouldDissolve(natural, 1, true, true), "one natural block + exterior must retain a city street");
+      check(MorphomosBoundaryFamily.shouldDissolve(natural, 1, true, true), "one real natural block may own a city-exterior seam");
+      check(!MorphomosBoundaryFamily.shouldDissolve(natural, 0, true, true), "exterior-only city seam must retain its road");
       check(MorphomosBoundaryFamily.shouldDissolve(natural, 2, false, true), "two natural blocks may still merge inside a city");
       check(!MorphomosBoundaryFamily.shouldDissolve(natural, 1, false), "single natural block without natural exterior");
       check(!MorphomosBoundaryFamily.shouldDissolve(natural, 0, false), "empty natural frame does not dissolve");
-      check(!MorphomosBoundaryFamily.shouldPruneDeadChain(true), "city streets cannot be forested by dead-chain pruning");
+      check(!MorphomosBoundaryFamily.shouldPruneDeadChain(true), "city streets without an owner cannot be pruned");
+      check(MorphomosBoundaryFamily.shouldPruneDeadChain(true, false), "rootless city streets must remain roads");
+      check(MorphomosBoundaryFamily.shouldPruneDeadChain(true, true), "a city dead chain may retire when a real Morphomos block can own it");
       check(MorphomosBoundaryFamily.shouldPruneDeadChain(false), "rural dead-chain pruning remains enabled");
+      check(MorphomosBoundaryFamily.shouldPruneDeadChain(false, false), "rural pruning remains available without a root");
       check(!MorphomosBoundaryFamily.shouldDissolve(MorphomosBoundaryFamily.NONE, 8, true), "non-family never dissolves");
       System.out.println("MorphomosBoundaryFamilyProbe: PASS (natural matrix, farm isolation, reciprocity, exterior seams)");
    }
