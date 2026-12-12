@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - fix/r109-interior-sliver-and-approach-signs
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
