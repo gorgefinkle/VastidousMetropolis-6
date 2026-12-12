@@ -619,7 +619,14 @@ final class LayoutSearch {
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
    private Sol absorb(boolean[][] m, int x0, int z0, int x1, int z1, int offX, int offZ) {
-      int bx = -1, bz = -1, bw = 0, bh = 0;
+      Sol best = null;
+      WorldLayout.Rect kept = null;
+      int bestArea = 0;
+
+      // Prefer the largest rectangle that is actually road-frameable, not
+      // merely the largest rectangle-shaped patch. A geometrically larger
+      // patch can fail its road/corner requirements while a smaller one is
+      // perfectly valid; do not give up before testing those alternatives.
       for (int ax = x0; ax <= x1; ax++) {
          for (int az = z0; az <= z1; az++) {
             for (int cw = minBlock; cw <= maxBlock && ax + cw - 1 <= x1; cw++) {
@@ -636,36 +643,49 @@ final class LayoutSearch {
                   if (!all) {
                      break;      // a taller one at this width cannot fit either
                   }
-                  if (cw * ch > bw * bh) {
-                     bx = ax;
-                     bz = az;
-                     bw = cw;
-                     bh = ch;
+                  int area = cw * ch;
+                  if (area <= bestArea) continue;
+                  Sol framed = framedBlock(originX + offX + ax, originZ + offZ + az,
+                          originX + offX + ax + cw - 1, originZ + offZ + az + ch - 1);
+                  if (framed != null) {
+                     best = framed;
+                     kept = framed.rects.get(0);
+                     bestArea = area;
                   }
                }
             }
          }
       }
-      if (bw == 0) {
-         return null;
+
+      if (best == null) {
+         // No block fits this component. It may still be a road-frame-only
+         // component for a neighboring block in the complete domain. Carry
+         // it to CandidateRoadFrames as unowned candidate cells; that final
+         // candidate-level check must claim every dry cell as a legal frame
+         // or reject the entire carve.
+         Sol frameOnly = new Sol();
+         for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+               if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
+            }
+         }
+         return frameOnly;
       }
-      Sol one = framedBlock(originX + offX + bx, originZ + offZ + bz,
-              originX + offX + bx + bw - 1, originZ + offZ + bz + bh - 1);
-      if (one == null) return null;
+
       java.util.Set<Long> keptStreet = new java.util.HashSet<>();
-      for (int[] e : one.streets) keptStreet.add(((long)e[0]<<32) ^ (e[1]&0xffffffffL));
-      WorldLayout.Rect kept = one.rects.get(0);
+      for (int[] e : best.streets) keptStreet.add(((long)e[0]<<32) ^ (e[1]&0xffffffffL));
       for (int x = x0; x <= x1; x++) {
          for (int z = z0; z <= z1; z++) {
             int lx = offX + x, lz = offZ + z;
-            int wx=originX+lx, wz=originZ+lz;
-            if (m[x][z] && !(wx>=kept.minX&&wx<=kept.maxX&&wz>=kept.minZ&&wz<=kept.maxZ)
-                && !keptStreet.contains(((long)lx<<32) ^ (lz&0xffffffffL))) {
-               one.closed.add(new int[]{lx, lz});
+            int wx = originX + lx, wz = originZ + lz;
+            if (m[x][z] && !(wx >= kept.minX && wx <= kept.maxX
+                    && wz >= kept.minZ && wz <= kept.maxZ)
+                    && !keptStreet.contains(((long)lx<<32) ^ (lz&0xffffffffL))) {
+               best.closed.add(new int[]{lx, lz});
             }
          }
       }
-      return one;
+      return best;
    }
 
    /** Is every chunk of the part inside some minBlock x minBlock square that lies wholly inside it? */
