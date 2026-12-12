@@ -48,14 +48,21 @@ public final class MorphomosBoundaryFamily {
                                         boolean naturalExterior, boolean insideCity) {
       if (family == FARM) return distinctBlocks >= 2;
       if (family == NATURAL) {
-         if (distinctBlocks >= 2) return true;
-         return !insideCity && distinctBlocks >= 1 && naturalExterior;
+         // A natural street must attach to at least one real natural block.
+         // Two same-family blocks may still merge directly; a single block
+         // may extend into a genuine natural exterior, but exterior-only
+         // cells must never manufacture a rootless forest strip.
+         return distinctBlocks >= 2 || (distinctBlocks >= 1 && naturalExterior);
       }
       return false;
    }
 
-   /** Dead-chain pruning must not manufacture rootless forest inside a city. */
+   /** Dead-chain pruning is safe in a city only when a real Morphomos block can own it. */
    public static boolean shouldPruneDeadChain(boolean insideCity) {
       return !insideCity;
+   }
+
+   public static boolean shouldPruneDeadChain(boolean insideCity, boolean hasRegionRoot) {
+      return !insideCity || hasRegionRoot;
    }
 }
