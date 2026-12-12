@@ -1689,8 +1689,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
          int plannedKind = layout.kindAt(x, z);
          if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
                  || plannedKind == WorldLayout.LANE) return;
-         if (layout.isInsideGeneratedCity(x, z)
-                 && (plannedKind == WorldLayout.ZONE || plannedKind == WorldLayout.UNCLAIMED)) return;
       }
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
@@ -1829,13 +1827,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
             this.groundFallbackSuppressed++;
             Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
                     site, x, z, plannedKind);
-            return;
-         }
-         if (layout.isInsideGeneratedCity(x, z)
-                 && (plannedKind == WorldLayout.ZONE || plannedKind == WorldLayout.UNCLAIMED)) {
-            // An unowned dry city cell is a failed layout, not countryside.
-            // Do not turn it into a forest parcel as a renderer fallback.
-            this.groundFallbackSuppressed++;
             return;
          }
       }
@@ -5564,78 +5555,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          sb.append(f).append('\n');
       }
 
-      // Forest-looking cells are not necessarily natural remainders: they can
-      // also be planned streets dissolved by PlanRegions. Record the immutable
-      // layout owner and first ZONE origin beside each non-BLOCK forest parcel,
-      // so a narrow in-city strip can be traced to its actual planning stage.
-      WorldLayout forestAuditLayout = WorldLayouts.forSeed(this.generator.getWorldSeed());
-      if (forestAuditLayout != null) {
-         PlanRegions forestAuditRegions = this.roadShapes() == null
-                 ? new PlanRegions(forestAuditLayout) : this.roadShapes().regions();
-         WaterField forestAuditWater = WorldLayouts.waterFor(this.generator.getWorldSeed());
-         int forestAuditCells = 0;
-         sb.append("\n---- forest parcel ownership audit (non-BLOCK Fo cells) ----\\n");
-         for (int lz = 0; lz < 64; lz++) {
-            for (int lx = 0; lx < 64; lx++) {
-               Parcel parcel = this.parcels[lx][lz];
-               if (!(parcel instanceof MorphomosParcel)
-                       || parcel.getContextType() != ContextType.FOREST) continue;
-               int wx = this.root.X + lx, wz = this.root.Y + lz;
-               int kind = forestAuditLayout.kindAt(wx, wz);
-               if (kind == WorldLayout.BLOCK) continue;
-               int origin = forestAuditLayout.diagnosticZoneOriginAt(wx, wz);
-               String source;
-               if (kind == WorldLayout.NATURAL) {
-                  source = origin == 0 ? "pre-carve-natural" : "dry-remainder-stage-" + origin;
-               } else if (kind == WorldLayout.STREET) {
-                  source = "dissolved-street:" + forestAuditRegions.dissolutionReasonAt(wx, wz)
-                          + (forestAuditRegions.regionAt(wx, wz) == null ? ":no-region-root" : ":region-root");
-               } else if (kind == WorldLayout.ZONE) {
-                  source = "zone-ground:" + (forestAuditWater == null ? "none"
-                          : forestAuditWater.zoneKind(wx, wz).name());
-               } else {
-                  source = "unexpected-layout-kind-" + kind;
-               }
-               boolean interfluve = kind == WorldLayout.NATURAL && forestAuditWater != null
-                       && forestAuditWater.plannedNaturalInterfluveAt(wx, wz);
-               sb.append(String.format("local=(%d,%d) world=(%d,%d) kind=%s origin=%d city=%s source=%s interfluve=%s\n",
-                       lx, lz, wx, wz, layoutKindName(kind), origin,
-                       forestAuditLayout.isInsideGeneratedCity(wx, wz), source, interfluve));
-               forestAuditCells++;
-            }
-         }
-         if (forestAuditCells == 0) sb.append("(none)\n");
-
-         sb.append("\n---- dry unclaimed cells inside generated city boxes ----\n");
-         int unclaimedCityCells = 0;
-         for (int lz = 0; lz < 64; lz++) {
-            for (int lx = 0; lx < 64; lx++) {
-               int wx = this.root.X + lx, wz = this.root.Y + lz;
-               int kind = forestAuditLayout.kindAt(wx, wz);
-               if ((kind != WorldLayout.ZONE && kind != WorldLayout.UNCLAIMED)
-                       || !forestAuditLayout.isInsideGeneratedCity(wx, wz)) continue;
-               if (forestAuditWater != null && forestAuditWater.kindAt(wx, wz) != WaterField.Kind.NONE) continue;
-               int origin = forestAuditLayout.diagnosticZoneOriginAt(wx, wz);
-               sb.append(String.format("local=(%d,%d) world=(%d,%d) kind=%s origin=%d source=unowned-dry-city-cell\\n",
-                       lx, lz, wx, wz, layoutKindName(kind), origin));
-               unclaimedCityCells++;
-            }
-         }
-         if (unclaimedCityCells == 0) sb.append("(none)\\n");
-      }
       return sb.toString();
-   }
-
-   private static String layoutKindName(int kind) {
-      return switch (kind) {
-         case WorldLayout.UNCLAIMED -> "UNCLAIMED";
-         case WorldLayout.LANE -> "LANE";
-         case WorldLayout.STREET -> "STREET";
-         case WorldLayout.BLOCK -> "BLOCK";
-         case WorldLayout.ZONE -> "ZONE";
-         case WorldLayout.NATURAL -> "NATURAL";
-         default -> "UNKNOWN";
-      };
    }
 
    private static String padCell(String text) {
