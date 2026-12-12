@@ -94,17 +94,11 @@ public class HighwayParcel extends StreetParcel {
       // See RoadParcel.postPopulate() for the full explanation.
       this.notifyNeighboursToRecut(generator);
 
-      // Highway crossings have no Street RoadParcel at their centre. Only
-      // the canonical HIGHWAY_C_NE quadrant owns the whole crossing's signs.
       ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null) {
-         if (signs != null) {
-            // One canonical HIGHWAY_C_NE owns the municipal crossing lifecycle.
-            // Each HIGHWAY_T_* incoming lane is signed by its dedicated highway
-            // signpost; do not add a competing municipal street-name post there.
-            signs.populateHighwayIntersection(chunk, this.grid.roadShapes(), this.resolveRoadType());
-         }
+         // Highway X quadrants and joined T approaches are signed only by
+         // dedicated highway gantries, never municipal street-name posts.
          ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
                  generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());
       }
