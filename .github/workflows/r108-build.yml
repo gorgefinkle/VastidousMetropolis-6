@@ -1,5 +1,5 @@
 name: R108 highway intersection approach signage
-# R107 CI/release workflow for Java 25 / Paper 26.2.
+# R108 CI/release workflow for Java 25 / Paper 26.2.
 
 on:
   push:
@@ -199,7 +199,7 @@ jobs:
             exit 1
           fi
 
-      - name: Create one-JAR R107 install ZIP
+      - name: Create one-JAR R108 install ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -209,13 +209,13 @@ jobs:
           test "$(unzip -Z1 target/Metropolis_R108_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R108_DEV_Install.zip
 
-      - name: Create complete R107 source ZIP
+      - name: Create complete R108 source ZIP
         run: |
-          git archive --format=zip --prefix=Metropolis_R107_Source/ HEAD -o target/Metropolis_R108_Source.zip
+          git archive --format=zip --prefix=Metropolis_R108_Source/ HEAD -o target/Metropolis_R108_Source.zip
           test -s target/Metropolis_R108_Source.zip
           unzip -t target/Metropolis_R108_Source.zip
 
-      - name: Publish R107 DEV release assets
+      - name: Publish R108 DEV release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r108-highway-approach-sign-audit'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -230,6 +230,6 @@ jobs:
             target/Metropolis_R108_DEV_Install.zip \
             target/Metropolis_R108_Source.zip \
             --target "$GITHUB_SHA" \
-            --title "Metropolis R107 DEV — Highway Sign Alignment and Road-Network Audit" \
+            --title "Metropolis R108 DEV — Highway Intersection Approach Signage" \
             --notes "R108 gives road-joined highway T lanes a separate road-facing highway gantry in addition to the through-highway gantry, keeps highway X/T parcels out of municipal street-sign placement, and probes approach directions and support footprints for all four T orientations. It retains R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection." \
             --prerelease
