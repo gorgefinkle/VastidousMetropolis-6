@@ -280,8 +280,19 @@ final class LayoutSearch {
          // than publishing it and expecting a coastal painter to fix it.
       }
       if (w < minBlock || h < minBlock) {
-         memo.put(key, Sol.FAILED);
-         return null;
+         // This component cannot contain a legal district rectangle, but it
+         // may still be the road-frame cells of a neighboring rectangle.
+         // Carry it forward as candidate-owned cells instead of rejecting the
+         // entire exact carve. CandidateRoadFrames must claim every dry cell
+         // as a full side/corner, or reject the candidate before publication.
+         Sol frameOnly = new Sol();
+         for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+               if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
+            }
+         }
+         memo.put(key, frameOnly);
+         return frameOnly;
       }
       // A rectangular subcomponent need not consume thousands of recursive
       // trial cuts. Partition it exactly with one-cell roads, then require
