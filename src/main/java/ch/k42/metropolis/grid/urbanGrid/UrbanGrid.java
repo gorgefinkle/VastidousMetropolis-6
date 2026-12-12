@@ -1689,6 +1689,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          int plannedKind = layout.kindAt(x, z);
          if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
                  || plannedKind == WorldLayout.LANE) return;
+         if (layout.isInsideGeneratedCity(x, z)
+                 && (plannedKind == WorldLayout.ZONE || plannedKind == WorldLayout.UNCLAIMED)) return;
       }
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
@@ -1827,6 +1829,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
             this.groundFallbackSuppressed++;
             Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
                     site, x, z, plannedKind);
+            return;
+         }
+         if (layout.isInsideGeneratedCity(x, z)
+                 && (plannedKind == WorldLayout.ZONE || plannedKind == WorldLayout.UNCLAIMED)) {
+            // An unowned dry city cell is a failed layout, not countryside.
+            // Do not turn it into a forest parcel as a renderer fallback.
+            this.groundFallbackSuppressed++;
             return;
          }
       }
@@ -5596,6 +5605,23 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
          if (forestAuditCells == 0) sb.append("(none)\n");
+
+         sb.append("\n---- dry unclaimed cells inside generated city boxes ----\n");
+         int unclaimedCityCells = 0;
+         for (int lz = 0; lz < 64; lz++) {
+            for (int lx = 0; lx < 64; lx++) {
+               int wx = this.root.X + lx, wz = this.root.Y + lz;
+               int kind = forestAuditLayout.kindAt(wx, wz);
+               if ((kind != WorldLayout.ZONE && kind != WorldLayout.UNCLAIMED)
+                       || !forestAuditLayout.isInsideGeneratedCity(wx, wz)) continue;
+               if (forestAuditWater != null && forestAuditWater.kindAt(wx, wz) != WaterField.Kind.NONE) continue;
+               int origin = forestAuditLayout.diagnosticZoneOriginAt(wx, wz);
+               sb.append(String.format("local=(%d,%d) world=(%d,%d) kind=%s origin=%d source=unowned-dry-city-cell\\n",
+                       lx, lz, wx, wz, layoutKindName(kind), origin));
+               unclaimedCityCells++;
+            }
+         }
+         if (unclaimedCityCells == 0) sb.append("(none)\\n");
       }
       return sb.toString();
    }
