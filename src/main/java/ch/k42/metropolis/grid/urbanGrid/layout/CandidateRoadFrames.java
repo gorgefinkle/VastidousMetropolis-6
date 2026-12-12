@@ -117,17 +117,13 @@ final class CandidateRoadFrames {
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
                     || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
         }
-        for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++)if(streets[cx][cz]&&!input.street[cx][cz]) {
-            int x=cx+d.minX,z=cz+d.minZ;
-            for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++){
-                boolean allOld=true,allNew=true;
-                for(int xx=ox;xx<=ox+1;xx++)for(int zz=oz;zz<=oz+1;zz++){
-                    if(!road(d,input.street,xx,zz,external))allOld=false;
-                    if(!road(d,streets,xx,zz,external))allNew=false;
-                }
-                if(allNew&&!allOld)return reject("new street reservation would create a forbidden 2x2 street window at "+ox+","+oz);
-            }
-        }
+        // Raw 2x2 street windows are not a frame-allocation failure here.
+        // This stage runs before zoning, so it cannot know whether Morphomos
+        // will dissolve a same-family street window. The final post-Morphomos
+        // road audit is the authority for windows that survive rendering.
+        // Rejecting raw windows here prematurely abandons otherwise complete
+        // framed districts and sends their unassigned dry cells to ground.
+
         // A closed cell is not a shoreline decision until this candidate has
         // completed all block extensions, street faces and frame corners.
         // Any closed dry cell that those existing decisions could not claim
