@@ -25,6 +25,9 @@ require("populateHighwayIntersection" not in highway and "populateHighwayInterse
 require("incomingTrafficDirections" in placer and "joiningStreetDestinationLabels" in placer
         and "placeGeneratedHighwaySign" in placer,
         "dedicated highway signs must cover the highway and joining-road approaches at joined Ts")
+require("cleanupLegacyHighwayIntersectionPosts" in highway and "cleanupLegacyHighwayIntersectionPosts" in municipal
+        and "boardPrefix" in municipal and "LABEL_OWNER_VALUE" in municipal,
+        "R108 must remove only plugin-owned stale municipal sign assemblies at highway T/X anchors")
 require("rightHalfCells()" not in placer and "approachLabel" not in placer,"obsolete street-only geometry is absent")
 process=municipal[municipal.index("private int processPendingHighwaySign(String key) {"):
                   municipal.index("private int processPendingHighwaySigns() {")]
