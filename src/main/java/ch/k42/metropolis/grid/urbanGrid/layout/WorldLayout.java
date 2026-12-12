@@ -2074,10 +2074,17 @@ public final class WorldLayout {
          for (int x = 0; x < free.length; x++) {
             for (int z = 0; z < free[0].length; z++) {
                if (free[x][z] && !cov[x][z]) {
-                  free[x][z] = false;
-                  d.kind[x][z] = ZONE;
-                  shoreCells++;
-                  removed++;
+                  int wx = d.minX + x, wz = d.minZ + z;
+                  // Lack of a minBlock square is not proof of shoreline.
+                  // Only surrender a dry cell when the actual water/shore
+                  // ownership classifier claims it. Interior city leftovers
+                  // stay in the solver mask for exact road-framed recovery.
+                  if (PlannedShoreOwnership.shoreOwns(this.zone, wx, wz)) {
+                     free[x][z] = false;
+                     d.kind[x][z] = ZONE;
+                     shoreCells++;
+                     removed++;
+                  }
                }
             }
          }
