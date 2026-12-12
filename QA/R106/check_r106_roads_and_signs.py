@@ -18,8 +18,13 @@ road=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java
 highway=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
 blocks=read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 require("placeStreetApproachHalf" not in road and "placeStreetApproachHalf" not in placer,"street half-post must be absent")
-require("populateHighwayTIntersection" not in highway,"HIGHWAY_T lanes must not create a duplicate municipal street-name post")
-require("populateHighwayIntersection" in highway and "placeGeneratedHighwaySign" in placer,"canonical X and highway sign pipeline remain")
+require("populateHighwayTIntersection" not in highway and "populateHighwayTIntersection" not in municipal,
+        "HIGHWAY_T lanes must not create municipal street-name posts")
+require("populateHighwayIntersection" not in highway and "populateHighwayIntersection" not in municipal,
+        "highway X crossings must not create municipal street-name posts")
+require("incomingTrafficDirections" in placer and "joiningStreetDestinationLabels" in placer
+        and "placeGeneratedHighwaySign" in placer,
+        "dedicated highway signs must cover the highway and joining-road approaches at joined Ts")
 require("rightHalfCells()" not in placer and "approachLabel" not in placer,"obsolete street-only geometry is absent")
 process=municipal[municipal.index("private int processPendingHighwaySign(String key) {"):
                   municipal.index("private int processPendingHighwaySigns() {")]
