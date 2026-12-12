@@ -39,7 +39,7 @@ jobs:
         run: python3 QA/R102/check_r102_population_failure_log.py
 
       - name: Audit portable highway sign blocks, model face and corrected support
-        run: python3 __KEEP_QA_R107__/check_r106_roads_and_signs.py
+        run: python3 QA/R106/check_r106_roads_and_signs.py
 
       - name: Audit R104 creek-origin adjacent-segment and double-road fixes
         run: python3 QA/R104/check_r104_creek_double_road.py
@@ -48,7 +48,7 @@ jobs:
         run: python3 QA/R105/check_r105_creek_recursion_guard.py
 
       - name: Audit R107 single-width road regressions
-        run: python3 __KEEP_QA_R107__/check_r106_roads.py
+        run: python3 QA/R106/check_r106_roads.py
 
       - name: Run Windows deferred-queue compatibility audit
         run: python3 QA/R65/check_windows_deferred_queue.py
