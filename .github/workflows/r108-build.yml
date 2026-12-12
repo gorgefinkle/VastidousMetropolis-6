@@ -221,15 +221,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          NOTES="R108 gives road-joined highway T lanes a separate road-facing highway gantry in addition to the through-highway gantry, keeps highway X/T parcels out of municipal street-sign placement, and probes approach directions and support footprints for all four T orientations. It retains R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection."
+          TITLE="Metropolis R108 DEV — Highway Intersection Approach Signage"
           if gh release view R108-DEV >/dev/null 2>&1; then
-            echo "R108-DEV already exists; refusing to overwrite an existing revision."
-            exit 1
+            gh release edit R108-DEV --title "$TITLE" --notes "$NOTES" --prerelease
+            gh release upload R108-DEV \
+              target/Metropolis_R108_DEV.jar \
+              target/Metropolis_R108_DEV_Install.zip \
+              target/Metropolis_R108_Source.zip \
+              --clobber
+          else
+            gh release create R108-DEV \
+              target/Metropolis_R108_DEV.jar \
+              target/Metropolis_R108_DEV_Install.zip \
+              target/Metropolis_R108_Source.zip \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --prerelease
           fi
-          gh release create R108-DEV \
-            target/Metropolis_R108_DEV.jar \
-            target/Metropolis_R108_DEV_Install.zip \
-            target/Metropolis_R108_Source.zip \
-            --target "$GITHUB_SHA" \
-            --title "Metropolis R108 DEV — Highway Intersection Approach Signage" \
-            --notes "R108 gives road-joined highway T lanes a separate road-facing highway gantry in addition to the through-highway gantry, keeps highway X/T parcels out of municipal street-sign placement, and probes approach directions and support footprints for all four T orientations. It retains R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection." \
-            --prerelease
