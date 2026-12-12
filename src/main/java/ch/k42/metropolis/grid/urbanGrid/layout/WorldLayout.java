@@ -1781,7 +1781,7 @@ public final class WorldLayout {
                  + d.minX * 73856093L + d.minZ * 19349663L + 7919L;
          java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
                  CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
-                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ), this.zoner);
+                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ));
          LayoutSearch.Result res;
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
