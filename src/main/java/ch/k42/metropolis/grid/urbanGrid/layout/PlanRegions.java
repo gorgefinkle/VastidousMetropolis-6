@@ -31,7 +31,6 @@ import java.util.Map;
 public final class PlanRegions {
    private final WorldLayout layout;
    private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
-   private final Map<Long, Boolean> generatedCity = new HashMap<Long, Boolean>();
    private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
 
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
@@ -42,45 +41,6 @@ public final class PlanRegions {
 
    private static long key(int a, int b) {
       return ((long) a << 32) ^ (b & 0xffffffffL);
-   }
-
-   private boolean insideGeneratedCity(int x, int z) {
-      long cell = key(x, z);
-      Boolean known = this.generatedCity.get(cell);
-      if (known == null) {
-         known = this.layout.isInsideGeneratedCity(x, z);
-         this.generatedCity.put(cell, known);
-      }
-      return known;
-   }
-
-   /**
-    * Whether a dissolved street can be attached to a real countryside region.
-    * rootsOf() builds its union-find graph from exactly these eight neighbours;
-    * checking for one Morphomos block here prevents a rootless natural fallback.
-    */
-   private boolean hasMorphomosBlockRootNearby(int x, int z) {
-      for (int dx = -1; dx <= 1; dx++) {
-         for (int dz = -1; dz <= 1; dz++) {
-            if (dx == 0 && dz == 0) continue;
-            if (this.layout.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) continue;
-            WorldLayout.Rect block = this.layout.blockAt(x + dx, z + dz);
-            if (block == null) continue;
-            ContextType context = this.layout.contextOf(block);
-            if (context != null && context.isMorphomos()) return true;
-         }
-      }
-      return false;
-   }
-
-   private boolean touchesActualWater(int x, int z) {
-      for (int dx = -1; dx <= 1; dx++) {
-         for (int dz = -1; dz <= 1; dz++) {
-            if (dx == 0 && dz == 0) continue;
-            if (this.waterAt(x + dx, z + dz)) return true;
-         }
-      }
-      return false;
    }
 
    // Boundary families are broader than MorphomosRegion ownership. FARM is
@@ -175,13 +135,7 @@ public final class PlanRegions {
       if (known != null) {
          return known;
       }
-      boolean inCity = this.insideGeneratedCity(x, z);
-      boolean hasRoot = this.hasMorphomosBlockRootNearby(x, z);
-      boolean waterEdge = this.touchesActualWater(x, z);
-      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET
-              && (this.ruleDissolves(x, z)
-                  || (MorphomosBoundaryFamily.shouldPruneDeadChain(inCity, hasRoot, waterEdge)
-                      && !this.kept(x, z, PASSES)));
+      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
       this.dissolved.put(k, result);
       return result;
    }
@@ -600,8 +554,7 @@ public final class PlanRegions {
       if (this.layout.kindAt(x, z) != WorldLayout.STREET) return false;
       List<WorldLayout.Rect> seen = new ArrayList<WorldLayout.Rect>(4);
       int family = 0;
-      boolean dryNaturalExterior = false;
-      boolean waterExterior = false;
+      boolean naturalExterior = false;
       for (int dx = -1; dx <= 1; dx++) {
          for (int dz = -1; dz <= 1; dz++) {
             if (dx == 0 && dz == 0) continue;
@@ -618,11 +571,7 @@ public final class PlanRegions {
             } else if (kind == WorldLayout.ZONE || kind == WorldLayout.NATURAL) {
                if (family == 1) return false;
                family = 2;
-               if (kind == WorldLayout.ZONE && this.layout.isWater(nx, nz)) {
-                  waterExterior = true;
-               } else {
-                  dryNaturalExterior = true;
-               }
+               naturalExterior = true;
             } else {
                return false;
             }
@@ -631,25 +580,7 @@ public final class PlanRegions {
       // FARM remains separate: only two or more FARM rectangles dissolve
       // their shared road. Natural land/water/creek seams dissolve when at
       // least one natural block owns the seam; no painter ownership is merged.
-      return MorphomosBoundaryFamily.shouldDissolve(
-              family, seen.size(), dryNaturalExterior, waterExterior,
-              this.insideGeneratedCity(x, z));
-   }
-
-   /** Why a planned street was or was not dissolved; intended for ASCII ownership diagnostics. */
-   public synchronized String dissolutionReasonAt(int x, int z) {
-      if (this.layout.kindAt(x, z) != WorldLayout.STREET) return "not-street";
-      if (this.layout.urbanBoundaryRoadAt(x,z)
-              || this.layout.ruralBoundaryRoadAt(x,z)
-              || this.protectedCountrysideWaterFace(x,z)
-              || this.protectedCountrysideDryExteriorFace(x,z)
-              || this.protectedTwoAnchorJoin(x,z)
-              || this.protectedShortPlannedBoundaryTurn(x,z)
-              || this.protectedUrbanCorner(x,z)
-              || this.protectedWaterfrontContinuation(x,z)) return "protected-frontage";
-      if (this.ruleDissolves(x, z)) return "same-context-rule";
-      if (this.insideGeneratedCity(x, z)) return "city-road-retained";
-      return !this.kept(x, z, PASSES) ? "dead-chain" : "kept";
+      return MorphomosBoundaryFamily.shouldDissolve(family, seen.size(), naturalExterior);
    }
 
    /**
