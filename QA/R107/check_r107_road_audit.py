@@ -37,10 +37,15 @@ require(workflow.count("RoadNetworkSelfAudit") >= 2, "the self-audit must execut
 require("int roadFailures()" in audit and "int coverageWarnings()" in audit,
         "surviving-road failures must be separate from coverage warnings")
 road_failures = audit[audit.index("int roadFailures()"):audit.index("int coverageWarnings()")]
-require("failedDomains" not in road_failures
+require("failedDomains" in road_failures
         and "rawDoubleWindows" not in road_failures
         and "rawParallelBesideHighway" not in road_failures,
-        "fallback domains and raw patterns retired before rendering must not count as surviving-road defects")
+        "every exact-carve fallback domain must fail acceptance, while raw patterns retired before rendering stay separate")
+coverage_warnings = audit[audit.index("int coverageWarnings()"):audit.index("public static void main")]
+require("failedDomains" not in coverage_warnings
+        and "rawDoubleWindows" in coverage_warnings
+        and "rawParallelBesideHighway" in coverage_warnings,
+        "coverage warnings must exclude failed exact-carve domains and report only retired raw patterns")
 require("m.roadFailures()" in audit and "m.coverageWarnings()" in audit
         and "TOTAL ROAD GRAPH" in audit
         and "SEPARATE COVERAGE WARNINGS" in audit,
