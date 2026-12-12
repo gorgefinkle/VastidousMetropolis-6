@@ -5565,7 +5565,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  ? new PlanRegions(forestAuditLayout) : this.roadShapes().regions();
          WaterField forestAuditWater = WorldLayouts.waterFor(this.generator.getWorldSeed());
          int forestAuditCells = 0;
-         sb.append("\\n---- forest parcel ownership audit (non-BLOCK Fo cells) ----\\n");
+         sb.append("\n---- forest parcel ownership audit (non-BLOCK Fo cells) ----\\n");
          for (int lz = 0; lz < 64; lz++) {
             for (int lx = 0; lx < 64; lx++) {
                Parcel parcel = this.parcels[lx][lz];
@@ -5589,13 +5589,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
                }
                boolean interfluve = kind == WorldLayout.NATURAL && forestAuditWater != null
                        && forestAuditWater.plannedNaturalInterfluveAt(wx, wz);
-               sb.append(String.format("local=(%d,%d) world=(%d,%d) kind=%s origin=%d city=%s source=%s interfluve=%s\\n",
+               sb.append(String.format("local=(%d,%d) world=(%d,%d) kind=%s origin=%d city=%s source=%s interfluve=%s\n",
                        lx, lz, wx, wz, layoutKindName(kind), origin,
                        forestAuditLayout.isInsideGeneratedCity(wx, wz), source, interfluve));
                forestAuditCells++;
             }
          }
-         if (forestAuditCells == 0) sb.append("(none)\\n");
+         if (forestAuditCells == 0) sb.append("(none)\n");
       }
       return sb.toString();
    }
