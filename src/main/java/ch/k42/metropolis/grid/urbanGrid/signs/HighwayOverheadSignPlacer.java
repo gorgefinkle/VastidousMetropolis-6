@@ -73,6 +73,18 @@ public final class HighwayOverheadSignPlacer {
         HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
         if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
 
+        if (!(plugin instanceof MetropolisPlugin)) {
+            warnOnce(plugin, "missing-metropolis-plugin",
+                    "The active plugin instance is not MetropolisPlugin; highway sign requests cannot be placed.");
+            return 0;
+        }
+        MetropolisPlugin metropolis = (MetropolisPlugin) plugin;
+        if (metropolis.getMunicipalSignPlacer() == null) {
+            warnOnce(plugin, "missing-municipal-sign-handler",
+                    "The municipal CraftEngine sign handler is unavailable; highway sign requests cannot be retained.");
+            return 0;
+        }
+
         // Each incoming approach owns a separate entry-edge sign gantry.
         // A joined T gets the through-highway sign and a second one facing the road.
         HighwayOverheadSignPolicy.Axis axis =
