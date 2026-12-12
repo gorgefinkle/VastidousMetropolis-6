@@ -20,12 +20,6 @@ final class CandidateRoadFrames {
             System.arraycopy(input.street[x],0,streets[x],0,depth);
             System.arraycopy(input.closed[x],0,closed[x],0,depth);
         }
-        // A closed cell is not automatically shoreline. Exact search may
-        // discard a dry interior remnant after finding one large rectangle;
-        // accepting that candidate silently turns the remnant into forest.
-        // Reject it unless the same shore-ownership classifier used by the
-        // renderer can prove that water/bank owns the cell.
-        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
         List<WorldLayout.Rect> blocks=new ArrayList<>(input.blocks);
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
@@ -120,6 +114,11 @@ final class CandidateRoadFrames {
                 if(allNew&&!allOld)return null;
             }
         }
+        // A closed cell is not automatically shoreline. First give the
+        // candidate a chance to reclaim it as a legal block extension or a
+        // complete street-frame cell. Only the closed cells that remain after
+        // those repairs may be handed to the renderer as genuine shore.
+        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
         return new LayoutSearch.Result(blocks,streets,closed);
     }
     static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
