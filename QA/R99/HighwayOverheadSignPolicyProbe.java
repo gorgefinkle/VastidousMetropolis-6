@@ -69,7 +69,7 @@ public final class HighwayOverheadSignPolicyProbe {
 
         RoadType[] tees = {RoadType.HIGHWAY_T_N, RoadType.HIGHWAY_T_E,
                 RoadType.HIGHWAY_T_S, RoadType.HIGHWAY_T_W};
-        int[][] expectedIncoming = {
+        int[][] expectedTIncoming = {
             {HighwaySignpostLayout.WEST, HighwaySignpostLayout.SOUTH},
             {HighwaySignpostLayout.NORTH, HighwaySignpostLayout.WEST},
             {HighwaySignpostLayout.EAST, HighwaySignpostLayout.NORTH},
@@ -86,14 +86,14 @@ public final class HighwayOverheadSignPolicyProbe {
                     HighwayOverheadSignPolicy.axis(mask, x, z, tees[i], HighwayNetwork.Shape.T);
             java.util.List<Integer> approaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
                     tees[i], teeAxis, true);
-            require(approaches.equals(java.util.List.of(expectedIncoming[i][0], expectedIncoming[i][1])),
+            require(approaches.equals(java.util.List.of(expectedTIncoming[i][0], expectedTIncoming[i][1])),
                     tees[i] + " must own through and joining-road approaches, got " + approaches);
             require(HighwayOverheadSignPolicy.facingDirection(approaches.get(0)) == expectedFaces[i][0],
                     tees[i] + " through sign face is incorrect");
             require(HighwayOverheadSignPolicy.facingDirection(approaches.get(1)) == expectedFaces[i][1],
                     tees[i] + " road-facing sign face is incorrect");
             require(HighwayOverheadSignPolicy.incomingTrafficDirections(tees[i], teeAxis, false)
-                    .equals(java.util.List.of(expectedIncoming[i][0])),
+                    .equals(java.util.List.of(expectedTIncoming[i][0])),
                     tees[i] + " without a joining road must not get a second gantry");
         }
         for (RoadType tee : tees) {
