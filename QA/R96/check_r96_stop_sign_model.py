@@ -109,23 +109,40 @@ require(item.get("ambientocclusion") is False and item.get("gui_light") == "fron
 placer = read(
     "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"
 ).decode("utf-8")
-require("STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in placer,
-        "STOP text overlay must align to the new board centre at X=10 against the post centre X=8")
-require("STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in placer,
-        "STOP text overlay must centre on the authored red panel (Y=5..13.3)")
+geometry_source = read(
+    "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StopSignFaceGeometry.java"
+)
+require("StopSignFaceGeometry.load" in placer
+        and "STOP_FACE_GEOMETRY.facePlaneOffsetModelUnits()" in placer
+        and "STOP_FACE_GEOMETRY.centerYModelUnits()" in placer
+        and "STOP_FACE_GEOMETRY.tangentOffsetModelUnits()" in placer,
+        "STOP text overlay must read the packaged model's actual red face plane and centre")
+require('"eastfaceindicator".equalsIgnoreCase' in geometry_source
+        and '!"#face".equals(east.get("texture").getAsString())' in geometry_source
+        and "maxY - minY" in geometry_source,
+        "STOP face selection must prefer the authored eastfaceindicator or largest red east-facing face")
 
-# Independently derive those two values from the exact source model.
-shaft = next(e for e in source_elements
-             if e["from"] == [7, 0, 7] and e["to"] == [9, 16, 9])
-panel = next(e for e in source_elements
-             if e.get("color") == 3 and e["from"] == [9.5, 5, 6])
-shaft_centre_x = (shaft["from"][0] + shaft["to"][0]) / 2
-panel_centre_x = (panel["from"][0] + panel["to"][0]) / 2
-panel_centre_y = (panel["from"][1] + panel["to"][1]) / 2
-require(panel_centre_x - shaft_centre_x == 2.0,
-        "source geometry no longer supports the 2.0 model-unit text offset")
-require(abs(panel_centre_y - 9.15) < 1e-9,
-        "source geometry no longer supports the 9.15 model-unit text height")
+# Independently derive the expected text anchor from the exact source asset.
+red_east = []
+for element in source_elements:
+    east = element.get("faces", {}).get("east", {})
+    if element.get("color") != 3 or east.get("texture") != 1:
+        continue
+    width_y = element["to"][1] - element["from"][1]
+    width_z = element["to"][2] - element["from"][2]
+    if width_y > 0 and width_z > 0:
+        red_east.append((width_y * width_z, element))
+require(bool(red_east), "source model must retain a red east-facing STOP panel")
+_, panel = max(red_east, key=lambda value: value[0])
+face_plane_offset = panel["to"][0] - 8.0
+face_centre_y = (panel["from"][1] + panel["to"][1]) / 2
+face_tangent_offset = (panel["from"][2] + panel["to"][2]) / 2 - 8.0
+require(abs(face_plane_offset - 2.5) < 1e-9,
+        "current model east-facing red face must sit at model X=10.5 relative to the model centre X=8")
+require(abs(face_centre_y - 9.15) < 1e-9,
+        "current model red face must retain its authored Y centre")
+require(abs(face_tangent_offset) < 1e-9,
+        "current model red face must remain centred on the post's Z axis")
 
 group_counts = {}
 for element in source_elements:
