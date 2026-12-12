@@ -33,7 +33,7 @@ sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/
 version_match = re.search(r"<version>(R\d+)</version>", pom)
 require(version_match is not None, "Maven project version is missing")
 release_version = version_match.group(1)
-require(release_version in {"R105", "R106", "R107"}
+require(release_version in {"R105", "R106", "R107", "R108"}
         and f"<finalName>Metropolis_{release_version}_DEV</finalName>" in pom,
         "Maven project version and JAR name must agree")
 require(f"version: {release_version}" in plugin
@@ -116,10 +116,15 @@ else:
     require("placeStreetApproachHalf" not in road
             and "populateHighwayTIntersection" not in highway_parcel
             and "populateHighwayTIntersection" not in municipal
+            and "populateHighwayIntersection" not in highway_parcel
+            and "populateHighwayIntersection" not in municipal
             and "highwayTSignPlans" not in municipal
             and "placeStreetApproachHalf" not in highway_signs
-            and "rightHalfCells()" not in highway_signs,
-            "R107 highway T lane must use its dedicated highway signpost, not a competing municipal street-name post")
+            and "rightHalfCells()" not in highway_signs
+            and "incomingTrafficDirections" in highway_signs
+            and "joiningStreetDestinationLabels" in highway_signs
+            and 'piece.name().startsWith("STREET_")' in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetSignCornerPolicy.java"),
+            "R108 highway T/X signs must be highway-owned, with an independent road-facing T approach")
 require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
         and "for (int row = 10; row <= 14; row++)" in layout
         and "Cell(15, 1, BlockKind.POLISHED_TUFF)" in layout
