@@ -360,17 +360,6 @@ public final class MunicipalSignPlacer implements Listener {
         return 0;
     }
 
-    /**
-     * Highway X crossings have no Street RoadParcel at their centre. The
-     * canonical C_NE quadrant hands the same exact deferred lifecycle request
-     * to this placer; the shape check is repeated when it is executed.
-     */
-    public int populateHighwayIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
-        if (chunk == null || shapes == null || resolvedPiece == null
-                || !shapes.isHighwayCrossingSignAnchor(chunk.getX(), chunk.getZ())) return 0;
-        return populateIntersection(chunk, shapes, resolvedPiece);
-    }
-
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
@@ -782,9 +771,7 @@ public final class MunicipalSignPlacer implements Listener {
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
         boolean streetPiece = piece.name().startsWith("STREET_");
-        boolean highwayCrossing = piece.name().startsWith("HIGHWAY_C_")
-                && shapes != null && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ);
-        if (!streetPiece && !highwayCrossing) return 0;
+        if (!streetPiece) return 0;
 
         int placed = 0;
         int[] streetHighwayApproaches = streetPiece && shapes != null
