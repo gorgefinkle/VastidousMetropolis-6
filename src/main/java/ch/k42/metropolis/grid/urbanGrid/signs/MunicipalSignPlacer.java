@@ -86,10 +86,9 @@ public final class MunicipalSignPlacer implements Listener {
     private static final float HIGHWAY_TEXT_MAX_SCALE = 0.60f;
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 4096;
-    private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
-    // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
-    private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
-    private static final double STOP_FACE_OFFSET = 0.04125d; // Half the 1-unit panel thickness plus 0.01 block clearance.
+    private static final double STOP_FACE_CLEARANCE_BLOCKS = 0.01d;
+    private static final StopSignFaceGeometry STOP_FACE_GEOMETRY =
+            StopSignFaceGeometry.load(MunicipalSignPlacer.class.getClassLoader());
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
@@ -1093,10 +1092,14 @@ public final class MunicipalSignPlacer implements Listener {
         double normalX = -dx;
         double normalZ = -dz;
         Location face = blockLocation.clone().add(0.5,
-                STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
-        double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
-        face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
+                STOP_FACE_GEOMETRY.centerYModelUnits() / MODEL_UNITS_PER_BLOCK, 0.5);
+        double outward = STOP_FACE_GEOMETRY.facePlaneOffsetModelUnits() / MODEL_UNITS_PER_BLOCK
+                + STOP_FACE_CLEARANCE_BLOCKS;
+        double lateral = STOP_FACE_GEOMETRY.tangentOffsetModelUnits() / MODEL_UNITS_PER_BLOCK;
+        double rightX = -dz;
+        double rightZ = dx;
+        face.add(normalX * outward + rightX * lateral, 0.0d,
+                normalZ * outward + rightZ * lateral);
         return face;
     }
 
