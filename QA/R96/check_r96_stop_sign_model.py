@@ -111,7 +111,7 @@ placer = read(
 ).decode("utf-8")
 geometry_source = read(
     "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StopSignFaceGeometry.java"
-)
+).decode("utf-8")
 require("StopSignFaceGeometry.load" in placer
         and "STOP_FACE_GEOMETRY.facePlaneOffsetModelUnits()" in placer
         and "STOP_FACE_GEOMETRY.centerYModelUnits()" in placer
