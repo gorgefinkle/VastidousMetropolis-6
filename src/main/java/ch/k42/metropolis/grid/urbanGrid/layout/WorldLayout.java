@@ -2734,6 +2734,11 @@ public final class WorldLayout {
       return k == STREET || k == LANE;
    }
 
+   /** True only inside a generated HighwayNetwork city box, not across the rural layout. */
+   public boolean isInsideGeneratedCity(int x, int z) {
+      return this.network != null && this.network.cityContaining(x, z) != null;
+   }
+
    /** The layout covers the whole world, so every chunk is "inside" it. */
    public boolean insideCityBox(int x, int z) {
       return true;
