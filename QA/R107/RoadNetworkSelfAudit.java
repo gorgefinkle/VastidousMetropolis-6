@@ -184,11 +184,14 @@ public final class RoadNetworkSelfAudit {
             for (int x = Math.max(block.minX, x0); x <= Math.min(block.maxX, x1); x++)
                 for (int z = Math.max(block.minZ, z0); z <= Math.min(block.maxZ, z1); z++)
                     covered[x - x0][z - z0]++;
+            WorldLayout.Domain blockOwner = layout.domainOf(block.minX, block.minZ);
             for (int z = block.minZ - 1; z <= block.maxZ + 1; z++) {
                 for (int x = block.minX - 1; x <= block.maxX + 1; x++) {
                     if (x != block.minX - 1 && x != block.maxX + 1
                             && z != block.minZ - 1 && z != block.maxZ + 1) continue;
                     if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+                    // A neighbouring solved domain may own the continuing ring itself.
+                    if (layout.domainOf(x, z) != blockOwner) continue;
                     int k = kind[x - x0 + 1][z - z0 + 1];
                     if (k != WorldLayout.STREET && k != WorldLayout.LANE) {
                         m.incompleteFrameCells++;
@@ -392,6 +395,9 @@ public final class RoadNetworkSelfAudit {
                 for (int side = 0; side < 4; side++) {
                     if ((mask & SIDE[side]) == 0) continue;
                     int nx = cx + DX[side], nz = cz + DZ[side];
+                    // The padded ring is used by reciprocal-edge checks, but
+                    // components are counted only for cells inside this sample.
+                    if (nx < 1 || nx > size || nz < 1 || nz > size) continue;
                     RoadType neighbour = pieces[nx][nz];
                     if (neighbour == null || (PieceOpenness.sides(neighbour)
                             & PieceOpenness.opposite(SIDE[side])) == 0 || seen[nx][nz]) continue;
