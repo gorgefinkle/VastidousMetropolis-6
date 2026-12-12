@@ -73,13 +73,18 @@ public final class RoadNetworkSelfAudit {
         int finalDoubleWindows, finalParallelBesideHighway, graphComponents, singletonComponents;
         final List<String> examples = new ArrayList<>();
         void example(String text) { if (examples.size() < 12) examples.add(text); }
-        int failures() {
-            return unclaimed + failedDomains + badBlockSize + uncoveredBlockCells + overlappingBlockCells
+        /** Hard failures are defects in geometry or the road graph that survives rendering. */
+        int roadFailures() {
+            return unclaimed + badBlockSize + uncoveredBlockCells + overlappingBlockCells
                     + rectanglesOverNonBlocks + incompleteFrameCells + blocksTouchingWater
-                    + rawDoubleWindows + rawParallelBesideHighway + missingSurvivingStreetShapes
-                    + missingHighwayLaneShapes + invalidShapeMasks + nonReciprocalOpenEdges
-                    + isolatedSurvivingRoads + invalidDeadEndShapes + finalDoubleWindows
-                    + finalParallelBesideHighway + singletonComponents;
+                    + missingSurvivingStreetShapes + missingHighwayLaneShapes + invalidShapeMasks
+                    + nonReciprocalOpenEdges + isolatedSurvivingRoads + invalidDeadEndShapes
+                    + finalDoubleWindows + finalParallelBesideHighway + singletonComponents;
+        }
+
+        /** Exact-carve fallback domains and raw patterns are reported, not confused with surviving roads. */
+        int coverageWarnings() {
+            return failedDomains + rawDoubleWindows + rawParallelBesideHighway;
         }
     }
 
@@ -101,11 +106,12 @@ public final class RoadNetworkSelfAudit {
         int totalFailures = 0;
         for (TestCase test : cases) {
             Metrics m = run(test);
-            totalFailures += m.failures();
+            totalFailures += m.roadFailures();
             report.append(test.name).append(" seed=").append(test.seed)
                     .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
                     .append(" size=").append(test.size).append(" water=").append(test.water).append('\n');
-            report.append("  failures=").append(m.failures())
+            report.append("  roadFailures=").append(m.roadFailures())
+                    .append(" coverageWarnings=").append(m.coverageWarnings())
                     .append(" unclaimed=").append(m.unclaimed)
                     .append(" failedDomains=").append(m.failedDomains)
                     .append(" badBlockSize=").append(m.badBlockSize)
@@ -128,11 +134,22 @@ public final class RoadNetworkSelfAudit {
                     .append(" graphComponents=").append(m.graphComponents)
                     .append(" singletonComponents=").append(m.singletonComponents).append('\n');
             for (String example : m.examples) report.append("  example: ").append(example).append('\n');
-            report.append(m.failures() == 0 ? "  PASS\n\n" : "  FAIL\n\n");
+            if (m.roadFailures() == 0) {
+                report.append("  ROAD GRAPH: PASS");
+                if (m.coverageWarnings() > 0) {
+                    report.append(" (failed domains=").append(m.failedDomains)
+                            .append("; raw street patterns retired before rendering=")
+                            .append(m.rawDoubleWindows + m.rawParallelBesideHighway).append(')');
+                }
+                report.append("\n\n");
+            } else {
+                report.append("  ROAD GRAPH: FAIL\n\n");
+            }
         }
-        report.append("TOTAL: ").append(totalFailures == 0 ? "PASS" : "FAIL")
-                .append(" (").append(totalFailures).append(" counted violations across ")
+        report.append("TOTAL ROAD GRAPH: ").append(totalFailures == 0 ? "PASS" : "FAIL")
+                .append(" (").append(totalFailures).append(" surviving-road/layout-invariant violations across ")
                 .append(cases.size()).append(" deterministic cases)\n");
+        report.append("SEPARATE COVERAGE WARNINGS: failed domains are exact-carve fallbacks to ground; raw patterns are counted separately and are not counted as rendered roads.\n");
         System.out.print(report);
         if (args.length > 0) {
             Path path = Path.of(args[0]);

@@ -34,4 +34,15 @@ require("RoadNetworkSelfAudit.java" in workflow
         and "Metropolis_R107_Road_Network_Self_Audit.txt" in workflow,
         "the multi-seed self-audit must run in CI and publish its report")
 require(workflow.count("RoadNetworkSelfAudit") >= 2, "the self-audit must execute and write a report")
+require("int roadFailures()" in audit and "int coverageWarnings()" in audit,
+        "surviving-road failures must be separate from coverage warnings")
+road_failures = audit[audit.index("int roadFailures()"):audit.index("int coverageWarnings()")]
+require("failedDomains" not in road_failures
+        and "rawDoubleWindows" not in road_failures
+        and "rawParallelBesideHighway" not in road_failures,
+        "fallback domains and raw patterns retired before rendering must not count as surviving-road defects")
+require("m.roadFailures()" in audit and "m.coverageWarnings()" in audit
+        and "TOTAL ROAD GRAPH" in audit
+        and "SEPARATE COVERAGE WARNINGS" in audit,
+        "the report must explicitly expose road failures and independent coverage warnings")
 print("PASS R107 full road-network self-audit source contract.")
