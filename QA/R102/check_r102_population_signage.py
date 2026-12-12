@@ -123,8 +123,11 @@ else:
             and "rightHalfCells()" not in highway_signs
             and "incomingTrafficDirections" in highway_signs
             and "joiningStreetDestinationLabels" in highway_signs
+            and "cleanupLegacyHighwayIntersectionPosts" in highway_parcel
+            and "cleanupLegacyHighwayIntersectionPosts" in municipal
+            and "boardPrefix" in municipal
             and 'piece.name().startsWith("STREET_")' in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetSignCornerPolicy.java"),
-            "R108 highway T/X signs must be highway-owned, with an independent road-facing T approach")
+            "R108 highway T/X signs must be highway-owned, add the road-facing approach, and migrate only owned old posts")
 require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
         and "for (int row = 10; row <= 14; row++)" in layout
         and "Cell(15, 1, BlockKind.POLISHED_TUFF)" in layout
