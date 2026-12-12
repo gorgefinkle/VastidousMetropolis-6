@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/r108-highway-approach-sign-audit
   workflow_dispatch:
 
 permissions:
