@@ -2716,6 +2716,24 @@ public final class WorldLayout {
       return domainAt(x, z).kindAt(x, z);
    }
 
+   /** True when a chunk lies inside one of the generated highway-city boxes. */
+   public boolean isInsideGeneratedCity(int x, int z) {
+      return this.network != null && this.network.cityContaining(x, z) != null;
+   }
+
+   /**
+    * First stage that classified a cell as ZONE before it could become a
+    * natural remainder: 1=initial masks/reservations, 2=closeFree/shore,
+    * 3=rectangle subdivision output, 4=shore-road trimming. Zero on a
+    * direct pre-carve NATURAL reservation or when no ZONE origin was recorded.
+    */
+   public synchronized int diagnosticZoneOriginAt(int x, int z) {
+      Domain d = domainAt(x, z);
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ
+              || !d.owned[x - d.minX][z - d.minZ]) return 0;
+      return d.diagnosticZoneOrigin[x - d.minX][z - d.minZ];
+   }
+
    /** Is chunk (x, z) a street between blocks (not a highway lane)? */
    public synchronized boolean isStreetCell(int x, int z) {
       return kindAt(x, z) == STREET;
