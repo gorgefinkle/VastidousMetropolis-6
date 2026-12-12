@@ -21,6 +21,7 @@ public final class StreetSignCornerPolicy {
      * Bends and dead ends keep one post; straight pieces get none.
      */
     public static List<Integer> cornersFor(RoadType piece) {
+        if (piece == null || !piece.name().startsWith("STREET_")) return List.of();
         int open = PieceOpenness.sides(piece);
         int count = Integer.bitCount(open);
         if (count == 4) return List.of(1, 3);
