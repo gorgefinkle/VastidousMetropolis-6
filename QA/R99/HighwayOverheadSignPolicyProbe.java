@@ -67,6 +67,57 @@ public final class HighwayOverheadSignPolicyProbe {
                 RoadType.HIGHWAY_T_S, HighwayOverheadSignPolicy.Axis.EAST_WEST)
                 == HighwaySignpostLayout.EAST, "south-side T lane is eastbound");
 
+        RoadType[] tees = {RoadType.HIGHWAY_T_N, RoadType.HIGHWAY_T_E,
+                RoadType.HIGHWAY_T_S, RoadType.HIGHWAY_T_W};
+        int[][] expectedIncoming = {
+            {HighwaySignpostLayout.WEST, HighwaySignpostLayout.SOUTH},
+            {HighwaySignpostLayout.NORTH, HighwaySignpostLayout.WEST},
+            {HighwaySignpostLayout.EAST, HighwaySignpostLayout.NORTH},
+            {HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.EAST}
+        };
+        int[][] expectedFaces = {
+            {HighwaySignpostLayout.EAST, HighwaySignpostLayout.NORTH},
+            {HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.EAST},
+            {HighwaySignpostLayout.WEST, HighwaySignpostLayout.SOUTH},
+            {HighwaySignpostLayout.NORTH, HighwaySignpostLayout.WEST}
+        };
+        for (int i = 0; i < tees.length; i++) {
+            HighwayOverheadSignPolicy.Axis teeAxis =
+                    HighwayOverheadSignPolicy.axis(mask, x, z, tees[i], HighwayNetwork.Shape.T);
+            java.util.List<Integer> approaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
+                    tees[i], teeAxis, true);
+            require(approaches.equals(java.util.List.of(expectedIncoming[i][0], expectedIncoming[i][1])),
+                    tees[i] + " must own through and joining-road approaches, got " + approaches);
+            require(HighwayOverheadSignPolicy.facingDirection(approaches.get(0)) == expectedFaces[i][0],
+                    tees[i] + " through sign face is incorrect");
+            require(HighwayOverheadSignPolicy.facingDirection(approaches.get(1)) == expectedFaces[i][1],
+                    tees[i] + " road-facing sign face is incorrect");
+            require(HighwayOverheadSignPolicy.incomingTrafficDirections(tees[i], teeAxis, false)
+                    .equals(java.util.List.of(expectedIncoming[i][0])),
+                    tees[i] + " without a joining road must not get a second gantry");
+        }
+        for (RoadType tee : tees) {
+            HighwayOverheadSignPolicy.Axis teeAxis =
+                    HighwayOverheadSignPolicy.axis(mask, x, z, tee, HighwayNetwork.Shape.T);
+            java.util.Set<String> occupied = new java.util.HashSet<>();
+            for (int incoming : HighwayOverheadSignPolicy.incomingTrafficDirections(tee, teeAxis, true)) {
+                for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
+                    HighwaySignpostLayout.LocalPosition local =
+                            HighwaySignpostLayout.map(incoming, cell.lateral());
+                    require(occupied.add(local.x() + ":" + cell.row() + ":" + local.z()),
+                            tee + " approach supports overlap");
+                }
+                int face = HighwayOverheadSignPolicy.facingDirection(incoming);
+                int dx = face == HighwaySignpostLayout.EAST ? 1 : face == HighwaySignpostLayout.WEST ? -1 : 0;
+                int dz = face == HighwaySignpostLayout.SOUTH ? 1 : face == HighwaySignpostLayout.NORTH ? -1 : 0;
+                for (int lateral : HighwaySignpostLayout.signLaterals()) {
+                    HighwaySignpostLayout.LocalPosition mount = HighwaySignpostLayout.map(incoming, lateral);
+                    require(occupied.add((mount.x()+dx) + ":" + HighwaySignpostLayout.SIGN_ROW + ":" + (mount.z()+dz)),
+                            tee + " sign target overlaps another approach support or board");
+                }
+            }
+        }
+
         require(HighwaySignpostLayout.map(HighwaySignpostLayout.SOUTH, 4).z() == 1,
                 "NW X signpost must occupy its incoming edge");
         require(HighwaySignpostLayout.map(HighwaySignpostLayout.WEST, 4).x() == 14,
