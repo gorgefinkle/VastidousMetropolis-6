@@ -18,8 +18,10 @@ public final class StreetSignCornerPolicyProbe {
         require(StreetSignCornerPolicy.cornersFor(RoadType.STREET_I_EW).isEmpty(), "EW straight must have no post");
         require(StreetSignCornerPolicy.cornersFor(RoadType.STREET_C_NE).equals(List.of(1)), "corner must retain one post");
         require(StreetSignCornerPolicy.cornersFor(RoadType.STREET_D_N).equals(List.of(0)), "dead end must retain one post");
-        require(StreetSignCornerPolicy.cornersFor(RoadType.HIGHWAY_C_NE).equals(List.of(1, 3)),
-                "highway X must use the same opposite-corner policy");
+        require(StreetSignCornerPolicy.cornersFor(RoadType.HIGHWAY_C_NE).isEmpty(),
+                "highway X must use only its four dedicated highway gantries");
+        require(StreetSignCornerPolicy.cornersFor(RoadType.HIGHWAY_T_S).isEmpty(),
+                "highway T must use the dedicated approach planner, never a municipal post");
         System.out.println("PASS R94 T/X corner policy across all four T orientations.");
     }
     private static void check(RoadType t,int expectedLeft,int expectedRight) {
