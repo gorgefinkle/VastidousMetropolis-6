@@ -1,11 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /** Recovered ready-first district-frame search candidate validation from R30ea. */
 final class CandidateRoadFrames {
@@ -27,11 +23,6 @@ final class CandidateRoadFrames {
 
     static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
                                        int minBlock, int maxBlock, ExternalRoad external) {
-        return reserve(d,input,forbidden,minBlock,maxBlock,external,null);
-    }
-
-    static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
-                                       int minBlock, int maxBlock, ExternalRoad external, WorldLayout.Zoner zoner) {
         LAST_FAILURE.set("");
         if(input==null) return reject("search returned no candidate");
         int width=d.kind.length,depth=d.kind[0].length;
@@ -126,32 +117,12 @@ final class CandidateRoadFrames {
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
                     || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
         }
-        // Raw 2x2 windows are allowed only when every street cell in the
-        // window is eligible for Morphomos dissolution under the actual
-        // candidate block contexts. Urban or mixed-family squares still
-        // reject the candidate before ownership is committed.
-        Map<WorldLayout.Rect,Integer> families = blockFamilies(d,blocks,zoner);
-        for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++)if(streets[cx][cz]&&!input.street[cx][cz]) {
-            int x=cx+d.minX,z=cz+d.minZ;
-            for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++){
-                boolean allOld=true,allNew=true;
-                for(int xx=ox;xx<=ox+1;xx++)for(int zz=oz;zz<=oz+1;zz++){
-                    if(!road(d,input.street,xx,zz,external))allOld=false;
-                    if(!road(d,streets,xx,zz,external))allNew=false;
-                }
-                if(allNew&&!allOld) {
-                    boolean retired=true;
-                    for(int xx=ox;xx<=ox+1&&retired;xx++)for(int zz=oz;zz<=oz+1;zz++) {
-                        if(!morphomosDissolves(d,blocks,streets,external,families,xx,zz)) {
-                            retired=false;
-                            break;
-                        }
-                    }
-                    if(!retired)
-                        return reject("new street reservation creates a 2x2 window that Morphomos would retain at "+ox+","+oz);
-                }
-            }
-        }
+        // Raw 2x2 street windows are not a frame-allocation failure here.
+        // This stage runs before zoning, so it cannot know whether Morphomos
+        // will dissolve a same-family street window. The final post-Morphomos
+        // road audit is the authority for windows that survive rendering.
+        // Rejecting raw windows here prematurely abandons otherwise complete
+        // framed districts and sends their unassigned dry cells to ground.
 
         // A closed cell is not a shoreline decision until this candidate has
         // completed all block extensions, street faces and frame corners.
@@ -171,64 +142,6 @@ final class CandidateRoadFrames {
             }
         }
         return true;
-    }
-
-    private static Map<WorldLayout.Rect,Integer> blockFamilies(WorldLayout.Domain d,
-            List<WorldLayout.Rect> blocks, WorldLayout.Zoner zoner) {
-        Map<WorldLayout.Rect,Integer> out = new HashMap<>();
-        if (zoner == null || blocks.isEmpty()) return out;
-        int n=blocks.size();
-        int[] bx=new int[n],bz=new int[n],sx=new int[n],sz=new int[n];
-        for(int i=0;i<n;i++) {
-            WorldLayout.Rect r=blocks.get(i);
-            bx[i]=r.minX;bz[i]=r.minZ;sx[i]=r.width();sz[i]=r.depth();
-        }
-        ch.k42.metropolis.grid.urbanGrid.enums.ContextType[] contexts =
-                zoner.zone(bx,bz,sx,sz,d.minX,d.minZ,d.maxX,d.maxZ);
-        for(int i=0;i<n;i++) {
-            int family=contexts!=null&&i<contexts.length
-                    ? MorphomosBoundaryFamily.of(contexts[i]) : MorphomosBoundaryFamily.NONE;
-            out.put(blocks.get(i),family);
-        }
-        return out;
-    }
-
-    private static boolean morphomosDissolves(WorldLayout.Domain d, List<WorldLayout.Rect> blocks,
-            boolean[][] streets, ExternalRoad external, Map<WorldLayout.Rect,Integer> families, int x, int z) {
-        long key=((long)x<<32)^(z&0xffffffffL);
-        if(d.urbanBoundaryRoads.contains(key)||d.ruralBoundaryRoads.contains(key))return false;
-
-        int family=MorphomosBoundaryFamily.NONE;
-        Set<WorldLayout.Rect> seen=new HashSet<>();
-        boolean naturalExterior=false;
-        for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++) {
-            if(dx==0&&dz==0)continue;
-            int nx=x+dx,nz=z+dz;
-            if(road(d,streets,nx,nz,external))continue;
-            WorldLayout.Rect owner=null;
-            for(WorldLayout.Rect block:blocks) {
-                if(nx>=block.minX&&nx<=block.maxX&&nz>=block.minZ&&nz<=block.maxZ) {
-                    owner=block;break;
-                }
-            }
-            if(owner!=null) {
-                int neighbor=families.getOrDefault(owner,MorphomosBoundaryFamily.NONE);
-                if(!MorphomosBoundaryFamily.compatible(family,neighbor))return false;
-                family=neighbor;
-                seen.add(owner);
-                continue;
-            }
-            if(!inside(d,nx,nz))return false;
-            int kind=d.kind[nx-d.minX][nz-d.minZ];
-            if(kind==ZONE||kind==WorldLayout.NATURAL) {
-                if(family==MorphomosBoundaryFamily.FARM)return false;
-                family=MorphomosBoundaryFamily.NATURAL;
-                naturalExterior=true;
-            } else {
-                return false;
-            }
-        }
-        return MorphomosBoundaryFamily.shouldDissolve(family,seen.size(),naturalExterior);
     }
 
     private static boolean inside(WorldLayout.Domain d,int x,int z){
