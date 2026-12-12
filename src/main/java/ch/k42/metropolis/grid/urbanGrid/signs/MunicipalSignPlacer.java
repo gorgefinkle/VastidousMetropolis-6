@@ -83,6 +83,7 @@ public final class MunicipalSignPlacer implements Listener {
     private static final String HIGHWAY_ITEM_ID = "metropolis:highway_sign";
 
     private static final float DEFAULT_STREET_TEXT_SCALE = 1.75f;
+    private static final float HIGHWAY_TEXT_MAX_SCALE = 0.60f;
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 4096;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
@@ -704,7 +705,7 @@ public final class MunicipalSignPlacer implements Listener {
         double availableFontPixels = faceWidthBlocks * FONT_PIXELS_PER_BLOCK * 0.88d;
         int estimatedWidth = Math.max(1, estimatedBoldFontWidth(text));
         double fit = availableFontPixels / estimatedWidth;
-        return (float) Math.min(LETTER_SCALE, fit);
+        return (float) Math.min(HIGHWAY_TEXT_MAX_SCALE, fit);
     }
 
     private static int highwayDirectionFromProperties(String properties) {

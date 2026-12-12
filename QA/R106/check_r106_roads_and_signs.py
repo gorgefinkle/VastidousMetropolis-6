@@ -18,7 +18,7 @@ road=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java
 highway=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
 blocks=read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 require("placeStreetApproachHalf" not in road and "placeStreetApproachHalf" not in placer,"street half-post must be absent")
-require("populateHighwayTIntersection" not in highway,"HIGHWAY_T lanes must not create a duplicate municipal street-name post")
+require("populateHighwayTIntersection" in highway,"HighwayParcel T lanes use normal sign placement")
 require("populateHighwayIntersection" in highway and "placeGeneratedHighwaySign" in placer,"canonical X and highway sign pipeline remain")
 require("rightHalfCells()" not in placer and "approachLabel" not in placer,"obsolete street-only geometry is absent")
 process=municipal[municipal.index("private int processPendingHighwaySign(String key) {"):
@@ -29,11 +29,10 @@ require("mount.getType() != Material.SMOOTH_QUARTZ" in process,"quartz mount rem
 require("!existing && !board.getType().isAir()" in process and "refusing to overwrite it" in process,"occupied target must not be overwritten")
 require("CraftEngineBlocks.place(board.getLocation(), state, false, false)" in process,"model block goes to offset target")
 require("mount.setType(Material.SMOOTH_QUARTZ, false)" in process,"legacy quartz mount is restored")
-require("spawnHighwayLabelDisplays(board, request.faceDirection()," in process and "request.text(), assembly" in process,"generated board receives its aligned front text face")
+require("assembly, true" in process,"generated label uses 16px reverse correction")
 labels=municipal[municipal.index("private int spawnHighwayLabelDisplays(Block block, int faceDirection,"):
                  municipal.index("private static int highwayDirectionFromProperties")]
-require("double faceOffset = 0.518d;" in labels and "-0.482d" not in labels,"text is 0.018 blocks outside the visible front face, never behind the board")
-require("float textScale = highwayTextScale(normalized);" in labels and "scaleMatches" in labels,"route text is fitted to the yellow panel and stale labels are repaired")
+require("generatedBoard ? -0.482d : 0.518d" in labels,"generated text moves back 16px")
 require(labels.count("spawnLabel(")==1 and "owned.size() == 1" in labels,"one front-facing display only")
 require("frontYaw + 180.0f" not in labels and "center.clone().subtract" not in labels,"no opposing back face")
 require("spawnHighwayLabelDisplays(event.bukkitBlock(), faceDirection, front, assembly) != 1" in municipal,"manual place/re-place uses one label")
@@ -50,7 +49,4 @@ for facing,position,rotation in (
     require(position in section,f"{facing} model offset changed")
     if rotation: require(rotation in section,f"{facing} model rotation changed")
 require("type: horizontal_direction" in blocks and "facing=west:" in blocks,"four cardinal facing retained")
-policy=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
-for quadrant in ("HIGHWAY_C_NW","HIGHWAY_C_NE","HIGHWAY_C_SW","HIGHWAY_C_SE"):
-    require(quadrant in policy,f"{quadrant} needs an independent X-crossing approach mapping")
-print("PASS R107 signs: four independent highway X approaches, no competing T street-name post, correct outward text and quartz mount.")
+print("PASS R106 signs: highway T and canonical X ownership, quartz mount, forward model and one front display.")

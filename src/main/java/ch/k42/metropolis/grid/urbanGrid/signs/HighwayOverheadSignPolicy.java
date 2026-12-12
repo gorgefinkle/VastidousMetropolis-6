@@ -3,7 +3,7 @@ package ch.k42.metropolis.grid.urbanGrid.signs;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 
-/** Direction and ownership rules for highway approach signposts. */
+/** Pure highway-T selection and incoming-lane direction rules. */
 final class HighwayOverheadSignPolicy {
     enum Axis { NORTH_SOUTH, EAST_WEST }
 
@@ -12,29 +12,26 @@ final class HighwayOverheadSignPolicy {
     static boolean isCandidate(RoadType piece, boolean streetJoins, HighwayNetwork.Shape shape) {
         if (piece == null) return false;
         String name = piece.name();
-        // Exactly one directional highway lane owns each signpost. At a T,
-        // this is the incoming HIGHWAY_T_* lane, not its outgoing TIN partner.
+        // Exactly one directional lane is the T approach: the HIGHWAY_T_*
+        // chunk. Its parallel TIN partner and the two C core chunks do not
+        // get another highway gantry.
         if (name.startsWith("HIGHWAY_T_")) return true;
+        // Preserve the existing road-joined bend signs, but never treat the
+        // opposite TIN lane as the incoming approach to a highway T.
         if (name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")) {
             return streetJoins && shape == HighwayNetwork.Shape.BEND;
         }
-        // All four C quadrants own one approach sign at a full X.
+        // Four-way crossings retain their separate canonical sign support.
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
     }
 
     static Axis axis(HighwayNetwork.Mask mask, int x, int z,
                      RoadType piece, HighwayNetwork.Shape shape) {
-        if (shape == HighwayNetwork.Shape.X) {
-            int incoming = xCrossingIncomingDirection(piece);
-            if (incoming >= 0) {
-                return incoming == HighwaySignpostLayout.NORTH || incoming == HighwaySignpostLayout.SOUTH
-                        ? Axis.NORTH_SOUTH : Axis.EAST_WEST;
-            }
-        }
         boolean n = mask.at(x, z - 1), e = mask.at(x + 1, z);
         boolean s = mask.at(x, z + 1), w = mask.at(x - 1, z);
         if (n && s && !(e && w)) return Axis.NORTH_SOUTH;
         if (e && w && !(n && s)) return Axis.EAST_WEST;
+        if (shape == HighwayNetwork.Shape.X) return Axis.NORTH_SOUTH;
         if (piece != null) {
             String name = piece.name();
             if (name.startsWith("HIGHWAY_T_") || name.startsWith("HIGHWAY_TIN_")
@@ -47,14 +44,15 @@ final class HighwayOverheadSignPolicy {
     }
 
     /**
-     * Travel direction of the incoming lane. At a full X, each core quadrant
-     * has exactly one incoming approach; its other direction belongs to the
-     * outgoing lane and must not create a second signpost.
+     * Travel direction of this directional highway lane as it approaches the T.
+     * The T suffix identifies the adjoining street side, not the traffic
+     * direction. On a right-hand-traffic two-lane highway, that side identifies
+     * which of the two one-chunk lanes is the incoming lane.
+     *
+     * Returns the direction traffic travels toward the junction. The sign face
+     * is placed opposite this direction so drivers see it as they approach.
      */
     static int incomingTrafficDirection(RoadType piece, Axis axis) {
-        int crossing = xCrossingIncomingDirection(piece);
-        if (crossing >= 0) return crossing;
-
         if (piece == null) return axis == Axis.NORTH_SOUTH ? 0 : 1;
         String name = piece.name();
         if (name.startsWith("HIGHWAY_T_")) {
@@ -73,18 +71,6 @@ final class HighwayOverheadSignPolicy {
             };
         }
         return axis == Axis.NORTH_SOUTH ? 0 : 1;
-    }
-
-    /** Required incoming direction for each of the four C quadrants of a full X. */
-    private static int xCrossingIncomingDirection(RoadType piece) {
-        if (piece == null) return -1;
-        return switch (piece.name()) {
-            case "HIGHWAY_C_NW" -> HighwaySignpostLayout.SOUTH; // sign faces north
-            case "HIGHWAY_C_NE" -> HighwaySignpostLayout.WEST;  // sign faces east
-            case "HIGHWAY_C_SW" -> HighwaySignpostLayout.EAST;  // sign faces west
-            case "HIGHWAY_C_SE" -> HighwaySignpostLayout.NORTH; // sign faces south
-            default -> -1;
-        };
     }
 
     /** Sign boards face back toward the traffic approaching the junction. */
