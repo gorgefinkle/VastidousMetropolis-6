@@ -33,7 +33,7 @@ sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/
 version_match = re.search(r"<version>(R\d+)</version>", pom)
 require(version_match is not None, "Maven project version is missing")
 release_version = version_match.group(1)
-require(release_version in {"R105", "R106", "R107", "R108"}
+require(release_version in {"R105", "R106", "R107", "R108", "R109"}
         and f"<finalName>Metropolis_{release_version}_DEV</finalName>" in pom,
         "Maven project version and JAR name must agree")
 require(f"version: {release_version}" in plugin
@@ -112,6 +112,23 @@ elif release_version == "R106":
             and "placeStreetApproachHalf" not in highway_signs
             and "rightHalfCells()" not in highway_signs,
             "R106 highway T signs must be owned by the highway lane, not a street-side half-post")
+elif release_version == "R109":
+    require("placeStreetApproachHalf" not in road
+            and "populateHighwayTIntersection" not in highway_parcel
+            and "populateHighwayTIntersection" not in municipal
+            and "populateHighwayIntersection" not in highway_parcel
+            and "populateHighwayIntersection" not in municipal
+            and "highwayTSignPlans" not in municipal
+            and "rightHalfCells()" in highway_signs
+            and "rightHalfSignLateral()" in highway_signs
+            and "joiningStreetApproach" in highway_signs
+            and "incomingTrafficDirections" in highway_signs
+            and "joiningStreetDestinationLabels" in highway_signs
+            and "cleanupLegacyHighwayIntersectionPosts" in highway_parcel
+            and "cleanupLegacyHighwayIntersectionPosts" in municipal
+            and "boardPrefix" in municipal
+            and 'piece.name().startsWith("STREET_")' in read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/StreetSignCornerPolicy.java"),
+            "R109 joined T signs must keep the full through gantry and use a driver-right half gantry for the joining street")
 else:
     require("placeStreetApproachHalf" not in road
             and "populateHighwayTIntersection" not in highway_parcel
