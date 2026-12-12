@@ -20,6 +20,15 @@ final class CandidateRoadFrames {
             System.arraycopy(input.street[x],0,streets[x],0,depth);
             System.arraycopy(input.closed[x],0,closed[x],0,depth);
         }
+        // A closed cell is not automatically shoreline. Exact search may
+        // discard a dry interior remnant after finding one large rectangle;
+        // accepting that candidate silently turns the remnant into forest.
+        // Reject it unless the same shore-ownership classifier used by the
+        // renderer can prove that water/bank owns the cell.
+        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(closed[x][z]) {
+            int wx=d.minX+x,wz=d.minZ+z;
+            if(!PlannedShoreOwnership.shoreOwns(forbidden,wx,wz))return null;
+        }
         List<WorldLayout.Rect> blocks=new ArrayList<>(input.blocks);
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
