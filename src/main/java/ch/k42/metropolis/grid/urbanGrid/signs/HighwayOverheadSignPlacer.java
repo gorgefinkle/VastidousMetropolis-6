@@ -73,46 +73,43 @@ public final class HighwayOverheadSignPlacer {
         HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
         if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
 
-        // The HighwayParcel itself is the one incoming directional lane.
-        // Keep the gantry wholly inside this 16x16 chunk; the other highway
-        // lane and the adjoining RoadParcel own separate sign placements.
+        // Each incoming approach owns a separate entry-edge sign gantry.
+        // A joined T gets the through-highway sign and a second one facing the road.
         HighwayOverheadSignPolicy.Axis axis =
                 HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-        int incomingDirection = HighwayOverheadSignPolicy.incomingTrafficDirection(piece, axis);
-        String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ + ":" + incomingDirection;
-
-        // Remove only the obsolete R102 display assembly. The replacement
-        // boards are real CraftEngine blocks and are deliberately not entities.
-        removePreviousDisplays(chunk, assembly);
-        placeSupport(world, chunkX, chunkZ, incomingDirection);
-        List<String> labels = destinationLabels(world, grid.roadShapes(), mask,
-                chunkX, chunkZ, incomingDirection, streetJoins);
-        if (labels.size() != 2) return 0;
-
-        if (!(plugin instanceof MetropolisPlugin metropolis)
-                || metropolis.getMunicipalSignPlacer() == null) {
-            warnOnce(plugin, "missing-municipal-sign-handler",
-                    "The municipal CraftEngine sign handler is unavailable; highway sign requests cannot be retained.");
-            return 0;
-        }
-        int[] laterals = HighwaySignpostLayout.signLaterals();
+        List<Integer> approaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
+                piece, axis, streetJoins);
         int placed = 0;
-        int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
-        for (int later = 0; later < laterals.length; later++) {
-            HighwaySignpostLayout.LocalPosition local =
-                    HighwaySignpostLayout.map(incomingDirection, laterals[later]);
-            int worldX = (chunkX << 4) + local.x();
-            int worldZ = (chunkZ << 4) + local.z();
-            int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
-            Block mount = world.getBlockAt(worldX, worldY, worldZ);
-            if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
-                plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mount or existing highway sign at "
-                        + world.getName() + " " + worldX + "," + worldY + "," + worldZ
-                        + " but found " + mount.getType() + ".");
-                continue;
+        for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
+            int incomingDirection = approaches.get(approachIndex);
+            String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
+                    + ":" + incomingDirection;
+            removePreviousDisplays(chunk, assembly);
+            placeSupport(world, chunkX, chunkZ, incomingDirection);
+            List<String> labels = approachIndex == 0
+                    ? destinationLabels(world, grid.roadShapes(), mask,
+                            chunkX, chunkZ, incomingDirection, streetJoins)
+                    : joiningStreetDestinationLabels(world, mask,
+                            chunkX, chunkZ, incomingDirection);
+            if (labels.size() != 2) continue;
+            int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
+            int[] laterals = HighwaySignpostLayout.signLaterals();
+            for (int later = 0; later < laterals.length; later++) {
+                HighwaySignpostLayout.LocalPosition local =
+                        HighwaySignpostLayout.map(incomingDirection, laterals[later]);
+                int worldX = (chunkX << 4) + local.x();
+                int worldZ = (chunkZ << 4) + local.z();
+                int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
+                Block mount = world.getBlockAt(worldX, worldY, worldZ);
+                if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
+                    plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mount or existing highway sign at "
+                            + world.getName() + " " + worldX + "," + worldY + "," + worldZ
+                            + " but found " + mount.getType() + ".");
+                    continue;
+                }
+                placed += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
+                        mount, faceDirection, labels.get(later));
             }
-            placed += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
-                    mount, faceDirection, labels.get(later));
         }
         return placed;
     }
@@ -253,6 +250,37 @@ public final class HighwayOverheadSignPlacer {
         Slab slab = (Slab) Material.SMOOTH_STONE_SLAB.createBlockData();
         slab.setType(Slab.Type.DOUBLE);
         block.setBlockData(slab, false);
+    }
+
+    /**
+     * The road-facing sign names the highway exits to the driver's left and
+     * right, rather than pointing back down the street the driver came from.
+     */
+    private static List<String> joiningStreetDestinationLabels(World world,
+                                                                HighwayNetwork.Mask mask,
+                                                                int chunkX, int chunkZ,
+                                                                int incomingDirection) {
+        int leftDirection = (incomingDirection + 3) & 3;
+        int rightDirection = (incomingDirection + 1) & 3;
+        String fallback = null;
+        for (int direction = 0; direction < 4 && fallback == null; direction++) {
+            if (!mask.at(chunkX + DX[direction], chunkZ + DZ[direction])) continue;
+            HighwayRouteNames.Route route = HighwayRouteNames.routeAt(world, chunkX, chunkZ, direction);
+            if (route != null) fallback = route.name();
+        }
+        if (fallback == null) fallback = "Highway";
+        String left = routeNameAt(world, mask, chunkX, chunkZ, leftDirection);
+        String right = routeNameAt(world, mask, chunkX, chunkZ, rightDirection);
+        if (left == null) left = fallback;
+        if (right == null) right = fallback;
+        return List.of("← " + left, "→ " + right);
+    }
+
+    private static String routeNameAt(World world, HighwayNetwork.Mask mask,
+                                      int chunkX, int chunkZ, int direction) {
+        if (!mask.at(chunkX + DX[direction], chunkZ + DZ[direction])) return null;
+        HighwayRouteNames.Route route = HighwayRouteNames.routeAt(world, chunkX, chunkZ, direction);
+        return route == null ? null : route.name();
     }
 
     private static List<String> destinationLabels(World world, RoadShapes shapes,
