@@ -100,8 +100,15 @@ public final class HighwayOverheadSignPolicyProbe {
             HighwayOverheadSignPolicy.Axis teeAxis =
                     HighwayOverheadSignPolicy.axis(mask, x, z, tee, HighwayNetwork.Shape.T);
             java.util.Set<String> occupied = new java.util.HashSet<>();
-            for (int incoming : HighwayOverheadSignPolicy.incomingTrafficDirections(tee, teeAxis, true)) {
-                for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
+            java.util.List<Integer> approaches =
+                    HighwayOverheadSignPolicy.incomingTrafficDirections(tee, teeAxis, true);
+            for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
+                int incoming = approaches.get(approachIndex);
+                java.util.List<HighwaySignpostLayout.Cell> support =
+                        approachIndex == 0 ? HighwaySignpostLayout.cells() : HighwaySignpostLayout.rightHalfCells();
+                int[] laterals = approachIndex == 0 ? HighwaySignpostLayout.signLaterals()
+                        : new int[]{HighwaySignpostLayout.rightHalfSignLateral()};
+                for (HighwaySignpostLayout.Cell cell : support) {
                     HighwaySignpostLayout.LocalPosition local =
                             HighwaySignpostLayout.map(incoming, cell.lateral());
                     require(occupied.add(local.x() + ":" + cell.row() + ":" + local.z()),
@@ -110,7 +117,7 @@ public final class HighwayOverheadSignPolicyProbe {
                 int face = HighwayOverheadSignPolicy.facingDirection(incoming);
                 int dx = face == HighwaySignpostLayout.EAST ? 1 : face == HighwaySignpostLayout.WEST ? -1 : 0;
                 int dz = face == HighwaySignpostLayout.SOUTH ? 1 : face == HighwaySignpostLayout.NORTH ? -1 : 0;
-                for (int lateral : HighwaySignpostLayout.signLaterals()) {
+                for (int lateral : laterals) {
                     HighwaySignpostLayout.LocalPosition mount = HighwaySignpostLayout.map(incoming, lateral);
                     require(occupied.add((mount.x()+dx) + ":" + HighwaySignpostLayout.SIGN_ROW + ":" + (mount.z()+dz)),
                             tee + " sign target overlaps another approach support or board");
