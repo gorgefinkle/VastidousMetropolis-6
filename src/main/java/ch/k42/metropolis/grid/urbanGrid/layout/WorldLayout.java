@@ -323,6 +323,15 @@ public final class WorldLayout {
       return axis == null ? 0 : axis;
    }
 
+   /** First planner stage that left this chunk without block/road ownership; 0 means none. */
+   public synchronized int diagnosticZoneOriginAt(int x, int z) {
+      Domain d = this.domainAt(x, z);
+      int lx = x - d.minX, lz = z - d.minZ;
+      if (lx < 0 || lz < 0 || lx >= d.diagnosticZoneOrigin.length
+              || lz >= d.diagnosticZoneOrigin[lx].length) return 0;
+      return Byte.toUnsignedInt(d.diagnosticZoneOrigin[lx][lz]);
+   }
+
    /** Street reserved by the final urban/countryside boundary validator. */
    public synchronized boolean urbanBoundaryRoadAt(int x, int z) {
       return this.domainAt(x,z).urbanBoundaryRoads.contains(key(x,z));
@@ -1637,7 +1646,7 @@ public final class WorldLayout {
 
    private void trackZoneOrigin(Domain d, int stage) {
       for (int x=0;x<d.kind.length;x++) for(int z=0;z<d.kind[x].length;z++)
-         if(d.kind[x][z]==ZONE && d.diagnosticZoneOrigin[x][z]==0)
+         if((d.kind[x][z]==ZONE || d.kind[x][z]==UNCLAIMED) && d.diagnosticZoneOrigin[x][z]==0)
             d.diagnosticZoneOrigin[x][z]=(byte)stage;
    }
 
