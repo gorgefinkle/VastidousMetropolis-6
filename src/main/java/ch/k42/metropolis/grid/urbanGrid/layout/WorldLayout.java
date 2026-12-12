@@ -1010,7 +1010,8 @@ public final class WorldLayout {
       // All district and road decisions are now committed. Ownership priority:
       // protected bank/shore > accepted road frame > accepted rectangle >
       // genuinely unused dry woodland. No parcel has been painted yet.
-      DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(d, this.zone, shore);
+      DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(
+              d, this.zone, shore, this::isInsideGeneratedCity);
       d.naturalRemainderCells += remainder.woodland;
       d.shoreRemainderCells = remainder.shore;
       // The first finalization converts dry ZONE cells to NATURAL. Preserve
