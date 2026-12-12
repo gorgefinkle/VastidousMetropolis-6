@@ -92,10 +92,12 @@ require("populateCutoutStopSign" in clipboard and "CutoutStopSignLayout.touchesR
         "cutout STOP signs must be queued from the authored cutout/road intersection")
 require("queueLegacyStopRepair(display)" in municipal and "BranchDamageWatch" not in municipal,
         "chunk-load STOP handling may migrate existing owned labels but must not infer signs from sidewalk damage")
-require("face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);" in municipal
+require("STOP_FACE_GEOMETRY.facePlaneOffsetModelUnits()" in municipal
+        and "STOP_FACE_GEOMETRY.centerYModelUnits()" in municipal
+        and "STOP_FACE_GEOMETRY.tangentOffsetModelUnits()" in municipal
         and "positionMatches" in municipal
         and "stopLabelRenderOrigin(block.getLocation(), trafficDirection)" in municipal,
-        "STOP label must remain on the model's visible face and stale world anchors must be repaired")
+        "STOP label must be anchored to the packaged model's visible red face and stale world anchors must be repaired")
 
 # Highway T signs use the normal lane-owned municipal intersection flow. Older
 # R105 keeps the historical street half-post expectation for its own branch.
