@@ -97,8 +97,12 @@ public class HighwayParcel extends StreetParcel {
       ch.k42.metropolis.grid.urbanGrid.signs.MunicipalSignPlacer signs =
               generator.getPlugin().getMunicipalSignPlacer();
       if (this.road != null) {
-         // Highway X quadrants and joined T approaches are signed only by
-         // dedicated highway gantries, never municipal street-name posts.
+         // Remove only R106/R107 municipal sign assemblies that were generated
+         // at reserved highway T/X anchors. Then use highway-owned gantries.
+         if (signs != null) {
+            signs.cleanupLegacyHighwayIntersectionPosts(
+                    chunk, this.grid.roadShapes(), this.resolveRoadType());
+         }
          ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPlacer.placeIfJunction(
                  generator.getPlugin(), this.grid, chunk, this.resolveRoadType(), this.streetJoins());
       }
