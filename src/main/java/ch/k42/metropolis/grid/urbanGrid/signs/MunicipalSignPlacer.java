@@ -360,6 +360,102 @@ public final class MunicipalSignPlacer implements Listener {
         return 0;
     }
 
+    /**
+     * Remove only the ordinary municipal posts created by older highway X/T
+     * population paths. Their exact generated assembly ID and owned TextDisplay
+     * coordinates are required before any block is removed; hand-placed signs
+     * and unrelated roadside blocks are left alone.
+     */
+    public int cleanupLegacyHighwayIntersectionPosts(Chunk chunk, RoadShapes shapes,
+                                                       RoadType resolvedPiece) {
+        if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()
+                || !Bukkit.isPrimaryThread() || !this.ready) return 0;
+
+        List<Integer> corners;
+        String name = resolvedPiece.name();
+        if (name.startsWith("HIGHWAY_T_")) {
+            int corner = switch (name.charAt(name.length() - 1)) {
+                case 'N' -> 0;
+                case 'E' -> 1;
+                case 'S' -> 2;
+                case 'W' -> 3;
+                default -> -1;
+            };
+            corners = corner < 0 ? List.of() : List.of(corner);
+        } else if (name.equals("HIGHWAY_C_NE") && shapes != null
+                && shapes.isHighwayCrossingSignAnchor(chunk.getX(), chunk.getZ())) {
+            corners = List.of(1, 3);
+        } else {
+            return 0;
+        }
+
+        int removed = 0;
+        for (int corner : corners) {
+            removed += cleanupLegacyHighwayMunicipalPost(chunk, corner);
+        }
+        if (removed > 0) {
+            this.plugin.getLogger().info("[MUNICIPAL-SIGNS] removed " + removed
+                    + " obsolete highway-intersection municipal board(s) in chunk "
+                    + chunk.getX() + "," + chunk.getZ() + ".");
+        }
+        return removed;
+    }
+
+    private int cleanupLegacyHighwayMunicipalPost(Chunk chunk, int corner) {
+        int chunkX = chunk.getX();
+        int chunkZ = chunk.getZ();
+        int localX = CORNER_X[corner];
+        int localZ = CORNER_Z[corner];
+        int worldX = (chunkX << 4) + localX;
+        int worldZ = (chunkZ << 4) + localZ;
+        int baseY = StreetParcel.ROAD_SURFACE_Y + 2;
+        String baseAssembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ,
+                corner, localX, localZ, -1);
+        String boardPrefix = baseAssembly + ":board:";
+
+        boolean ownedLegacyLabels = false;
+        for (Entity entity : chunk.getEntities()) {
+            if (!(entity instanceof TextDisplay display)) continue;
+            PersistentDataContainer data = display.getPersistentDataContainer();
+            if (!LABEL_OWNER_VALUE.equals(data.get(this.labelOwnerKey, PersistentDataType.STRING))) continue;
+            String assembly = data.get(this.labelAssemblyKey, PersistentDataType.STRING);
+            Integer labelX = data.get(this.labelBlockXKey, PersistentDataType.INTEGER);
+            Integer labelY = data.get(this.labelBlockYKey, PersistentDataType.INTEGER);
+            Integer labelZ = data.get(this.labelBlockZKey, PersistentDataType.INTEGER);
+            if (assembly != null && assembly.startsWith(boardPrefix)
+                    && Integer.valueOf(worldX).equals(labelX)
+                    && Integer.valueOf(worldZ).equals(labelZ)
+                    && labelY != null && labelY >= baseY + 2 && labelY <= baseY + 3) {
+                ownedLegacyLabels = true;
+                display.remove();
+            }
+        }
+        if (!ownedLegacyLabels) return 0;
+
+        int removedBoards = 0;
+        for (int boardY = baseY + 2; boardY <= baseY + 3; boardY++) {
+            Block board = chunk.getWorld().getBlockAt(worldX, boardY, worldZ);
+            if (isSignBlockOfKind(board, SignKind.ROAD)) {
+                removeLabelsForBlock(board, assemblyId(board));
+                board.setType(Material.AIR, false);
+                removedBoards++;
+            }
+        }
+        if (removedBoards == 0) return 0;
+
+        for (int y = baseY; y <= baseY + 1; y++) {
+            Block post = chunk.getWorld().getBlockAt(worldX, y, worldZ);
+            if (post.getType() == Material.IRON_BARS) post.setType(Material.AIR, false);
+        }
+        Block footing = chunk.getWorld().getBlockAt(worldX, baseY - 1, worldZ);
+        if (footing.getType() == Material.SMOOTH_STONE_SLAB
+                && footing.getBlockData() instanceof Slab slab
+                && slab.getType() == Slab.Type.DOUBLE) {
+            footing.setType(Material.AIR, false);
+        }
+        return removedBoards;
+    }
+
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
