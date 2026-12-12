@@ -29,14 +29,32 @@ public final class MorphomosBoundaryFamily {
    }
 
    /**
-    * Whether the local frame qualifies for a dissolved street. FARM requires
-    * two distinct FARM blocks. Natural blocks can merge with each other, or
-    * join a natural ZONE/NATURAL exterior; neither case creates a new region
-    * or changes which painter owns the terrain.
+    * Whether the local frame qualifies for a dissolved street outside a
+    * generated city. FARM requires two distinct FARM blocks. Natural blocks
+    * may merge with each other or with a natural ZONE/NATURAL exterior.
     */
    public static boolean shouldDissolve(int family, int distinctBlocks, boolean naturalExterior) {
+      return shouldDissolve(family, distinctBlocks, naturalExterior, false);
+   }
+
+   /**
+    * A one-sided natural block/exterior seam is not permission to consume an
+    * ordinary city street. Inside a generated city, only a real shared edge
+    * between two or more same-family natural blocks may dissolve. The rural
+    * natural-family rules remain unchanged.
+    */
+   public static boolean shouldDissolve(int family, int distinctBlocks,
+                                        boolean naturalExterior, boolean insideCity) {
       if (family == FARM) return distinctBlocks >= 2;
-      if (family == NATURAL) return distinctBlocks >= 2 || naturalExterior;
+      if (family == NATURAL) {
+         if (insideCity) return distinctBlocks >= 2;
+         return distinctBlocks >= 2 || naturalExterior;
+      }
       return false;
+   }
+
+   /** Dead-chain cleanup is a countryside operation, never a city street owner. */
+   public static boolean shouldPruneDeadChain(boolean insideCity) {
+      return !insideCity;
    }
 }
