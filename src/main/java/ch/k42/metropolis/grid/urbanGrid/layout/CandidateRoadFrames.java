@@ -39,12 +39,7 @@ final class CandidateRoadFrames {
                     r=bigger; blocks.set(i,r);
                     for(int p=0;p<length(r,side);p++){
                         int x=onX(r,side,p),z=onZ(r,side,p);
-                        if(inside(d,x,z)) {
-                            claimed[x-d.minX][z-d.minZ]=true;
-                            // The newly expanded block, not a leftover gap,
-                            // now owns any former CLOSED cell on this strip.
-                            closed[x-d.minX][z-d.minZ]=false;
-                        }
+                        if(inside(d,x,z))claimed[x-d.minX][z-d.minZ]=true;
                     }
                     continue;
                 }
@@ -119,20 +114,7 @@ final class CandidateRoadFrames {
                 if(allNew&&!allOld)return null;
             }
         }
-        // A closed cell is not automatically shoreline. First give the
-        // candidate a chance to reclaim it as a legal block extension or a
-        // complete street-frame cell. Only the closed cells that remain after
-        // those repairs may be handed to the renderer as genuine shore.
-        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
         return new LayoutSearch.Result(blocks,streets,closed);
-    }
-    static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
-                                                    WorldLayout.Mask shore) {
-        for(int x=0;x<closed.length;x++)for(int z=0;z<closed[x].length;z++) {
-            if(!closed[x][z])continue;
-            if(!PlannedShoreOwnership.shoreOwns(shore,d.minX+x,d.minZ+z))return false;
-        }
-        return true;
     }
     private static boolean inside(WorldLayout.Domain d,int x,int z){
         return x>=d.minX&&x<=d.maxX&&z>=d.minZ&&z<=d.maxZ;
