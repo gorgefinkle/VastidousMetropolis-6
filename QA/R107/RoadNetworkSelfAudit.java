@@ -1,0 +1,413 @@
+package ch.k42.metropolis.grid.urbanGrid.layout;
+
+import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
+import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Multi-seed, pure-Java self-audit of the committed road plan and the road graph
+ * that remains after Morphomos dissolution. It exercises the normal WorldLayout
+ * zoning hook so the same frontage reducers used by Paper are included.
+ *
+ * Water cases use a deterministic lattice-snapped stand-in, not the live
+ * WaterField. They stress the layout's water-zone path but do not replace a
+ * fresh audit against the live river/ocean/creek providers.
+ */
+public final class RoadNetworkSelfAudit {
+    private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, PITCH = 97;
+    private static final int SPACING = 230, RADIUS = 68, LATTICE = MIN_BLOCK + 2;
+    private static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
+    private static final int[] SIDE = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
+
+    private RoadNetworkSelfAudit() { }
+
+    private static final class WaterRibbon implements WorldLayout.Mask {
+        private final int lattice;
+        private final double base;
+        WaterRibbon(long seed, int lattice) {
+            this.lattice = lattice;
+            this.base = Math.floorMod(mix(seed ^ 0x51DEL), 120L) - 60.0;
+        }
+        private boolean waterAt(int x, int z) {
+            double centre = this.base + 24.0 * Math.sin(2.0 * Math.PI * x / 300.0)
+                    + 2.5 * Math.sin(2.0 * Math.PI * x / 100.0 + 1.3);
+            return Math.abs(z - centre) <= 4.0;
+        }
+        @Override public boolean at(int x, int z) {
+            int cx = Math.floorDiv(x, this.lattice), cz = Math.floorDiv(z, this.lattice);
+            for (int ox = 0; ox < this.lattice; ox++) {
+                for (int oz = 0; oz < this.lattice; oz++) {
+                    if (waterAt(cx * this.lattice + ox, cz * this.lattice + oz)) return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static final class TestCase {
+        final long seed;
+        final int centreX, centreZ, size;
+        final boolean water;
+        final String name;
+        TestCase(long seed, int centreX, int centreZ, int size, boolean water, String name) {
+            this.seed = seed; this.centreX = centreX; this.centreZ = centreZ;
+            this.size = size; this.water = water; this.name = name;
+        }
+    }
+
+    private static final class Metrics {
+        int unclaimed, failedDomains, badBlockSize, uncoveredBlockCells, overlappingBlockCells;
+        int rectanglesOverNonBlocks, incompleteFrameCells, blocksTouchingWater;
+        int rawDoubleWindows, rawParallelBesideHighway, rawDeadEnds, rawIsolates;
+        int missingSurvivingStreetShapes, missingHighwayLaneShapes, invalidShapeMasks;
+        int nonReciprocalOpenEdges, isolatedSurvivingRoads, invalidDeadEndShapes;
+        int finalDoubleWindows, finalParallelBesideHighway, graphComponents, singletonComponents;
+        final List<String> examples = new ArrayList<>();
+        void example(String text) { if (examples.size() < 12) examples.add(text); }
+        int failures() {
+            return unclaimed + failedDomains + badBlockSize + uncoveredBlockCells + overlappingBlockCells
+                    + rectanglesOverNonBlocks + incompleteFrameCells + blocksTouchingWater
+                    + rawDoubleWindows + rawParallelBesideHighway + missingSurvivingStreetShapes
+                    + missingHighwayLaneShapes + invalidShapeMasks + nonReciprocalOpenEdges
+                    + isolatedSurvivingRoads + invalidDeadEndShapes + finalDoubleWindows
+                    + finalParallelBesideHighway + singletonComponents;
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+        List<TestCase> cases = List.of(
+                // Covers all three R105 runtime-audit clusters in one 768x768 window.
+                new TestCase(3924616395535647661L, 0, 150, 768, false, "R105-three-cluster-window"),
+                new TestCase(4199295574049237295L, 0, 0, 512, false, "road-absorption-seed"),
+                new TestCase(13L, 0, 0, 512, false, "historical-double-frontage-seed"),
+                new TestCase(1L, 0, 0, 400, true, "lattice-water-mask"),
+                new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask")
+        );
+        StringBuilder report = new StringBuilder();
+        report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
+                .append("Block range=").append(MIN_BLOCK).append("..").append(MAX_BLOCK)
+                .append("; highway spacing=").append(SPACING).append("; pitch=").append(PITCH)
+                .append("; zoning hook enabled; raw plan and post-Morphomos graph checked.\n")
+                .append("Water cases use a deterministic lattice-snapped stand-in, not the live WaterField.\n\n");
+        int totalFailures = 0;
+        for (TestCase test : cases) {
+            Metrics m = run(test);
+            totalFailures += m.failures();
+            report.append(test.name).append(" seed=").append(test.seed)
+                    .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
+                    .append(" size=").append(test.size).append(" water=").append(test.water).append('\n');
+            report.append("  failures=").append(m.failures())
+                    .append(" unclaimed=").append(m.unclaimed)
+                    .append(" failedDomains=").append(m.failedDomains)
+                    .append(" badBlockSize=").append(m.badBlockSize)
+                    .append(" blockCoverageMissing=").append(m.uncoveredBlockCells)
+                    .append(" blockCoverageOverlap=").append(m.overlappingBlockCells)
+                    .append(" rectanglesOverNonBlocks=").append(m.rectanglesOverNonBlocks)
+                    .append(" incompleteFrames=").append(m.incompleteFrameCells)
+                    .append(" blocksTouchingWater=").append(m.blocksTouchingWater).append('\n');
+            report.append("  rawPlan: double2x2=").append(m.rawDoubleWindows)
+                    .append(" parallelStreetBesideHighway=").append(m.rawParallelBesideHighway)
+                    .append(" deadEnds=").append(m.rawDeadEnds).append(" isolates=").append(m.rawIsolates).append('\n');
+            report.append("  survivingGraph: missingStreetShapes=").append(m.missingSurvivingStreetShapes)
+                    .append(" missingLaneShapes=").append(m.missingHighwayLaneShapes)
+                    .append(" invalidMasks=").append(m.invalidShapeMasks)
+                    .append(" nonReciprocalEdges=").append(m.nonReciprocalOpenEdges)
+                    .append(" isolatedRoads=").append(m.isolatedSurvivingRoads)
+                    .append(" invalidDeadEndShapes=").append(m.invalidDeadEndShapes)
+                    .append(" double2x2=").append(m.finalDoubleWindows)
+                    .append(" parallelStreetBesideHighway=").append(m.finalParallelBesideHighway)
+                    .append(" graphComponents=").append(m.graphComponents)
+                    .append(" singletonComponents=").append(m.singletonComponents).append('\n');
+            for (String example : m.examples) report.append("  example: ").append(example).append('\n');
+            report.append(m.failures() == 0 ? "  PASS\n\n" : "  FAIL\n\n");
+        }
+        report.append("TOTAL: ").append(totalFailures == 0 ? "PASS" : "FAIL")
+                .append(" (").append(totalFailures).append(" counted violations across ")
+                .append(cases.size()).append(" deterministic cases)\n");
+        System.out.print(report);
+        if (args.length > 0) {
+            Path path = Path.of(args[0]);
+            if (path.getParent() != null) Files.createDirectories(path.getParent());
+            Files.writeString(path, report, StandardCharsets.UTF_8);
+            System.out.println("Road audit report written to " + path);
+        }
+        if (totalFailures != 0) throw new IllegalStateException(
+                "Road-network self-audit found " + totalFailures + " violations");
+    }
+
+    private static Metrics run(TestCase test) {
+        WorldLayout.Mask water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
+        HighwayNetwork highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
+                0.50, 1.0, 0.0, 20, null, LATTICE);
+        int offX = (int) Math.floorMod(mix(test.seed ^ 0x57A11E5L), (long) PITCH);
+        int offZ = (int) Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), (long) PITCH);
+        WorldLayout layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
+                PITCH, offX, offZ, water);
+        layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
+            ContextType[] out = new ContextType[bx.length];
+            for (int i = 0; i < bx.length; i++) out[i] = contextFor(
+                    bx[i] + sx[i] / 2, bz[i] + sz[i] / 2);
+            return out;
+        });
+
+        int size = test.size, x0 = test.centreX - size / 2, z0 = test.centreZ - size / 2;
+        int x1 = x0 + size - 1, z1 = z0 + size - 1;
+        int[][] kind = new int[size + 2][size + 2];
+        for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
+            kind[x + 1][z + 1] = layout.kindAt(x0 + x, z0 + z);
+
+        Metrics m = new Metrics();
+        m.failedDomains = layout.failedDomains;
+        for (WorldLayout.Domain d : layout.failures()) m.example(
+                "failed domain " + d.id + " bounds=[" + d.minX + ".." + d.maxX + ","
+                        + d.minZ + ".." + d.maxZ + "] " + d.failNote);
+
+        for (int x = 0; x < size; x++) for (int z = 0; z < size; z++)
+            if (kind[x + 1][z + 1] == WorldLayout.UNCLAIMED) m.unclaimed++;
+
+        List<WorldLayout.Rect> blocks = layout.blocksIn(x0, z0, x1, z1);
+        int[][] covered = new int[size][size];
+        for (WorldLayout.Rect block : blocks) {
+            if (block.width() < MIN_BLOCK || block.width() > MAX_BLOCK
+                    || block.depth() < MIN_BLOCK || block.depth() > MAX_BLOCK) {
+                m.badBlockSize++; m.example("block outside configured size " + block);
+            }
+            for (int x = Math.max(block.minX, x0); x <= Math.min(block.maxX, x1); x++)
+                for (int z = Math.max(block.minZ, z0); z <= Math.min(block.maxZ, z1); z++)
+                    covered[x - x0][z - z0]++;
+            for (int z = block.minZ - 1; z <= block.maxZ + 1; z++) {
+                for (int x = block.minX - 1; x <= block.maxX + 1; x++) {
+                    if (x != block.minX - 1 && x != block.maxX + 1
+                            && z != block.minZ - 1 && z != block.maxZ + 1) continue;
+                    if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+                    int k = kind[x - x0 + 1][z - z0 + 1];
+                    if (k != WorldLayout.STREET && k != WorldLayout.LANE) {
+                        m.incompleteFrameCells++;
+                        m.example("missing block-frame road block=" + block + " at " + x + "," + z + " kind=" + k);
+                    }
+                }
+            }
+        }
+        for (int x = 0; x < size; x++) for (int z = 0; z < size; z++) {
+            int k = kind[x + 1][z + 1];
+            if (k == WorldLayout.BLOCK) {
+                if (covered[x][z] == 0) m.uncoveredBlockCells++;
+                if (covered[x][z] > 1) m.overlappingBlockCells++;
+                for (int side = 0; side < 4; side++) {
+                    int nx = x + DX[side], nz = z + DZ[side];
+                    if (kind[nx + 1][nz + 1] == WorldLayout.ZONE
+                            && layout.isWater(x0 + nx, z0 + nz)) {
+                        m.blocksTouchingWater++; break;
+                    }
+                }
+            } else if (covered[x][z] > 0) m.rectanglesOverNonBlocks++;
+        }
+
+        for (int x = 0; x <= size; x++) for (int z = 0; z <= size; z++) {
+            int a = kind[x][z], b = kind[x + 1][z], c = kind[x][z + 1], d = kind[x + 1][z + 1];
+            if (road(a) && road(b) && road(c) && road(d)
+                    && (a == WorldLayout.STREET || b == WorldLayout.STREET
+                        || c == WorldLayout.STREET || d == WorldLayout.STREET)) {
+                m.rawDoubleWindows++;
+                if (m.rawDoubleWindows <= 4) m.example("raw double 2x2 near " + (x0 + x - 1) + "," + (z0 + z - 1));
+            }
+        }
+
+        for (int x = 1; x <= size; x++) for (int z = 1; z <= size; z++) {
+            if (kind[x][z] != WorldLayout.STREET) continue;
+            int degree = rawDegree(kind, x, z);
+            boolean nearWater = false;
+            for (int side = 0; side < 4; side++) {
+                if (kind[x + DX[side]][z + DZ[side]] == WorldLayout.ZONE
+                        && layout.isWater(x0 + x - 1 + DX[side], z0 + z - 1 + DZ[side])) nearWater = true;
+            }
+            if (degree == 0) m.rawIsolates++;
+            else if (degree == 1 && !nearWater) m.rawDeadEnds++;
+        }
+        m.rawParallelBesideHighway = countParallelStreetRuns(kind, size);
+
+        RoadShapes shapes = new RoadShapes(layout, highway);
+        RoadType[][] pieces = new RoadType[size + 2][size + 2];
+        for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
+            pieces[x + 1][z + 1] = shapes.roadTypeAt(x0 + x, z0 + z);
+
+        for (int x = 0; x < size; x++) for (int z = 0; z < size; z++) {
+            int k = kind[x + 1][z + 1];
+            RoadType piece = pieces[x + 1][z + 1];
+            if (k == WorldLayout.STREET && piece == null) {
+                if (!shapes.regions().dissolvedAt(x0 + x, z0 + z)) {
+                    m.missingSurvivingStreetShapes++;
+                    m.example("surviving street has no shape at " + (x0 + x) + "," + (z0 + z));
+                }
+                continue;
+            }
+            if (k == WorldLayout.LANE && piece == null) {
+                m.missingHighwayLaneShapes++;
+                m.example("highway lane has no shape at " + (x0 + x) + "," + (z0 + z));
+                continue;
+            }
+            if (piece == null) continue;
+            int mask = PieceOpenness.sides(piece);
+            if (mask == 0) {
+                m.invalidShapeMasks++;
+                m.example("empty openness mask at " + (x0 + x) + "," + (z0 + z) + " piece=" + piece);
+                continue;
+            }
+            int degree = 0;
+            for (int side = 0; side < 4; side++) if ((mask & SIDE[side]) != 0) {
+                RoadType neighbour = pieces[x + 1 + DX[side]][z + 1 + DZ[side]];
+                int back = PieceOpenness.opposite(SIDE[side]);
+                if (neighbour == null || (PieceOpenness.sides(neighbour) & back) == 0) {
+                    m.nonReciprocalOpenEdges++;
+                    m.example("non-reciprocal edge at " + (x0 + x) + "," + (z0 + z)
+                            + " piece=" + piece + " side=" + SIDE[side]);
+                } else degree++;
+            }
+            if (degree == 0) {
+                m.isolatedSurvivingRoads++;
+                m.example("isolated road at " + (x0 + x) + "," + (z0 + z) + " piece=" + piece);
+            }
+            if (piece.name().startsWith("STREET_D_")) {
+                if (degree != 1) {
+                    m.invalidDeadEndShapes++;
+                    m.example("STREET_D degree " + degree + " at " + (x0 + x) + "," + (z0 + z) + " piece=" + piece);
+                }
+            } else if (k == WorldLayout.STREET && degree == 1) {
+                m.invalidDeadEndShapes++;
+                m.example("non-dead-end street has one connection at " + (x0 + x) + "," + (z0 + z) + " piece=" + piece);
+            }
+        }
+
+        for (int x = 0; x <= size; x++) for (int z = 0; z <= size; z++) {
+            RoadType a = pieces[x][z], b = pieces[x + 1][z], c = pieces[x][z + 1], d = pieces[x + 1][z + 1];
+            if (a != null && b != null && c != null && d != null
+                    && (isStreet(a) || isStreet(b) || isStreet(c) || isStreet(d))) m.finalDoubleWindows++;
+        }
+        m.finalParallelBesideHighway = countParallelStreetRunsFinal(pieces, size);
+        int[] graph = graphComponents(pieces, size);
+        m.graphComponents = graph[0];
+        m.singletonComponents = graph[1];
+        return m;
+    }
+
+    private static ContextType contextFor(int x, int z) {
+        int band = Math.floorDiv(x + 4 * SPACING, SPACING);
+        int phase = Math.floorMod(band, 8);
+        int rung = phase <= 4 ? phase : 8 - phase;
+        int variant = Math.floorMod(band + Math.floorDiv(z, SPACING), 2);
+        return switch (rung) {
+            case 0 -> ContextType.HIGHRISE;
+            case 1 -> ContextType.MIDRISE;
+            case 2 -> variant == 0 ? ContextType.LOWRISE : ContextType.INDUSTRIAL;
+            case 3 -> variant == 0 ? ContextType.RESIDENTIAL : ContextType.DENSERESIDENTIAL;
+            default -> variant == 0 ? ContextType.FARM : ContextType.FOREST;
+        };
+    }
+
+    private static int rawDegree(int[][] kind, int x, int z) {
+        int degree = 0;
+        for (int side = 0; side < 4; side++)
+            if (road(kind[x + DX[side]][z + DZ[side]])) degree++;
+        return degree;
+    }
+    private static boolean road(int kind) {
+        return kind == WorldLayout.STREET || kind == WorldLayout.LANE;
+    }
+    private static boolean isStreet(RoadType type) {
+        return type != null && type.name().startsWith("STREET_");
+    }
+
+    private static int countParallelStreetRuns(int[][] kind, int size) {
+        int count = 0;
+        int[][] dir = {{1,0},{-1,0},{0,1},{0,-1}};
+        for (int x = 1; x <= size; x++) for (int z = 1; z <= size; z++) {
+            if (kind[x][z] != WorldLayout.STREET) continue;
+            boolean beside = false;
+            for (int side = 0; side < 4 && !beside; side++) {
+                if (kind[x + dir[side][0]][z + dir[side][1]] != WorldLayout.LANE) continue;
+                int start = side < 2 ? 2 : 0;
+                for (int along = start; along <= start + 1; along++) {
+                    int nx = x + dir[along][0], nz = z + dir[along][1];
+                    if (nx >= 1 && nx <= size && nz >= 1 && nz <= size
+                            && kind[nx][nz] == WorldLayout.STREET
+                            && kind[nx + dir[side][0]][nz + dir[side][1]] == WorldLayout.LANE) {
+                        beside = true; break;
+                    }
+                }
+            }
+            if (beside) count++;
+        }
+        return count;
+    }
+
+    private static int countParallelStreetRunsFinal(RoadType[][] pieces, int size) {
+        int count = 0;
+        int[][] dir = {{1,0},{-1,0},{0,1},{0,-1}};
+        for (int x = 1; x <= size; x++) for (int z = 1; z <= size; z++) {
+            if (!isStreet(pieces[x][z])) continue;
+            boolean beside = false;
+            for (int side = 0; side < 4 && !beside; side++) {
+                RoadType adjacent = pieces[x + dir[side][0]][z + dir[side][1]];
+                if (adjacent == null || !adjacent.name().startsWith("HIGHWAY_")) continue;
+                int start = side < 2 ? 2 : 0;
+                for (int along = start; along <= start + 1; along++) {
+                    int nx = x + dir[along][0], nz = z + dir[along][1];
+                    RoadType next = pieces[nx][nz];
+                    RoadType besideNext = pieces[nx + dir[side][0]][nz + dir[side][1]];
+                    if (isStreet(next) && besideNext != null && besideNext.name().startsWith("HIGHWAY_")) {
+                        beside = true; break;
+                    }
+                }
+            }
+            if (beside) count++;
+        }
+        return count;
+    }
+
+    /** Components are reported; only one-node components are forbidden. */
+    private static int[] graphComponents(RoadType[][] pieces, int size) {
+        boolean[][] seen = new boolean[size + 2][size + 2];
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        int components = 0, singletons = 0, stride = size + 2;
+        for (int x = 1; x <= size; x++) for (int z = 1; z <= size; z++) {
+            if (pieces[x][z] == null || seen[x][z]) continue;
+            components++;
+            int nodes = 0;
+            seen[x][z] = true;
+            queue.add(x * stride + z);
+            while (!queue.isEmpty()) {
+                int value = queue.removeFirst();
+                int cx = value / stride, cz = value % stride;
+                nodes++;
+                int mask = PieceOpenness.sides(pieces[cx][cz]);
+                for (int side = 0; side < 4; side++) {
+                    if ((mask & SIDE[side]) == 0) continue;
+                    int nx = cx + DX[side], nz = cz + DZ[side];
+                    RoadType neighbour = pieces[nx][nz];
+                    if (neighbour == null || (PieceOpenness.sides(neighbour)
+                            & PieceOpenness.opposite(SIDE[side])) == 0 || seen[nx][nz]) continue;
+                    seen[nx][nz] = true;
+                    queue.add(nx * stride + nz);
+                }
+            }
+            if (nodes == 1) singletons++;
+        }
+        return new int[]{components, singletons};
+    }
+
+    private static long mix(long value) {
+        value += 0x9E3779B97F4A7C15L;
+        value = (value ^ (value >>> 30)) * 0xBF58476D1CE4E5B9L;
+        value = (value ^ (value >>> 27)) * 0x94D049BB133111EBL;
+        return value ^ (value >>> 31);
+    }
+}

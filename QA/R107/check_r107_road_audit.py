@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Source contract for the R107 full road-network self-audit."""
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+def read(path): return (ROOT / path).read_text(encoding="utf-8")
+def require(ok, message):
+    if not ok: raise SystemExit("FAIL R107 road self-audit contract: " + message)
+
+rural = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinks.java")
+probe = read("src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinksProbe.java")
+audit = read("QA/R107/RoadNetworkSelfAudit.java")
+workflow = read(".github/workflows/r107-build.yml")
+require("isCreekPlanningOnlyDryAt" in rural
+        and "physicalWaterZone(water.at(x, z), planningOnlyDry)" in rural,
+        "rural-boundary ownership must distinguish physical water from dry creek reservations")
+require("physicalWaterZone(true, true)" in probe and "physicalWaterZone(true, false)" in probe,
+        "the real-water/dry-envelope truth table must be covered")
+for term in (
+    "new TestCase(3924616395535647661L, 0, 150, 768",
+    "new TestCase(4199295574049237295L",
+    "new TestCase(13L",
+    "new TestCase(1L",
+    "layout.setZoner",
+    "new RoadShapes(layout, highway)",
+    "PieceOpenness.sides",
+    "nonReciprocalOpenEdges",
+    "finalDoubleWindows",
+    "finalParallelBesideHighway",
+    "incompleteFrameCells",
+    "uncoveredBlockCells",
+):
+    require(term in audit, "full audit is missing " + term)
+require("RoadNetworkSelfAudit.java" in workflow
+        and "Metropolis_R107_Road_Network_Self_Audit.txt" in workflow,
+        "the multi-seed self-audit must run in CI and publish its report")
+require(workflow.count("RoadNetworkSelfAudit") >= 2, "the self-audit must execute and write a report")
+print("PASS R107 full road-network self-audit source contract.")

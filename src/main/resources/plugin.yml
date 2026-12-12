@@ -1,6 +1,6 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R106
+version: R107
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
