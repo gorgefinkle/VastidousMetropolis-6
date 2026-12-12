@@ -368,8 +368,14 @@ public final class MunicipalSignPlacer implements Listener {
      */
     public int cleanupLegacyHighwayIntersectionPosts(Chunk chunk, RoadShapes shapes,
                                                        RoadType resolvedPiece) {
-        if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()
-                || !Bukkit.isPrimaryThread() || !this.ready) return 0;
+        if (chunk == null || resolvedPiece == null || !this.plugin.isEnabled()) return 0;
+        if (!Bukkit.isPrimaryThread() || !this.ready) {
+            String key = pendingChunkKey(chunk.getWorld(), chunk.getX(), chunk.getZ());
+            this.pendingChunks.put(key,
+                    new PendingChunk(chunk.getWorld(), chunk.getX(), chunk.getZ(), shapes, resolvedPiece));
+            schedulePendingChunk(key);
+            return 0;
+        }
 
         List<Integer> corners;
         String name = resolvedPiece.name();
@@ -866,6 +872,11 @@ public final class MunicipalSignPlacer implements Listener {
                 || chunk.getWorld().getEnvironment() != World.Environment.NORMAL) return 0;
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
+        if (piece.name().startsWith("HIGHWAY_T_")
+                || (piece.name().equals("HIGHWAY_C_NE") && shapes != null
+                    && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ))) {
+            cleanupLegacyHighwayIntersectionPosts(chunk, shapes, piece);
+        }
         boolean streetPiece = piece.name().startsWith("STREET_");
         if (!streetPiece) return 0;
 
