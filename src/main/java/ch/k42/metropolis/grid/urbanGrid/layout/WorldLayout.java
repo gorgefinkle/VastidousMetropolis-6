@@ -1871,6 +1871,58 @@ public final class WorldLayout {
             maxBlock = savedMax;
          }
       }
+      // The exact search can reject a Peeler result only because dry CLOSED
+      // cells were left outside every block/frame. Before publishing the
+      // fallback, run it through the same atomic frame-recovery validator:
+      // CLOSED cells may become a complete street edge/corner, but any dry
+      // remainder still unowned after recovery rejects the candidate.
+      if (best.closed > 0) {
+         boolean[][] peelStreet = new boolean[W][H];
+         boolean[][] peelClosed = new boolean[W][H];
+         for (int x = 0; x < W; x++) {
+            for (int z = 0; z < H; z++) {
+               peelStreet[x][z] = best.c[x][z] == Peeler.STREET;
+               peelClosed[x][z] = best.c[x][z] == Peeler.CLOSEDC;
+            }
+         }
+         LayoutSearch.Result recoveredPeel = CandidateRoadFrames.reserve(
+                 d, new LayoutSearch.Result(best.blocks, peelStreet, peelClosed),
+                 this.zone, minBlock, maxBlock,
+                 (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ));
+         if (recoveredPeel != null) {
+            d.blocks.clear();
+            d.blocks.addAll(recoveredPeel.blocks);
+            d.urbanBoundaryRoads.addAll(best.admittedFrameRoads);
+            d.provisionalRecoveredFrameRoads.addAll(best.admittedFrameRoads);
+            for (int x = 0; x < W; x++) {
+               for (int z = 0; z < H; z++) {
+                  if (recoveredPeel.street[x][z]) {
+                     d.kind[x][z] = STREET;
+                  } else if (recoveredPeel.closed[x][z]) {
+                     d.kind[x][z] = ZONE;
+                     shoreCells++;
+                  }
+               }
+            }
+            for (Rect r : recoveredPeel.blocks) {
+               for (int x = r.minX; x <= r.maxX; x++) {
+                  for (int z = r.minZ; z <= r.maxZ; z++) {
+                     d.kind[x - d.minX][z - d.minZ] = BLOCK;
+                  }
+               }
+            }
+            trackZoneOrigin(d, 3);
+            retries++;
+            d.solved = true;
+            d.failNote = "";
+            DEBUG_FRAMES(d,"pretrim-recovered-peeler");
+            trimShoreRoad(d);
+            DEBUG_FRAMES(d,"posttrim-recovered-peeler");
+            trackZoneOrigin(d, 4);
+            return;
+         }
+      }
+
       // The exact search found nothing: keep the quick peel, and close its leftover pockets as ground (ZONE), exactly as
       // the search closes the ones it gives up. There is no third kind of chunk: every chunk is lane, street, block or ground.
       d.blocks.clear();
@@ -1885,8 +1937,18 @@ public final class WorldLayout {
             if (best.c[x][z] == Peeler.STREET) {
                d.kind[x][z] = STREET;
             } else if (best.c[x][z] == Peeler.CLOSEDC) {
-               d.kind[x][z] = ZONE;
-               shoreCells++;
+               int worldX = d.minX + x, worldZ = d.minZ + z;
+               // A dry CLOSED chunk is still an unowned planning remainder,
+               // not proof of shoreline. Only the renderer-equivalent shore
+               // classifier may convert it to ZONE; the final city handoff
+               // will keep any interior remainder unresolved rather than
+               // painting it as forest.
+               if (PlannedShoreOwnership.shoreOwns(this.zone, worldX, worldZ)) {
+                  d.kind[x][z] = ZONE;
+                  shoreCells++;
+               } else {
+                  d.kind[x][z] = UNCLAIMED;
+               }
             }
          }
       }
