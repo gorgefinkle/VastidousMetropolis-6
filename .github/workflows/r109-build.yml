@@ -4,7 +4,7 @@ name: R109 highway intersection approach signage
 on:
   push:
     branches:
-      - fix/r109-interior-sliver-and-approach-signs
+      - r109-temporarily-paused-while-fixing-solver
   pull_request:
     branches:
       - main
