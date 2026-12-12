@@ -4,7 +4,7 @@ name: R109 highway intersection approach signage
 on:
   push:
     branches:
-      - r109-temporarily-paused-while-fixing-solver
+      - fix/r109-interior-sliver-and-approach-signs
   pull_request:
     branches:
       - main
@@ -122,6 +122,16 @@ jobs:
           javac --release 25 -cp target/classes -d target/r109-qa QA/R14_8/MorphomosBoundaryFamilyProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.MorphomosBoundaryFamilyProbe
 
+      - name: Run dry interior remainder and road-frame recovery regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r109-qa
+          javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DryInteriorRemainderProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.DryInteriorRemainderProbe
+          javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/CandidateRoadFramesAcceptanceProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.CandidateRoadFramesAcceptanceProbe
+
       - name: Run pure T/X sign-corner policy probe
         shell: bash
         run: |
@@ -227,8 +237,15 @@ jobs:
           test -s target/Metropolis_R109_Source.zip
           unzip -t target/Metropolis_R109_Source.zip
 
+      - name: Create R109 release checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum target/Metropolis_R109_DEV.jar target/Metropolis_R109_DEV_Install.zip target/Metropolis_R109_Source.zip > target/SHA256SUMS.txt
+          test -s target/SHA256SUMS.txt
+
       - name: Publish R109 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r109-highway-approach-sign-audit'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r109-interior-sliver-and-approach-signs'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -241,20 +258,22 @@ jobs:
           # Keep the release tag aligned with the exact source/JAR commit.
           git tag -f R109-DEV "$GITHUB_SHA"
           git push --force origin refs/tags/R109-DEV
-          NOTES="R109 gives road-joined highway T lanes separate through-highway and road-facing gantries, keeps highway X/T parcels out of municipal street-sign placement, and removes prior R106/R107 municipal posts only when their exact plugin-owned labels match the reserved highway anchors. It probes all four T orientations and their support footprints, and retains the R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection."
-          TITLE="Metropolis R109 DEV — Highway Intersection Approach Signage"
+          NOTES="R109 closes the dry-interior forest-sliver handoff: Peeler fallback remnants must be reclaimed into a complete block/road frame or retain an unresolved urban owner, and dry city gaps are never silently handed to the forest painter. Morphomos retains ordinary city streets against one-sided natural exterior and dead-chain pruning while preserving same-family natural block merges and rural behavior. STOP signage uses one source-derived model/face anchor across intersections and cutouts. Road-joined highway T lanes receive the corrected driver-right half-support and one joining-approach board; all four T orientations are probed. The release includes the complete source ZIP, one-JAR install ZIP and SHA-256 checksums. Automated probes do not replace live Minecraft visual inspection."
+          TITLE="Metropolis R109 DEV — City Sliver Ownership and Approach Signage"
           if gh release view R109-DEV >/dev/null 2>&1; then
             gh release edit R109-DEV --title "$TITLE" --notes "$NOTES" --prerelease
             gh release upload R109-DEV \
               target/Metropolis_R109_DEV.jar \
               target/Metropolis_R109_DEV_Install.zip \
               target/Metropolis_R109_Source.zip \
+              target/SHA256SUMS.txt \
               --clobber
           else
             gh release create R109-DEV \
               target/Metropolis_R109_DEV.jar \
               target/Metropolis_R109_DEV_Install.zip \
               target/Metropolis_R109_Source.zip \
+              target/SHA256SUMS.txt \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
               --notes "$NOTES" \
