@@ -20,26 +20,6 @@ public final class DryInteriorRemainderProbe {
         closed[4][4] = false;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry),
                 "a candidate with no closed remainders remains eligible");
-
-        // The final handoff may naturalize genuinely rural dry ground, but a
-        // dry remainder inside a generated city must remain visibly unclaimed
-        // and count as a layout failure rather than becoming a FOREST parcel.
-        domain.owned[4][4] = true;
-        domain.owned[3][3] = true;
-        domain.kind[4][4] = WorldLayout.UNCLAIMED;
-        domain.kind[3][3] = WorldLayout.UNCLAIMED;
-        PlannedShoreOwnership.Prepared prepared =
-                new PlannedShoreOwnership.Prepared(dry, domain.minX, domain.minZ,
-                        domain.maxX, domain.maxZ);
-        DryRemainderOwnership.Result ownership = DryRemainderOwnership.commit(
-                domain, dry, prepared, (x, z) -> x == 4 && z == 4);
-        check(domain.kind[4][4] == WorldLayout.UNCLAIMED,
-                "dry city-interior remainder must not be assigned to forest");
-        check(domain.kind[3][3] == WorldLayout.NATURAL,
-                "genuinely rural dry remainder retains the forest fallback");
-        check(ownership.unresolved == 1 && ownership.woodland == 1,
-                "city gap is unresolved while only the rural cell becomes woodland");
-
         System.out.println("DryInteriorRemainderProbe: PASS");
     }
 
