@@ -659,7 +659,23 @@ final class LayoutSearch {
                candidate.streets.add(new int[]{lx,lz});
          }
       }
+      if (candidateHasDoubleWindow(candidate.streets)) return null;
       return candidate;
+   }
+
+   private boolean candidateHasDoubleWindow(List<int[]> candidateRoads) {
+      java.util.Set<Long> roads=new java.util.HashSet<>();
+      for(int[] p:candidateRoads)
+         roads.add(((long)p[0]<<32)^(p[1]&0xffffffffL));
+      for(long packed:roads) {
+         int x=(int)(packed>>32),z=(int)packed;
+         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++)
+            if(roadInCandidate(roads,ox,oz)
+                    && roadInCandidate(roads,ox+1,oz)
+                    && roadInCandidate(roads,ox,oz+1)
+                    && roadInCandidate(roads,ox+1,oz+1)) return true;
+      }
+      return false;
    }
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
