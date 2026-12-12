@@ -1785,13 +1785,13 @@ public final class WorldLayout {
          LayoutSearch.Result res;
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 12, accept, canReserveRoad, 1);
+                    searchSeed, 6, accept, canReserveRoad, 1);
             LayoutSearch.Result second = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 12, accept, canReserveRoad, 2);
+                    searchSeed, 6, accept, canReserveRoad, 2);
             res = chooseLargerAcceptedPlan(first, second);
          } else {
             res = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 12, accept, canReserveRoad);
+                    searchSeed, 6, accept, canReserveRoad);
          }
          if (res == null && Boolean.getBoolean("metropolis.debugsearch"))
             System.err.println("EXACT SEARCH FAILED domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock+" reason="+LayoutSearch.lastFail);
