@@ -602,7 +602,29 @@ final class LayoutSearch {
       for(WorldLayout.Rect a:ab)for(WorldLayout.Rect b:bb) {
          if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
       }
+
+      // A shared road frame must be geometrically valid before the parent
+      // commits this cut. This catches the 2x2 windows that used to be found
+      // only by CandidateRoadFrames after the complete solution had already
+      // been selected, when no recursive backtracking remained.
+      java.util.Set<Long> allRoads=new java.util.HashSet<>(ar);
+      allRoads.addAll(br);
+      for(long packed:allRoads) {
+         int x=(int)(packed>>32), z=(int)packed;
+         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++) {
+            if(roadInCandidate(allRoads,ox,oz)
+                    && roadInCandidate(allRoads,ox+1,oz)
+                    && roadInCandidate(allRoads,ox,oz+1)
+                    && roadInCandidate(allRoads,ox+1,oz+1)) return false;
+         }
+      }
       return true;
+   }
+
+   private boolean roadInCandidate(java.util.Set<Long> roads,int x,int z) {
+      long packed=((long)x<<32)^(z&0xffffffffL);
+      return roads.contains(packed) || (capacity!=null
+              && capacity.existingRoadAt(originX+x,originZ+z));
    }
    private static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
       blocks.addAll(s.rects);
@@ -619,7 +641,25 @@ final class LayoutSearch {
     * road-capacity veto. Road-frame validation takes place when the complete
     * candidate is accepted by WorldLayout/CandidateRoadFrames. */
    private Sol framedBlock(int x0, int z0, int x1, int z1) {
-      return Sol.block(new WorldLayout.Rect(x0, z0, x1, z1));
+      WorldLayout.Rect rect = new WorldLayout.Rect(x0,z0,x1,z1);
+      Sol candidate = Sol.block(rect);
+      if (capacity == null) return candidate;
+
+      // Reserve this leaf's complete road ring while it is still a recursive
+      // candidate. Do not postpone ring acquisition until the whole domain is
+      // chosen: a late rejection otherwise throws away the cut without
+      // letting its parent try a different sibling arrangement.
+      for (int x=x0-1;x<=x1+1;x++) {
+         for (int z=z0-1;z<=z1+1;z++) {
+            if (x!=x0-1 && x!=x1+1 && z!=z0-1 && z!=z1+1) continue;
+            if (!capacity.at(x,z)) return null;
+            if (capacity.existingRoadAt(x,z)) continue;
+            int lx=x-originX,lz=z-originZ;
+            if (lx>=0 && lz>=0 && lx<free.length && lz<free[0].length)
+               candidate.streets.add(new int[]{lx,lz});
+         }
+      }
+      return candidate;
    }
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
