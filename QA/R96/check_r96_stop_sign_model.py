@@ -21,7 +21,7 @@ source_bytes = read("QA/R96/stop_sign_source.bbmodel")
 source_blob = hashlib.sha1(
     b"blob " + str(len(source_bytes)).encode("ascii") + b"\0" + source_bytes
 ).hexdigest()
-require(source_blob == "a0542ded61e2c7082e920918b6379f714520728c",
+require(source_blob == "227af1f5037c3860dabd8d64b72b6a427fc7f62b",
         "the checked-in source must be byte-for-byte the newly supplied main-branch model")
 source = json.loads(source_bytes)
 item = json.loads(read(
@@ -29,7 +29,7 @@ item = json.loads(read(
 ))
 require(source.get("name") == "stop sign", "source model identity changed")
 require(source.get("java_block_version") == "1.21.11", "source Blockbench target changed")
-require(len(source.get("elements", [])) == 38, "all 38 source elements must be retained")
+require(len(source.get("elements", [])) == 39, "all 39 source elements, including eastfaceindicator, must be retained")
 require(len(item.get("elements", [])) == len(source["elements"]),
         "the item model must retain every source element in source order")
 
@@ -98,7 +98,7 @@ for index, (original, emitted) in enumerate(zip(source_elements, rendered_elemen
             require("rotation" not in emitted_face,
                     f"element {index}/{side} gained an invented face rotation")
 
-require(face_count == 228, "all 228 source faces must remain")
+require(face_count == 229, "all 229 source faces must remain")
 require(zero_thickness_count == 12,
         "the 12 authored thin-plane elements must be retained, not thickened or dropped")
 require(source.get("resolution") == {"width": 16, "height": 16},
@@ -118,27 +118,35 @@ require("StopSignFaceGeometry.load" in placer
         and "STOP_FACE_GEOMETRY.tangentOffsetModelUnits()" in placer,
         "STOP text overlay must read the packaged model's actual red face plane and centre")
 require('"eastfaceindicator".equalsIgnoreCase' in geometry_source
-        and '!"#face".equals(east.get("texture").getAsString())' in geometry_source
-        and "maxY - minY" in geometry_source,
-        "STOP face selection must prefer the authored eastfaceindicator or largest red east-facing face")
+        and 'if (indicator == null)' in geometry_source
+        and "JsonObject selected = indicator" in geometry_source,
+        "STOP face selection must require the one authored eastfaceindicator")
 
-# Independently derive the expected text anchor from the exact source asset.
-red_east = []
-for element in source_elements:
-    east = element.get("faces", {}).get("east", {})
-    if element.get("color") != 3 or east.get("texture") != 1:
-        continue
-    width_y = element["to"][1] - element["from"][1]
-    width_z = element["to"][2] - element["from"][2]
-    if width_y > 0 and width_z > 0:
-        red_east.append((width_y * width_z, element))
-require(bool(red_east), "source model must retain a red east-facing STOP panel")
-_, panel = max(red_east, key=lambda value: value[0])
-face_plane_offset = panel["to"][0] - 8.0
-face_centre_y = (panel["from"][1] + panel["to"][1]) / 2
-face_tangent_offset = (panel["from"][2] + panel["to"][2]) / 2 - 8.0
-require(abs(face_plane_offset - 2.5) < 1e-9,
-        "current model east-facing red face must sit at model X=10.5 relative to the model centre X=8")
+# The authored indicator is the canonical rendered face; never infer it
+# from one of the smaller red backing pieces.
+indicators = [element for element in source_elements
+              if element.get("name", "").lower() == "eastfaceindicator"]
+require(len(indicators) == 1, "source model must contain exactly one eastfaceindicator")
+indicator = indicators[0]
+require(indicator.get("from") == [10.5, 5, 3]
+        and indicator.get("to") == [11.5, 13.3, 13]
+        and indicator.get("rotation", {}).get("origin") == [10.5, 3, 6.1]
+        and indicator.get("faces", {}).get("east", {}).get("uv") == [5, 4, 9, 12.3]
+        and indicator.get("faces", {}).get("east", {}).get("texture") == 1,
+        "eastfaceindicator geometry/UV must match the authored STOP source")
+item_indicators = [element for element in rendered_elements
+                   if element.get("name", "").lower() == "eastfaceindicator"]
+require(len(item_indicators) == 1, "packaged STOP item model must preserve eastfaceindicator identity")
+require(item_indicators[0].get("from") == indicator["from"]
+        and item_indicators[0].get("to") == indicator["to"]
+        and item_indicators[0].get("rotation") == indicator["rotation"],
+        "packaged STOP indicator geometry and rotation must match the source")
+
+face_plane_offset = indicator["to"][0] - 8.0
+face_centre_y = (indicator["from"][1] + indicator["to"][1]) / 2
+face_tangent_offset = (indicator["from"][2] + indicator["to"][2]) / 2 - 8.0
+require(abs(face_plane_offset - 3.5) < 1e-9,
+        "STOP eastfaceindicator face must sit at model X=11.5 relative to model centre X=8")
 require(abs(face_centre_y - 9.15) < 1e-9,
         "current model red face must retain its authored Y centre")
 require(abs(face_tangent_offset) < 1e-9,
@@ -148,8 +156,8 @@ group_counts = {}
 for element in source_elements:
     color = str(element.get("color"))
     group_counts[color] = group_counts.get(color, 0) + 1
-require(group_counts == {"9": 29, "3": 9},
-        "expected 29 iron elements and 9 red elements")
+require(group_counts == {"9": 29, "3": 10},
+        "expected 29 iron elements and 10 red elements including eastfaceindicator")
 
-print("PASS R96 exact STOP model: 38/38 elements, 228/228 face UVs, original 128x128 textures, 12 authored thin planes, and source-derived text-overlay centre.")
+print("PASS R96 exact STOP model: 39/39 elements, 229/229 face UVs, original 128x128 textures, 12 authored thin planes, and exact eastfaceindicator text-overlay plane.")
 print("Texture SHA-256: " + json.dumps(texture_sha256, sort_keys=True))
