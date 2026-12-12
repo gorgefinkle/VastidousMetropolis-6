@@ -488,7 +488,7 @@ public final class WorldLayout {
                int z=zi==0?r.minZ-1:r.maxZ+1;
                if(x<d.minX||x>d.maxX||z<d.minZ||z>d.maxZ)continue;
                if(d.kindAt(x,z)!=ZONE)continue;
-               if(this.zone!=null && this.zone.at(x,z)
+               if(this.zoneAt(x,z)
                       && !(this.zone instanceof WaterField wf && wf.isCreekPlanningOnlyDryAt(x,z)))continue;
                int sx=x==r.minX-1?1:-1, sz=z==r.minZ-1?1:-1;
                int hx=x+sx, hz=z, vx=x, vz=z+sz;
@@ -538,6 +538,30 @@ public final class WorldLayout {
       return null;
    }
 
+   /**
+    * A short dry interfluve is a legitimate countryside feature outside a city,
+    * but it must not be frozen as NATURAL inside a generated city box before
+    * subdivision. Inside the city it is offered back to the district solver;
+    * genuine water and creek-bank ownership are unchanged.
+    */
+   static boolean reserveNaturalInterfluve(boolean plannedInterfluve, boolean insideCity) {
+      return plannedInterfluve && !insideCity;
+   }
+
+   private boolean suppressCityNaturalInterfluve(int x, int z) {
+      if (!(this.zone instanceof WaterField) || this.network == null) return false;
+      WaterField water = (WaterField) this.zone;
+      return water.plannedNaturalInterfluveAt(x, z)
+              && water.zoneKind(x, z) == WaterField.Kind.NONE
+              && this.network.cityContaining(x, z) != null;
+   }
+
+   /** The zone mask after applying the city-vs-natural-interfluve ownership rule. */
+   private boolean zoneAt(int x, int z) {
+      if (this.zone == null || this.suppressCityNaturalInterfluve(x, z)) return false;
+      return this.zone.at(x, z);
+   }
+
    /** Is chunk (x, z) water of the zone mask the layout stays out of (as opposed to the shore closed beside it)? */
    public boolean isWater(int x, int z) {
       if (this.zone == null) return false;
@@ -555,12 +579,12 @@ public final class WorldLayout {
                return false;
          }
       }
-      return this.zone.at(x, z);
+      return this.zoneAt(x, z);
    }
 
    /** Physical water only: do not recurse into domainAt during zoning and frontage repair. */
    public boolean physicalWaterWithoutDomainLookup(int x, int z) {
-      if (zone == null || !zone.at(x, z)) return false;
+      if (zone == null || !this.zoneAt(x, z)) return false;
       return !(zone instanceof WaterField
               && ((WaterField) zone).isCreekPlanningOnlyDryAt(x, z));
    }
@@ -723,10 +747,10 @@ public final class WorldLayout {
       int run = 0;
       for (int t = s0 - 2; t <= s1 + 2; t++) {
          boolean tight = false;
-         if (!(vertical ? zone.at(pos, t) : zone.at(t, pos))) {
+         if (!(vertical ? this.zoneAt(pos, t) : this.zoneAt(t, pos))) {
             for (int side = -1; side <= 1 && !tight; side += 2) {
                for (int g = 1; g <= minBlock; g++) {
-                  if (vertical ? zone.at(pos + side * g, t) : zone.at(t, pos + side * g)) {
+                  if (vertical ? this.zoneAt(pos + side * g, t) : this.zoneAt(t, pos + side * g)) {
                      tight = true;
                      break;
                   }
@@ -782,7 +806,7 @@ public final class WorldLayout {
                        && !(distantFromCoast && kind == WaterField.Kind.OCEAN)) {
                   return true;
                }
-            } else if (this.zone.at(x + dx, z + dz)) {
+            } else if (this.zoneAt(x + dx, z + dz)) {
                return true;
             }
          }
@@ -802,7 +826,7 @@ public final class WorldLayout {
             if (!d.owned[ix][iz]) continue;
             int kind = d.kind[ix][iz];
             if ((kind == ZONE || kind == UNCLAIMED)
-                    && !(this.zone != null && this.zone.at(x, z))) {
+                    && !(this.zoneAt(x, z))) {
                n++;
             }
          }
@@ -846,7 +870,7 @@ public final class WorldLayout {
          if(!d.owned[ix][iz])continue;
          if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
-         if(this.zone!=null && this.zone.at(wx,wz))continue;
+         if(this.zone!=null && this.zoneAt(wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
       }
       // Dry cells without legitimate shore ownership are painted as FOREST
@@ -1098,7 +1122,7 @@ public final class WorldLayout {
       if (x < 0 || z < 0 || x >= d.kind.length || z >= d.kind[0].length || !d.owned[x][z]) return false;
       int kind = d.kind[x][z];
       return (kind == ZONE || kind == UNCLAIMED)
-              && !(this.zone != null && this.zone.at(d.minX + x, d.minZ + z));
+              && !(this.zone != null && this.zoneAt(d.minX + x, d.minZ + z));
    }
 
    private boolean nearWater(Domain d, int x, int z) {
@@ -1107,7 +1131,7 @@ public final class WorldLayout {
       }
       for (int dx = -1; dx <= 1; dx++) {
          for (int dz = -1; dz <= 1; dz++) {
-            if ((dx != 0 || dz != 0) && this.zone.at(d.minX + x + dx, d.minZ + z + dz)) {
+            if ((dx != 0 || dz != 0) && this.zoneAt(d.minX + x + dx, d.minZ + z + dz)) {
                return true;
             }
          }
@@ -1533,7 +1557,7 @@ public final class WorldLayout {
    /** The global lattice's mandatory road, without solving a foreign domain.
     * Used only when validating a redundant strip beside a fixed street. */
    private boolean plannedFixedBoundaryRoadAt(int wx, int wz) {
-      if (this.zone != null && this.zone.at(wx,wz)) return false;
+      if (this.zone != null && this.zoneAt(wx,wz)) return false;
       int a=fd(wx-offX,pitch), b=fd(wz-offZ,pitch);
       return (wx == a*pitch+offX && !lineConflicts(true,a,b))
               || (wz == b*pitch+offZ && !lineConflicts(false,b,a));
@@ -1563,7 +1587,7 @@ public final class WorldLayout {
             return true;
          }
       }
-      if (this.zone != null && this.zone.at(wx, wz)) return false;
+      if (this.zone != null && this.zoneAt(wx, wz)) return false;
       int a=fd(wx-offX,pitch), b=fd(wz-offZ,pitch);
       return (wx == a*pitch+offX && !lineConflicts(true, a, b))
               || (wz == b*pitch+offZ && !lineConflicts(false, b, a));
@@ -1708,13 +1732,15 @@ public final class WorldLayout {
             }
             // No creek/park mask override: a candidate is valid only if its
             // already-resolved creek exclusion leaves the park footprint free.
-            if (this.zone instanceof WaterField && ((WaterField)this.zone).plannedNaturalInterfluveAt(x,z)) {
+            if (this.zone instanceof WaterField
+                    && reserveNaturalInterfluve(((WaterField)this.zone).plannedNaturalInterfluveAt(x,z),
+                            this.network != null && this.network.cityContaining(x,z) != null)) {
                // A deliberate pre-subdivision NATURAL owner, not a ZONE
                // created to excuse a failed rectangular subdivision.
                d.kind[x - d.minX][z - d.minZ] = NATURAL;
                continue;
             }
-            if (this.zone != null && this.zone.at(x, z)) {
+            if (this.zoneAt(x, z)) {
                d.kind[x - d.minX][z - d.minZ] = ZONE;
                continue;
             }
@@ -1770,7 +1796,7 @@ public final class WorldLayout {
                   if (x<d.minX || x>d.maxX || z<d.minZ || z>d.maxZ) return false;
                   int lx=x-d.minX,lz=z-d.minZ;
                   return (free[lx][lz] || d.kind[lx][lz]==ZONE)
-                          && (zone==null || !zone.at(x,z));
+                          && (zone==null || !WorldLayout.this.zoneAt(x,z));
                });
             }
             @Override public boolean existingRoadAt(int x,int z) {
@@ -2290,10 +2316,10 @@ public final class WorldLayout {
             return false;
          }
          if (d.kind[x][z] != UNCLAIMED) {
-            return d.kind[x][z] == ZONE && this.zone.at(d.minX + x, d.minZ + z);
+            return d.kind[x][z] == ZONE && this.zoneAt(d.minX + x, d.minZ + z);
          }
       }
-      return this.zone.at(d.minX + x, d.minZ + z);
+      return this.zoneAt(d.minX + x, d.minZ + z);
    }
 
    /**
@@ -2335,7 +2361,7 @@ public final class WorldLayout {
                   int k = d.kind[x][z];
                   c[x][z] = k == LANE ? LANEC : k == STREET ? BSTREET
                          : k == ZONE && (WorldLayout.this.zone == null
-                           || !WorldLayout.this.zone.at(d.minX+x,d.minZ+z)) ? ROAD_CAPACITY
+                           || !WorldLayout.this.zoneAt(d.minX+x,d.minZ+z)) ? ROAD_CAPACITY
                          : k == ZONE ? ZONEC : OUT;
                }
             }
