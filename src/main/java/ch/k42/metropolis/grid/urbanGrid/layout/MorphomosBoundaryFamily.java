@@ -35,41 +35,8 @@ public final class MorphomosBoundaryFamily {
     * or changes which painter owns the terrain.
     */
    public static boolean shouldDissolve(int family, int distinctBlocks, boolean naturalExterior) {
-      return shouldDissolve(family, distinctBlocks, naturalExterior, false, false);
-   }
-
-   /**
-    * Decide whether a street can be absorbed by its surroundings.
-    *
-    * Dry natural exterior must have at least one real natural block in its
-    * neighbourhood; otherwise a planning ZONE can turn an ownerless dry city
-    * street into forest. Real water remains a valid natural boundary on its
-    * own, preserving existing river/creek/ocean shoreline retirement.
-    */
-   public static boolean shouldDissolve(int family, int distinctBlocks,
-                                        boolean dryNaturalExterior, boolean waterExterior,
-                                        boolean insideCity) {
       if (family == FARM) return distinctBlocks >= 2;
-      if (family == NATURAL) {
-         return distinctBlocks >= 2
-                 || (distinctBlocks >= 1 && (dryNaturalExterior || waterExterior))
-                 || waterExterior;
-      }
+      if (family == NATURAL) return distinctBlocks >= 2 || naturalExterior;
       return false;
-   }
-
-   /** Dead-chain pruning is safe inside a city only when a real block or actual water owns the seam. */
-   public static boolean shouldPruneDeadChain(boolean insideCity) {
-      return !insideCity;
-   }
-
-   public static boolean shouldPruneDeadChain(boolean insideCity, boolean hasRegionRoot) {
-      return !insideCity || hasRegionRoot;
-   }
-
-   public static boolean shouldPruneDeadChain(boolean insideCity,
-                                              boolean hasRegionRoot,
-                                              boolean touchesActualWater) {
-      return !insideCity || hasRegionRoot || touchesActualWater;
    }
 }
