@@ -221,7 +221,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="R108 gives road-joined highway T lanes a separate road-facing highway gantry in addition to the through-highway gantry, keeps highway X/T parcels out of municipal street-sign placement, and probes approach directions and support footprints for all four T orientations. It retains R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection."
+          CURRENT_REF_SHA="$(git ls-remote origin "$GITHUB_REF" | awk 'NR == 1 {print $1}')"
+          if [[ "$CURRENT_REF_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Skipping stale R108 publish from $GITHUB_SHA; branch now points to $CURRENT_REF_SHA."
+            exit 0
+          fi
+          # Keep the release tag aligned with the exact source/JAR commit.
+          git tag -f R108-DEV "$GITHUB_SHA"
+          git push --force origin refs/tags/R108-DEV
+          NOTES="R108 gives road-joined highway T lanes separate through-highway and road-facing gantries, keeps highway X/T parcels out of municipal street-sign placement, and removes prior R106/R107 municipal posts only when their exact plugin-owned labels match the reserved highway anchors. It probes all four T orientations and their support footprints, and retains the R107 road-network and population regressions. Automated probes do not replace live Minecraft visual inspection."
           TITLE="Metropolis R108 DEV — Highway Intersection Approach Signage"
           if gh release view R108-DEV >/dev/null 2>&1; then
             gh release edit R108-DEV --title "$TITLE" --notes "$NOTES" --prerelease
