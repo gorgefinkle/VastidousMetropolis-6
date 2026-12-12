@@ -11,11 +11,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Reads the authored red east-facing panel from the exact STOP item model
- * packaged with CraftEngine. The largest red east face is the printed board;
- * an explicitly named eastfaceindicator takes precedence when the source
- * exporter preserves element names. All offsets are relative to the centred
- * 16x16 model origin used by the block's item-display appearances.
+ * Reads the explicitly authored eastfaceindicator from the exact STOP item
+ * model packaged with CraftEngine. The indicator is the one canonical text
+ * plane for intersection and cutout STOP signs; do not infer the face from
+ * whichever red sub-element happens to be largest.
  */
 final class StopSignFaceGeometry {
     private static final String RESOURCE =
@@ -58,8 +57,6 @@ final class StopSignFaceGeometry {
         }
 
         JsonObject indicator = null;
-        JsonObject largest = null;
-        double largestArea = -1.0d;
         for (JsonElement elementValue : elements) {
             if (!elementValue.isJsonObject()) continue;
             JsonObject element = elementValue.getAsJsonObject();
@@ -89,17 +86,12 @@ final class StopSignFaceGeometry {
                 }
                 indicator = element;
             }
-            double area = (maxY - minY) * (maxZ - minZ);
-            if (area > largestArea) {
-                largestArea = area;
-                largest = element;
-            }
         }
 
-        JsonObject selected = indicator != null ? indicator : largest;
-        if (selected == null) {
-            throw new IllegalArgumentException("STOP model has no red east-facing board face (#face)");
+        if (indicator == null) {
+            throw new IllegalArgumentException("STOP model is missing its canonical eastfaceindicator (#face)");
         }
+        JsonObject selected = indicator;
         JsonArray from = selected.getAsJsonArray("from");
         JsonArray to = selected.getAsJsonArray("to");
         double minX = from.get(0).getAsDouble();
