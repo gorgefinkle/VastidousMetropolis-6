@@ -203,8 +203,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r106-install
-          cp target/Metropolis_R107_DEV.jar target/r106-install/
+          mkdir -p target/r107-install
+          cp target/Metropolis_R107_DEV.jar target/r107-install/
           (cd target/r106-install && zip -q ../Metropolis_R107_DEV_Install.zip Metropolis_R107_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R107_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R107_DEV_Install.zip
@@ -216,7 +216,7 @@ jobs:
           unzip -t target/Metropolis_R107_Source.zip
 
       - name: Publish R107 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r106-highway-junction-and-single-width-roads'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r107-full-road-network-self-audit'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -230,6 +230,6 @@ jobs:
             target/Metropolis_R107_DEV_Install.zip \
             target/Metropolis_R107_Source.zip \
             --target "$GITHUB_SHA" \
-            --title "Metropolis R107 DEV — Highway Junction Sign and Single-Width Road Repair" \
-            --notes "R107 includes the Java 25 R106 highway-sign repairs, same-class frontage reduction, direct-only rural-boundary ownership, and eligible highway-frontage absorption. It distinguishes physical water from temporary dry creek-planning reservations and runs a multi-seed raw-plan plus post-Morphomos reciprocal-road-graph self-audit. The complete report is published with the JAR and source ZIP. Stand-in water cases do not replace a fresh live-world audit." \
+            --title "Metropolis R107 DEV — Highway Sign Alignment and Road-Network Audit" \
+            --notes "R107 includes per-quadrant highway X sign facing, outward-facing fitted highway text, removal of the duplicate municipal T-lane street-name post, same-class frontage reduction, direct-only rural-boundary ownership, and eligible highway-frontage absorption. It distinguishes physical water from temporary dry creek-planning reservations and runs a multi-seed raw-plan plus post-Morphomos reciprocal-road-graph self-audit. The complete report is published with the JAR and source ZIP. Stand-in water cases do not replace a fresh live-world audit." \
             --prerelease

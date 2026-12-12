@@ -106,12 +106,20 @@ if release_version == "R105":
     require("placeStreetApproachHalf" in road and "rightHalfCells()" in highway_signs
             and "populateHighwayTIntersection" not in highway_parcel,
             "R105 must retain its historical half-post implementation")
-else:
+elif release_version == "R106":
     require("placeStreetApproachHalf" not in road
             and "populateHighwayTIntersection" in highway_parcel
             and "placeStreetApproachHalf" not in highway_signs
             and "rightHalfCells()" not in highway_signs,
             "R106 highway T signs must be owned by the highway lane, not a street-side half-post")
+else:
+    require("placeStreetApproachHalf" not in road
+            and "populateHighwayTIntersection" not in highway_parcel
+            and "populateHighwayTIntersection" not in municipal
+            and "highwayTSignPlans" not in municipal
+            and "placeStreetApproachHalf" not in highway_signs
+            and "rightHalfCells()" not in highway_signs,
+            "R107 highway T lane must use its dedicated highway signpost, not a competing municipal street-name post")
 require("SUPPORT_DEPTH = 1" in layout and "row > 16" in layout
         and "for (int row = 10; row <= 14; row++)" in layout
         and "Cell(15, 1, BlockKind.POLISHED_TUFF)" in layout
