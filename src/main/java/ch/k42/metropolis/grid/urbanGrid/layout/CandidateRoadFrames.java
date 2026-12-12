@@ -39,7 +39,10 @@ final class CandidateRoadFrames {
                     r=bigger; blocks.set(i,r);
                     for(int p=0;p<length(r,side);p++){
                         int x=onX(r,side,p),z=onZ(r,side,p);
-                        if(inside(d,x,z))claimed[x-d.minX][z-d.minZ]=true;
+                        if(inside(d,x,z)) {
+                            claimed[x-d.minX][z-d.minZ]=true;
+                            closed[x-d.minX][z-d.minZ]=false;
+                        }
                     }
                     continue;
                 }
@@ -114,8 +117,24 @@ final class CandidateRoadFrames {
                 if(allNew&&!allOld)return null;
             }
         }
+        // A closed cell is not a shoreline decision until this candidate has
+        // completed all block extensions, street faces and frame corners.
+        // Any closed dry cell that those existing decisions could not claim
+        // still rejects the candidate before it can be published.
+        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
         return new LayoutSearch.Result(blocks,streets,closed);
     }
+
+    static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
+                                                    WorldLayout.Mask shore) {
+        for (int x = 0; x < closed.length; x++) for (int z = 0; z < closed[x].length; z++) {
+            if (closed[x][z] && !PlannedShoreOwnership.shoreOwns(shore, d.minX + x, d.minZ + z)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean inside(WorldLayout.Domain d,int x,int z){
         return x>=d.minX&&x<=d.maxX&&z>=d.minZ&&z<=d.maxZ;
     }
