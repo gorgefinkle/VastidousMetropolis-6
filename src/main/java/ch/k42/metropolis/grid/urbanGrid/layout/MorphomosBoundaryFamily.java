@@ -35,34 +35,41 @@ public final class MorphomosBoundaryFamily {
     * or changes which painter owns the terrain.
     */
    public static boolean shouldDissolve(int family, int distinctBlocks, boolean naturalExterior) {
-      return shouldDissolve(family, distinctBlocks, naturalExterior, false);
+      return shouldDissolve(family, distinctBlocks, naturalExterior, false, false);
    }
 
    /**
-    * In a generated city, a street is a seam between actual countryside
-    * rectangles, not a shortcut for turning an ownerless natural-exterior
-    * pocket into forest. Two distinct same-family blocks may still merge.
-    * Outside a city, one real natural block may join a natural exterior.
+    * Decide whether a street can be absorbed by its surroundings.
+    *
+    * Dry natural exterior must have at least one real natural block in its
+    * neighbourhood; otherwise a planning ZONE can turn an ownerless dry city
+    * street into forest. Real water remains a valid natural boundary on its
+    * own, preserving existing river/creek/ocean shoreline retirement.
     */
    public static boolean shouldDissolve(int family, int distinctBlocks,
-                                        boolean naturalExterior, boolean insideCity) {
+                                        boolean dryNaturalExterior, boolean waterExterior,
+                                        boolean insideCity) {
       if (family == FARM) return distinctBlocks >= 2;
       if (family == NATURAL) {
-         // A natural street must attach to at least one real natural block.
-         // Two same-family blocks may still merge directly; a single block
-         // may extend into a genuine natural exterior, but exterior-only
-         // cells must never manufacture a rootless forest strip.
-         return distinctBlocks >= 2 || (distinctBlocks >= 1 && naturalExterior);
+         return distinctBlocks >= 2
+                 || (distinctBlocks >= 1 && (dryNaturalExterior || waterExterior))
+                 || waterExterior;
       }
       return false;
    }
 
-   /** Dead-chain pruning is safe in a city only when a real Morphomos block can own it. */
+   /** Dead-chain pruning is safe inside a city only when a real block or actual water owns the seam. */
    public static boolean shouldPruneDeadChain(boolean insideCity) {
       return !insideCity;
    }
 
    public static boolean shouldPruneDeadChain(boolean insideCity, boolean hasRegionRoot) {
       return !insideCity || hasRegionRoot;
+   }
+
+   public static boolean shouldPruneDeadChain(boolean insideCity,
+                                              boolean hasRegionRoot,
+                                              boolean touchesActualWater) {
+      return !insideCity || hasRegionRoot || touchesActualWater;
    }
 }
