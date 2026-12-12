@@ -82,7 +82,7 @@ jobs:
           python3 QA/R107/check_r107_road_audit.py
           mkdir -p target/r109-qa
           javac --release 25 -cp target/classes -d target/r109-qa QA/R107/RoadNetworkSelfAudit.java
-          java -Xmx3g -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R109_Road_Network_Self_Audit.txt
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R109_Road_Network_Self_Audit.txt
           test -s target/Metropolis_R109_Road_Network_Self_Audit.txt
           cat target/Metropolis_R109_Road_Network_Self_Audit.txt
 
@@ -245,7 +245,7 @@ jobs:
           test -s target/SHA256SUMS.txt
 
       - name: Publish R109 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r109-interior-sliver-and-approach-signs'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r109-interior-sliver-and-approach-signs' && false
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
