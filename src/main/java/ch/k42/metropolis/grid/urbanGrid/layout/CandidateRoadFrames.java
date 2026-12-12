@@ -39,7 +39,12 @@ final class CandidateRoadFrames {
                     r=bigger; blocks.set(i,r);
                     for(int p=0;p<length(r,side);p++){
                         int x=onX(r,side,p),z=onZ(r,side,p);
-                        if(inside(d,x,z))claimed[x-d.minX][z-d.minZ]=true;
+                        if(inside(d,x,z)) {
+                            claimed[x-d.minX][z-d.minZ]=true;
+                            // The newly expanded block, not a leftover gap,
+                            // now owns any former CLOSED cell on this strip.
+                            closed[x-d.minX][z-d.minZ]=false;
+                        }
                     }
                     continue;
                 }
