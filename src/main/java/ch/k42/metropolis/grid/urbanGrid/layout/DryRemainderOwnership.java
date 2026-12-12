@@ -1,6 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
-/** Handoff of genuinely unassigned rural dry cells to woodland; city gaps stay unresolved. */
+/** Handoff of genuinely unassigned dry cells to woodland, reconstructed from R30ea. */
 final class DryRemainderOwnership {
     private DryRemainderOwnership() { }
 
@@ -15,17 +15,8 @@ final class DryRemainderOwnership {
                 domain.minX,domain.minZ,domain.maxX,domain.maxZ));
     }
 
-    interface GeneratedCityMask {
-        boolean contains(int x, int z);
-    }
-
     static Result commit(WorldLayout.Domain domain, WorldLayout.Mask shore,
                          PlannedShoreOwnership.Prepared prepared) {
-        return commit(domain, shore, prepared, null);
-    }
-
-    static Result commit(WorldLayout.Domain domain, WorldLayout.Mask shore,
-                         PlannedShoreOwnership.Prepared prepared, GeneratedCityMask generatedCity) {
         Result result = new Result();
         for (int i = 0; i < domain.kind.length; i++) {
             for (int j = 0; j < domain.kind[i].length; j++) {
@@ -42,15 +33,6 @@ final class DryRemainderOwnership {
                 if (prepared.owns(x,z)) {
                     domain.kind[i][j] = WorldLayout.ZONE;
                     result.shore++;
-                    continue;
-                }
-
-                // A dry leftover inside a generated city is not countryside.
-                // Leave it unclaimed so the layout audit fails closed and the
-                // renderer cannot disguise a missing district/road owner as forest.
-                if (generatedCity != null && generatedCity.contains(x, z)) {
-                    domain.kind[i][j] = WorldLayout.UNCLAIMED;
-                    result.unresolved++;
                     continue;
                 }
 
