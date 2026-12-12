@@ -54,6 +54,25 @@ public final class PlanRegions {
       return known;
    }
 
+   /**
+    * Whether a dissolved street can be attached to a real countryside region.
+    * rootsOf() builds its union-find graph from exactly these eight neighbours;
+    * checking for one Morphomos block here prevents a rootless natural fallback.
+    */
+   private boolean hasMorphomosBlockRootNearby(int x, int z) {
+      for (int dx = -1; dx <= 1; dx++) {
+         for (int dz = -1; dz <= 1; dz++) {
+            if (dx == 0 && dz == 0) continue;
+            if (this.layout.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) continue;
+            WorldLayout.Rect block = this.layout.blockAt(x + dx, z + dz);
+            if (block == null) continue;
+            ContextType context = this.layout.contextOf(block);
+            if (context != null && context.isMorphomos()) return true;
+         }
+      }
+      return false;
+   }
+
    // Boundary families are broader than MorphomosRegion ownership. FARM is
    // its own family; FOREST/RIVER/OCEAN blocks plus ZONE (water/creek/coast)
    // and NATURAL (wilderness) are one natural family. Only FOREST/FARM still
@@ -147,9 +166,10 @@ public final class PlanRegions {
          return known;
       }
       boolean inCity = this.insideGeneratedCity(x, z);
+      boolean hasRoot = this.hasMorphomosBlockRootNearby(x, z);
       boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET
               && (this.ruleDissolves(x, z)
-                  || (MorphomosBoundaryFamily.shouldPruneDeadChain(inCity)
+                  || (MorphomosBoundaryFamily.shouldPruneDeadChain(inCity, hasRoot)
                       && !this.kept(x, z, PASSES)));
       this.dissolved.put(k, result);
       return result;
