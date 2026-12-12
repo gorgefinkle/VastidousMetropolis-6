@@ -73,18 +73,18 @@ public final class RoadNetworkSelfAudit {
         int finalDoubleWindows, finalParallelBesideHighway, graphComponents, singletonComponents;
         final List<String> examples = new ArrayList<>();
         void example(String text) { if (examples.size() < 12) examples.add(text); }
-        /** Hard failures are defects in geometry or the road graph that survives rendering. */
+        /** A failed exact carve is a dry ownership gap, not a harmless graph warning. */
         int roadFailures() {
-            return unclaimed + badBlockSize + uncoveredBlockCells + overlappingBlockCells
+            return failedDomains + unclaimed + badBlockSize + uncoveredBlockCells + overlappingBlockCells
                     + rectanglesOverNonBlocks + incompleteFrameCells + blocksTouchingWater
                     + missingSurvivingStreetShapes + missingHighwayLaneShapes + invalidShapeMasks
                     + nonReciprocalOpenEdges + isolatedSurvivingRoads + invalidDeadEndShapes
                     + finalDoubleWindows + finalParallelBesideHighway + singletonComponents;
         }
 
-        /** Exact-carve fallback domains and raw patterns are reported, not confused with surviving roads. */
+        /** Raw patterns are reported separately; failed exact-carve domains are hard failures. */
         int coverageWarnings() {
-            return failedDomains + rawDoubleWindows + rawParallelBesideHighway;
+            return rawDoubleWindows + rawParallelBesideHighway;
         }
     }
 
