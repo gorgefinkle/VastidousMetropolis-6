@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R108</version>
+    <version>R109</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R108 highway intersection signage)</name>
-    <description>R108 separates highway sign ownership and adds a road-facing gantry at joined highway T intersections.</description>
+    <name>Metropolis for Paper 26.2 (R109 city interior ownership and approach signage)</name>
+    <description>R109 prevents ownerless Morphomos street dissolution inside generated cities, adds forest ownership provenance to ASCII maps, and uses a driver-right half gantry for the joining approach at highway Ts.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R108_DEV</finalName>
+        <finalName>Metropolis_R109_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
