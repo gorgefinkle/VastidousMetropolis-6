@@ -370,18 +370,6 @@ public final class MunicipalSignPlacer implements Listener {
         return populateIntersection(chunk, shapes, resolvedPiece);
     }
 
-    /** The ordinary incoming-road name sign is placed in the highway T lane chunk itself. */
-    public int populateHighwayTIntersection(Chunk chunk, RoadShapes shapes, RoadType resolvedPiece) {
-        if (chunk == null || shapes == null || resolvedPiece == null || !isHighwayT(resolvedPiece)) return 0;
-        return populateIntersection(chunk, shapes, resolvedPiece);
-    }
-
-    private static boolean isHighwayT(RoadType piece) {
-        if (piece == null) return false;
-        String name = piece.name();
-        return name.startsWith("HIGHWAY_T_");
-    }
-
     private static String pendingChunkKey(World world, int chunkX, int chunkZ) {
         return world.getUID() + ":" + chunkX + ":" + chunkZ;
     }
@@ -595,7 +583,7 @@ public final class MunicipalSignPlacer implements Listener {
             }
             String assembly = assemblyId(board);
             int labels = spawnHighwayLabelDisplays(board, request.faceDirection(),
-                    request.text(), assembly, true);
+                    request.text(), assembly);
             if (labels != 1) {
                 warnPlacementOnce("generated-highway-labels:" + key,
                         "The offset highway block is present but its single front text face is pending at "
@@ -651,10 +639,6 @@ public final class MunicipalSignPlacer implements Listener {
 
     private int spawnHighwayLabelDisplays(Block block, int faceDirection,
                                             String text, String assembly) {
-        return spawnHighwayLabelDisplays(block, faceDirection, text, assembly, false);
-    }
-    private int spawnHighwayLabelDisplays(Block block, int faceDirection, String text,
-                                            String assembly, boolean generatedBoard) {
         if (block == null || block.getWorld() == null) return 0;
         String normalized = boundedText(text, SignKind.HIGHWAY.defaultText);
         int dx = faceDirection == HighwaySignpostLayout.EAST ? 1
@@ -668,11 +652,15 @@ public final class MunicipalSignPlacer implements Listener {
             case HighwaySignpostLayout.WEST -> 90.0f;
             default -> throw new IllegalArgumentException("invalid highway sign face");
         };
-        double faceOffset = generatedBoard ? -0.482d : 0.518d;
+        float textScale = highwayTextScale(normalized);
+        // The CraftEngine model's yellow panel is on the outward face of the
+        // offset board block. Keep the TextDisplay 0.018 blocks beyond that
+        // face; the old generated-board offset placed it on the hidden back.
+        double faceOffset = 0.518d;
         Location face = block.getLocation().add(0.5d, 0.5d, 0.5d)
                 .add(dx * faceOffset, 0.0d, dz * faceOffset);
         Location expectedOrigin = face.clone().subtract(0.0d,
-                DEFAULT_FONT_LINE_HEIGHT_PIXELS * 0.60d
+                DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) textScale
                         / (2.0d * FONT_PIXELS_PER_BLOCK), 0.0d);
         List<TextDisplay> owned = new ArrayList<>(1);
         for (Entity entity : block.getChunk().getEntities()) {
@@ -683,20 +671,23 @@ public final class MunicipalSignPlacer implements Listener {
             TextDisplay display = owned.get(0);
             PersistentDataContainer data = display.getPersistentDataContainer();
             Location actual = display.getLocation();
+            Float storedScale = data.get(this.labelScaleKey, PersistentDataType.FLOAT);
             boolean positionMatches = actual.getWorld() == expectedOrigin.getWorld()
                     && Math.abs(actual.getX() - expectedOrigin.getX()) < 0.01d
                     && Math.abs(actual.getY() - expectedOrigin.getY()) < 0.01d
                     && Math.abs(actual.getZ() - expectedOrigin.getZ()) < 0.01d;
+            boolean scaleMatches = storedScale != null
+                    && Math.abs(storedScale - textScale) < 0.0001f;
             boolean exact = normalized.equals(data.get(this.labelFrontTextKey, PersistentDataType.STRING))
                     && hasTransparentShadowlessAppearance(display)
-                    && positionMatches
+                    && positionMatches && scaleMatches
                     && Math.abs(wrapDegrees(actual.getYaw() - frontYaw)) < 1.0f;
             if (exact) return 1;
         }
         removeLabels(block, assembly);
         try {
             spawnLabel(face, frontYaw, normalized, assembly, block.getLocation(),
-                    STOP_TEXT_LINE_WIDTH, 0.60f);
+                    STOP_TEXT_LINE_WIDTH, textScale);
             return 1;
         } catch (RuntimeException failure) {
             removeLabels(block, assembly);
@@ -705,6 +696,15 @@ public final class MunicipalSignPlacer implements Listener {
                     + String.valueOf(failure.getMessage()));
             return 0;
         }
+    }
+
+    /** Fit one unwrapped route label to the actual 40-unit yellow panel face. */
+    private float highwayTextScale(String text) {
+        double faceWidthBlocks = 40.0d / MODEL_UNITS_PER_BLOCK;
+        double availableFontPixels = faceWidthBlocks * FONT_PIXELS_PER_BLOCK * 0.88d;
+        int estimatedWidth = Math.max(1, estimatedBoldFontWidth(text));
+        double fit = availableFontPixels / estimatedWidth;
+        return (float) Math.min(LETTER_SCALE, fit);
     }
 
     private static int highwayDirectionFromProperties(String properties) {
@@ -781,10 +781,9 @@ public final class MunicipalSignPlacer implements Listener {
         int chunkX = chunk.getX();
         int chunkZ = chunk.getZ();
         boolean streetPiece = piece.name().startsWith("STREET_");
-        boolean highwayT = isHighwayT(piece);
         boolean highwayCrossing = piece.name().startsWith("HIGHWAY_C_")
                 && shapes != null && shapes.isHighwayCrossingSignAnchor(chunkX, chunkZ);
-        if (!streetPiece && !highwayCrossing && !highwayT) return 0;
+        if (!streetPiece && !highwayCrossing) return 0;
 
         int placed = 0;
         int[] streetHighwayApproaches = streetPiece && shapes != null
@@ -795,14 +794,11 @@ public final class MunicipalSignPlacer implements Listener {
             placed += placeStopSign(chunk, direction);
         }
 
-        // A street that meets a highway T sends its ordinary road-name sign
-        // into the T lane chunk. Do not also build a second copy on this
-        // adjacent RoadParcel; its STOP control remains here as before.
-        List<SignPlan> plans = highwayT
-                ? highwayTSignPlans(chunk.getWorld(), shapes, chunkX, chunkZ, piece)
-                : streetHighwayApproaches.length > 0
-                    ? List.of()
-                    : signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
+        // A road-to-highway approach is signed by the highway's own
+        // directional sign assembly. Do not substitute a city street-name post.
+        List<SignPlan> plans = streetHighwayApproaches.length > 0
+                ? List.of()
+                : signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
             if (!StreetSignCornerPolicy.cornersFor(piece).isEmpty()) {
                 warnPlacementOnce("missing-route-street",
@@ -1072,44 +1068,6 @@ public final class MunicipalSignPlacer implements Listener {
             return false;
         }
         return true;
-    }
-
-    /**
-     * One normal road-name post for a highway T. The T's final direction letter
-     * identifies the adjoining street; resolve that street's actual route name
-     * from its RoadShapes/route-index entry, but place the post inside the T chunk.
-     */
-    private List<SignPlan> highwayTSignPlans(World world, RoadShapes shapes,
-                                              int chunkX, int chunkZ, RoadType piece) {
-        if (world == null || shapes == null || !isHighwayT(piece)) return List.of();
-        int roadDirection = switch (piece.name().charAt(piece.name().length() - 1)) {
-            case 'N' -> PieceOpenness.N;
-            case 'E' -> PieceOpenness.E;
-            case 'S' -> PieceOpenness.S;
-            case 'W' -> PieceOpenness.W;
-            default -> 0;
-        };
-        if (roadDirection == 0) return List.of();
-        int dx = roadDirection == PieceOpenness.E ? 1 : roadDirection == PieceOpenness.W ? -1 : 0;
-        int dz = roadDirection == PieceOpenness.S ? 1 : roadDirection == PieceOpenness.N ? -1 : 0;
-        int roadX = chunkX + dx, roadZ = chunkZ + dz;
-        RoadType roadPiece = shapes.roadTypeAt(roadX, roadZ);
-        if (roadPiece == null || !roadPiece.name().startsWith("STREET_")) return List.of();
-
-        int roadToT = PieceOpenness.opposite(roadDirection);
-        CityStreetRouteIndex index = CityStreetRouteIndex.forChunk(world, roadX, roadZ);
-        CityStreetRouteIndex.Route route = index == null ? null : index.routeAt(
-                roadX, roadZ, directionIndex(roadToT));
-        if (route == null) {
-            route = CityStreetRouteIndex.fallbackRouteAt(world, roadX, roadZ, directionIndex(roadToT));
-        }
-        if (route == null) return List.of();
-
-        List<Integer> corners = StreetSignCornerPolicy.cornersFor(piece);
-        if (corners.isEmpty()) return List.of();
-        RouteLabel label = new RouteLabel(route.id(), route.name(),
-                route.axis() == CityStreetRouteIndex.Axis.X, roadToT);
-        return List.of(new SignPlan(corners.get(0), List.of(label)));
     }
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ, RoadType piece) {
