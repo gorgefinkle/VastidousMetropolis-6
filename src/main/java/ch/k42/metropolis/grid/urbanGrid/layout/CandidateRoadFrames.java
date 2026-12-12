@@ -10,10 +10,21 @@ final class CandidateRoadFrames {
     private static final int[] DZ={-1,0,1,0};
     private CandidateRoadFrames() {}
     interface ExternalRoad { boolean at(int x,int z); }
+    private static final ThreadLocal<String> LAST_FAILURE = ThreadLocal.withInitial(() -> "");
+
+    static String lastFailure() {
+        return LAST_FAILURE.get();
+    }
+
+    private static LayoutSearch.Result reject(String reason) {
+        LAST_FAILURE.set(reason);
+        return null;
+    }
 
     static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
                                        int minBlock, int maxBlock, ExternalRoad external) {
-        if(input==null) return null;
+        LAST_FAILURE.set("");
+        if(input==null) return reject("search returned no candidate");
         int width=d.kind.length,depth=d.kind[0].length;
         boolean[][] streets=new boolean[width][depth], closed=new boolean[width][depth];
         for(int x=0;x<width;x++){
@@ -24,11 +35,11 @@ final class CandidateRoadFrames {
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
             for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-                if(!inside(d,x,z))return null;
+                if(!inside(d,x,z))return reject("district rectangle leaves its owning domain at "+x+","+z);
                 claimed[x-d.minX][z-d.minZ]=true;
             }
         }
-        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(streets[x][z]&&claimed[x][z])return null;
+        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(streets[x][z]&&claimed[x][z])return reject("candidate street intersects a district block at "+(d.minX+x)+","+(d.minZ+z));
         for(int i=0;i<blocks.size();i++) {
             WorldLayout.Rect r=blocks.get(i);
             for(int side=0;side<4;side++) {
@@ -64,10 +75,10 @@ final class CandidateRoadFrames {
                     continue;
                 }
                 WorldLayout.Rect smaller=inset(r,side);
-                if(smaller.width()<minBlock || smaller.depth()<minBlock)return null;
+                if(smaller.width()<minBlock || smaller.depth()<minBlock)return reject("district side has no frame, cannot pave/grow, and cannot shrink legally: "+r+" side="+side);
                 for(int p=0;p<length(r,side);p++){
                     int x=onX(r,side,p),z=onZ(r,side,p);
-                    if(!inside(d,x,z)||!claimed[x-d.minX][z-d.minZ])return null;
+                    if(!inside(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject("inset would pave a chunk not owned by this district: "+x+","+z);
                     streets[x-d.minX][z-d.minZ]=true;
                     closed[x-d.minX][z-d.minZ]=false;
                     claimed[x-d.minX][z-d.minZ]=false;
@@ -85,26 +96,26 @@ final class CandidateRoadFrames {
             for(int i=0;i<4;i++) {
                 int x=xs[i],z=zs[i];
                 if(road(d,streets,x,z,external))continue;
-                if(!pavable(d,claimed,x,z,forbidden))return null;
+                if(!pavable(d,claimed,x,z,forbidden))return reject("district frame corner is occupied, reserved, or outside its domain at "+x+","+z);
                 streets[x-d.minX][z-d.minZ]=true;
                 closed[x-d.minX][z-d.minZ]=false;
             }
         }
         boolean[][] used=new boolean[width][depth];
         for(WorldLayout.Rect r:blocks)for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-            if(!inside(d,x,z))return null;
+            if(!inside(d,x,z))return reject("district rectangle leaves its owning domain at "+x+","+z);
             int cx=x-d.minX,cz=z-d.minZ;
             if(used[cx][cz] || streets[cx][cz] ||
-               d.kind[cx][cz]==STREET || d.kind[cx][cz]==LANE)return null;
+               d.kind[cx][cz]==STREET || d.kind[cx][cz]==LANE)return reject("district rectangle overlaps another block or street at "+x+","+z);
             used[cx][cz]=true;
         }
         for(WorldLayout.Rect r:blocks) {
             for(int side=0;side<4;side++)
-                if(!fullFrame(d,streets,r,side,external))return null;
+                if(!fullFrame(d,streets,r,side,external))return reject("district still lacks a full side frame after reservation: "+r+" side="+side);
             if(!road(d,streets,r.minX-1,r.minZ-1,external)
                     || !road(d,streets,r.maxX+1,r.minZ-1,external)
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
-                    || !road(d,streets,r.maxX+1,r.maxZ+1,external))return null;
+                    || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
         }
         for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++)if(streets[cx][cz]&&!input.street[cx][cz]) {
             int x=cx+d.minX,z=cz+d.minZ;
@@ -114,14 +125,16 @@ final class CandidateRoadFrames {
                     if(!road(d,input.street,xx,zz,external))allOld=false;
                     if(!road(d,streets,xx,zz,external))allNew=false;
                 }
-                if(allNew&&!allOld)return null;
+                if(allNew&&!allOld)return reject("new street reservation would create a forbidden 2x2 street window at "+ox+","+oz);
             }
         }
         // A closed cell is not a shoreline decision until this candidate has
         // completed all block extensions, street faces and frame corners.
         // Any closed dry cell that those existing decisions could not claim
         // still rejects the candidate before it can be published.
-        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
+        for (int x=0;x<width;x++) for (int z=0;z<depth;z++) if (closed[x][z]
+                && !PlannedShoreOwnership.shoreOwns(forbidden,d.minX+x,d.minZ+z))
+            return reject("exact carve leaves dry unowned closed chunk at "+(d.minX+x)+","+(d.minZ+z));
         return new LayoutSearch.Result(blocks,streets,closed);
     }
 
