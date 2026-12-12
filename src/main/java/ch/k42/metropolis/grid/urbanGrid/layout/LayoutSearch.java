@@ -81,6 +81,7 @@ final class LayoutSearch {
       if (exactRectangle != null) {
          Result accepted = accept == null ? exactRectangle : accept.apply(exactRectangle);
          if (accepted != null) return accepted;
+         lastFail = "rectangular candidate rejected: " + CandidateRoadFrames.lastFailure();
       }
       for (int attempt = 0; attempt < attempts; attempt++) {
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock, new Random(seed + attempt * 83492791L), capacity, guideMode);
@@ -94,9 +95,13 @@ final class LayoutSearch {
             Result candidate = new Result(s.blocks, s.street, closed);
             Result accepted = accept == null ? candidate : accept.apply(candidate);
             if (accepted != null) return accepted;
-            lastFail = "candidate could not allocate all four street sides";
+            String rejection = CandidateRoadFrames.lastFailure();
+            lastFail = rejection == null || rejection.isBlank()
+                    ? "candidate could not allocate all four street sides"
+                    : "candidate rejected: " + rejection;
+         } else {
+            lastFail = s.failNote + "\n" + s.smallestFail;
          }
-         lastFail = s.failNote + "\n" + s.smallestFail;
       }
       return null;
    }
