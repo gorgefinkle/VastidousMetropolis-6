@@ -2,6 +2,8 @@ package ch.k42.metropolis.grid.urbanGrid.signs;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Direction and ownership rules for highway approach signposts. */
 final class HighwayOverheadSignPolicy {
@@ -44,6 +46,37 @@ final class HighwayOverheadSignPolicy {
             }
         }
         return n || s ? Axis.NORTH_SOUTH : Axis.EAST_WEST;
+    }
+
+    /**
+     * Return every traffic approach that needs highway directional signage.
+     * A street-joined T has both the through-highway approach and the joining
+     * street approach. An X C-quadrant owns only its own incoming approach.
+     */
+    static List<Integer> incomingTrafficDirections(RoadType piece, Axis axis, boolean streetJoins) {
+        if (piece == null) return List.of();
+        List<Integer> directions = new ArrayList<>(2);
+        directions.add(incomingTrafficDirection(piece, axis));
+        String name = piece.name();
+        if (streetJoins && (name.startsWith("HIGHWAY_T_")
+                || name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))) {
+            int side = directionFromLetter(name.charAt(name.length() - 1));
+            if (side >= 0) {
+                int roadApproach = (side + 2) & 3;
+                if (!directions.contains(roadApproach)) directions.add(roadApproach);
+            }
+        }
+        return List.copyOf(directions);
+    }
+
+    private static int directionFromLetter(char side) {
+        return switch (side) {
+            case 'N' -> HighwaySignpostLayout.NORTH;
+            case 'E' -> HighwaySignpostLayout.EAST;
+            case 'S' -> HighwaySignpostLayout.SOUTH;
+            case 'W' -> HighwaySignpostLayout.WEST;
+            default -> -1;
+        };
     }
 
     /**
