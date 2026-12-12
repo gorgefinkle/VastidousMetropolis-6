@@ -164,10 +164,9 @@ final class LayoutSearch {
             }
             boolean[][] comp = new boolean[W][H];
             flood(free, comp, seen, x, z, W, H);
-            if (!coverable(comp)) {
-               failNote = "free area at " + (originX + x) + "," + (originZ + z) + " has a part narrower than minBlock";
-               return false;
-            }
+            // Do not require every free cell to fit inside a district square.
+            // A narrow cell may still be claimed as a complete road-frame cell
+            // by CandidateRoadFrames after the recursive rectangle plan is built.
             Sol s = solvePiece(comp, 0, 0);
             if (s == null) {
                failNote = (budget < 0 ? "search budget exhausted" : "no cut found") + " in the piece at " + (originX + x) + "," + (originZ + z);
@@ -469,11 +468,10 @@ final class LayoutSearch {
                }
                boolean[][] part = new boolean[W][H];
                flood(cut, part, seen, x, z, W, H);
-               if (!coverable(part)) {
-                  feasible = false;
-               } else {
-                  parts.add(part);
-               }
+               // A component may include narrow cells that will become its
+               // neighbour's street frame. Let the recursive carve try it;
+               // candidate-wide frame acceptance is the actual ownership test.
+               parts.add(part);
             }
          }
          if (!feasible) {
