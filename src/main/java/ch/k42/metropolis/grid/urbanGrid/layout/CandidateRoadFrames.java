@@ -25,10 +25,7 @@ final class CandidateRoadFrames {
         // accepting that candidate silently turns the remnant into forest.
         // Reject it unless the same shore-ownership classifier used by the
         // renderer can prove that water/bank owns the cell.
-        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(closed[x][z]) {
-            int wx=d.minX+x,wz=d.minZ+z;
-            if(!PlannedShoreOwnership.shoreOwns(forbidden,wx,wz))return null;
-        }
+        if (!closedCellsHaveLegitimateOwner(d, closed, forbidden)) return null;
         List<WorldLayout.Rect> blocks=new ArrayList<>(input.blocks);
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
@@ -124,6 +121,14 @@ final class CandidateRoadFrames {
             }
         }
         return new LayoutSearch.Result(blocks,streets,closed);
+    }
+    static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
+                                                    WorldLayout.Mask shore) {
+        for(int x=0;x<closed.length;x++)for(int z=0;z<closed[x].length;z++) {
+            if(!closed[x][z])continue;
+            if(!PlannedShoreOwnership.shoreOwns(shore,d.minX+x,d.minZ+z))return false;
+        }
+        return true;
     }
     private static boolean inside(WorldLayout.Domain d,int x,int z){
         return x>=d.minX&&x<=d.maxX&&z>=d.minZ&&z<=d.maxZ;
