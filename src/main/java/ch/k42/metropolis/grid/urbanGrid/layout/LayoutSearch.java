@@ -461,43 +461,34 @@ final class LayoutSearch {
          }
          boolean vertical = cand[0] == 0;
          int c = cand[1];
-         // a street needs a free chunk on both sides of every chunk of it
-         boolean ok = true;
-         int cells = 0;
-         if (vertical) {
-            for (int z = z0; z <= z1 && ok; z++) {
-               if (m[c][z]) {
-                  cells++;
-                  if (!(m[c - 1][z] && m[c + 1][z])) {
-                     ok = false;
-                  }
-               }
-            }
-         } else {
-            for (int x = x0; x <= x1 && ok; x++) {
-               if (m[x][c]) {
-                  cells++;
-                  if (!(m[x][c - 1] && m[x][c + 1])) {
-                     ok = false;
-                  }
-               }
-            }
-         }
-         if (!ok || cells == 0) {
-            continue;
-         }
+         // A legal separator may cover only the part of this row/column
+         // that actually has free land on BOTH sides. The old all-or-nothing
+         // test rejected a whole scanline when unrelated one-sided cells
+         // elsewhere on it belonged only to one side of the component.
+         // This is common at stepped city necks and falsely makes those
+         // irregular components impossible to cut.
          boolean[][] cut = new boolean[W][H];
          for (int x = 0; x < W; x++) {
             System.arraycopy(m[x], 0, cut[x], 0, H);
          }
+         int cells = 0;
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
-               cut[c][z] = false;
+               if (m[c][z] && m[c - 1][z] && m[c + 1][z]) {
+                  cut[c][z] = false;
+                  cells++;
+               }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
-               cut[x][c] = false;
+               if (m[x][c] && m[x][c - 1] && m[x][c + 1]) {
+                  cut[x][c] = false;
+                  cells++;
+               }
             }
+         }
+         if (cells == 0) {
+            continue;
          }
          List<boolean[][]> parts = new ArrayList<boolean[][]>();
          boolean[][] seen = new boolean[W][H];
@@ -515,19 +506,21 @@ final class LayoutSearch {
                parts.add(part);
             }
          }
-         if (!feasible) {
+         if (!feasible || parts.size() < 2) {
+            // A cut that does not disconnect the free component is not useful
+            // here; do not recurse on the same region with an internal road.
             continue;
          }
          Sol res = new Sol();
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
-               if (m[c][z]) {
+               if (m[c][z] && !cut[c][z]) {
                   res.streets.add(new int[]{offX + c, offZ + z});
                }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
-               if (m[x][c]) {
+               if (m[x][c] && !cut[x][c]) {
                   res.streets.add(new int[]{offX + x, offZ + c});
                }
             }
