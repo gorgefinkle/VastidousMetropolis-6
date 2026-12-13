@@ -377,12 +377,18 @@ public final class PlanRegions {
       return kind == WorldLayout.STREET || kind == WorldLayout.LANE;
    }
 
-   private static boolean completeStreetFrame(WorldLayout.Domain domain, WorldLayout.Rect block) {
+   private int domainKindAt(WorldLayout.Domain domain,int x,int z) {
+      return this.previewDomain==domain ? this.kindAt(x,z) : domain.kindAt(x,z);
+   }
+
+   private boolean completeStreetFrame(WorldLayout.Domain domain, WorldLayout.Rect block) {
       for (int x=block.minX-1;x<=block.maxX+1;x++) {
-         if (!road(domain.kindAt(x,block.minZ-1)) || !road(domain.kindAt(x,block.maxZ+1))) return false;
+         if (!road(domainKindAt(domain,x,block.minZ-1))
+                 || !road(domainKindAt(domain,x,block.maxZ+1))) return false;
       }
       for (int z=block.minZ;z<=block.maxZ;z++) {
-         if (!road(domain.kindAt(block.minX-1,z)) || !road(domain.kindAt(block.maxX+1,z))) return false;
+         if (!road(domainKindAt(domain,block.minX-1,z))
+                 || !road(domainKindAt(domain,block.maxX+1,z))) return false;
       }
       return true;
    }
@@ -399,12 +405,12 @@ public final class PlanRegions {
             if(domain.contexts.get(block)!=ContextType.FARM || !completeStreetFrame(domain,block)) continue;
             for(int bx=block.minX;bx<=block.maxX;bx++) {
                final int north=block.minZ-1,south=block.maxZ+1;
-               if(domain.kindAt(bx,north-1)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,bx,north-1)==WorldLayout.ZONE) {
                   frame.add(key(bx,north));
                   if(bx==block.minX)frame.add(key(block.minX-1,north));
                   if(bx==block.maxX)frame.add(key(block.maxX+1,north));
                }
-               if(domain.kindAt(bx,south+1)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,bx,south+1)==WorldLayout.ZONE) {
                   frame.add(key(bx,south));
                   if(bx==block.minX)frame.add(key(block.minX-1,south));
                   if(bx==block.maxX)frame.add(key(block.maxX+1,south));
@@ -412,12 +418,12 @@ public final class PlanRegions {
             }
             for(int bz=block.minZ;bz<=block.maxZ;bz++) {
                final int west=block.minX-1,east=block.maxX+1;
-               if(domain.kindAt(west-1,bz)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,west-1,bz)==WorldLayout.ZONE) {
                   frame.add(key(west,bz));
                   if(bz==block.minZ)frame.add(key(west,block.minZ-1));
                   if(bz==block.maxZ)frame.add(key(west,block.maxZ+1));
                }
-               if(domain.kindAt(east+1,bz)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,east+1,bz)==WorldLayout.ZONE) {
                   frame.add(key(east,bz));
                   if(bz==block.minZ)frame.add(key(east,block.minZ-1));
                   if(bz==block.maxZ)frame.add(key(east,block.maxZ+1));
@@ -426,7 +432,7 @@ public final class PlanRegions {
          }
          this.exteriorFarmFrameByDomain.put(domain.id,frame);
       }
-      return domain.kindAt(x,z)==WorldLayout.STREET && frame.contains(key(x,z));
+      return domainKindAt(domain,x,z)==WorldLayout.STREET && frame.contains(key(x,z));
    }
 
    private boolean ruleDissolves(int x, int z) {
