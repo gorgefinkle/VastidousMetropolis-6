@@ -56,7 +56,7 @@ public final class PlanRegions {
    }
 
    private int kindAt(int x,int z) {
-      if(this.previewDomain==null)return this.kindAt(x,z);
+      if(this.previewDomain==null)return this.layout.kindAt(x,z);
       if(!insidePreview(x,z))return WorldLayout.UNCLAIMED;
       int lx=x-this.previewDomain.minX,lz=z-this.previewDomain.minZ;
       if(!this.previewDomain.owned[lx][lz])return WorldLayout.UNCLAIMED;
@@ -64,7 +64,7 @@ public final class PlanRegions {
    }
 
    private WorldLayout.Rect blockAt(int x,int z) {
-      if(this.previewDomain==null)return this.blockAt(x,z);
+      if(this.previewDomain==null)return this.layout.blockAt(x,z);
       if(kindAt(x,z)!=WorldLayout.BLOCK)return null;
       for(WorldLayout.Rect r:this.previewDomain.blocks)
          if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)return r;
@@ -72,38 +72,38 @@ public final class PlanRegions {
    }
 
    private ContextType contextOf(WorldLayout.Rect block) {
-      if(this.previewDomain==null)return this.contextOf(block);
+      if(this.previewDomain==null)return this.layout.contextOf(block);
       return this.previewDomain.contexts.get(block);
    }
 
    private WorldLayout.Domain domainOf(int x,int z) {
-      if(this.previewDomain==null)return this.domainOf(x,z);
+      if(this.previewDomain==null)return this.layout.domainOf(x,z);
       return insidePreview(x,z) && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
               ? this.previewDomain : null;
    }
 
    private boolean ownedByDomain(WorldLayout.Domain domain,int x,int z) {
-      if(this.previewDomain==null)return this.ownedByDomain(domain,x,z);
+      if(this.previewDomain==null)return this.layout.ownedByDomain(domain,x,z);
       return domain==this.previewDomain && insidePreview(x,z)
               && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ];
    }
 
    private boolean urbanBoundaryRoadAt(int x,int z) {
-      if(this.previewDomain==null)return this.urbanBoundaryRoadAt(x,z);
+      if(this.previewDomain==null)return this.layout.urbanBoundaryRoadAt(x,z);
       if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
       return this.previewDomain.urbanBoundaryRoads.contains(key(x,z));
    }
 
    private boolean ruralBoundaryRoadAt(int x,int z) {
-      if(this.previewDomain==null)return this.ruralBoundaryRoadAt(x,z);
+      if(this.previewDomain==null)return this.layout.ruralBoundaryRoadAt(x,z);
       if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
       return this.previewDomain.ruralBoundaryRoads.contains(key(x,z));
    }
 
    private boolean isWater(int x,int z) {
-      if(this.previewDomain==null)return this.isWater(x,z);
+      if(this.previewDomain==null)return this.layout.isWater(x,z);
       if(kindAt(x,z)!=WorldLayout.ZONE)return false;
-      return this.isWater(x,z);
+      return this.layout.isWater(x,z);
    }
 
    private static long key(int a, int b) {
