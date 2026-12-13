@@ -1779,7 +1779,7 @@ public final class WorldLayout {
             @Override public boolean existingRoadAt(int x,int z) {
                 return preexistingRoadAt(d,x-d.minX,z-d.minZ);
              }
-             @Override public boolean shoreOwnedAt(int x,z) {
+             @Override public boolean shoreOwnedAt(int x, int z) {
                 return exactShore.owns(x,z);
              }
           };
