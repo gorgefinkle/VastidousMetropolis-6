@@ -1689,6 +1689,90 @@ public final class WorldLayout {
     * boundary or directly beside pre-planned natural ground. Interior gaps
     * enclosed by the city's free/road/block fabric are not wilderness.
     */
+   /**
+    * Preview the EXISTING post-zoning boundary policy on an uncommitted exact
+    * carve. This is intentionally a temporary plan view: it gives candidate
+    * streets the same block contexts and frontage protection that zoneBlocks()
+    * will apply, then asks PlanRegions whether any proposed 2x2 actually
+    * survives as four roads. It never publishes or repairs candidate geometry.
+    */
+   private String candidateMorphomosWindowFailure(Domain d, List<Rect> candidateBlocks,
+             boolean[][] streets, boolean[][] closed, List<int[]> windows) {
+      // PlanRegions reads an eight-neighbour window. Do not preview a boundary
+      // pattern if any of those cells would belong to an adjacent domain.
+      for (int[] window : windows) {
+         int x=window[0], z=window[1];
+         if (x-1<d.minX || z-1<d.minZ || x+2>d.maxX || z+2>d.maxZ)
+            return "new 2x2 street window touches a domain edge and has no local zoning context at "+x+","+z;
+      }
+      byte[][] savedKind=new byte[d.kind.length][];
+      for(int x=0;x<d.kind.length;x++)savedKind[x]=d.kind[x].clone();
+      List<Rect> savedBlocks=new ArrayList<>(d.blocks);
+      java.util.IdentityHashMap<Rect,ContextType> savedContexts=
+              new java.util.IdentityHashMap<>(d.contexts);
+      java.util.Set<Long> savedUrban=new java.util.HashSet<>(d.urbanBoundaryRoads);
+      java.util.Set<Long> savedRural=new java.util.HashSet<>(d.ruralBoundaryRoads);
+      try {
+         d.blocks.clear();
+         d.blocks.addAll(candidateBlocks);
+         d.contexts.clear();
+         Zoner previewZoner=this.zoner;
+         if(previewZoner!=null && !candidateBlocks.isEmpty()) {
+            int n=candidateBlocks.size();
+            int[] bx=new int[n],bz=new int[n],sx=new int[n],sz=new int[n];
+            for(int i=0;i<n;i++) {
+               Rect r=candidateBlocks.get(i);
+               bx[i]=r.minX;bz[i]=r.minZ;sx[i]=r.width();sz[i]=r.depth();
+            }
+            ContextType[] out=previewZoner.zone(bx,bz,sx,sz,d.minX,d.minZ,d.maxX,d.maxZ);
+            if(out!=null)for(int i=0;i<n && i<out.length;i++)
+               if(out[i]!=null)d.contexts.put(candidateBlocks.get(i),out[i]);
+         }
+         // Preserve deterministic landmark contexts just as zoneBlocks() does.
+         for(java.util.Map.Entry<Rect,Landmark> e:d.landmarks.entrySet())
+            if(e.getValue().context!=null && d.blocks.contains(e.getKey()))
+               d.contexts.put(e.getKey(),e.getValue().context);
+
+         for(int x=0;x<streets.length;x++)for(int z=0;z<streets[x].length;z++) {
+            if(streets[x][z] && d.kind[x][z]!=LANE)d.kind[x][z]=STREET;
+            else if(closed[x][z] && d.kind[x][z]!=LANE && d.kind[x][z]!=STREET)
+               d.kind[x][z]=ZONE;
+         }
+         for(Rect r:candidateBlocks)
+            for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++)
+               d.kind[x-d.minX][z-d.minZ]=BLOCK;
+
+         // These are the same planning-time protections executed first by
+         // zoneBlocks() before PlanRegions is queried by RoadShapes.
+         UrbanRuralBoundaryRoads.repair(d,this.baseMin);
+         UrbanRuralBoundaryRoads.protectExistingUrbanFrontage(d);
+         RuralBoundaryLinks.protect(d,this.zone);
+
+         PlanRegions regions=new PlanRegions(this);
+         for(int[] window:windows) {
+            boolean allLive=true, hasStreet=false;
+            for(int x=window[0];x<=window[0]+1;x++)for(int z=window[1];z<=window[1]+1;z++) {
+               int kind=d.kindAt(x,z);
+               if(kind==LANE)continue;
+               if(kind!=STREET) { allLive=false; continue; }
+               hasStreet=true;
+               if(regions.dissolvedAt(x,z))allLive=false;
+            }
+            if(allLive && hasStreet)
+               return "post-Morphomos plan retains a 2x2 road window at "
+                       +window[0]+","+window[1];
+         }
+         return null;
+      } finally {
+         for(int x=0;x<d.kind.length;x++)
+            System.arraycopy(savedKind[x],0,d.kind[x],0,d.kind[x].length);
+         d.blocks.clear();d.blocks.addAll(savedBlocks);
+         d.contexts.clear();d.contexts.putAll(savedContexts);
+         d.urbanBoundaryRoads.clear();d.urbanBoundaryRoads.addAll(savedUrban);
+         d.ruralBoundaryRoads.clear();d.ruralBoundaryRoads.addAll(savedRural);
+      }
+   }
+
    private static boolean dryOuterRemainderAt(Domain d, int x, int z) {
       if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return true;
       if (x == d.minX || x == d.maxX || z == d.minZ || z == d.maxZ) return true;
@@ -1804,7 +1888,9 @@ public final class WorldLayout {
          java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
                  CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
                          (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ),
-                         (x,z) -> dryOuterRemainderAt(d,x,z));
+                         (x,z) -> dryOuterRemainderAt(d,x,z),
+                         (domain, blocks, streets, closed, windows) ->
+                                 candidateMorphomosWindowFailure(domain,blocks,streets,closed,windows));
          LayoutSearch.Result res;
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
