@@ -32,6 +32,60 @@ final class LayoutSearch {
       }
    }
 
+   /**
+    * Dry cells rejected by the complete frame allocator become constraints
+    * on subsequent deterministic alternatives. Coordinates are domain-local
+    * and are shared by both guided search orders.
+    */
+   static final class RequiredCells {
+      private final java.util.Set<Long> cells = new java.util.HashSet<>();
+
+      boolean addLocal(int x, int z) {
+         return cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
+      }
+
+      boolean isEmpty() { return cells.isEmpty(); }
+
+      String firstUnowned(Result result, int originX, int originZ) {
+         for (long packed : cells) {
+            int lx = (int)(packed >> 32), lz = (int)packed;
+            if (lx < 0 || lz < 0 || lx >= result.street.length || lz >= result.street[0].length)
+               return "required dry ownership lies outside candidate at "
+                       + (originX + lx) + "," + (originZ + lz);
+            if (result.street[lx][lz]) continue;
+            int wx = originX + lx, wz = originZ + lz;
+            boolean inBlock = false;
+            for (WorldLayout.Rect r : result.blocks) {
+               if (wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ) {
+                  inBlock = true;
+                  break;
+               }
+            }
+            if (!inBlock)
+               return "required dry cell remains unowned at " + wx + "," + wz;
+         }
+         return null;
+      }
+   }
+
+   private static final java.util.regex.Pattern DRY_CLOSED_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "exact carve leaves dry interior unowned closed chunk at (-?\\d+),(-?\\d+)");
+
+   private static boolean rememberRejectedDryCell(RequiredCells required, String failure,
+                                                    int originX, int originZ) {
+      if (required == null || failure == null) return false;
+      java.util.regex.Matcher matcher = DRY_CLOSED_FAILURE.matcher(failure);
+      if (!matcher.find()) return false;
+      try {
+         int x = Integer.parseInt(matcher.group(1)) - originX;
+         int z = Integer.parseInt(matcher.group(2)) - originZ;
+         return required.addLocal(x, z);
+      } catch (NumberFormatException ignored) {
+         return false;
+      }
+   }
+
    /** Whether a perimeter cell can be reserved as a road in the original
     * world plan, before any tentative subdivision commits. It may be a
     * committed road, a cut row from the free region, or explicitly dry
@@ -54,47 +108,64 @@ final class LayoutSearch {
     * @param originX world chunk of free[0][..]; originZ likewise
     * @return the carve, or null if no attempt found one
     */
-   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock, long seed, int attempts) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, null, null);
+   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                       long seed, int attempts) {
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              null, null, 0, new RequiredCells());
    }
 
-   /** Frame reservation is part of accepting the search's candidate, not an
-    * after-the-fact terrain or road repair. If a candidate cannot reserve its
-    * real four-sided road perimeter, search tries another deterministic cut.
-    * Neither a failed search nor a rejected candidate mutates the domain.
-    */
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, accept, null);
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, null, 0, new RequiredCells());
    }
 
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
                        RoadCapacity capacity) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, accept, capacity, 0);
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, capacity, 0, new RequiredCells());
    }
 
-   // R30ea's two guided search orders are alternatives of this same exact solver,
-   // not separate planners. The unguided public overload retains mode zero.
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
                        RoadCapacity capacity, int guideMode) {
-      // A rectangular component has an exact dimension-arithmetic solution;
-      // use it before the general irregular-shape DFS.
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, capacity, guideMode, new RequiredCells());
+   }
+
+   /**
+    * Share dry-cell ownership feedback between the two guided search orders.
+    * A cell rejected by complete frame allocation becomes mandatory in the
+    * next deterministic carve, so a new attempt cannot repeat that sliver.
+    */
+   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                       long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
+                       RoadCapacity capacity, int guideMode, RequiredCells required) {
+      if (required == null) required = new RequiredCells();
       Result exactRectangle = RectangularTiling.solve(free, originX, originZ, minBlock, maxBlock);
+      int maxAttempts = attempts;
+      final int feedbackLimit = Math.min(24, attempts + 18);
       if (exactRectangle != null) {
          Result accepted = accept == null ? exactRectangle : accept.apply(exactRectangle);
-         if (accepted != null) return accepted;
-         lastFail = "rectangular candidate rejected: " + CandidateRoadFrames.lastFailure();
+         if (accepted != null) {
+            String requiredFailure = required.firstUnowned(accepted, originX, originZ);
+            if (requiredFailure == null) return accepted;
+            lastFail = requiredFailure;
+         } else {
+            String rejection = CandidateRoadFrames.lastFailure();
+            rememberRejectedDryCell(required, rejection, originX, originZ);
+            lastFail = "rectangular candidate rejected: " + rejection;
+         }
+         if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
       }
-      for (int attempt = 0; attempt < attempts; attempt++) {
-         LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock, new Random(seed + attempt * 83492791L), capacity, guideMode);
-         // Examine every distinct vertical/horizontal separator in this
-          // domain. The recursive solver is budgeted separately; an arbitrary
-          // per-piece cutoff must not make a valid city component look
-          // geometrically impossible.
-          s.candLimit = free.length + free[0].length;
-         s.allowAbsorb = attempt >= attempts / 2;       // exact tilings first; only then give a small stubborn piece up
+      for (int attempt = 0; attempt < maxAttempts; attempt++) {
+         LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
+                 new Random(seed + attempt * 83492791L), capacity, guideMode);
+         // Search all available separators in each distinct seeded order. A
+         // rejected interior dry cell earns a bounded additional alternative.
+         s.candLimit = free.length + free[0].length;
+         s.allowAbsorb = attempt >= attempts / 2;
          if (s.run()) {
             boolean[][] closed = new boolean[free.length][free[0].length];
             for (int[] e : s.extraClosed) {
@@ -102,21 +173,31 @@ final class LayoutSearch {
             }
             Result candidate = new Result(s.blocks, s.street, closed);
             Result accepted = accept == null ? candidate : accept.apply(candidate);
-            if (accepted != null) return accepted;
-            String rejection = CandidateRoadFrames.lastFailure();
-            lastFail = (rejection == null || rejection.isBlank()
-                    ? "candidate could not allocate all four street sides"
-                    : "candidate rejected: " + rejection)
-                    + "\n" + s.searchDiagnostics();
+            String rejection = null;
+            if (accepted != null) {
+               rejection = required.firstUnowned(accepted, originX, originZ);
+               if (rejection == null) return accepted;
+            } else {
+               rejection = CandidateRoadFrames.lastFailure();
+            }
+            if (rejection == null || rejection.isBlank())
+               rejection = "candidate could not allocate all four street sides";
+            boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
+            if (!required.isEmpty() && maxAttempts < feedbackLimit)
+               maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
+            lastFail = "candidate rejected: " + rejection
+                    + "\\n" + s.searchDiagnostics();
          } else {
-            lastFail = s.failNote + "\n" + s.smallestFail
-                    + "\n" + s.searchDiagnostics();
+            lastFail = s.failNote + "\\n" + s.smallestFail
+                    + "\\n" + s.searchDiagnostics();
+            if (!required.isEmpty() && maxAttempts < feedbackLimit)
+               maxAttempts++;
          }
       }
       return null;
    }
 
-   private static final class Sol {
+private static final class Sol {
       static final Sol EMPTY = new Sol(), FAILED = new Sol();
       final List<int[]> streets = new ArrayList<int[]>();
       final List<WorldLayout.Rect> rects = new ArrayList<WorldLayout.Rect>();
