@@ -32,6 +32,20 @@ public final class DryInteriorRemainderProbe {
                 "a dry remainder on an irregular domain ownership edge may be forest-owned");
         domain.owned[3][4] = true;
 
+        // The district-frame validator must not convert a cell inside the
+        // bounding box but owned by another super-cell domain into a road.
+        WorldLayout.Domain framedDomain = new WorldLayout.Domain(2,0,0,15,15,1);
+        framedDomain.owned[3][3] = false; // northwest ring corner is foreign
+        WorldLayout.Rect framedBlock = new WorldLayout.Rect(4,4,10,10);
+        LayoutSearch.Result framedCandidate = new LayoutSearch.Result(
+                java.util.List.of(framedBlock), new boolean[16][16], new boolean[16][16]);
+        check(CandidateRoadFrames.reserve(framedDomain,framedCandidate,dry,7,14,
+                        (x,z) -> false, (x,z) -> false, null) == null,
+                "a frame corner in a foreign-owned super-cell must not be paved");
+        check(CandidateRoadFrames.reserve(framedDomain,framedCandidate,dry,7,14,
+                        (x,z) -> x == 3 && z == 3, (x,z) -> false, null) != null,
+                "a foreign-owned frame cell may only be reused when it is an existing external road");
+
         closed[0][4] = true;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry,
                         (x,z) -> WorldLayout.dryOuterRemainderAt(domain,x,z)),
