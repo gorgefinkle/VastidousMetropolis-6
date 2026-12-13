@@ -104,11 +104,13 @@ final class LayoutSearch {
             Result accepted = accept == null ? candidate : accept.apply(candidate);
             if (accepted != null) return accepted;
             String rejection = CandidateRoadFrames.lastFailure();
-            lastFail = rejection == null || rejection.isBlank()
+            lastFail = (rejection == null || rejection.isBlank()
                     ? "candidate could not allocate all four street sides"
-                    : "candidate rejected: " + rejection;
+                    : "candidate rejected: " + rejection)
+                    + "\n" + s.searchDiagnostics();
          } else {
-            lastFail = s.failNote + "\n" + s.smallestFail;
+            lastFail = s.failNote + "\n" + s.smallestFail
+                    + "\n" + s.searchDiagnostics();
          }
       }
       return null;
@@ -153,6 +155,10 @@ final class LayoutSearch {
    private boolean allowAbsorb = false;
    private int smallestFailArea = -1;
    private String smallestFail = "", failNote = "";
+   private int pieceCalls, memoHits, budgetExhaustions;
+   private int cutsTried, cutsWithRoadCells, cutsThatSplit;
+   private int childFailures, compatibilityRejections, rootOwnershipRejections;
+   private int frameRingRejections, rectangularTilingRejections;
 
    private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                         Random r, RoadCapacity capacity, int guideMode) {
@@ -165,6 +171,21 @@ final class LayoutSearch {
       this.maxBlock = maxBlock;
       this.salt = r.nextLong();
       this.street = new boolean[free.length][free[0].length];
+   }
+
+   private String searchDiagnostics() {
+      return "calls=" + pieceCalls
+              + " memoHits=" + memoHits
+              + " budgetExhaustions=" + budgetExhaustions
+              + " budgetRemaining=" + budget
+              + " cutsTried=" + cutsTried
+              + " cutsWithRoadCells=" + cutsWithRoadCells
+              + " cutsThatSplit=" + cutsThatSplit
+              + " childFailures=" + childFailures
+              + " compatibilityRejections=" + compatibilityRejections
+              + " rootOwnershipRejections=" + rootOwnershipRejections
+              + " frameRingRejections=" + frameRingRejections
+              + " rectangularTilingRejections=" + rectangularTilingRejections;
    }
 
    private boolean run() {
@@ -259,6 +280,7 @@ final class LayoutSearch {
     }
 
     private Sol solve(boolean[][] m, int offX, int offZ, boolean root) {
+       pieceCalls++;
        int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1, area = 0;
       for (int x = 0; x < W; x++) {
@@ -288,12 +310,14 @@ final class LayoutSearch {
          key = (key ^ row) * 0x100000001B3L + x;
       }
       Sol known = memo.get(key);
-      if (known != null) {
-         return known == Sol.FAILED ? null : known;
-      }
-      if (--budget < 0) {
-         return null;
-      }
+       if (known != null) {
+          memoHits++;
+          return known == Sol.FAILED ? null : known;
+       }
+       if (--budget < 0) {
+          budgetExhaustions++;
+          return null;
+       }
       final Random r = new Random(key ^ salt);
       if (rect && w >= minBlock && w <= maxBlock && h >= minBlock && h <= maxBlock) {
          Sol one = framedBlock(originX + offX + x0, originZ + offZ + z0,
@@ -319,7 +343,8 @@ final class LayoutSearch {
             }
          }
          if (root && !rootOwnsEveryDryClosedCell(frameOnly)) {
-             failNote = "root component has dry cells outside every accepted district frame";
+              rootOwnershipRejections++;
+              failNote = "root component has dry cells outside every accepted district frame";
              return null; // Do not memoize: an ancestor may still claim this piece as its frame.
           }
           memo.put(key, frameOnly);
@@ -332,9 +357,10 @@ final class LayoutSearch {
       if (rect) {
          Sol tiled = tileRectangularPiece(x0,z0,w,h,offX,offZ);
          if (tiled != null) {
-            memo.put(key,tiled);
-            return tiled;
-         }
+             memo.put(key,tiled);
+             return tiled;
+          }
+          rectangularTilingRejections++;
       }
       // A piece too small to take a street either way (it takes 2 * minBlock + 1 to cut) can only be one block, and
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
@@ -343,8 +369,10 @@ final class LayoutSearch {
          if (one != null && (!root || rootOwnsEveryDryClosedCell(one))) {
              memo.put(key, one);
              return one;
+          } else if (one != null) {
+             rootOwnershipRejections++;
           }
-      }
+       }
 
       // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
       List<int[]> cands = new ArrayList<int[]>();
@@ -468,11 +496,12 @@ final class LayoutSearch {
       cands = distinctCuts;
       int tried = 0;
       for (int[] cand : cands) {
-         if (tried++ > candLimit || budget < 0) {
+          if (tried++ > candLimit || budget < 0) {
             break;
          }
-         boolean vertical = cand[0] == 0;
-         int c = cand[1];
+         cutsTried++;
+          boolean vertical = cand[0] == 0;
+          int c = cand[1];
          // A legal separator may cover only the part of this row/column
          // that actually has free land on BOTH sides. The old all-or-nothing
          // test rejected a whole scanline when unrelated one-sided cells
@@ -500,9 +529,10 @@ final class LayoutSearch {
             }
          }
          if (cells == 0) {
-            continue;
-         }
-         List<boolean[][]> parts = new ArrayList<boolean[][]>();
+             continue;
+          }
+          cutsWithRoadCells++;
+          List<boolean[][]> parts = new ArrayList<boolean[][]>();
          boolean[][] seen = new boolean[W][H];
          boolean feasible = true;
          for (int x = 0; x < W && feasible; x++) {
@@ -519,11 +549,12 @@ final class LayoutSearch {
             }
          }
          if (!feasible || parts.size() < 2) {
-            // A cut that does not disconnect the free component is not useful
-            // here; do not recurse on the same region with an internal road.
-            continue;
-         }
-         Sol res = new Sol();
+             // A cut that does not disconnect the free component is not useful
+             // here; do not recurse on the same region with an internal road.
+             continue;
+          }
+          cutsThatSplit++;
+          Sol res = new Sol();
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
                if (m[c][z] && !cut[c][z]) {
@@ -540,16 +571,23 @@ final class LayoutSearch {
          boolean all = true;
          for (boolean[][] p : parts) {
             Sol sub = solvePiece(p, offX, offZ);
-            if (sub == null || !compatible(res,sub)) {
-               all = false;
-               break;
-            }
+            if (sub == null) {
+                childFailures++;
+                all = false;
+                break;
+             }
+             if (!compatible(res,sub)) {
+                compatibilityRejections++;
+                all = false;
+                break;
+             }
             res.children.add(sub);
          }
          if (all && (!root || rootOwnsEveryDryClosedCell(res))) {
-             memo.put(key, res);
-             return res;
-          }
+              memo.put(key, res);
+              return res;
+           }
+           if (all && root) rootOwnershipRejections++;
           // A failed root ownership check is not memoized: try the next cut.
       }
       // every cut failed: a small stubborn piece is given up, in the later attempts
@@ -704,7 +742,10 @@ final class LayoutSearch {
       for (int x=x0-1;x<=x1+1;x++) {
          for (int z=z0-1;z<=z1+1;z++) {
             if (x!=x0-1 && x!=x1+1 && z!=z0-1 && z!=z1+1) continue;
-            if (!capacity.at(x,z)) return null;
+            if (!capacity.at(x,z)) {
+                frameRingRejections++;
+                return null;
+             }
             if (capacity.existingRoadAt(x,z)) continue;
             int lx=x-originX,lz=z-originZ;
             if (lx>=0 && lz>=0 && lx<free.length && lz<free[0].length)
