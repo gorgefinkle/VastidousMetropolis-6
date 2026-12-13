@@ -570,7 +570,12 @@ final class LayoutSearch {
          }
          boolean all = true;
          for (boolean[][] p : parts) {
-            Sol sub = solvePiece(p, offX, offZ);
+            // The root's no-interior-remainder rule must propagate into
+            // every descendant piece. Otherwise a child can memoize an
+            // "absorb" result with a dry interior pocket; the root then
+            // rejects that entire plan but cannot ask the child for another
+            // partition of the same piece.
+            Sol sub = solvePiece(p, offX, offZ, root);
             if (sub == null) {
                 childFailures++;
                 all = false;
