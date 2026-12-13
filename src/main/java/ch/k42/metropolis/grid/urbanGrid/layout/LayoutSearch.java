@@ -689,9 +689,7 @@ final class LayoutSearch {
             cx++;
          }
       }
-      // Reject road squares while recursive tiling can still choose another
-      // partition. Final Morphomos validation remains the last gate.
-      if (candidateHasDoubleWindow(combined.streets)) return null;
+      // Full Morphomos validation owns the 2x2 road-square decision.
       return combined;
    }
 
@@ -716,20 +714,9 @@ final class LayoutSearch {
          if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
       }
 
-      // Do not combine independently valid recursive plans when their cut/frame
-      // roads create a raw 2x2 square. This conservative veto preserves the
-      // established road-graph invariant while the parent tries another cut.
-      java.util.Set<Long> allRoads=new java.util.HashSet<>(ar);
-      allRoads.addAll(br);
-      for(long packed:allRoads) {
-         int x=(int)(packed>>32), z=(int)packed;
-         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++) {
-            if(roadInCandidate(allRoads,ox,oz)
-                    && roadInCandidate(allRoads,ox+1,oz)
-                    && roadInCandidate(allRoads,ox,oz+1)
-                    && roadInCandidate(allRoads,ox+1,oz+1)) return false;
-         }
-      }
+      // Raw road-square checks are deferred to CandidateRoadFrames, where
+      // the full zoning contexts and production Morphomos policy are known.
+      // A partial sibling plan cannot classify those roads correctly.
       return true;
    }
 
@@ -775,9 +762,9 @@ final class LayoutSearch {
                candidate.streets.add(new int[]{lx,lz});
          }
       }
-      // A leaf ring may not create a raw 2x2 with already-owned roads.
-       if (candidateHasDoubleWindow(candidate.streets)) return null;
-       return candidate;
+      // Candidate-wide Morphomos validation decides whether a raw 2x2
+      // actually survives zoning; do not reject the unclassified leaf ring.
+      return candidate;
    }
 
    private boolean candidateHasDoubleWindow(List<int[]> candidateRoads) {
