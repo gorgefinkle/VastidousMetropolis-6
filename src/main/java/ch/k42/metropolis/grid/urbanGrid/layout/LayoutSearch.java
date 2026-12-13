@@ -703,7 +703,8 @@ final class LayoutSearch {
             cx++;
          }
       }
-      // Full Morphomos validation owns the 2x2 road-square decision.
+      // Reject a road square while recursive tiling can still try a different partition.
+      if (candidateHasDoubleWindow(combined.streets)) return null;
       return combined;
    }
 
@@ -731,6 +732,21 @@ final class LayoutSearch {
       // Raw road-square checks are deferred to CandidateRoadFrames, where
       // the full zoning contexts and production Morphomos policy are known.
       // A partial sibling plan cannot classify those roads correctly.
+      // A raw 2x2 is unsafe unless the completed zoning plan can prove
+      // that one of its roads dissolves. The exact candidate preview is still
+      // the final gate, but retaining this conservative recursion veto avoids
+      // wasting the carve on known-live double windows.
+      java.util.Set<Long> allRoads=new java.util.HashSet<>(ar);
+      allRoads.addAll(br);
+      for(long packed:allRoads) {
+         int x=(int)(packed>>32), z=(int)packed;
+         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++) {
+            if(roadInCandidate(allRoads,ox,oz)
+                    && roadInCandidate(allRoads,ox+1,oz)
+                    && roadInCandidate(allRoads,ox,oz+1)
+                    && roadInCandidate(allRoads,ox+1,oz+1)) return false;
+         }
+      }
       return true;
    }
 
@@ -776,8 +792,8 @@ final class LayoutSearch {
                candidate.streets.add(new int[]{lx,lz});
          }
       }
-      // Candidate-wide Morphomos validation decides whether a raw 2x2
-      // actually survives zoning; do not reject the unclassified leaf ring.
+      // A leaf ring may not create a raw 2x2 with already-owned roads.
+      if (candidateHasDoubleWindow(candidate.streets)) return null;
       return candidate;
    }
 
