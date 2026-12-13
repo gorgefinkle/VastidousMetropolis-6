@@ -191,6 +191,10 @@ final class LayoutSearch {
    private boolean run() {
       int W = free.length, H = free[0].length;
       boolean[][] seen = new boolean[W][H];
+      // Frame ownership is domain-wide. A corner-only free component can be
+      // the diagonal frame corner of a rectangle in another component, so no
+      // component may independently classify its closed cells as leftovers.
+      Sol domainPlan = new Sol();
       for (int x = 0; x < W; x++) {
          for (int z = 0; z < H; z++) {
             if (!free[x][z] || seen[x][z]) {
@@ -198,19 +202,25 @@ final class LayoutSearch {
             }
             boolean[][] comp = new boolean[W][H];
             flood(free, comp, seen, x, z, W, H);
-            // Do not require every free cell to fit inside a district square.
-            // A narrow cell may still be claimed as a complete road-frame cell
-            // by CandidateRoadFrames after the recursive rectangle plan is built.
-            // The complete carve for this connected component is checked here,
-             // while the root can still backtrack to another subdivision cut.
-             Sol s = solveRootPiece(comp, 0, 0);
+            // Children return provisional dry cells without claiming that they
+            // are final woodland. The complete domain plan owns them jointly.
+            Sol s = solvePiece(comp, 0, 0, false);
             if (s == null) {
-               failNote = (budget < 0 ? "search budget exhausted" : "no cut found") + " in the piece at " + (originX + x) + "," + (originZ + z);
+               failNote = (budget < 0 ? "search budget exhausted" : "no cut found")
+                       + " in the piece at " + (originX + x) + "," + (originZ + z);
                return false;
             }
-            s.apply(this);
+            domainPlan.children.add(s);
          }
       }
+      // Strictly classify remainder only after every component's district
+      // rectangles and all sibling frame roads are present in the same plan.
+      if (!rootOwnsEveryDryClosedCell(domainPlan)) {
+         rootOwnershipRejections++;
+         failNote = "domain carve leaves dry cells outside all district road frames";
+         return false;
+      }
+      domainPlan.apply(this);
       return true;
    }
 
