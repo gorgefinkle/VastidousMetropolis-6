@@ -1704,6 +1704,10 @@ public final class WorldLayout {
          int x=window[0], z=window[1];
          if (x-1<d.minX || z-1<d.minZ || x+2>d.maxX || z+2>d.maxZ)
             return "new 2x2 street window touches a domain edge and has no local zoning context at "+x+","+z;
+         for(int nx=x-1;nx<=x+2;nx++)for(int nz=z-1;nz<=z+2;nz++) {
+            if(!d.owned[nx-d.minX][nz-d.minZ])
+               return "new 2x2 street window crosses foreign domain ownership at "+x+","+z;
+         }
       }
       byte[][] savedKind=new byte[d.kind.length][];
       for(int x=0;x<d.kind.length;x++)savedKind[x]=d.kind[x].clone();
