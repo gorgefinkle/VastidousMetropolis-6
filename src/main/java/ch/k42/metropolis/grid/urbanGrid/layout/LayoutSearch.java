@@ -67,28 +67,39 @@ final class LayoutSearch {
          return null;
       }
 
-      String firstWithoutPotentialFrame(Result result, int originX, int originZ) {
+      Long firstMissingPotential(Sol local, Sol external, int originX, int originZ) {
          for (long packed : cells) {
-            int lx = (int)(packed >> 32), lz = (int)packed;
-            if (lx < 0 || lz < 0 || lx >= result.street.length || lz >= result.street[0].length)
-               return "required dry ownership lies outside candidate at "
-                       + (originX + lx) + "," + (originZ + lz);
-            if (result.street[lx][lz]) continue;
-            int wx = originX + lx, wz = originZ + lz;
-            boolean potentialFrame = false;
-            for (WorldLayout.Rect r : result.blocks) {
-               boolean inBlock = wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ;
-               boolean inRing = wx >= r.minX - 1 && wx <= r.maxX + 1
-                       && wz >= r.minZ - 1 && wz <= r.maxZ + 1;
-               if (inBlock || inRing) {
-                  potentialFrame = true;
-                  break;
-               }
-            }
-            if (!potentialFrame)
-               return "required dry cell is outside every candidate block/frame at " + wx + "," + wz;
+            int lx=(int)(packed >> 32), lz=(int)packed;
+            int wx=originX+lx, wz=originZ+lz;
+            if (!potentialInSol(local,lx,lz,wx,wz)
+                    && !potentialInSol(external,lx,lz,wx,wz)) return packed;
          }
          return null;
+      }
+
+      RequiredCells forComponent(boolean[][] component, Sol external,
+                                 int originX, int originZ) {
+         RequiredCells subset=new RequiredCells();
+         for(long packed:cells) {
+            int lx=(int)(packed >> 32), lz=(int)packed;
+            if(lx<0 || lz<0 || lx>=component.length || lz>=component[0].length
+                    || !component[lx][lz]) continue;
+            int wx=originX+lx, wz=originZ+lz;
+            if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
+         }
+         return subset;
+      }
+
+      private static boolean potentialInSol(Sol sol,int lx,int lz,int wx,int wz) {
+         if(sol==null)return false;
+         for(int[] road:sol.streets)
+            if(road[0]==lx && road[1]==lz)return true;
+         for(WorldLayout.Rect r:sol.rects)
+            if(wx>=r.minX-1 && wx<=r.maxX+1 && wz>=r.minZ-1 && wz<=r.maxZ+1)
+               return true;
+         for(Sol child:sol.children)
+            if(potentialInSol(child,lx,lz,wx,wz))return true;
+         return false;
       }
    }
 
@@ -250,6 +261,8 @@ private static final class Sol {
    private final RoadCapacity capacity;
    private final int guideMode;
    private final RequiredCells requiredCells;
+   private RequiredCells activeRequiredCells = new RequiredCells();
+   private Sol requiredExternalPlan = Sol.EMPTY;
    private final int originX, originZ, minBlock, maxBlock;
    private final long salt;
    private final boolean[][] street;
@@ -295,47 +308,79 @@ private static final class Sol {
    }
 
    private boolean run() {
-      int W = free.length, H = free[0].length;
-      boolean[][] seen = new boolean[W][H];
-      // Frame ownership is domain-wide. A corner-only free component can be
-      // the diagonal frame corner of a rectangle in another component, so no
-      // component may independently classify its closed cells as leftovers.
-      Sol domainPlan = new Sol();
-      for (int x = 0; x < W; x++) {
-         for (int z = 0; z < H; z++) {
-            if (!free[x][z] || seen[x][z]) {
-               continue;
-            }
-            boolean[][] comp = new boolean[W][H];
-            flood(free, comp, seen, x, z, W, H);
-            // Children return provisional dry cells without claiming that they
-            // are final woodland. The complete domain plan owns them jointly.
-            Sol s = solvePiece(comp, 0, 0);
-            if (s == null) {
-               failNote = (budget < 0 ? "search budget exhausted" : "no cut found")
-                       + " in the piece at " + (originX + x) + "," + (originZ + z);
-               return false;
-            }
-            domainPlan.children.add(s);
-         }
-      }
-      // Strictly classify remainder only after every component's district
-      // rectangles and all sibling frame roads are present in the same plan.
-      // CandidateRoadFrames is the single final dry-cell ownership gate.
-      domainPlan.apply(this);
-      if (!requiredCells.isEmpty()) {
-         boolean[][] closed = new boolean[W][H];
-         for (int[] p : extraClosed) {
-            if (!street[p[0]][p[1]]) closed[p[0]][p[1]] = true;
-         }
-         Result provisional = new Result(blocks, street, closed);
-         String missing = requiredCells.firstWithoutPotentialFrame(provisional, originX, originZ);
-         if (missing != null) {
-            failNote = missing;
+      int W=free.length,H=free[0].length;
+      boolean[][] seen=new boolean[W][H];
+      List<boolean[][]> components=new ArrayList<>();
+      List<Sol> solutions=new ArrayList<>();
+
+      for(int x=0;x<W;x++)for(int z=0;z<H;z++) {
+         if(!free[x][z] || seen[x][z])continue;
+         boolean[][] component=new boolean[W][H];
+         flood(free,component,seen,x,z,W,H);
+         Sol solution=solvePiece(component,0,0,false);
+         if(solution==null) {
+            failNote=(budget<0?"search budget exhausted":"no cut found")
+                    +" in the piece at "+(originX+x)+","+(originZ+z);
             return false;
          }
+         components.add(component);
+         solutions.add(solution);
       }
+
+      Sol domainPlan=combineSolutions(solutions);
+      // When final frame allocation rejects a dry cell, use that cell to
+      // backtrack the DFS of its own component. Other components remain
+      // available as external frame owners, including diagonal corners.
+      int repairs=0, repairLimit=Math.max(2,Math.min(requiredCells.size()+2,components.size()*2+2));
+      boolean changed=true;
+      while(changed && repairs<repairLimit) {
+         changed=false;
+         for(int componentIndex=0;componentIndex<components.size();componentIndex++) {
+            Sol external=new Sol();
+            for(int i=0;i<solutions.size();i++)
+               if(i!=componentIndex)external.children.add(solutions.get(i));
+            RequiredCells local=requiredCells.forComponent(
+                    components.get(componentIndex),external,originX,originZ);
+            if(local.isEmpty())continue;
+            // If the current component already supplies every required frame,
+            // it does not need to be re-solved.
+            if(local.firstMissingPotential(solutions.get(componentIndex),Sol.EMPTY,
+                    originX,originZ)==null)continue;
+
+            activeRequiredCells=local;
+            requiredExternalPlan=external;
+            memo.clear();
+            Sol alternative=solvePiece(components.get(componentIndex),0,0,true);
+            activeRequiredCells=new RequiredCells();
+            requiredExternalPlan=Sol.EMPTY;
+            if(alternative==null) {
+               failNote="no alternate cut can frame rejected dry cells in component "
+                       +componentIndex+"; "+searchDiagnostics();
+               return false;
+            }
+            solutions.set(componentIndex,alternative);
+            domainPlan=combineSolutions(solutions);
+            changed=true;
+            repairs++;
+            if(repairs>=repairLimit)break;
+         }
+      }
+
+      Long missing=requiredCells.firstMissingPotential(domainPlan,Sol.EMPTY,originX,originZ);
+      if(missing!=null) {
+         int lx=(int)(missing >> 32),lz=(int)(long)missing;
+         failNote="domain-wide required-cell ownership incomplete at "
+                 +(originX+lx)+","+(originZ+lz);
+         return false;
+      }
+      domainPlan.apply(this);
       return true;
+   }
+
+   private static Sol combineSolutions(List<Sol> solutions) {
+      Sol combined=new Sol();
+      combined.children.addAll(solutions);
+      return combined;
    }
 
    private static void flood(boolean[][] src, boolean[][] dst, boolean[][] seen, int sx, int sz, int W, int H) {
@@ -368,6 +413,10 @@ private static final class Sol {
 
    /** Crops a mask to its bounding box (plus a one-cell border of false) and solves that. */
    private Sol solvePiece(boolean[][] m, int offX, int offZ) {
+      return solvePiece(m,offX,offZ,false);
+   }
+
+   private Sol solvePiece(boolean[][] m, int offX, int offZ, boolean root) {
        int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1;
       for (int x = 0; x < W; x++) {
@@ -387,11 +436,15 @@ private static final class Sol {
       for (int x = x0; x <= x1; x++) {
          System.arraycopy(m[x], z0, c[x - x0 + 1], 1, z1 - z0 + 1);
       }
-      return solve(c, offX + x0 - 1, offZ + z0 - 1);
+      return solve(c, offX + x0 - 1, offZ + z0 - 1, root);
     }
 
     /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
     private Sol solve(boolean[][] m, int offX, int offZ) {
+      return solve(m,offX,offZ,false);
+   }
+
+   private Sol solve(boolean[][] m, int offX, int offZ, boolean root) {
        pieceCalls++;
        int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1, area = 0;
@@ -434,11 +487,11 @@ private static final class Sol {
       if (rect && w >= minBlock && w <= maxBlock && h >= minBlock && h <= maxBlock) {
          Sol one = framedBlock(originX + offX + x0, originZ + offZ + z0,
                  originX + offX + x1, originZ + offZ + z1);
-         if (one != null) {
+         if (one != null && (!root || rootCandidateOwnsRequired(one))) {
             memo.put(key, one);
             return one;
          }
-         // This shape fits a rectangle, but NOT a road frame. It is not a
+         // This shape fits a rectangle, but NOT a road frame.. It is not a
          // subdivision leaf. Try an alternative cut (if room exists), rather
          // than publishing it and expecting a coastal painter to fix it.
       }
@@ -456,8 +509,11 @@ private static final class Sol {
          }
          // A narrow child may be claimed by a sibling's road frame; the
           // complete candidate allocator resolves this once all rings are known.
-          memo.put(key, frameOnly);
-          return frameOnly;
+          if (!root || rootCandidateOwnsRequired(frameOnly)) {
+             memo.put(key, frameOnly);
+             return frameOnly;
+          }
+          return null;
       }
       // A rectangular subcomponent need not consume thousands of recursive
       // trial cuts. Partition it exactly with one-cell roads, then require
@@ -465,22 +521,22 @@ private static final class Sol {
       // This is an actual construction, not a post-plan hole filler.
       if (rect) {
          Sol tiled = tileRectangularPiece(x0,z0,w,h,offX,offZ);
-         if (tiled != null) {
-             memo.put(key,tiled);
-             return tiled;
-          }
+         if (tiled != null && (!root || rootCandidateOwnsRequired(tiled))) {
+              memo.put(key,tiled);
+              return tiled;
+           }
           rectangularTilingRejections++;
       }
       // A piece too small to take a street either way (it takes 2 * minBlock + 1 to cut) can only be one block, and
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
        if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
           Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-          if (one != null) {
-             memo.put(key, one);
-             return one;
-          }
-       }
-             // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
+          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
+               memo.put(key, one);
+               return one;
+            }
+         }
+         // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
       List<int[]> cands = new ArrayList<int[]>();
       // R30ea: prioritize a cut whose new road can connect to an existing
       // street at a free component's edge WITHOUT running parallel to an
@@ -685,7 +741,7 @@ private static final class Sol {
 
             // frame will own. Validate only after this complete root is assembled.
 
-            Sol sub = solvePiece(p, offX, offZ);
+            Sol sub = solvePiece(p, offX, offZ, false);
             if (sub == null) {
                 childFailures++;
                 all = false;
@@ -698,22 +754,22 @@ private static final class Sol {
              }
             res.children.add(sub);
          }
-         if (all) {
-              memo.put(key, res);
-              return res;
-           }
+         if (all && (!root || rootCandidateOwnsRequired(res))) {
+             memo.put(key, res);
+             return res;
+          }
 
           // A failed root ownership check is not memoized: try the next cut.
       }
       // every cut failed: a small stubborn piece is given up, in the later attempts
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
-            memo.put(key, one);
-            return one;
-         }
-      }
-      if (budget >= 0 && (smallestFailArea < 0 || area < smallestFailArea)) {
+         if (one != null && (!root || rootCandidateOwnsRequired(one))) {
+             memo.put(key, one);
+             return one;
+          }
+       }
+       if (budget >= 0 && (smallestFailArea < 0 || area < smallestFailArea)) {
          smallestFailArea = area;
          StringBuilder sb = new StringBuilder("smallest exhausted piece: area=" + area + " bbox x[" + (originX + offX + x0) + ".." + (originX + offX + x1) + "] z[" + (originZ + offZ + z0) + ".." + (originZ + offZ + z1) + "]\n");
          for (int z = z0; z <= z1; z++) {
@@ -839,6 +895,11 @@ private static final class Sol {
     * strip of its OWN free land as a road before accepting the rectangle.
     * Minimum size is checked AFTER donation. Nothing mutates global plan.
     */
+   private boolean rootCandidateOwnsRequired(Sol candidate) {
+      return activeRequiredCells.firstMissingPotential(
+              candidate,requiredExternalPlan,originX,originZ)==null;
+   }
+
    /** As in R30ea, the rectangle is recorded without an early per-leaf
     * road-capacity veto. Road-frame validation takes place when the complete
     * candidate is accepted by WorldLayout/CandidateRoadFrames. */
