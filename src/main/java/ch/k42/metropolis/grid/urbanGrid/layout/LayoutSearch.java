@@ -575,7 +575,11 @@ final class LayoutSearch {
             // "absorb" result with a dry interior pocket; the root then
             // rejects that entire plan but cannot ask the child for another
             // partition of the same piece.
-            Sol sub = solvePiece(p, offX, offZ, root);
+            // A child may leave dry cells that the parent's sibling
+
+            // frame will own. Validate only after this complete root is assembled.
+
+            Sol sub = solvePiece(p, offX, offZ, false);
             if (sub == null) {
                 childFailures++;
                 all = false;
