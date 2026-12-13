@@ -54,15 +54,18 @@ final class LayoutSearch {
                        + (originX + lx) + "," + (originZ + lz);
             if (result.street[lx][lz]) continue;
             int wx = originX + lx, wz = originZ + lz;
-            boolean inBlock = false;
+            boolean potentialFrame = false;
             for (WorldLayout.Rect r : result.blocks) {
-               if (wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ) {
-                  inBlock = true;
+               boolean inBlock = wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ;
+               boolean inRing = wx >= r.minX - 1 && wx <= r.maxX + 1
+                       && wz >= r.minZ - 1 && wz <= r.maxZ + 1;
+               if (inBlock || inRing) {
+                  potentialFrame = true;
                   break;
                }
             }
-            if (!inBlock)
-               return "required dry cell remains unowned at " + wx + "," + wz;
+            if (!potentialFrame)
+               return "required dry cell is outside every candidate block/frame at " + wx + "," + wz;
          }
          return null;
       }
@@ -161,7 +164,7 @@ final class LayoutSearch {
       }
       for (int attempt = 0; attempt < maxAttempts; attempt++) {
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
-                 new Random(seed + attempt * 83492791L), capacity, guideMode);
+                  new Random(seed + attempt * 83492791L), capacity, guideMode, required);
          // Search all available separators in each distinct seeded order. A
          // rejected interior dry cell earns a bounded additional alternative.
          s.candLimit = free.length + free[0].length;
@@ -225,6 +228,7 @@ private static final class Sol {
    private final boolean[][] free;
    private final RoadCapacity capacity;
    private final int guideMode;
+   private final RequiredCells requiredCells;
    private final int originX, originZ, minBlock, maxBlock;
    private final long salt;
    private final boolean[][] street;
@@ -242,9 +246,10 @@ private static final class Sol {
    private int frameRingRejections, rectangularTilingRejections;
 
    private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
-                        Random r, RoadCapacity capacity, int guideMode) {
+                        Random r, RoadCapacity capacity, int guideMode, RequiredCells requiredCells) {
       this.capacity = capacity;
       this.guideMode = guideMode;
+      this.requiredCells = requiredCells;
       this.free = free;
       this.originX = originX;
       this.originZ = originZ;
@@ -297,6 +302,18 @@ private static final class Sol {
       // rectangles and all sibling frame roads are present in the same plan.
       // CandidateRoadFrames is the single final dry-cell ownership gate.
       domainPlan.apply(this);
+      if (!requiredCells.isEmpty()) {
+         boolean[][] closed = new boolean[W][H];
+         for (int[] p : extraClosed) {
+            if (!street[p[0]][p[1]]) closed[p[0]][p[1]] = true;
+         }
+         Result provisional = new Result(blocks, street, closed);
+         String missing = requiredCells.firstUnowned(provisional, originX, originZ);
+         if (missing != null) {
+            failNote = missing;
+            return false;
+         }
+      }
       return true;
    }
 
