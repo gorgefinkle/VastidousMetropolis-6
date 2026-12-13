@@ -41,6 +41,8 @@ final class LayoutSearch {
       boolean at(int x, int z);
       /** Already-owned roads are reused, never reclassified as streets. */
       default boolean existingRoadAt(int x, int z) { return false; }
+      /** A dry-looking cell may still belong to the established shore buffer. */
+      default boolean shoreOwnedAt(int x, int z) { return false; }
    }
 
    static volatile String lastFail = "";
@@ -172,7 +174,9 @@ final class LayoutSearch {
             // Do not require every free cell to fit inside a district square.
             // A narrow cell may still be claimed as a complete road-frame cell
             // by CandidateRoadFrames after the recursive rectangle plan is built.
-            Sol s = solvePiece(comp, 0, 0);
+            // The complete carve for this connected component is checked here,
+             // while the root can still backtrack to another subdivision cut.
+             Sol s = solveRootPiece(comp, 0, 0);
             if (s == null) {
                failNote = (budget < 0 ? "search budget exhausted" : "no cut found") + " in the piece at " + (originX + x) + "," + (originZ + z);
                return false;
@@ -213,7 +217,15 @@ final class LayoutSearch {
 
    /** Crops a mask to its bounding box (plus a one-cell border of false) and solves that. */
    private Sol solvePiece(boolean[][] m, int offX, int offZ) {
-      int W = m.length, H = m[0].length;
+       return solvePiece(m, offX, offZ, false);
+    }
+
+    private Sol solveRootPiece(boolean[][] m, int offX, int offZ) {
+       return solvePiece(m, offX, offZ, true);
+    }
+
+    private Sol solvePiece(boolean[][] m, int offX, int offZ, boolean root) {
+       int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1;
       for (int x = 0; x < W; x++) {
          for (int z = 0; z < H; z++) {
@@ -232,12 +244,16 @@ final class LayoutSearch {
       for (int x = x0; x <= x1; x++) {
          System.arraycopy(m[x], z0, c[x - x0 + 1], 1, z1 - z0 + 1);
       }
-      return solve(c, offX + x0 - 1, offZ + z0 - 1);
-   }
+      return solve(c, offX + x0 - 1, offZ + z0 - 1, root);
+    }
 
-   /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
-   private Sol solve(boolean[][] m, int offX, int offZ) {
-      int W = m.length, H = m[0].length;
+    /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
+    private Sol solve(boolean[][] m, int offX, int offZ) {
+       return solve(m, offX, offZ, false);
+    }
+
+    private Sol solve(boolean[][] m, int offX, int offZ, boolean root) {
+       int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1, area = 0;
       for (int x = 0; x < W; x++) {
          for (int z = 0; z < H; z++) {
@@ -296,8 +312,12 @@ final class LayoutSearch {
                if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
             }
          }
-         memo.put(key, frameOnly);
-         return frameOnly;
+         if (root && !rootOwnsEveryDryClosedCell(frameOnly)) {
+             failNote = "root component has dry cells outside every accepted district frame";
+             return null; // Do not memoize: an ancestor may still claim this piece as its frame.
+          }
+          memo.put(key, frameOnly);
+          return frameOnly;
       }
       // A rectangular subcomponent need not consume thousands of recursive
       // trial cuts. Partition it exactly with one-cell roads, then require
@@ -314,10 +334,10 @@ final class LayoutSearch {
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
       if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
-            memo.put(key, one);
-            return one;
-         }
+         if (one != null && (!root || rootOwnsEveryDryClosedCell(one))) {
+             memo.put(key, one);
+             return one;
+          }
       }
 
       // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
@@ -516,10 +536,11 @@ final class LayoutSearch {
             }
             res.children.add(sub);
          }
-         if (all) {
-            memo.put(key, res);
-            return res;
-         }
+         if (all && (!root || rootOwnsEveryDryClosedCell(res))) {
+             memo.put(key, res);
+             return res;
+          }
+          // A failed root ownership check is not memoized: try the next cut.
       }
       // every cut failed: a small stubborn piece is given up, in the later attempts
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
@@ -542,6 +563,36 @@ final class LayoutSearch {
       }
       memo.put(key, Sol.FAILED);
       return null;
+   }
+
+      /**
+    * Ownership check for the completed recursive carve of one connected
+    * free component. Leaf rings are already reserved by framedBlock(); any
+    * remaining closed cell must therefore be shore-owned, not an interior
+    * dry remainder that a later whole-candidate check will reject.
+    */
+   private boolean rootOwnsEveryDryClosedCell(Sol candidate) {
+      if (capacity == null) return true;
+      java.util.Set<Long> roads = new java.util.HashSet<>();
+      java.util.Set<Long> closed = new java.util.HashSet<>();
+      collectRoadsAndClosed(candidate, roads, closed);
+      for (long packed : closed) {
+         if (roads.contains(packed)) continue;
+         int x = originX + (int)(packed >> 32);
+         int z = originZ + (int)packed;
+         if (capacity.existingRoadAt(x, z) || capacity.shoreOwnedAt(x, z)) continue;
+         return false;
+      }
+      return true;
+   }
+
+   private static void collectRoadsAndClosed(Sol candidate, java.util.Set<Long> roads,
+                                              java.util.Set<Long> closed) {
+      for (int[] p : candidate.streets)
+         roads.add(((long)p[0] << 32) ^ (p[1] & 0xffffffffL));
+      for (int[] p : candidate.closed)
+         closed.add(((long)p[0] << 32) ^ (p[1] & 0xffffffffL));
+      for (Sol child : candidate.children) collectRoadsAndClosed(child, roads, closed);
    }
 
    /** The exact tiler also applies to rectangular SUBPIECES of an irregular
