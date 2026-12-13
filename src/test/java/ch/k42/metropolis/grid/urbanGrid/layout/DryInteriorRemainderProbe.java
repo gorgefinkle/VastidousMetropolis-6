@@ -12,6 +12,17 @@ public final class DryInteriorRemainderProbe {
         WorldLayout.Mask dry = (x, z) -> false;
         check(!CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry),
                 "an isolated dry interior remainder must reject the candidate");
+        check(!CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry,
+                        (x,z) -> x == domain.minX || x == domain.maxX
+                                || z == domain.minZ || z == domain.maxZ),
+                "the outer-edge allowance must not accept an enclosed interior gap");
+
+        closed[0][4] = true;
+        check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry,
+                        (x,z) -> x == domain.minX || x == domain.maxX
+                                || z == domain.minZ || z == domain.maxZ),
+                "a dry remainder touching the genuine domain edge may be forest-owned");
+        closed[0][4] = false;
 
         WorldLayout.Mask actualShore = (x, z) -> x == 4 && z == 4;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, actualShore),
