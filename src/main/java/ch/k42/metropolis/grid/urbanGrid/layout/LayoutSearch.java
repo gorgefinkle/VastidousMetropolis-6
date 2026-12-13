@@ -87,7 +87,10 @@ final class LayoutSearch {
       }
       for (int attempt = 0; attempt < attempts; attempt++) {
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock, new Random(seed + attempt * 83492791L), capacity, guideMode);
-         s.candLimit = 6 + attempt * 6;                // the first tries are quick; a hard piece gets a wider search each time
+         // Irregular city domains can expose many boundary-step cuts. The old
+          // 6..36 limit abandoned components before reaching legal global
+          // subdivisions while the recursive search still had budget.
+          s.candLimit = Math.min(224, 64 + attempt * 32);
          s.allowAbsorb = attempt >= attempts / 2;       // exact tilings first; only then give a small stubborn piece up
          if (s.run()) {
             boolean[][] closed = new boolean[free.length][free[0].length];
@@ -599,10 +602,11 @@ final class LayoutSearch {
     * coastal domain. Every leaf reserves its 4 road faces while tiling; an
     * unframeable tile returns null and normal cut search keeps looking.
     */
-   /** The reference exact rectangular subpiece tiler. Split roads are part of
-    * the candidate, and the enclosing candidate is subsequently checked by
-    * CandidateRoadFrames; individual sub-rectangles do not pre-emptively
-    * donate land or reject otherwise valid partitions here. */
+   /** Partition a rectangular component while each leaf is still a
+    * candidate. Every tile claims its complete external eight-cell frame
+    * now, rather than relying on CandidateRoadFrames to grow/pave/inset it
+    * after all subdivision choices have been committed.
+    */
    private Sol tileRectangularPiece(int x0, int z0, int w, int h, int offX, int offZ) {
       int[] widths = RectangularTiling.partition(w, minBlock, maxBlock);
       int[] depths = RectangularTiling.partition(h, minBlock, maxBlock);
@@ -612,12 +616,16 @@ final class LayoutSearch {
       for (int i = 0; i < widths.length; i++) {
          int cz = z0;
          for (int j = 0; j < depths.length; j++) {
-            combined.rects.add(new WorldLayout.Rect(
-                  originX + offX + cx, originZ + offZ + cz,
-                  originX + offX + cx + widths[i] - 1,
-                  originZ + offZ + cz + depths[j] - 1));
+            int ax = originX + offX + cx, az = originZ + offZ + cz;
+            int bx = ax + widths[i] - 1, bz = az + depths[j] - 1;
+            Sol framed = framedBlock(ax, az, bx, bz);
+            if (framed == null) return null;
+            combined.rects.add(framed.rects.get(0));
+            combined.streets.addAll(framed.streets);
             cz += depths[j];
             if (j + 1 < depths.length) {
+               // The shared separator is the common side road for adjacent
+               // blocks; both perimeter reservations may reuse it.
                for (int x = x0; x < x0 + w; x++)
                   combined.streets.add(new int[]{offX + x, offZ + cz});
                cz++;
@@ -630,6 +638,8 @@ final class LayoutSearch {
             cx++;
          }
       }
+      // Check windows formed BETWEEN neighboring leaf rings as a unit.
+      if (candidateHasDoubleWindow(combined.streets)) return null;
       return combined;
    }
 
