@@ -52,7 +52,7 @@ final class CandidateRoadFrames {
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
             for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-                if(!inside(d,x,z))return reject("district rectangle leaves its owning domain at "+x+","+z);
+                if(!owned(d,x,z))return reject("district rectangle leaves its exact super-cell ownership at "+x+","+z);
                 claimed[x-d.minX][z-d.minZ]=true;
             }
         }
@@ -67,7 +67,7 @@ final class CandidateRoadFrames {
                     r=bigger; blocks.set(i,r);
                     for(int p=0;p<length(r,side);p++){
                         int x=onX(r,side,p),z=onZ(r,side,p);
-                        if(inside(d,x,z)) {
+                        if(owned(d,x,z)) {
                             claimed[x-d.minX][z-d.minZ]=true;
                             closed[x-d.minX][z-d.minZ]=false;
                         }
@@ -84,7 +84,7 @@ final class CandidateRoadFrames {
                 if(canPave){
                     for(int p=0;p<length(r,side);p++){
                         int x=onX(r,side,p)+DX[side],z=onZ(r,side,p)+DZ[side];
-                        if(inside(d,x,z) && !road(d,streets,x,z,external)) {
+                        if(owned(d,x,z) && !road(d,streets,x,z,external)) {
                             streets[x-d.minX][z-d.minZ]=true;
                             closed[x-d.minX][z-d.minZ]=false;
                         }
@@ -95,7 +95,7 @@ final class CandidateRoadFrames {
                 if(smaller.width()<minBlock || smaller.depth()<minBlock)return reject("district side has no frame, cannot pave/grow, and cannot shrink legally: "+r+" side="+side);
                 for(int p=0;p<length(r,side);p++){
                     int x=onX(r,side,p),z=onZ(r,side,p);
-                    if(!inside(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject("inset would pave a chunk not owned by this district: "+x+","+z);
+                    if(!owned(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject("inset would pave a chunk not owned by this district: "+x+","+z);
                     streets[x-d.minX][z-d.minZ]=true;
                     closed[x-d.minX][z-d.minZ]=false;
                     claimed[x-d.minX][z-d.minZ]=false;
@@ -120,7 +120,7 @@ final class CandidateRoadFrames {
         }
         boolean[][] used=new boolean[width][depth];
         for(WorldLayout.Rect r:blocks)for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-            if(!inside(d,x,z))return reject("district rectangle leaves its owning domain at "+x+","+z);
+            if(!owned(d,x,z))return reject("district rectangle leaves its exact super-cell ownership at "+x+","+z);
             int cx=x-d.minX,cz=z-d.minZ;
             if(used[cx][cz] || streets[cx][cz] ||
                d.kind[cx][cz]==STREET || d.kind[cx][cz]==LANE)return reject("district rectangle overlaps another block or street at "+x+","+z);
@@ -185,13 +185,20 @@ final class CandidateRoadFrames {
     private static boolean inside(WorldLayout.Domain d,int x,int z){
         return x>=d.minX&&x<=d.maxX&&z>=d.minZ&&z<=d.maxZ;
     }
+    /** A bounding-box cell is not necessarily owned by this irregular domain. */
+    private static boolean owned(WorldLayout.Domain d,int x,int z){
+        return inside(d,x,z) && d.owned[x-d.minX][z-d.minZ];
+    }
     private static boolean road(WorldLayout.Domain d,boolean[][] paved,int x,int z,ExternalRoad outside){
-        if(!inside(d,x,z))return outside!=null&&outside.at(x,z);
+        // A cell in another domain may be reused only if it is already an
+        // immutable road. It is never read from or written into this Domain's
+        // rectangular backing arrays as though this domain owned it.
+        if(!owned(d,x,z))return outside!=null&&outside.at(x,z);
         int k=d.kind[x-d.minX][z-d.minZ];
         return k==STREET||k==LANE||paved[x-d.minX][z-d.minZ];
     }
     private static boolean pavable(WorldLayout.Domain d,boolean[][] occupied,int x,int z,WorldLayout.Mask mask){
-        if(!inside(d,x,z))return false;
+        if(!owned(d,x,z))return false;
         int cx=x-d.minX,cz=z-d.minZ,k=d.kind[cx][cz];
         return !occupied[cx][cz] && (k==ZONE||k==WorldLayout.UNCLAIMED) && (mask==null||!mask.at(x,z));
     }
