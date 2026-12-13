@@ -1936,15 +1936,19 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
                          (domain, blocks, streets, closed, windows) ->
                                  candidateMorphomosWindowFailure(domain,blocks,streets,closed,windows));
          LayoutSearch.Result res;
+         // Both guided cut orders share ownership feedback: a dry interior
+         // cell rejected by final frame allocation must be owned in the next
+         // candidate, whichever guide mode finds it.
+         LayoutSearch.RequiredCells requiredDryCells = new LayoutSearch.RequiredCells();
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad, 1);
+                    searchSeed, 6, accept, canReserveRoad, 1, requiredDryCells);
             LayoutSearch.Result second = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad, 2);
+                    searchSeed, 6, accept, canReserveRoad, 2, requiredDryCells);
             res = chooseLargerAcceptedPlan(first, second);
          } else {
             res = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad);
+                    searchSeed, 6, accept, canReserveRoad, 0, requiredDryCells);
          }
          if (res == null && Boolean.getBoolean("metropolis.debugsearch"))
             System.err.println("EXACT SEARCH FAILED domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock+" reason="+LayoutSearch.lastFail);
