@@ -1811,12 +1811,26 @@ public final class WorldLayout {
       return copy;
    }
 
-   private static boolean dryOuterRemainderAt(Domain d, int x, int z) {
+   /**
+    * A leftover may be forest-owned only on the actual outside of this
+    * domain's super-cell ownership mask. Domains are not always rectangular:
+    * a neighbouring super-cell may be deliberately owned by a different
+    * domain even when it lies inside this domain's bounding box.
+    */
+   static boolean dryOuterRemainderAt(Domain d, int x, int z) {
       if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return true;
-      if (x == d.minX || x == d.maxX || z == d.minZ || z == d.maxZ) return true;
       int lx=x-d.minX, lz=z-d.minZ;
-      return d.kind[lx-1][lz] == NATURAL || d.kind[lx+1][lz] == NATURAL
-              || d.kind[lx][lz-1] == NATURAL || d.kind[lx][lz+1] == NATURAL;
+      if (!d.owned[lx][lz]) return true;
+      final int[] dx={-1,1,0,0}, dz={0,0,-1,1};
+      for(int side=0;side<4;side++) {
+         int nx=lx+dx[side], nz=lz+dz[side];
+         // Crossing the bounding box or the exact super-cell ownership mask
+         // is a genuine exterior edge; no city cell lies beyond it.
+         if(nx<0||nz<0||nx>=d.owned.length||nz>=d.owned[0].length
+                 || !d.owned[nx][nz]) return true;
+         if(d.kind[nx][nz]==NATURAL) return true;
+      }
+      return false;
    }
 
    private void solveOnce(Domain d, Map<Long, int[]> members) {
