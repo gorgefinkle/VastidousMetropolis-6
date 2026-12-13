@@ -1921,7 +1921,8 @@ public final class WorldLayout {
                   if (existingRoadAt(x,z)) return true;
                   if (x<d.minX || x>d.maxX || z<d.minZ || z>d.maxZ) return false;
                   int lx=x-d.minX,lz=z-d.minZ;
-                  return (free[lx][lz] || d.kind[lx][lz]==ZONE)
+                  return d.owned[lx][lz]
+                          && (free[lx][lz] || d.kind[lx][lz]==ZONE)
                           && (zone==null || !zone.at(x,z));
                });
             }
