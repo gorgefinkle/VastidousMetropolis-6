@@ -354,15 +354,14 @@ final class LayoutSearch {
       }
       // A piece too small to take a street either way (it takes 2 * minBlock + 1 to cut) can only be one block, and
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
-      if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
-         Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
+       if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
+          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
+          if (one != null) {
              memo.put(key, one);
              return one;
-
+          }
        }
-
-      // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
+             // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
       List<int[]> cands = new ArrayList<int[]>();
       // R30ea: prioritize a cut whose new road can connect to an existing
       // street at a free component's edge WITHOUT running parallel to an
