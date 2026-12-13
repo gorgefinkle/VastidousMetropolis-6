@@ -10,6 +10,7 @@ final class CandidateRoadFrames {
     private static final int[] DZ={-1,0,1,0};
     private CandidateRoadFrames() {}
     interface ExternalRoad { boolean at(int x,int z); }
+    interface OuterRemainder { boolean at(int x,int z); }
     private static final ThreadLocal<String> LAST_FAILURE = ThreadLocal.withInitial(() -> "");
 
     static String lastFailure() {
@@ -23,6 +24,11 @@ final class CandidateRoadFrames {
 
     static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
                                        int minBlock, int maxBlock, ExternalRoad external) {
+        return reserve(d, input, forbidden, minBlock, maxBlock, external, (x,z) -> false);
+    }
+
+    static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
+                                       int minBlock, int maxBlock, ExternalRoad external, OuterRemainder outer) {
         LAST_FAILURE.set("");
         if(input==null) return reject("search returned no candidate");
         int width=d.kind.length,depth=d.kind[0].length;
@@ -138,17 +144,22 @@ final class CandidateRoadFrames {
         // Any closed dry cell that those existing decisions could not claim
         // still rejects the candidate before it can be published.
         for (int x=0;x<width;x++) for (int z=0;z<depth;z++) if (closed[x][z]
-                && !PlannedShoreOwnership.shoreOwns(forbidden,d.minX+x,d.minZ+z))
-            return reject("exact carve leaves dry unowned closed chunk at "+(d.minX+x)+","+(d.minZ+z));
+                && !PlannedShoreOwnership.shoreOwns(forbidden,d.minX+x,d.minZ+z)
+                && (outer == null || !outer.at(d.minX+x,d.minZ+z)))
+            return reject("exact carve leaves dry interior unowned closed chunk at "+(d.minX+x)+","+(d.minZ+z));
         return new LayoutSearch.Result(blocks,streets,closed);
     }
 
     static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
                                                     WorldLayout.Mask shore) {
+        return closedCellsHaveLegitimateOwner(d, closed, shore, (x,z) -> false);
+    }
+
+    static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
+                                                    WorldLayout.Mask shore, OuterRemainder outer) {
         for (int x = 0; x < closed.length; x++) for (int z = 0; z < closed[x].length; z++) {
-            if (closed[x][z] && !PlannedShoreOwnership.shoreOwns(shore, d.minX + x, d.minZ + z)) {
-                return false;
-            }
+            if (closed[x][z] && !PlannedShoreOwnership.shoreOwns(shore, d.minX + x, d.minZ + z)
+                    && (outer == null || !outer.at(d.minX + x, d.minZ + z))) return false;
         }
         return true;
     }
