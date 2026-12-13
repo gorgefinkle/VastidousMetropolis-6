@@ -386,6 +386,16 @@ public final class WorldLayout {
             d.contexts.put(e.getKey(), e.getValue().context);
          }
       }
+       applyZoningRoadPolicies(d);
+   }
+
+   /**
+    * The single authoritative zoning-time road policy sequence. Normal
+    * publication and exact candidate previews both use it, so the solver tests
+    * the same frontage, reducer and dry-gap ownership decisions that the final
+    * post-zoning road graph will actually receive.
+    */
+   private void applyZoningRoadPolicies(Domain d) {
       // Discharge only reclaimed frames' temporary ownership now that
       // their actual contexts are known. The existing urban-frontage
       // registration below re-protects every genuine developed road.
@@ -1716,23 +1726,35 @@ public final class WorldLayout {
               new java.util.IdentityHashMap<>(d.contexts);
       java.util.Set<Long> savedUrban=new java.util.HashSet<>(d.urbanBoundaryRoads);
       java.util.Set<Long> savedRural=new java.util.HashSet<>(d.ruralBoundaryRoads);
+      java.util.Set<Long> savedProvisional=
+              new java.util.HashSet<>(d.provisionalRecoveredFrameRoads);
+      java.util.Map<Long,Integer> savedCreekOutletRing=
+              new java.util.HashMap<>(d.creekOutletRing);
+      boolean[][] savedShoreRoad=cloneGrid(d.shoreRoad);
+      boolean[][] savedNoRing=cloneGrid(d.noRing);
+      int savedRingSkipped=d.ringSkipped;
       try {
          d.blocks.clear();
          d.blocks.addAll(candidateBlocks);
+         // Fixed parks and movable landmarks were reserved before the exact
+         // carve and adopted before real zoning. Include them in this preview.
+         for(Rect landmark:d.landmarks.keySet())
+            if(!d.blocks.contains(landmark))d.blocks.add(landmark);
          d.contexts.clear();
          Zoner previewZoner=this.zoner;
-         if(previewZoner!=null && !candidateBlocks.isEmpty()) {
-            int n=candidateBlocks.size();
+         if(previewZoner==null)
+            return "cannot preview a raw 2x2 without the configured zoning policy";
+         if(!d.blocks.isEmpty()) {
+            int n=d.blocks.size();
             int[] bx=new int[n],bz=new int[n],sx=new int[n],sz=new int[n];
             for(int i=0;i<n;i++) {
-               Rect r=candidateBlocks.get(i);
+               Rect r=d.blocks.get(i);
                bx[i]=r.minX;bz[i]=r.minZ;sx[i]=r.width();sz[i]=r.depth();
             }
             ContextType[] out=previewZoner.zone(bx,bz,sx,sz,d.minX,d.minZ,d.maxX,d.maxZ);
             if(out!=null)for(int i=0;i<n && i<out.length;i++)
-               if(out[i]!=null)d.contexts.put(candidateBlocks.get(i),out[i]);
+               if(out[i]!=null)d.contexts.put(d.blocks.get(i),out[i]);
          }
-         // Preserve deterministic landmark contexts just as zoneBlocks() does.
          for(java.util.Map.Entry<Rect,Landmark> e:d.landmarks.entrySet())
             if(e.getValue().context!=null && d.blocks.contains(e.getKey()))
                d.contexts.put(e.getKey(),e.getValue().context);
@@ -1746,11 +1768,8 @@ public final class WorldLayout {
             for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++)
                d.kind[x-d.minX][z-d.minZ]=BLOCK;
 
-         // These are the same planning-time protections executed first by
-         // zoneBlocks() before PlanRegions is queried by RoadShapes.
-         UrbanRuralBoundaryRoads.repair(d,this.baseMin);
-         UrbanRuralBoundaryRoads.protectExistingUrbanFrontage(d);
-         RuralBoundaryLinks.protect(d,this.zone);
+         // Reuse the full real policy sequence, including every reducer.
+         applyZoningRoadPolicies(d);
 
          PlanRegions regions=new PlanRegions(this);
          for(int[] window:windows) {
@@ -1774,7 +1793,20 @@ public final class WorldLayout {
          d.contexts.clear();d.contexts.putAll(savedContexts);
          d.urbanBoundaryRoads.clear();d.urbanBoundaryRoads.addAll(savedUrban);
          d.ruralBoundaryRoads.clear();d.ruralBoundaryRoads.addAll(savedRural);
+         d.provisionalRecoveredFrameRoads.clear();
+         d.provisionalRecoveredFrameRoads.addAll(savedProvisional);
+         d.creekOutletRing.clear();d.creekOutletRing.putAll(savedCreekOutletRing);
+         d.shoreRoad=cloneGrid(savedShoreRoad);
+         d.noRing=cloneGrid(savedNoRing);
+         d.ringSkipped=savedRingSkipped;
       }
+   }
+
+   private static boolean[][] cloneGrid(boolean[][] source) {
+      if(source==null)return null;
+      boolean[][] copy=new boolean[source.length][];
+      for(int x=0;x<source.length;x++)copy[x]=source[x].clone();
+      return copy;
    }
 
    private static boolean dryOuterRemainderAt(Domain d, int x, int z) {
