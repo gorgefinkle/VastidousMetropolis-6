@@ -646,9 +646,9 @@ final class LayoutSearch {
             cx++;
          }
       }
-      // Check windows formed BETWEEN neighboring leaf rings as a unit.
-      if (candidateHasDoubleWindow(combined.streets)) return null;
-      return combined;
+      // The complete road window is evaluated after zoning, when Morphomos
+       // contexts and mandatory frontage protections are available.
+       return combined;
    }
 
    /** A cut is legal only if its siblings can own their road frames at
@@ -672,29 +672,12 @@ final class LayoutSearch {
          if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
       }
 
-      // A shared road frame must be geometrically valid before the parent
-      // commits this cut. This catches the 2x2 windows that used to be found
-      // only by CandidateRoadFrames after the complete solution had already
-      // been selected, when no recursive backtracking remained.
-      java.util.Set<Long> allRoads=new java.util.HashSet<>(ar);
-      allRoads.addAll(br);
-      for(long packed:allRoads) {
-         int x=(int)(packed>>32), z=(int)packed;
-         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++) {
-            if(roadInCandidate(allRoads,ox,oz)
-                    && roadInCandidate(allRoads,ox+1,oz)
-                    && roadInCandidate(allRoads,ox,oz+1)
-                    && roadInCandidate(allRoads,ox+1,oz+1)) return false;
-         }
-      }
+      // Raw road squares are not invalid until contexts are assigned.
+      // CandidateRoadFrames runs the complete Morphomos preview and rejects
+      // only those windows whose four roads actually survive zoning.
       return true;
    }
 
-   private boolean roadInCandidate(java.util.Set<Long> roads,int x,int z) {
-      long packed=((long)x<<32)^(z&0xffffffffL);
-      return roads.contains(packed) || (capacity!=null
-              && capacity.existingRoadAt(originX+x,originZ+z));
-   }
    private static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
       blocks.addAll(s.rects);
       for(int[] street:s.streets) roads.add(((long)street[0]<<32) ^ (street[1]&0xffffffffL));
@@ -728,23 +711,8 @@ final class LayoutSearch {
                candidate.streets.add(new int[]{lx,lz});
          }
       }
-      if (candidateHasDoubleWindow(candidate.streets)) return null;
-      return candidate;
-   }
-
-   private boolean candidateHasDoubleWindow(List<int[]> candidateRoads) {
-      java.util.Set<Long> roads=new java.util.HashSet<>();
-      for(int[] p:candidateRoads)
-         roads.add(((long)p[0]<<32)^(p[1]&0xffffffffL));
-      for(long packed:roads) {
-         int x=(int)(packed>>32),z=(int)packed;
-         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++)
-            if(roadInCandidate(roads,ox,oz)
-                    && roadInCandidate(roads,ox+1,oz)
-                    && roadInCandidate(roads,ox,oz+1)
-                    && roadInCandidate(roads,ox+1,oz+1)) return true;
-      }
-      return false;
+      // Defer road-square survival to the complete candidate's zoning preview.
+       return candidate;
    }
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
