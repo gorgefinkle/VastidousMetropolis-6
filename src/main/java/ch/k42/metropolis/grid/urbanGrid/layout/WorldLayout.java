@@ -1708,15 +1708,17 @@ public final class WorldLayout {
     */
    private String candidateMorphomosWindowFailure(Domain d, List<Rect> candidateBlocks,
              boolean[][] streets, boolean[][] closed, List<int[]> windows) {
-      // PlanRegions reads an eight-neighbour window. Do not preview a boundary
-      // pattern if any of those cells would belong to an adjacent domain.
+      // The four cells of the proposed 2x2 must belong to this candidate.
+      // Its eight-neighbour context may extend into another domain; preview
+      // PlanRegions treats unknown cells as UNCLAIMED exterior, conservatively
+      // keeping boundary roads instead of guessing a foreign same-family owner.
       for (int[] window : windows) {
          int x=window[0], z=window[1];
-         if (x-1<d.minX || z-1<d.minZ || x+2>d.maxX || z+2>d.maxZ)
-            return "new 2x2 street window touches a domain edge and has no local zoning context at "+x+","+z;
-         for(int nx=x-1;nx<=x+2;nx++)for(int nz=z-1;nz<=z+2;nz++) {
+         if (x<d.minX || z<d.minZ || x+1>d.maxX || z+1>d.maxZ)
+            return "new 2x2 street window itself crosses a domain edge at "+x+","+z;
+         for(int nx=x;nx<=x+1;nx++)for(int nz=z;nz<=z+1;nz++) {
             if(!d.owned[nx-d.minX][nz-d.minZ])
-               return "new 2x2 street window crosses foreign domain ownership at "+x+","+z;
+               return "new 2x2 street window itself crosses foreign domain ownership at "+x+","+z;
          }
       }
       byte[][] savedKind=new byte[d.kind.length][];
@@ -1771,7 +1773,7 @@ public final class WorldLayout {
          // Reuse the full real policy sequence, including every reducer.
          applyZoningRoadPolicies(d);
 
-         PlanRegions regions=new PlanRegions(this);
+         PlanRegions regions=new PlanRegions(this,d);
          for(int[] window:windows) {
             boolean allLive=true, hasStreet=false;
             for(int x=window[0];x<=window[0]+1;x++)for(int z=window[1];z<=window[1]+1;z++) {
