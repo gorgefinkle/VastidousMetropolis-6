@@ -1912,10 +1912,7 @@ public final class WorldLayout {
          // A failed frame reservation retries a different exact carve rather
          // than falling back to an unwrapped, already-committed district.
          java.util.Map<Long,Boolean> frameCapacity = new java.util.HashMap<>();
-          // Reuse final ownership's prepared shore classifier during the carve.
-          final PlannedShoreOwnership.Prepared exactShore =
-                  new PlannedShoreOwnership.Prepared(zone, d.minX, d.minZ, d.maxX, d.maxZ);
-          LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
+LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
              @Override public boolean at(int x,int z) {
                return frameCapacity.computeIfAbsent(key(x,z), k -> {
                   if (existingRoadAt(x,z)) return true;
@@ -1929,13 +1926,7 @@ public final class WorldLayout {
             @Override public boolean existingRoadAt(int x,int z) {
                 return preexistingRoadAt(d,x-d.minX,z-d.minZ);
              }
-             @Override public boolean shoreOwnedAt(int x, int z) {
-                return exactShore.owns(x,z);
-             }
-             @Override public boolean outerRemainderAt(int x, int z) {
-                return dryOuterRemainderAt(d,x,z);
-             }
-          };
+};
          long searchSeed = seed * 0x9E3779B97F4A7C15L
                  + d.minX * 73856093L + d.minZ * 19349663L + 7919L;
          java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
