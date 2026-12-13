@@ -89,10 +89,11 @@ final class LayoutSearch {
       }
       for (int attempt = 0; attempt < attempts; attempt++) {
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock, new Random(seed + attempt * 83492791L), capacity, guideMode);
-         // Irregular city domains can expose many boundary-step cuts. The old
-          // 6..36 limit abandoned components before reaching legal global
-          // subdivisions while the recursive search still had budget.
-          s.candLimit = Math.min(224, 64 + attempt * 32);
+         // Examine every distinct vertical/horizontal separator in this
+          // domain. The recursive solver is budgeted separately; an arbitrary
+          // per-piece cutoff must not make a valid city component look
+          // geometrically impossible.
+          s.candLimit = free.length + free[0].length;
          s.allowAbsorb = attempt >= attempts / 2;       // exact tilings first; only then give a small stubborn piece up
          if (s.run()) {
             boolean[][] closed = new boolean[free.length][free[0].length];
@@ -454,6 +455,17 @@ final class LayoutSearch {
          cands.addAll(peel);
          cands.addAll(rest);
       }
+      // Step candidates are generated around every outline transition;
+      // adjacent transitions can nominate the same separator many times.
+      // Deduplicate without changing their seeded priority order, otherwise
+      // the per-component search budget is spent retrying identical cuts.
+      List<int[]> distinctCuts = new ArrayList<int[]>(cands.size());
+      java.util.Set<Long> uniqueCuts = new java.util.HashSet<Long>();
+      for (int[] candidate : cands) {
+         long signature = ((long) candidate[0] << 32) ^ (candidate[1] & 0xffffffffL);
+         if (uniqueCuts.add(signature)) distinctCuts.add(candidate);
+      }
+      cands = distinctCuts;
       int tried = 0;
       for (int[] cand : cands) {
          if (tried++ > candLimit || budget < 0) {
