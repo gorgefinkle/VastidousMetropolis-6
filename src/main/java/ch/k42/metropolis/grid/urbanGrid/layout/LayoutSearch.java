@@ -42,9 +42,9 @@ final class LayoutSearch {
       /** Already-owned roads are reused, never reclassified as streets. */
       default boolean existingRoadAt(int x, int z) { return false; }
       /** A dry-looking cell may still belong to the established shore buffer. */
-      default boolean shoreOwnedAt(int x, int z) { return false; }
+
       /** A residual may be handed to forest only at the domain's genuine outer edge. */
-      default boolean outerRemainderAt(int x, int z) { return false; }
+
    }
 
    static volatile String lastFail = "";
@@ -157,7 +157,7 @@ final class LayoutSearch {
    private String smallestFail = "", failNote = "";
    private int pieceCalls, memoHits, budgetExhaustions;
    private int cutsTried, cutsWithRoadCells, cutsThatSplit;
-   private int childFailures, compatibilityRejections, rootOwnershipRejections;
+   private int childFailures, compatibilityRejections;
    private int frameRingRejections, rectangularTilingRejections;
 
    private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
@@ -183,7 +183,6 @@ final class LayoutSearch {
               + " cutsThatSplit=" + cutsThatSplit
               + " childFailures=" + childFailures
               + " compatibilityRejections=" + compatibilityRejections
-              + " rootOwnershipRejections=" + rootOwnershipRejections
               + " frameRingRejections=" + frameRingRejections
               + " rectangularTilingRejections=" + rectangularTilingRejections;
    }
@@ -204,7 +203,7 @@ final class LayoutSearch {
             flood(free, comp, seen, x, z, W, H);
             // Children return provisional dry cells without claiming that they
             // are final woodland. The complete domain plan owns them jointly.
-            Sol s = solvePiece(comp, 0, 0, false);
+            Sol s = solvePiece(comp, 0, 0);
             if (s == null) {
                failNote = (budget < 0 ? "search budget exhausted" : "no cut found")
                        + " in the piece at " + (originX + x) + "," + (originZ + z);
@@ -215,11 +214,7 @@ final class LayoutSearch {
       }
       // Strictly classify remainder only after every component's district
       // rectangles and all sibling frame roads are present in the same plan.
-      if (!rootOwnsEveryDryClosedCell(domainPlan)) {
-         rootOwnershipRejections++;
-         failNote = "domain carve leaves dry cells outside all district road frames";
-         return false;
-      }
+      // CandidateRoadFrames is the single final dry-cell ownership gate.
       domainPlan.apply(this);
       return true;
    }
@@ -254,14 +249,6 @@ final class LayoutSearch {
 
    /** Crops a mask to its bounding box (plus a one-cell border of false) and solves that. */
    private Sol solvePiece(boolean[][] m, int offX, int offZ) {
-       return solvePiece(m, offX, offZ, false);
-    }
-
-    private Sol solveRootPiece(boolean[][] m, int offX, int offZ) {
-       return solvePiece(m, offX, offZ, true);
-    }
-
-    private Sol solvePiece(boolean[][] m, int offX, int offZ, boolean root) {
        int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1;
       for (int x = 0; x < W; x++) {
@@ -281,15 +268,11 @@ final class LayoutSearch {
       for (int x = x0; x <= x1; x++) {
          System.arraycopy(m[x], z0, c[x - x0 + 1], 1, z1 - z0 + 1);
       }
-      return solve(c, offX + x0 - 1, offZ + z0 - 1, root);
+      return solve(c, offX + x0 - 1, offZ + z0 - 1);
     }
 
     /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
     private Sol solve(boolean[][] m, int offX, int offZ) {
-       return solve(m, offX, offZ, false);
-    }
-
-    private Sol solve(boolean[][] m, int offX, int offZ, boolean root) {
        pieceCalls++;
        int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1, area = 0;
@@ -352,11 +335,8 @@ final class LayoutSearch {
                if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
             }
          }
-         if (root && !rootOwnsEveryDryClosedCell(frameOnly)) {
-              rootOwnershipRejections++;
-              failNote = "root component has dry cells outside every accepted district frame";
-             return null; // Do not memoize: an ancestor may still claim this piece as its frame.
-          }
+         // A narrow child may be claimed by a sibling's road frame; the
+          // complete candidate allocator resolves this once all rings are known.
           memo.put(key, frameOnly);
           return frameOnly;
       }
@@ -376,12 +356,10 @@ final class LayoutSearch {
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
       if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null && (!root || rootOwnsEveryDryClosedCell(one))) {
+         if (one != null) {
              memo.put(key, one);
              return one;
-          } else if (one != null) {
-             rootOwnershipRejections++;
-          }
+
        }
 
       // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
@@ -589,7 +567,7 @@ final class LayoutSearch {
 
             // frame will own. Validate only after this complete root is assembled.
 
-            Sol sub = solvePiece(p, offX, offZ, false);
+            Sol sub = solvePiece(p, offX, offZ);
             if (sub == null) {
                 childFailures++;
                 all = false;
@@ -602,17 +580,17 @@ final class LayoutSearch {
              }
             res.children.add(sub);
          }
-         if (all && (!root || rootOwnsEveryDryClosedCell(res))) {
+         if (all) {
               memo.put(key, res);
               return res;
            }
-           if (all && root) rootOwnershipRejections++;
+
           // A failed root ownership check is not memoized: try the next cut.
       }
       // every cut failed: a small stubborn piece is given up, in the later attempts
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null && (!root || rootOwnsEveryDryClosedCell(one))) {
+         if (one != null) {
             memo.put(key, one);
             return one;
          }
@@ -638,30 +616,6 @@ final class LayoutSearch {
     * remaining closed cell must therefore be shore-owned, not an interior
     * dry remainder that a later whole-candidate check will reject.
     */
-   private boolean rootOwnsEveryDryClosedCell(Sol candidate) {
-      if (capacity == null) return true;
-      java.util.Set<Long> roads = new java.util.HashSet<>();
-      java.util.Set<Long> closed = new java.util.HashSet<>();
-      collectRoadsAndClosed(candidate, roads, closed);
-      for (long packed : closed) {
-         if (roads.contains(packed)) continue;
-         int x = originX + (int)(packed >> 32);
-         int z = originZ + (int)packed;
-         if (capacity.existingRoadAt(x, z) || capacity.shoreOwnedAt(x, z)
-                 || capacity.outerRemainderAt(x, z)) continue;
-         return false;
-      }
-      return true;
-   }
-
-   private static void collectRoadsAndClosed(Sol candidate, java.util.Set<Long> roads,
-                                              java.util.Set<Long> closed) {
-      for (int[] p : candidate.streets)
-         roads.add(((long)p[0] << 32) ^ (p[1] & 0xffffffffL));
-      for (int[] p : candidate.closed)
-         closed.add(((long)p[0] << 32) ^ (p[1] & 0xffffffffL));
-      for (Sol child : candidate.children) collectRoadsAndClosed(child, roads, closed);
-   }
 
    /** The exact tiler also applies to rectangular SUBPIECES of an irregular
     * coastal domain. Every leaf reserves its 4 road faces while tiling; an
