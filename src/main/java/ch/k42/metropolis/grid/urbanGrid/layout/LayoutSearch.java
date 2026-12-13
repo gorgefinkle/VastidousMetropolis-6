@@ -54,6 +54,27 @@ final class LayoutSearch {
                        + (originX + lx) + "," + (originZ + lz);
             if (result.street[lx][lz]) continue;
             int wx = originX + lx, wz = originZ + lz;
+            boolean inBlock = false;
+            for (WorldLayout.Rect r : result.blocks) {
+               if (wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ) {
+                  inBlock = true;
+                  break;
+               }
+            }
+            if (!inBlock)
+               return "required dry cell remains unowned after frame allocation at " + wx + "," + wz;
+         }
+         return null;
+      }
+
+      String firstWithoutPotentialFrame(Result result, int originX, int originZ) {
+         for (long packed : cells) {
+            int lx = (int)(packed >> 32), lz = (int)packed;
+            if (lx < 0 || lz < 0 || lx >= result.street.length || lz >= result.street[0].length)
+               return "required dry ownership lies outside candidate at "
+                       + (originX + lx) + "," + (originZ + lz);
+            if (result.street[lx][lz]) continue;
+            int wx = originX + lx, wz = originZ + lz;
             boolean potentialFrame = false;
             for (WorldLayout.Rect r : result.blocks) {
                boolean inBlock = wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ;
@@ -308,7 +329,7 @@ private static final class Sol {
             if (!street[p[0]][p[1]]) closed[p[0]][p[1]] = true;
          }
          Result provisional = new Result(blocks, street, closed);
-         String missing = requiredCells.firstUnowned(provisional, originX, originZ);
+         String missing = requiredCells.firstWithoutPotentialFrame(provisional, originX, originZ);
          if (missing != null) {
             failNote = missing;
             return false;
