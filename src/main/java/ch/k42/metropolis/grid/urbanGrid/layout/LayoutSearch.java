@@ -43,6 +43,8 @@ final class LayoutSearch {
       default boolean existingRoadAt(int x, int z) { return false; }
       /** A dry-looking cell may still belong to the established shore buffer. */
       default boolean shoreOwnedAt(int x, int z) { return false; }
+      /** A residual may be handed to forest only at the domain's genuine outer edge. */
+      default boolean outerRemainderAt(int x, int z) { return false; }
    }
 
    static volatile String lastFail = "";
@@ -583,7 +585,8 @@ final class LayoutSearch {
          if (roads.contains(packed)) continue;
          int x = originX + (int)(packed >> 32);
          int z = originZ + (int)packed;
-         if (capacity.existingRoadAt(x, z) || capacity.shoreOwnedAt(x, z)) continue;
+         if (capacity.existingRoadAt(x, z) || capacity.shoreOwnedAt(x, z)
+                 || capacity.outerRemainderAt(x, z)) continue;
          return false;
       }
       return true;
