@@ -137,16 +137,21 @@ final class CandidateRoadFrames {
         // A raw 2x2 is rejected only when the real post-zoning Morphomos
         // plan would retain all four cells as roads. The policy is evaluated
         // against the candidate's actual block contexts and protection sets.
+        // Inspect the COMPLETE proposed road network, including recursive
+        // cuts and leaf frames. A window is new if it contains a road not
+        // already owned by the world plan; input.street is still tentative.
         List<int[]> newDoubleWindows = new ArrayList<>();
-        for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++)if(streets[cx][cz]&&!input.street[cx][cz]) {
+        for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++) {
+            if(!streets[cx][cz])continue;
             int x=cx+d.minX,z=cz+d.minZ;
+            if(existingRoad(d,x,z,external))continue;
             for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++){
-                boolean allOld=true,allNew=true;
+                boolean allExisting=true,allNew=true;
                 for(int xx=ox;xx<=ox+1;xx++)for(int zz=oz;zz<=oz+1;zz++){
-                    if(!road(d,input.street,xx,zz,external))allOld=false;
+                    if(!existingRoad(d,xx,zz,external))allExisting=false;
                     if(!road(d,streets,xx,zz,external))allNew=false;
                 }
-                if(allNew&&!allOld)newDoubleWindows.add(new int[]{ox,oz});
+                if(allNew&&!allExisting)newDoubleWindows.add(new int[]{ox,oz});
             }
         }
         if(!newDoubleWindows.isEmpty()) {
@@ -188,6 +193,13 @@ final class CandidateRoadFrames {
     /** A bounding-box cell is not necessarily owned by this irregular domain. */
     private static boolean owned(WorldLayout.Domain d,int x,int z){
         return inside(d,x,z) && d.owned[x-d.minX][z-d.minZ];
+    }
+    private static boolean existingRoad(WorldLayout.Domain d,int x,int z,ExternalRoad outside){
+        if(owned(d,x,z)) {
+            int kind=d.kind[x-d.minX][z-d.minZ];
+            if(kind==STREET||kind==LANE)return true;
+        }
+        return outside!=null && outside.at(x,z);
     }
     private static boolean road(WorldLayout.Domain d,boolean[][] paved,int x,int z,ExternalRoad outside){
         // A cell in another domain may be reused only if it is already an
