@@ -1684,6 +1684,19 @@ public final class WorldLayout {
       return b > a ? second : first;
    }
 
+   /**
+    * A dry cell is eligible for forest handoff only at this domain's outer
+    * boundary or directly beside pre-planned natural ground. Interior gaps
+    * enclosed by the city's free/road/block fabric are not wilderness.
+    */
+   private static boolean dryOuterRemainderAt(Domain d, int x, int z) {
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return true;
+      if (x == d.minX || x == d.maxX || z == d.minZ || z == d.maxZ) return true;
+      int lx=x-d.minX, lz=z-d.minZ;
+      return d.kind[lx-1][lz] == NATURAL || d.kind[lx+1][lz] == NATURAL
+              || d.kind[lx][lz-1] == NATURAL || d.kind[lx][lz+1] == NATURAL;
+   }
+
    private void solveOnce(Domain d, Map<Long, int[]> members) {
       final int W = d.maxX - d.minX + 1, H = d.maxZ - d.minZ + 1;
       HighwayNetwork.Snapshot snap = network.snapshot(d.minX, d.minZ, d.maxX, d.maxZ);
@@ -1782,12 +1795,16 @@ public final class WorldLayout {
              @Override public boolean shoreOwnedAt(int x, int z) {
                 return exactShore.owns(x,z);
              }
+             @Override public boolean outerRemainderAt(int x, int z) {
+                return dryOuterRemainderAt(d,x,z);
+             }
           };
          long searchSeed = seed * 0x9E3779B97F4A7C15L
                  + d.minX * 73856093L + d.minZ * 19349663L + 7919L;
          java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
                  CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
-                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ));
+                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ),
+                         (x,z) -> dryOuterRemainderAt(d,x,z));
          LayoutSearch.Result res;
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
