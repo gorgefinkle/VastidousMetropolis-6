@@ -11,6 +11,11 @@ final class CandidateRoadFrames {
     private CandidateRoadFrames() {}
     interface ExternalRoad { boolean at(int x,int z); }
     interface OuterRemainder { boolean at(int x,int z); }
+    interface RoadWindowPolicy {
+        /** Return null only when Morphomos will remove enough cells to break every listed new 2x2. */
+        String failure(WorldLayout.Domain d, List<WorldLayout.Rect> blocks,
+                       boolean[][] streets, boolean[][] closed, List<int[]> windows);
+    }
     private static final ThreadLocal<String> LAST_FAILURE = ThreadLocal.withInitial(() -> "");
 
     static String lastFailure() {
@@ -29,6 +34,12 @@ final class CandidateRoadFrames {
 
     static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
                                        int minBlock, int maxBlock, ExternalRoad external, OuterRemainder outer) {
+        return reserve(d, input, forbidden, minBlock, maxBlock, external, outer, null);
+    }
+
+    static LayoutSearch.Result reserve(WorldLayout.Domain d, LayoutSearch.Result input, WorldLayout.Mask forbidden,
+                                       int minBlock, int maxBlock, ExternalRoad external, OuterRemainder outer,
+                                       RoadWindowPolicy roadWindowPolicy) {
         LAST_FAILURE.set("");
         if(input==null) return reject("search returned no candidate");
         int width=d.kind.length,depth=d.kind[0].length;
@@ -123,9 +134,10 @@ final class CandidateRoadFrames {
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
                     || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
         }
-        // Do not publish a newly paved frame that creates a 2x2 road
-        // square. The exact search must find an alternate rectangular carve
-        // rather than relying on Morphomos to dissolve an urban intersection.
+        // A raw 2x2 is rejected only when the real post-zoning Morphomos
+        // plan would retain all four cells as roads. The policy is evaluated
+        // against the candidate's actual block contexts and protection sets.
+        List<int[]> newDoubleWindows = new ArrayList<>();
         for(int cx=0;cx<width;cx++)for(int cz=0;cz<depth;cz++)if(streets[cx][cz]&&!input.street[cx][cz]) {
             int x=cx+d.minX,z=cz+d.minZ;
             for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++){
@@ -134,9 +146,15 @@ final class CandidateRoadFrames {
                     if(!road(d,input.street,xx,zz,external))allOld=false;
                     if(!road(d,streets,xx,zz,external))allNew=false;
                 }
-                if(allNew&&!allOld)
-                    return reject("new street reservation would create a forbidden 2x2 street window at "+ox+","+oz);
+                if(allNew&&!allOld)newDoubleWindows.add(new int[]{ox,oz});
             }
+        }
+        if(!newDoubleWindows.isEmpty()) {
+            if(roadWindowPolicy==null)
+                return reject("new street reservation would create a forbidden 2x2 street window at "
+                        +newDoubleWindows.get(0)[0]+","+newDoubleWindows.get(0)[1]);
+            String policyFailure=roadWindowPolicy.failure(d,blocks,streets,closed,newDoubleWindows);
+            if(policyFailure!=null)return reject(policyFailure);
         }
 
         // A closed cell is not a shoreline decision until this candidate has
