@@ -45,6 +45,7 @@ final class LayoutSearch {
       }
 
       boolean isEmpty() { return cells.isEmpty(); }
+      int size() { return cells.size(); }
 
       String firstUnowned(Result result, int originX, int originZ) {
          for (long packed : cells) {
