@@ -545,7 +545,7 @@ final class LayoutSearch {
       // every cut failed: a small stubborn piece is given up, in the later attempts
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
+         if (one != null && (!root || rootOwnsEveryDryClosedCell(one))) {
             memo.put(key, one);
             return one;
          }
