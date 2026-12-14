@@ -36,7 +36,7 @@ for term in (
     require(term in audit, "full audit is missing " + term)
 config = read("src/main/resources/config.yml")
 for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack", 3)):
-    require(re.search(rf"(?m)^\\s*{key}:\\s*{expected}(?:\\s|$)", config) is not None,
+    require(re.search(rf"(?m)^\s*{key}:\s*{expected}(?:\s|$)", config) is not None,
             f"production config {key} must remain {expected} for this audit")
 require("RoadNetworkSelfAudit.java" in workflow
         and "Metropolis_R107_Road_Network_Self_Audit.txt" in workflow,
