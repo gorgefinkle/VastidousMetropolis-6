@@ -169,6 +169,11 @@ final class LayoutSearch {
          return null;
       }
 
+      RequiredCells forComponent(boolean[][] component,int componentOffX,int componentOffZ,
+                                 int originX,int originZ) {
+         return forComponent(component,Sol.EMPTY,componentOffX,componentOffZ,originX,originZ);
+      }
+
       RequiredCells forComponent(boolean[][] component, Sol external,
                                  int componentOffX,int componentOffZ,
                                  int originX, int originZ) {
