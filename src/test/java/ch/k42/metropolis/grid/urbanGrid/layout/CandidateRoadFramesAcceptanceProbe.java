@@ -81,6 +81,39 @@ public final class CandidateRoadFramesAcceptanceProbe {
         ok(!overlapResult.closed[sharedRoadX][sharedRoadZ],"the same owned road is not retained as closed");
         ok(!overlapResult.closed[fixedBlockX][fixedBlockZ],"a pre-reserved fixed/landmark block clears the closed bit too");
 
+        // Closed dry cells are not acceptable merely because every
+        // district frame is complete. Only a true exact-domain exterior
+        // remainder can be handed to woodland.
+        WorldLayout.Domain ownership=new WorldLayout.Domain(4,0,0,15,15,1);
+        WorldLayout.Rect ownershipBlock=new WorldLayout.Rect(4,4,10,10);
+        boolean[][] ownershipStreet=new boolean[16][16];
+        boolean[][] ownershipClosed=new boolean[16][16];
+        for(int x=3;x<=11;x++) {
+            ownershipStreet[x][3]=true;
+            ownershipStreet[x][11]=true;
+        }
+        for(int z=4;z<=10;z++) {
+            ownershipStreet[3][z]=true;
+            ownershipStreet[11][z]=true;
+        }
+        ownershipStreet[3][3]=ownershipStreet[11][3]=true;
+        ownershipStreet[3][11]=ownershipStreet[11][11]=true;
+        ownershipClosed[12][12]=true;
+        LayoutSearch.Result innerDry=CandidateRoadFrames.reserve(ownership,
+                new LayoutSearch.Result(List.of(ownershipBlock),ownershipStreet,ownershipClosed),
+                (x,z)->false,7,14,(x,z)->false,
+                (x,z)->WorldLayout.dryOuterRemainderAt(ownership,x,z),null);
+        ok(innerDry==null,"an interior dry cell is rejected even when the district frame is complete");
+
+        ownershipClosed[12][12]=false;
+        ownershipClosed[0][8]=true;
+        LayoutSearch.Result outerDry=CandidateRoadFrames.reserve(ownership,
+                new LayoutSearch.Result(List.of(ownershipBlock),ownershipStreet,ownershipClosed),
+                (x,z)->false,7,14,(x,z)->false,
+                (x,z)->WorldLayout.dryOuterRemainderAt(ownership,x,z),null);
+        ok(outerDry!=null && outerDry.closed[0][8],
+                "a true domain-edge dry remainder may be retained for woodland");
+
         System.out.println("CandidateRoadFramesAcceptanceProbe PASS checks="+count);
     }
 }
