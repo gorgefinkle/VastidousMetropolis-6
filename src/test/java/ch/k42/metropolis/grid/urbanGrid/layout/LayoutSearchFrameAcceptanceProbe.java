@@ -14,6 +14,13 @@ public final class LayoutSearchFrameAcceptanceProbe {
     static int checks;
     static void ok(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
     public static void main(String[] args) {
+        ok(WorldLayout.mayCommitGreedyRectangle(0),
+                "a greedy rectangle that strands no free cells may be committed");
+        ok(!WorldLayout.mayCommitGreedyRectangle(1),
+                "a greedy rectangle may not strand even one dry free cell");
+        ok(!WorldLayout.mayCommitGreedyRectangle(542),
+                "large least-bad strips are never committed by the initial peel");
+
         LayoutSearch.RequiredCells first=new LayoutSearch.RequiredCells();
         first.addLocal(3,7);
         first.addLocal(-4,12);
