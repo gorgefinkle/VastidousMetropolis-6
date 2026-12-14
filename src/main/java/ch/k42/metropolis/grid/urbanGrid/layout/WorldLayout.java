@@ -857,6 +857,9 @@ public final class WorldLayout {
          if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
          if(this.zone!=null && this.zone.at(wx,wz))continue;
+         // A dry cell on the exact domain-ownership exterior may legitimately
+         // be handed to woodland. Interior dry cells may not use that escape.
+         if(dryOuterRemainderAt(d,wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
       }
       // Dry cells without legitimate shore ownership are painted as FOREST
