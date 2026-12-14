@@ -78,10 +78,28 @@ public final class DryInteriorRemainderProbe {
                 DryRemainderOwnership.commit(edgeRing,(x,z)->false);
         check(edgeFallback.woodland==1 && edgeFallback.unresolved==0,
                 "a dry remainder on the true domain exterior may be forest-owned");
+        check(edgeRing.kindAt(0,2)==WorldLayout.NATURAL,
+                "only the legitimate outer remainder receives NATURAL woodland ownership");
+
+        WorldLayout.Domain unclaimedInner=new WorldLayout.Domain(5,0,0,4,4,1);
+        for(int x=0;x<5;x++)for(int z=0;z<5;z++)
+            unclaimedInner.kind[x][z]=(byte)WorldLayout.STREET;
+        unclaimedInner.kind[2][2]=(byte)WorldLayout.UNCLAIMED;
+        DryRemainderOwnership.Result unclaimedFallback=
+                DryRemainderOwnership.commit(unclaimedInner,(x,z)->false);
+        check(unclaimedFallback.woodland==0 && unclaimedFallback.unresolved==1
+                        && unclaimedInner.kindAt(2,2)==WorldLayout.UNCLAIMED,
+                "an initially unclaimed interior cell also remains unclaimed, not forest-owned");
 
         WorldLayout.Mask actualShore = (x, z) -> x == 4 && z == 4;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, actualShore),
                 "a remainder explicitly owned by the shore mask may remain closed");
+        WorldLayout.Domain trueShore=new WorldLayout.Domain(6,0,0,4,4,1);
+        trueShore.kind[4][4]=(byte)WorldLayout.ZONE;
+        DryRemainderOwnership.Result shoreFallback=
+                DryRemainderOwnership.commit(trueShore,actualShore);
+        check(shoreFallback.shore==1 && trueShore.kindAt(4,4)==WorldLayout.ZONE,
+                "actual painter-owned shore stays ZONE and is not converted to forest or UNCLAIMED");
 
         closed[4][4] = false;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry),
