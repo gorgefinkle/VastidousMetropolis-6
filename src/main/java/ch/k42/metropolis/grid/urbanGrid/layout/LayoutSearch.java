@@ -46,6 +46,7 @@ final class LayoutSearch {
 
       boolean isEmpty() { return cells.isEmpty(); }
       int size() { return cells.size(); }
+      int fingerprint() { return cells.hashCode(); }
 
       String firstUnowned(Result result, int originX, int originZ) {
          for (long packed : cells) {
@@ -468,6 +469,10 @@ private static final class Sol {
       // A piece is solved once: its answer depends only on its own shape and place, so it is remembered, and the
       // random stream it draws from is its own, not whatever the search happened to have drawn before it.
       long key = 0x9E3779B97F4A7C15L * (offX + x0 + 1) ^ 0xC2B2AE3D27D4EB4FL * (offZ + z0 + 1) ^ 0x165667B19E3779F9L * w ^ 0x27D4EB2F165667C5L * h;
+       // A constrained subpiece is not interchangeable with the same shape
+       // solved for a different set of mandatory frontage cells.
+       key = (key ^ (requiredCells == null ? 0 : requiredCells.fingerprint()))
+               * 0x100000001B3L;
       for (int x = x0; x <= x1; x++) {
          long row = 0;
          for (int z = z0; z <= z1; z++) {
@@ -732,18 +737,28 @@ private static final class Sol {
             }
          }
          boolean all = true;
-         for (boolean[][] p : parts) {
-            // The root's no-interior-remainder rule must propagate into
-            // every descendant piece. Otherwise a child can memoize an
-            // "absorb" result with a dry interior pocket; the root then
-            // rejects that entire plan but cannot ask the child for another
-            // partition of the same piece.
-            // A child may leave dry cells that the parent's sibling
-
-            // frame will own. Validate only after this complete root is assembled.
-
-            Sol sub = solvePiece(p, offX, offZ, false);
-            if (sub == null) {
+          for (boolean[][] p : parts) {
+             // Required frontage cells are propagated into the child that
+             // contains them. Parent cut streets and already-solved siblings
+             // are supplied as external owners, so a child is constrained
+             // only for cells those accepted frames cannot already cover.
+             Sol childExternal = new Sol();
+             childExternal.streets.addAll(res.streets);
+             childExternal.children.addAll(res.children);
+             RequiredCells childRequired = activeRequiredCells.forComponent(
+                     p, childExternal, originX, originZ);
+             RequiredCells previousRequired = activeRequiredCells;
+             Sol previousExternal = requiredExternalPlan;
+             activeRequiredCells = childRequired;
+             requiredExternalPlan = childExternal;
+             Sol sub;
+             try {
+                sub = solvePiece(p, offX, offZ, !childRequired.isEmpty());
+             } finally {
+                activeRequiredCells = previousRequired;
+                requiredExternalPlan = previousExternal;
+             }
+             if (sub == null) {
                 childFailures++;
                 all = false;
                 break;
@@ -753,9 +768,9 @@ private static final class Sol {
                 all = false;
                 break;
              }
-            res.children.add(sub);
-         }
-         if (all && (!root || rootCandidateOwnsRequired(res))) {
+             res.children.add(sub);
+          }
+          if (all && (!root || rootCandidateOwnsRequired(res))) {
              memo.put(key, res);
              return res;
           }
