@@ -20,6 +20,8 @@ for term in (
     "new TestCase(4199295574049237295L",
     "new TestCase(13L",
     "new TestCase(1L",
+    "layout.setBlockSlack(BLOCK_SLACK)",
+    "private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 97;",
     "layout.setZoner",
     "new RoadShapes(layout, highway)",
     "PieceOpenness.sides",
