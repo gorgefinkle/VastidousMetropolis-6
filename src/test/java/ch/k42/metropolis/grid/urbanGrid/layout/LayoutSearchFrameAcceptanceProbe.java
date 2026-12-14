@@ -14,6 +14,23 @@ public final class LayoutSearchFrameAcceptanceProbe {
     static int checks;
     static void ok(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
     public static void main(String[] args) {
+        LayoutSearch.RequiredCells first=new LayoutSearch.RequiredCells();
+        first.addLocal(3,7);
+        first.addLocal(-4,12);
+        first.addRejectedWindowLocal(9,-2);
+        LayoutSearch.RequiredCells same=new LayoutSearch.RequiredCells();
+        same.addRejectedWindowLocal(9,-2);
+        same.addLocal(-4,12);
+        same.addLocal(3,7);
+        LayoutSearch.RequiredCells different=new LayoutSearch.RequiredCells();
+        different.addLocal(3,7);
+        different.addLocal(-4,13);
+        different.addRejectedWindowLocal(9,-2);
+        ok(first.fingerprint()==same.fingerprint(),
+                "required-cell fingerprint is independent of insertion order");
+        ok(first.fingerprint()!=different.fingerprint(),
+                "different recursive ownership requirements produce a distinct memo identity");
+
         for(int x0:new int[]{-91,7})for(int z0:new int[]{-43,21}) {
             boolean[][] free=new boolean[6][6];for(boolean[] row:free)java.util.Arrays.fill(row,true);
             int wetZ=z0+6;
