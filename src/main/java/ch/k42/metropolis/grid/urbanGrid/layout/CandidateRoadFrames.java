@@ -221,9 +221,18 @@ final class CandidateRoadFrames {
 
     static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
                                                     WorldLayout.Mask shore, OuterRemainder outer) {
+        return closedCellsHaveLegitimateOwner(d,closed,shore,outer,java.util.Collections.emptyList());
+    }
+
+    static boolean closedCellsHaveLegitimateOwner(WorldLayout.Domain d, boolean[][] closed,
+                                                    WorldLayout.Mask shore, OuterRemainder outer,
+                                                    List<WorldLayout.Rect> blocks) {
         for (int x = 0; x < closed.length; x++) for (int z = 0; z < closed[x].length; z++) {
-            if (closed[x][z] && !PlannedShoreOwnership.shoreOwns(shore, d.minX + x, d.minZ + z)
-                    && (outer == null || !outer.at(d.minX + x, d.minZ + z))) return false;
+            if (!closed[x][z]) continue;
+            int wx=d.minX+x,wz=d.minZ+z;
+            if(PlannedShoreOwnership.shoreOwns(shore,wx,wz))continue;
+            if(outer==null || !outer.at(wx,wz)
+                    || !WorldLayout.legitimateOuterForestRemainder(d,blocks,wx,wz))return false;
         }
         return true;
     }
