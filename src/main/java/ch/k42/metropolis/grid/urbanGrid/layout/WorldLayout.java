@@ -862,11 +862,10 @@ public final class WorldLayout {
          if(dryOuterRemainderAt(d,wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
       }
-      // Dry cells without legitimate shore ownership are painted as FOREST
-      // by DryRemainderOwnership, never left as ZONE or null. Keep the
-      // planner failure signal when one of those cells should have been a
-      // block/road frame: rendering it naturally must not conceal bad geometry.
-      missing += forestFallbackCellsThatStillNeedRoadOrBlockOwnership;
+      // Unresolved dry remainders remain UNCLAIMED at the renderer boundary.
+      // They are counted by the scan above; do not count the retained
+      // diagnostic total a second time. The separate field remains useful
+      // across late-neighbour finalization passes.
       d.unresolvedDryCells = missing;
       d.coverageFailureAdded = missing > 0 && d.solved;
       if (missing > 0) {
