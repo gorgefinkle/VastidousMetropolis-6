@@ -18,18 +18,28 @@ public final class LayoutSearchFrameAcceptanceProbe {
         first.addLocal(3,7);
         first.addLocal(-4,12);
         first.addRejectedWindowLocal(9,-2);
+        first.addRejectedBlockLocal(2,4,5,8);
+        first.addRejectedBlockLocal(-6,3,0,10);
         LayoutSearch.RequiredCells same=new LayoutSearch.RequiredCells();
+        same.addRejectedBlockLocal(-6,3,0,10);
         same.addRejectedWindowLocal(9,-2);
         same.addLocal(-4,12);
+        same.addRejectedBlockLocal(2,4,5,8);
         same.addLocal(3,7);
         LayoutSearch.RequiredCells different=new LayoutSearch.RequiredCells();
         different.addLocal(3,7);
         different.addLocal(-4,13);
         different.addRejectedWindowLocal(9,-2);
+        different.addRejectedBlockLocal(2,4,5,9);
+        different.addRejectedBlockLocal(-6,3,0,10);
         ok(first.fingerprint()==same.fingerprint(),
-                "required-cell fingerprint is independent of insertion order");
+                "dry, road-window and rejected-block fingerprints are independent of insertion order");
         ok(first.fingerprint()!=different.fingerprint(),
                 "different recursive ownership requirements produce a distinct memo identity");
+        ok(first.isRejectedBlock(new WorldLayout.Rect(102,204,105,208),100,200),
+                "a previously rejected rectangle is recognized in world coordinates");
+        ok(!first.isRejectedBlock(new WorldLayout.Rect(102,204,105,209),100,200),
+                "the rejected-rectangle constraint does not ban differently subdivided geometry");
 
         for(int x0:new int[]{-91,7})for(int z0:new int[]{-43,21}) {
             boolean[][] free=new boolean[6][6];for(boolean[] row:free)java.util.Arrays.fill(row,true);
