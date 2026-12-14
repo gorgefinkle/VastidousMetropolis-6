@@ -898,6 +898,11 @@ public final class WorldLayout {
    private void solve(Domain d, Map<Long, int[]> members) {
       if (this.blockSlack <= 0) {
          solveOnce(d, members);
+         if (!d.solved) {
+            throw new IllegalStateException("No complete rectangular carve for domain "
+                    + d.minX + "," + d.minZ + ": " + d.failNote
+                    + "; exact search: " + LayoutSearch.lastFail);
+         }
          adoptLandmarks(d);
          // Absorption is not a side-effect of relaxed block sizes. Even with
          // slack=0, a dry 2xN remainder can be absorbed into a neighbouring
@@ -912,9 +917,14 @@ public final class WorldLayout {
       }
       final int failed0 = failedDomains, shore0 = shoreCells, retries0 = retries, searched0 = searched;
       try {
-         int bestS = 0, bestDeficit = Integer.MAX_VALUE, lastDeficit = 0;
+         int bestS = -1, bestDeficit = Integer.MAX_VALUE, lastDeficit = Integer.MAX_VALUE;
+         String lastCarveFailure = "no relaxation produced a complete carve";
          for (int s = 0; s <= this.blockSlack; s++) {
             solveAt(d, members, s, failed0, shore0, retries0, searched0);
+            if (!d.solved) {
+               lastCarveFailure = d.failNote;
+               continue; // reject this initial cut, but try the next legal block range
+            }
             lastDeficit = deficit(d);
             if (lastDeficit < bestDeficit) {
                bestDeficit = lastDeficit;
@@ -924,8 +934,20 @@ public final class WorldLayout {
                break;           // the smallest relaxation that wastes nothing
             }
          }
-         if (lastDeficit > bestDeficit) {
+         if (bestS < 0) {
+            throw new IllegalStateException("No complete rectangular carve for domain "
+                    + d.minX + "," + d.minZ + " across block relaxations 0.." + this.blockSlack
+                    + ": " + lastCarveFailure + "; exact search: " + LayoutSearch.lastFail);
+         }
+         // The final trial may have failed even though an earlier relaxation
+         // produced a complete plan. Rebuild the best successful trial before
+         // running any downstream absorption or zoning work.
+         if (!d.solved || lastDeficit > bestDeficit) {
             solveAt(d, members, bestS, failed0, shore0, retries0, searched0);
+            if (!d.solved) {
+               throw new IllegalStateException("Previously accepted rectangular carve could not be reproduced for domain "
+                       + d.minX + "," + d.minZ + ": " + d.failNote);
+            }
          }
          // Whatever even the widest blocks could not use is re-mathed into the blocks beside it (and the road): the domain is
          // used to the last chunk, so no ground is left over in the middle of the land.
@@ -1097,6 +1119,10 @@ public final class WorldLayout {
       retries = retries0;
       searched = searched0;
       solveOnce(d, members);
+      // An incomplete initial cut is a rejected relaxation trial. Do not let
+      // downstream absorption turn its unowned cells into a candidate plan;
+      // the outer solve() loop will try the next legal block-size range.
+      if (!d.solved) return;
       // Score each relaxation only after trying legal rectangular absorption.
       // Otherwise the candidate selector prefers a carve with less raw ZONE
       // area even when a neighbouring block could have absorbed that area.
@@ -2078,9 +2104,13 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
       // domain exterior. An interior remainder is a failed candidate.
       String fallbackFailure = peelerFallbackFailure(best);
       if (fallbackFailure != null) {
-         throw new IllegalStateException("No complete rectangular carve for domain "
-                 + d.minX + "," + d.minZ + ": " + fallbackFailure
-                 + "; exact search: " + LayoutSearch.lastFail);
+         // Reject only this exact initial-cut candidate. In relaxed mode the
+         // caller will retry the next configured block-size range; no partial
+         // rectangles or closed dry strips are committed to Domain.kind.
+         d.solved = false;
+         d.failNote = fallbackFailure;
+         failedDomains++;
+         return;
       }
       d.blocks.clear();
       d.blocks.addAll(best.blocks);
