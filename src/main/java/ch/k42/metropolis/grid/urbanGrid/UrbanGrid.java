@@ -936,6 +936,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // wilderness outlet streams are disabled; creek reservations remain active.
       WildernessFeatures.prepareForTile(seed, this.root.X, this.root.Y);
 
+      // A late dry-ownership audit can reject a domain after its initial
+      // rectangles were carved. Check every domain touched by this tile
+      // BEFORE assigning even the highway parcels; accepted blocks must not
+      // be published beside an unowned interior remainder.
+      layout.requireCompleteArea(this.root.X, this.root.Y,
+              this.root.X + 63, this.root.Y + 63);
+
       this.placeNetworkHighways();   // the lanes
       // Bounded creek shore shoulders must resolve against the same
       // committed road/region plan as their water carriers.
