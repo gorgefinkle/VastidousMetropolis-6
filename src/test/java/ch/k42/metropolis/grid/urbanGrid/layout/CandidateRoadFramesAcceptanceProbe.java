@@ -52,6 +52,31 @@ public final class CandidateRoadFramesAcceptanceProbe {
             new LayoutSearch.Result(List.of(impossible.rect),impossible.st,impossible.closed),
             (x,z)->z==-22,7,14,(x,z)->false);
         ok(denied==null,"reject truly unwrappable geometry");
+        // A recursive sibling can contribute an accepted street at a
+        // coordinate another child marked closed. The complete candidate's
+        // road owner must win; the same chunk cannot also be rejected as an
+        // unowned dry remainder.
+        WorldLayout.Domain overlap=new WorldLayout.Domain(3,-8,-8,24,24,1);
+        WorldLayout.Rect overlapBlock=new WorldLayout.Rect(0,0,6,6);
+        boolean[][] overlapStreet=new boolean[33][33];
+        boolean[][] overlapClosed=new boolean[33][33];
+        for(int x=-1;x<=7;x++) {
+            overlapStreet[x-overlap.minX][-1-overlap.minZ]=true;
+            overlapStreet[x-overlap.minX][7-overlap.minZ]=true;
+        }
+        for(int z=0;z<7;z++) {
+            overlapStreet[-1-overlap.minX][z-overlap.minZ]=true;
+            overlapStreet[7-overlap.minX][z-overlap.minZ]=true;
+        }
+        int sharedRoadX=-1-overlap.minX, sharedRoadZ=3-overlap.minZ;
+        overlapClosed[sharedRoadX][sharedRoadZ]=true;
+        LayoutSearch.Result overlapResult=CandidateRoadFrames.reserve(overlap,
+                new LayoutSearch.Result(List.of(overlapBlock),overlapStreet,overlapClosed),
+                (x,z)->false,7,14,(x,z)->false,(x,z)->false,null);
+        ok(overlapResult!=null,"a closed bit overlapping an accepted sibling frame is reconciled");
+        ok(overlapResult.street[sharedRoadX][sharedRoadZ],"the accepted road remains owned");
+        ok(!overlapResult.closed[sharedRoadX][sharedRoadZ],"the same owned road is not retained as closed");
+
         System.out.println("CandidateRoadFramesAcceptanceProbe PASS checks="+count);
     }
 }
