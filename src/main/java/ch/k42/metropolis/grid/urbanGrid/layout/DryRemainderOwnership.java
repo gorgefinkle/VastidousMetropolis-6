@@ -49,24 +49,24 @@ final class DryRemainderOwnership {
                     if (domain.kindAt(xx,zz) == WorldLayout.BLOCK) { touchesCity = true; break; }
                 }
 
-                // Forest is the ultimate dry-ground owner. Do not leave a
-                // dry ZONE or an unpopulated cell simply because the planner
-                // failed to give it to a block/road. Keep that failure visible
-                // through Result.unresolved and auditCompletedCoverage(); the
-                // natural paint is a safe fallback, not a claim that the
-                // subdivision was geometrically correct.
-                domain.kind[i][j] = WorldLayout.NATURAL;
-                result.woodland++;
-                // Any dry handoff from INSIDE the exact domain ownership mask
-                // is an incomplete district carve, even if the gap happens
-                // not to touch a BLOCK cardinally. Street-bounded interior
-                // slivers used to evade the previous touchesCity-only audit.
-                // The painter still receives a safe forest owner, but the
-                // domain is failed and can never be accepted as a valid city.
+                // Determine whether this is genuinely unused outer woodland
+                // BEFORE assigning a terrain owner. A dry interior remainder
+                // is evidence that the initial subdivision failed; painting it
+                // as NATURAL would hide the bad cut as a forest strip even
+                // though the domain was marked failed afterwards.
                 boolean legitimateOuter = WorldLayout.legitimateOuterForestRemainder(
                         domain,domain.blocks,x,z);
-                if (stillNeedsUrbanOwnership || touchesCity || !legitimateOuter)
+                if (stillNeedsUrbanOwnership || touchesCity || !legitimateOuter) {
+                    // Fail closed at the cell level too. UNCLAIMED is not
+                    // interpreted by UrbanGrid as forest or shoreline, so a
+                    // bad subdivision cannot become a visually plausible
+                    // woodland strip. The domain audit records the failure.
+                    domain.kind[i][j] = WorldLayout.UNCLAIMED;
                     result.unresolved++;
+                } else {
+                    domain.kind[i][j] = WorldLayout.NATURAL;
+                    result.woodland++;
+                }
             }
         }
         return result;
