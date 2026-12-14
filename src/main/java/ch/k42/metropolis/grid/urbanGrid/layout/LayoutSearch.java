@@ -39,13 +39,21 @@ final class LayoutSearch {
     */
    static final class RequiredCells {
       private final java.util.Set<Long> cells = new java.util.HashSet<>();
+      // A final Morphomos rejection is retry feedback, not a permanent ban:
+      // a different zoning arrangement may dissolve that same raw window.
+      private final java.util.Set<Long> rejectedRoadWindows = new java.util.HashSet<>();
 
       boolean addLocal(int x, int z) {
          return cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
       }
+      boolean addRejectedWindowLocal(int x, int z) {
+         return rejectedRoadWindows.add((((long)x) << 32) ^ (z & 0xffffffffL));
+      }
 
-      boolean isEmpty() { return cells.isEmpty(); }
-      int size() { return cells.size(); }
+      boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty(); }
+      int size() { return cells.size() + rejectedRoadWindows.size(); }
+      int dryCellCount() { return cells.size(); }
+      int roadWindowCount() { return rejectedRoadWindows.size(); }
       int fingerprint() { return cells.hashCode(); }
 
       String firstUnowned(Result result, int originX, int originZ) {
@@ -108,6 +116,11 @@ final class LayoutSearch {
    private static final java.util.regex.Pattern DRY_CLOSED_FAILURE =
            java.util.regex.Pattern.compile(
                    "exact carve leaves dry interior unowned closed chunk at (-?\\d+),(-?\\d+)");
+   private static final java.util.regex.Pattern ROAD_WINDOW_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "(?:post-Morphomos plan retains a 2x2 road window|"
+                   + "new 2x2 street window itself crosses (?:a domain edge|foreign domain ownership)|"
+                   + "new street reservation would create a forbidden 2x2 street window) at (-?\\d+),(-?\\d+)");
 
    private static boolean rememberRejectedDryCell(RequiredCells required, String failure,
                                                     int originX, int originZ) {
@@ -118,6 +131,20 @@ final class LayoutSearch {
          int x = Integer.parseInt(matcher.group(1)) - originX;
          int z = Integer.parseInt(matcher.group(2)) - originZ;
          return required.addLocal(x, z);
+      } catch (NumberFormatException ignored) {
+         return false;
+      }
+   }
+
+   private static boolean rememberRejectedRoadWindow(RequiredCells required, String failure,
+                                                      int originX, int originZ) {
+      if (required == null || failure == null) return false;
+      java.util.regex.Matcher matcher = ROAD_WINDOW_FAILURE.matcher(failure);
+      if (!matcher.find()) return false;
+      try {
+         int x = Integer.parseInt(matcher.group(1)) - originX;
+         int z = Integer.parseInt(matcher.group(2)) - originZ;
+         return required.addRejectedWindowLocal(x, z);
       } catch (NumberFormatException ignored) {
          return false;
       }
@@ -192,6 +219,7 @@ final class LayoutSearch {
          } else {
             String rejection = CandidateRoadFrames.lastFailure();
             rememberRejectedDryCell(required, rejection, originX, originZ);
+            rememberRejectedRoadWindow(required, rejection, originX, originZ);
             lastFail = "rectangular candidate rejected: " + rejection;
          }
          if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
@@ -220,9 +248,12 @@ final class LayoutSearch {
             if (rejection == null || rejection.isBlank())
                rejection = "candidate could not allocate all four street sides";
             boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
+            added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
             if (!required.isEmpty() && maxAttempts < feedbackLimit)
                maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
             lastFail = "candidate rejected: " + rejection
+                    + " [requiredDryCells=" + required.dryCellCount()
+                    + " rejectedRoadWindows=" + required.roadWindowCount() + "]"
                     + "\\n" + s.searchDiagnostics();
          } else {
             lastFail = s.failNote + "\\n" + s.smallestFail
