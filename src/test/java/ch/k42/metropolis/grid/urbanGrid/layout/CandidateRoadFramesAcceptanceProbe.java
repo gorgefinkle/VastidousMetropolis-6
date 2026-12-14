@@ -70,12 +70,16 @@ public final class CandidateRoadFramesAcceptanceProbe {
         }
         int sharedRoadX=-1-overlap.minX, sharedRoadZ=3-overlap.minZ;
         overlapClosed[sharedRoadX][sharedRoadZ]=true;
+        int fixedBlockX=20-overlap.minX, fixedBlockZ=20-overlap.minZ;
+        overlap.kind[fixedBlockX][fixedBlockZ]=(byte)WorldLayout.BLOCK;
+        overlapClosed[fixedBlockX][fixedBlockZ]=true;
         LayoutSearch.Result overlapResult=CandidateRoadFrames.reserve(overlap,
                 new LayoutSearch.Result(List.of(overlapBlock),overlapStreet,overlapClosed),
                 (x,z)->false,7,14,(x,z)->false,(x,z)->false,null);
-        ok(overlapResult!=null,"a closed bit overlapping an accepted sibling frame is reconciled");
+        ok(overlapResult!=null,"closed bits overlapping accepted road/fixed-block owners are reconciled");
         ok(overlapResult.street[sharedRoadX][sharedRoadZ],"the accepted road remains owned");
         ok(!overlapResult.closed[sharedRoadX][sharedRoadZ],"the same owned road is not retained as closed");
+        ok(!overlapResult.closed[fixedBlockX][fixedBlockZ],"a pre-reserved fixed/landmark block clears the closed bit too");
 
         System.out.println("CandidateRoadFramesAcceptanceProbe PASS checks="+count);
     }
