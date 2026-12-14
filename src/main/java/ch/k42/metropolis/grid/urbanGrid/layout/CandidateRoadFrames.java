@@ -199,14 +199,16 @@ final class CandidateRoadFrames {
             if(!closed[x][z])continue;
             int wx=d.minX+x,wz=d.minZ+z;
             boolean shoreOwned=PlannedShoreOwnership.shoreOwns(forbidden,wx,wz);
-            boolean outerOwned=outer!=null && outer.at(wx,wz);
+            boolean outerEdge=outer!=null && outer.at(wx,wz);
+            boolean outerOwned=outerEdge
+                    && WorldLayout.legitimateOuterForestRemainder(d,blocks,wx,wz);
             if(!shoreOwned && !outerOwned) {
                 int kind=d.kind[x][z];
                 return reject("exact carve leaves dry interior unowned closed chunk at "+wx+","+wz
                         +" [kind="+kind+", street="+streets[x][z]+", block="+used[x][z]
                         +", existingRoad="+existingRoad(d,wx,wz,external)
-                        +", shore="+shoreOwned+", outer="+outerOwned
-                        +", domainOwned="+d.owned[x][z]+"]");
+                        +", shore="+shoreOwned+", outerEdge="+outerEdge
+                        +", outerEligible="+outerOwned+", domainOwned="+d.owned[x][z]+"]");
             }
         }
         return new LayoutSearch.Result(blocks,streets,closed);
