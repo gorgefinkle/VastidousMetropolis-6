@@ -143,7 +143,8 @@ final class CandidateRoadFrames {
         for(int x=0;x<width;x++)for(int z=0;z<depth;z++) {
             if(!closed[x][z])continue;
             int wx=d.minX+x,wz=d.minZ+z;
-            if(streets[x][z] || used[x][z] || existingRoad(d,wx,wz,external))
+            if(streets[x][z] || used[x][z] || d.kind[x][z]==WorldLayout.BLOCK
+                    || existingRoad(d,wx,wz,external))
                 closed[x][z]=false;
         }
         // A raw 2x2 is rejected only when the real post-zoning Morphomos
