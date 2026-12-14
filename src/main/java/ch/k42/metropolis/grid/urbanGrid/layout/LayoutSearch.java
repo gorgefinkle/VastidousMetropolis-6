@@ -358,7 +358,9 @@ final class LayoutSearch {
                  + " [requiredDryCells=" + required.dryCellCount()
                  + " rejectedRoadWindows=" + required.roadWindowCount() + "]"
                  + "\n" + deep.searchDiagnostics();
-         if (!added) break;
+         // Even when the rejection is not expressible as a required-cell
+         // or road-window constraint, the second deterministic order is
+         // still valuable: it explores a different recursive cut sequence.
       }
       return null;
    }
