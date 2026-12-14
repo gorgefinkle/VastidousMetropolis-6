@@ -170,12 +170,14 @@ final class LayoutSearch {
       }
 
       RequiredCells forComponent(boolean[][] component, Sol external,
+                                 int componentOffX,int componentOffZ,
                                  int originX, int originZ) {
          RequiredCells subset=new RequiredCells();
          for(long packed:cells) {
             int lx=(int)(packed >> 32), lz=(int)packed;
-            if(lx<0 || lz<0 || lx>=component.length || lz>=component[0].length
-                    || !component[lx][lz]) continue;
+            int cx=lx-componentOffX, cz=lz-componentOffZ;
+            if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
+                    || !component[cx][cz]) continue;
             int wx=originX+lx, wz=originZ+lz;
             if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
          }
@@ -183,9 +185,9 @@ final class LayoutSearch {
             int x=(int)(packed >> 32), z=(int)packed;
             boolean touches=false;
             for(int dx=0;dx<=1 && !touches;dx++)for(int dz=0;dz<=1;dz++) {
-               int lx=x+dx,lz=z+dz;
-               if(lx>=0 && lz>=0 && lx<component.length && lz<component[0].length
-                       && component[lx][lz]) { touches=true; break; }
+               int cx=x+dx-componentOffX, cz=z+dz-componentOffZ;
+               if(cx>=0 && cz>=0 && cx<component.length && cz<component[0].length
+                       && component[cx][cz]) { touches=true; break; }
             }
             if(touches)subset.rejectedRoadWindows.add(packed);
          }
@@ -193,8 +195,9 @@ final class LayoutSearch {
             boolean wholeBlockInside=true;
             for(int x=block.minX;x<=block.maxX && wholeBlockInside;x++) {
                for(int z=block.minZ;z<=block.maxZ;z++) {
-                  if(x<0 || z<0 || x>=component.length || z>=component[0].length
-                          || !component[x][z]) { wholeBlockInside=false; break; }
+                  int cx=x-componentOffX, cz=z-componentOffZ;
+                  if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
+                          || !component[cx][cz]) { wholeBlockInside=false; break; }
                }
             }
             if(wholeBlockInside)subset.rejectedBlocks.add(block);
@@ -562,7 +565,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             for(int i=0;i<solutions.size();i++)
                if(i!=componentIndex)external.children.add(solutions.get(i));
             RequiredCells local=requiredCells.forComponent(
-                    components.get(componentIndex),external,originX,originZ);
+                    components.get(componentIndex),external,0,0,originX,originZ);
             if(local.isEmpty())continue;
             // If the current component already supplies every required frame,
             // it does not need to be re-solved.
@@ -981,7 +984,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              if(previousExternal!=null && previousExternal!=Sol.EMPTY)
                 childExternal.children.add(previousExternal);
              RequiredCells childRequired = activeRequiredCells.forComponent(
-                     p, childExternal, originX, originZ);
+                     p, childExternal, offX, offZ, originX, originZ);
              RequiredCells previousRequired = activeRequiredCells;
              activeRequiredCells = childRequired;
              requiredExternalPlan = childExternal;
