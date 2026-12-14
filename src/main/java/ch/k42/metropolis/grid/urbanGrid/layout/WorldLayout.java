@@ -862,10 +862,11 @@ public final class WorldLayout {
          if(dryOuterRemainderAt(d,wx,wz))continue;
          if(!shore.owns(wx,wz))missing++;
       }
-      // Unresolved dry remainders remain UNCLAIMED at the renderer boundary.
-      // They are counted by the scan above; do not count the retained
-      // diagnostic total a second time. The separate field remains useful
-      // across late-neighbour finalization passes.
+      // Unresolved dry remainders remain UNCLAIMED at the renderer boundary,
+      // so the scan normally counts them directly. Retain the diagnostic
+      // floor for late-neighbour re-finalization without double-counting cells
+      // already included in the scan.
+      missing = Math.max(missing, forestFallbackCellsThatStillNeedRoadOrBlockOwnership);
       d.unresolvedDryCells = missing;
       d.coverageFailureAdded = missing > 0 && d.solved;
       if (missing > 0) {
