@@ -23,7 +23,9 @@ import java.util.List;
  * fresh audit against the live river/ocean/creek providers.
  */
 public final class RoadNetworkSelfAudit {
-    private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, PITCH = 97;
+    // Match src/main/resources/config.yml: blockSizeMin=7, blockSize=14,
+    // blockSizeSlack=3. The audit must use the production relaxation policy.
+    private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 97;
     private static final int SPACING = 230, RADIUS = 68, LATTICE = MIN_BLOCK + 2;
     private static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
     private static final int[] SIDE = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
@@ -100,6 +102,7 @@ public final class RoadNetworkSelfAudit {
         StringBuilder report = new StringBuilder();
         report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
                 .append("Block range=").append(MIN_BLOCK).append("..").append(MAX_BLOCK)
+                .append("; block slack=").append(BLOCK_SLACK)
                 .append("; highway spacing=").append(SPACING).append("; pitch=").append(PITCH)
                 .append("; zoning hook enabled; raw plan and post-Morphomos graph checked.\n")
                 .append("Water cases use a deterministic lattice-snapped stand-in, not the live WaterField.\n\n");
@@ -169,6 +172,7 @@ public final class RoadNetworkSelfAudit {
         int offZ = (int) Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), (long) PITCH);
         WorldLayout layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
                 PITCH, offX, offZ, water);
+        layout.setBlockSlack(BLOCK_SLACK);
         layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
             ContextType[] out = new ContextType[bx.length];
             for (int i = 0; i < bx.length; i++) out[i] = contextFor(
