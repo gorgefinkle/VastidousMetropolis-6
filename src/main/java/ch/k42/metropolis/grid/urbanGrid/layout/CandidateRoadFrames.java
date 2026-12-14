@@ -52,7 +52,9 @@ final class CandidateRoadFrames {
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
             for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-                if(!owned(d,x,z))return reject("district rectangle leaves its exact super-cell ownership at "+x+","+z);
+                if(!owned(d,x,z))return reject(
+                        "district rectangle leaves its exact super-cell ownership at "+x+","+z
+                                +" for block "+r);
                 claimed[x-d.minX][z-d.minZ]=true;
             }
         }
@@ -124,10 +126,12 @@ final class CandidateRoadFrames {
         }
         boolean[][] used=new boolean[width][depth];
         for(WorldLayout.Rect r:blocks)for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
-            if(!owned(d,x,z))return reject("district rectangle leaves its exact super-cell ownership at "+x+","+z);
+            if(!owned(d,x,z))return reject(
+                    "district rectangle leaves its exact super-cell ownership at "+x+","+z+" for block "+r);
             int cx=x-d.minX,cz=z-d.minZ;
             if(used[cx][cz] || streets[cx][cz] ||
-               d.kind[cx][cz]==STREET || d.kind[cx][cz]==LANE)return reject("district rectangle overlaps another block or street at "+x+","+z);
+               d.kind[cx][cz]==STREET || d.kind[cx][cz]==LANE)return reject(
+                       "district rectangle overlaps another block or street at "+x+","+z+" for block "+r);
             used[cx][cz]=true;
         }
         for(WorldLayout.Rect r:blocks) {
