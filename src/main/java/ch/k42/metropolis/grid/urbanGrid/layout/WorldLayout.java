@@ -895,10 +895,22 @@ public final class WorldLayout {
       System.err.println("FRAMESTAGE "+stage+" missing="+missing+" block="+block+" zone="+zone+" other="+other+" outside="+out+" rects="+d.blocks.size());
    }
 
+   private boolean continueAfterFailedCarveForAudit() {
+      // Only the deterministic road-audit harness sets this property. Normal
+      // server generation remains fail-fast: an incomplete domain is never
+      // made available as a usable city layout.
+      return Boolean.getBoolean("metropolis.auditContinueOnFailedDomain");
+   }
+
    private void solve(Domain d, Map<Long, int[]> members) {
       if (this.blockSlack <= 0) {
+         int failedBefore = failedDomains;
          solveOnce(d, members);
          if (!d.solved) {
+            if (continueAfterFailedCarveForAudit()) {
+               failedDomains = Math.max(failedDomains, failedBefore + 1);
+               return; // diagnostics only: leave this domain unclaimed, never publish partial geometry
+            }
             throw new IllegalStateException("No complete rectangular carve for domain "
                     + d.minX + "," + d.minZ + ": " + d.failNote
                     + "; exact search: " + LayoutSearch.lastFail);
@@ -935,6 +947,13 @@ public final class WorldLayout {
             }
          }
          if (bestS < 0) {
+            d.solved = false;
+            d.failNote = "no complete initial rectangular cut across block relaxations 0.."
+                    + this.blockSlack + ": " + lastCarveFailure;
+            if (continueAfterFailedCarveForAudit()) {
+               failedDomains = failed0 + 1;
+               return; // diagnostics only: domain remains unclaimed; no partial plan is committed
+            }
             throw new IllegalStateException("No complete rectangular carve for domain "
                     + d.minX + "," + d.minZ + " across block relaxations 0.." + this.blockSlack
                     + ": " + lastCarveFailure + "; exact search: " + LayoutSearch.lastFail);
