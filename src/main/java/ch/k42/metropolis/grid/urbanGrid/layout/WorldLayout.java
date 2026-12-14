@@ -2596,12 +2596,16 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
     * only used if every street chunk in it has a free chunk, a block or closed ground on both sides (no street beside a lane,
     * the water or another street), is no part of a 2x2 of road, and is no dead end; and a block never touches another.
     *
-    * Some pockets cannot be tiled by any means: a minBlock-wide square with one corner missing is too small to cut and
-    * not a rectangle. So a placement leaves behind every free chunk that no minBlock x minBlock square of free chunks
-    * can still reach, and those chunks are closed as ground (ZONE): one clean patch with no street through it. Of the blocks
-    * that would fit, the one that strands the fewest chunks is taken, and the first that strands none is taken at once.
-    * Blocks are therefore always minBlock..maxBlock, and nothing is ever left unclaimed.
+    * A greedy placement is provisional only when it preserves every still-free
+    * cell's minBlock coverage. It may not choose a "least-bad" rectangle that
+    * irreversibly strands dry ground. If no zero-stranding placement exists at
+    * the current anchor, the peel is abandoned and the exact LayoutSearch gets
+    * the untouched domain mask to choose an alternative first cut.
     */
+   static boolean mayCommitGreedyRectangle(int newlyUncoverableCells) {
+      return newlyUncoverableCells == 0;
+   }
+
    private final class Peeler {
       static final byte FREE = 0, BLOCKC = 1, STREET = 2, LANEC = 3, ZONEC = 4, BSTREET = 5, OUT = 6, CLOSEDC = 7, ROAD_CAPACITY = 8;
       final Domain d;
@@ -2851,7 +2855,7 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
             // cut: place() strands those cells before the next rectangle is
             // chosen. Refuse that first cut and let LayoutSearch backtrack over
             // the untouched domain mask instead of accepting a forest strip.
-            if (stranded == 0) {
+            if (mayCommitGreedyRectangle(stranded)) {
                best = wh;
                break;
             }
