@@ -54,7 +54,32 @@ final class LayoutSearch {
       int size() { return cells.size() + rejectedRoadWindows.size(); }
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
-      int fingerprint() { return cells.hashCode(); }
+      int fingerprint() { return 31 * cells.hashCode() + rejectedRoadWindows.hashCode(); }
+
+      boolean hasRejectedRoadWindow(Sol local, Sol external, RoadCapacity capacity,
+                                    int originX, int originZ) {
+         for(long packed:rejectedRoadWindows) {
+            int x=(int)(packed >> 32), z=(int)packed;
+            boolean allRoads=true;
+            for(int dx=0;dx<=1 && allRoads;dx++)for(int dz=0;dz<=1;dz++) {
+               int lx=x+dx,lz=z+dz,wx=originX+lx,wz=originZ+lz;
+               if(!roadInSol(local,lx,lz) && !roadInSol(external,lx,lz)
+                       && (capacity==null || !capacity.existingRoadAt(wx,wz))) {
+                  allRoads=false;
+                  break;
+               }
+            }
+            if(allRoads)return true;
+         }
+         return false;
+      }
+
+      private static boolean roadInSol(Sol sol,int x,int z) {
+         if(sol==null)return false;
+         for(int[] road:sol.streets)if(road[0]==x && road[1]==z)return true;
+         for(Sol child:sol.children)if(roadInSol(child,x,z))return true;
+         return false;
+      }
 
       String firstUnowned(Result result, int originX, int originZ) {
          for (long packed : cells) {
@@ -96,6 +121,16 @@ final class LayoutSearch {
                     || !component[lx][lz]) continue;
             int wx=originX+lx, wz=originZ+lz;
             if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
+         }
+         for(long packed:rejectedRoadWindows) {
+            int x=(int)(packed >> 32), z=(int)packed;
+            boolean touches=false;
+            for(int dx=0;dx<=1 && !touches;dx++)for(int dz=0;dz<=1;dz++) {
+               int lx=x+dx,lz=z+dz;
+               if(lx>=0 && lz>=0 && lx<component.length && lz<component[0].length
+                       && component[lx][lz]) { touches=true; break; }
+            }
+            if(touches)subset.rejectedRoadWindows.add(packed);
          }
          return subset;
       }
@@ -225,8 +260,14 @@ final class LayoutSearch {
          if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
       }
       for (int attempt = 0; attempt < maxAttempts; attempt++) {
+         // Avoid recreating previously rejected raw windows during recursive search.
+         // The last two alternatives relax this heuristic and are still judged
+         // by the authoritative Morphomos preview, so a different context
+         // assignment may legitimately dissolve a window.
+         boolean avoidRejectedWindows = attempt < maxAttempts - 2;
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
-                  new Random(seed + attempt * 83492791L), capacity, guideMode, required);
+                  new Random(seed + attempt * 83492791L), capacity, guideMode, required,
+                  avoidRejectedWindows);
          // Search all available separators in each distinct seeded order. A
          // rejected interior dry cell earns a bounded additional alternative.
          s.candLimit = free.length + free[0].length;
@@ -311,10 +352,12 @@ private static final class Sol {
    private int cutsTried, cutsWithRoadCells, cutsThatSplit;
    private int childFailures, compatibilityRejections;
    private int frameRingRejections, rectangularTilingRejections;
-
-   private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
-                        Random r, RoadCapacity capacity, int guideMode, RequiredCells requiredCells) {
-      this.capacity = capacity;
+   private final boolean avoidRejectedRoadWindows;
+private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                         Random r, RoadCapacity capacity, int guideMode, RequiredCells requiredCells,
+                         boolean avoidRejectedRoadWindows) {
+       this.capacity = capacity;
+       this.avoidRejectedRoadWindows = avoidRejectedRoadWindows;
       this.guideMode = guideMode;
       this.requiredCells = requiredCells;
       this.free = free;
@@ -378,7 +421,9 @@ private static final class Sol {
             // If the current component already supplies every required frame,
             // it does not need to be re-solved.
             if(local.firstMissingPotential(solutions.get(componentIndex),Sol.EMPTY,
-                    originX,originZ)==null)continue;
+                     originX,originZ)==null
+                     && (!avoidRejectedRoadWindows || !local.hasRejectedRoadWindow(
+                             solutions.get(componentIndex),Sol.EMPTY,capacity,originX,originZ)))continue;
 
             activeRequiredCells=local;
             requiredExternalPlan=external;
@@ -922,9 +967,11 @@ private static final class Sol {
     * Minimum size is checked AFTER donation. Nothing mutates global plan.
     */
    private boolean rootCandidateOwnsRequired(Sol candidate) {
-      return activeRequiredCells.firstMissingPotential(
-              candidate,requiredExternalPlan,originX,originZ)==null;
-   }
+       if(activeRequiredCells.firstMissingPotential(
+               candidate,requiredExternalPlan,originX,originZ)!=null)return false;
+       return !avoidRejectedRoadWindows || !activeRequiredCells.hasRejectedRoadWindow(
+               candidate,requiredExternalPlan,capacity,originX,originZ);
+    }
 
    /** As in R30ea, the rectangle is recorded without an early per-leaf
     * road-capacity veto. Road-frame validation takes place when the complete
