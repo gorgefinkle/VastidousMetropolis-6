@@ -609,6 +609,39 @@ public final class WorldLayout {
       return d;
    }
 
+   /**
+    * Preflight every world-layout super-cell touched by a tile before the
+    * tile publishes any road, ground, or district parcel. The late ownership
+    * audit can mark an otherwise carved domain unsolved when a dry interior
+    * remainder has no real owner; returning that domain to the renderer
+    * would still expose its accepted blocks while silently leaving the
+    * remainder unassigned. Production must reject that tile instead.
+    *
+    * The deterministic audit harness explicitly opts into inspecting failed
+    * domains, so it keeps its continue-on-failure behavior.
+    */
+   public synchronized void requireCompleteArea(int minX, int minZ, int maxX, int maxZ) {
+      if (minX > maxX || minZ > maxZ) {
+         throw new IllegalArgumentException("Invalid world-layout area bounds");
+      }
+      int firstCellX = fd(minX - offX, pitch);
+      int lastCellX = fd(maxX - offX, pitch);
+      int firstCellZ = fd(minZ - offZ, pitch);
+      int lastCellZ = fd(maxZ - offZ, pitch);
+      for (int cellX = firstCellX; cellX <= lastCellX; cellX++) {
+         for (int cellZ = firstCellZ; cellZ <= lastCellZ; cellZ++) {
+            Domain d = domainOfCell(cellX, cellZ);
+            finalizeBendFringe(d);
+            if (!d.solved && !continueAfterFailedCarveForAudit()) {
+               throw new IllegalStateException("Refusing to publish incomplete city layout for tile area ["
+                       + minX + ".." + maxX + "," + minZ + ".." + maxZ + "]: domain "
+                       + d.id + " bounds [" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ
+                       + "]: " + d.failNote);
+            }
+         }
+      }
+   }
+
    private Domain domainOfCell(int ca, int cb) {
       Domain d = byCell.get(key(ca, cb));
       if (d != null) {
