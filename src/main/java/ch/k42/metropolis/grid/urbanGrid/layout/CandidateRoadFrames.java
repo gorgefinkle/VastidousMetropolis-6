@@ -134,6 +134,18 @@ final class CandidateRoadFrames {
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
                     || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
         }
+
+        // Recursive sibling results can donate a road-frame cell that another
+        // child previously marked closed. Resolve ownership once the complete
+        // set of blocks and streets is assembled: a cell with an accepted
+        // block/road owner is not also a closed remainder. Only genuinely
+        // unclaimed dry cells proceed to the outer-edge/shore test below.
+        for(int x=0;x<width;x++)for(int z=0;z<depth;z++) {
+            if(!closed[x][z])continue;
+            int wx=d.minX+x,wz=d.minZ+z;
+            if(streets[x][z] || used[x][z] || existingRoad(d,wx,wz,external))
+                closed[x][z]=false;
+        }
         // A raw 2x2 is rejected only when the real post-zoning Morphomos
         // plan would retain all four cells as roads. The policy is evaluated
         // against the candidate's actual block contexts and protection sets.
