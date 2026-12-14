@@ -2211,43 +2211,18 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
     */
    private String peelerFallbackFailure(Peeler candidate) {
       int closedCount = 0;
-      java.util.Set<Long> candidateBlockCells = new java.util.HashSet<Long>();
-      for (Rect rect : candidate.blocks) {
-         for (int x=rect.minX; x<=rect.maxX; x++)
-            for (int z=rect.minZ; z<=rect.maxZ; z++)
-               candidateBlockCells.add(key(x,z));
-      }
       for (int x = 0; x < candidate.W; x++) {
          for (int z = 0; z < candidate.H; z++) {
             if (candidate.c[x][z] != Peeler.CLOSEDC) continue;
             closedCount++;
             int wx = candidate.d.minX + x, wz = candidate.d.minZ + z;
             if (PlannedShoreOwnership.shoreOwns(this.zone, wx, wz)) continue;
-
-            // Being on the solver-domain edge alone does not make a remnant
-            // countryside. It must also be outside every committed urban
-            // frontage obligation and must not directly border a developed
-            // rectangle. Keep this in the carve transaction: do not publish
-            // the remnant and rely on the later woodland handoff to fail it.
-            if (!dryOuterRemainderAt(candidate.d, wx, wz)) {
-               return "interior dry cell " + wx + "," + wz
-                       + " was stranded by the initial Peeler cut";
-            }
-            if ((candidate.d.shoreRoad != null && candidate.d.shoreRoad[x][z])
-                    || (candidate.d.noRing != null && candidate.d.noRing[x][z])
-                    || (candidate.d.fixedRoadBeforeCarve != null && candidate.d.fixedRoadBeforeCarve[x][z])
-                    || candidate.d.urbanBoundaryRoads.contains(key(wx,wz))
-                    || candidate.d.creekOutletRing.containsKey(key(wx,wz))) {
-               return "outer dry cell " + wx + "," + wz
-                       + " still carries a required urban road/frontage reservation";
-            }
-            for (int dir=0; dir<4; dir++) {
-               int nx=wx + DX4[dir], nz=wz + DZ4[dir];
-               if (candidateBlockCells.contains(key(nx,nz))
-                       || candidate.d.kindAt(nx,nz)==BLOCK) {
-                  return "outer dry cell " + wx + "," + wz
-                          + " directly borders a developed rectangle at " + nx + "," + nz;
-               }
+            // Use the same complete ownership rule as exact candidate
+            // acceptance and final forest handoff. A solver-edge cell that
+            // still needs a road or touches a district is not wilderness.
+            if (!legitimateOuterForestRemainder(candidate.d,candidate.blocks,wx,wz)) {
+               return "dry cell " + wx + "," + wz
+                       + " was stranded by the initial Peeler cut or still requires urban ownership";
             }
          }
       }
