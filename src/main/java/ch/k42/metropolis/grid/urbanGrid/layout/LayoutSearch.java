@@ -54,7 +54,15 @@ final class LayoutSearch {
       int size() { return cells.size() + rejectedRoadWindows.size(); }
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
-      int fingerprint() { return 31 * cells.hashCode() + rejectedRoadWindows.hashCode(); }
+      long fingerprint() {
+         // Order-independent 64-bit fingerprints; HashSet.hashCode() is only
+         // 32-bit and can collide for different required coordinate sets.
+         long dry=0x243F6A8885A308D3L, windows=0x13198A2E03707344L;
+         for(long value:cells)dry+=mixFingerprint(value ^ 0xA4093822299F31D0L);
+         for(long value:rejectedRoadWindows)windows+=mixFingerprint(value ^ 0x082EFA98EC4E6C89L);
+         return mixFingerprint(dry ^ Long.rotateLeft(windows,23)
+                 ^ ((long)cells.size()<<32) ^ rejectedRoadWindows.size());
+      }
 
       boolean hasRejectedRoadWindow(Sol local, Sol external, RoadCapacity capacity,
                                     int originX, int originZ) {
