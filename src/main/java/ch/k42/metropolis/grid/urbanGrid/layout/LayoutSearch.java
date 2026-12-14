@@ -1179,6 +1179,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
    private boolean rootCandidateOwnsRequired(Sol candidate) {
        if(activeRequiredCells.firstMissingPotential(
                candidate,requiredExternalPlan,originX,originZ)!=null)return false;
+       if(activeRequiredCells.containsRejectedBlock(candidate,originX,originZ))return false;
        return !avoidRejectedRoadWindows || !activeRequiredCells.hasRejectedRoadWindow(
                candidate,requiredExternalPlan,capacity,originX,originZ);
     }
