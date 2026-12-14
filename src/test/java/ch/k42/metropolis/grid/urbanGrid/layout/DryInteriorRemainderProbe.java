@@ -65,8 +65,10 @@ public final class DryInteriorRemainderProbe {
         streetRing.kind[2][2]=(byte)WorldLayout.ZONE;
         DryRemainderOwnership.Result innerFallback=
                 DryRemainderOwnership.commit(streetRing,(x,z)->false);
-        check(innerFallback.woodland==1 && innerFallback.unresolved==1,
-                "a dry interior handoff surrounded only by streets must fail the domain");
+        check(innerFallback.woodland==0 && innerFallback.unresolved==1,
+                "a dry interior handoff surrounded only by streets must fail without forest ownership");
+        check(streetRing.kindAt(2,2)==WorldLayout.UNCLAIMED,
+                "an unresolved interior strip remains unclaimed instead of becoming NATURAL forest");
 
         WorldLayout.Domain edgeRing=new WorldLayout.Domain(4,0,0,4,4,1);
         for(int x=0;x<5;x++)for(int z=0;z<5;z++)
