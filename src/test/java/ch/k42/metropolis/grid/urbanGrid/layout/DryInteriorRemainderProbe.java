@@ -14,6 +14,10 @@ public final class DryInteriorRemainderProbe {
                 "an isolated dry interior remainder must reject the candidate");
         check(!WorldLayout.dryOuterRemainderAt(domain,4,4),
                 "a fully enclosed interior cell is not an outer remainder");
+        domain.kind[4][3]=(byte)WorldLayout.NATURAL;
+        check(!WorldLayout.dryOuterRemainderAt(domain,4,4),
+                "an interior gap beside a planned NATURAL cell is still not outside");
+        domain.kind[4][3]=(byte)WorldLayout.UNCLAIMED;
         check(!CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry,
                         (x,z) -> WorldLayout.dryOuterRemainderAt(domain,x,z)),
                 "the production outer-edge rule must reject an enclosed interior gap");
