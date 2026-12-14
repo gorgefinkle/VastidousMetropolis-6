@@ -549,6 +549,12 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        // solved for a different set of mandatory frontage cells.
        key = (key ^ (requiredCells == null ? 0 : requiredCells.fingerprint()))
                * 0x100000001B3L;
+       // External parent/sibling frame owners change which constrained
+       // solutions are valid, even when the child shape and local requirements
+       // are identical. Include that owner set in the memo identity.
+       key = (key ^ planFingerprint(requiredExternalPlan)) * 0x100000001B3L;
+       key = (key ^ (root ? 0x51ED2705L : 0L)) * 0x100000001B3L;
+       key = (key ^ (allowAbsorb ? 0x2C9277B5L : 0L)) * 0x100000001B3L;
       for (int x = x0; x <= x1; x++) {
          long row = 0;
          for (int z = z0; z <= z1; z++) {
@@ -936,6 +942,29 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     * the same time. This is a candidate-search veto, not a post-carve repair.
     * A common street may serve both lots; a street can never be a lot cell.
     */
+   private static long planFingerprint(Sol plan) {
+      if(plan==null || plan==Sol.EMPTY)return 0L;
+      List<WorldLayout.Rect> blocks=new ArrayList<>();
+      java.util.Set<Long> roads=new java.util.HashSet<>();
+      flatten(plan,blocks,roads);
+      long hash=0x9E3779B97F4A7C15L;
+      for(long road:roads) hash += mixFingerprint(road ^ 0x632BE59BD9B4E019L);
+      for(WorldLayout.Rect r:blocks) {
+         long a=(((long)r.minX)<<32) ^ (r.minZ & 0xffffffffL);
+         long b=(((long)r.maxX)<<32) ^ (r.maxZ & 0xffffffffL);
+         hash += mixFingerprint(a ^ Long.rotateLeft(b,23));
+      }
+      return mixFingerprint(hash ^ (((long)roads.size())<<32) ^ blocks.size());
+   }
+
+   private static long mixFingerprint(long value) {
+      value ^= value >>> 30;
+      value *= 0xBF58476D1CE4E5B9L;
+      value ^= value >>> 27;
+      value *= 0x94D049BB133111EBL;
+      return value ^ (value >>> 31);
+   }
+
    private boolean compatible(Sol accepted,Sol candidate) {
       List<WorldLayout.Rect> ab=new ArrayList<>(),bb=new ArrayList<>();
       java.util.Set<Long> ar=new java.util.HashSet<>(),br=new java.util.HashSet<>();
