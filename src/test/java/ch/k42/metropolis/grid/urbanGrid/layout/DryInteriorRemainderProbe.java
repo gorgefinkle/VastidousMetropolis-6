@@ -56,6 +56,27 @@ public final class DryInteriorRemainderProbe {
                 "a dry remainder touching the rectangular outer edge may be forest-owned");
         closed[0][4] = false;
 
+        // The final forest handoff audit must also catch an isolated
+        // interior ZONE cell bordered only by roads. It used to evade the
+        // old touchesCity test because no cardinal neighbour was a BLOCK.
+        WorldLayout.Domain streetRing=new WorldLayout.Domain(3,0,0,4,4,1);
+        for(int x=0;x<5;x++)for(int z=0;z<5;z++)
+            streetRing.kind[x][z]=(byte)WorldLayout.STREET;
+        streetRing.kind[2][2]=(byte)WorldLayout.ZONE;
+        DryRemainderOwnership.Result innerFallback=
+                DryRemainderOwnership.commit(streetRing,(x,z)->false);
+        check(innerFallback.woodland==1 && innerFallback.unresolved==1,
+                "a dry interior handoff surrounded only by streets must fail the domain");
+
+        WorldLayout.Domain edgeRing=new WorldLayout.Domain(4,0,0,4,4,1);
+        for(int x=0;x<5;x++)for(int z=0;z<5;z++)
+            edgeRing.kind[x][z]=(byte)WorldLayout.STREET;
+        edgeRing.kind[0][2]=(byte)WorldLayout.ZONE;
+        DryRemainderOwnership.Result edgeFallback=
+                DryRemainderOwnership.commit(edgeRing,(x,z)->false);
+        check(edgeFallback.woodland==1 && edgeFallback.unresolved==0,
+                "a dry remainder on the true domain exterior may be forest-owned");
+
         WorldLayout.Mask actualShore = (x, z) -> x == 4 && z == 4;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, actualShore),
                 "a remainder explicitly owned by the shore mask may remain closed");
