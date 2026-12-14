@@ -40,6 +40,13 @@ public final class LayoutSearchFrameAcceptanceProbe {
                 "a previously rejected rectangle is recognized in world coordinates");
         ok(!first.isRejectedBlock(new WorldLayout.Rect(102,204,105,209),100,200),
                 "the rejected-rectangle constraint does not ban differently subdivided geometry");
+        LayoutSearch.RequiredCells parsedFailure=new LayoutSearch.RequiredCells();
+        ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
+                        "district side has no frame, cannot pave/grow, and cannot shrink legally: [10..16,20..26] side=2",
+                        100,200),
+                "frame-side rejection is converted into a recursive no-good rectangle");
+        ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(110,220,116,226),100,200),
+                "parsed frame-side rejection uses correct world coordinates");
 
         LayoutSearch.RequiredCells translated=new LayoutSearch.RequiredCells();
         translated.addLocal(9,9);
