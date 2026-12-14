@@ -311,6 +311,55 @@ final class LayoutSearch {
                maxAttempts++;
          }
       }
+
+      // The bounded randomized passes are the fast path. A dense stepped
+      // component can still exhaust their per-run node budget even though a
+      // valid separator sequence exists. Before WorldLayout considers any
+      // Peeler fallback, run an adaptive-depth exact search over every legal
+      // separator. This pass does not give up an interior piece as a closed
+      // remainder; any outer/shore remainder is still checked by accept().
+      final long domainCells = (long) free.length * (long) free[0].length;
+      final int deepBudget = (int) Math.min(240000L, Math.max(90000L, domainCells * 3L));
+      for (int deepAttempt = 0; deepAttempt < 2; deepAttempt++) {
+         boolean avoidRejectedWindows = deepAttempt == 0 && required.roadWindowCount() > 0;
+         LayoutSearch deep = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
+                 new Random(seed ^ (0xD1B54A32D192ED03L + deepAttempt * 0x9E3779B97F4A7C15L)),
+                 capacity, guideMode, required, avoidRejectedWindows);
+         deep.budget = deepBudget;
+         deep.candLimit = free.length + free[0].length;
+         // Pass zero insists on exact coverage. Pass one may absorb a tiny
+         // component, but the same final ownership callback must prove that
+         // every closed cell is legitimate shore or genuine domain exterior.
+         deep.allowAbsorb = deepAttempt == 1;
+         if (!deep.run()) {
+            lastFail = "adaptive exact search failed: " + deep.failNote
+                    + "\n" + deep.searchDiagnostics();
+            continue;
+         }
+
+         boolean[][] closed = new boolean[free.length][free[0].length];
+         for (int[] e : deep.extraClosed) {
+            if (!deep.street[e[0]][e[1]]) closed[e[0]][e[1]] = true;
+         }
+         Result candidate = new Result(deep.blocks, deep.street, closed);
+         Result accepted = accept == null ? candidate : accept.apply(candidate);
+         String rejection = null;
+         if (accepted != null) {
+            rejection = required.firstUnowned(accepted, originX, originZ);
+            if (rejection == null) return accepted;
+         } else {
+            rejection = CandidateRoadFrames.lastFailure();
+         }
+         if (rejection == null || rejection.isBlank())
+            rejection = "adaptive exact candidate failed final ownership validation";
+         boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
+         added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
+         lastFail = "adaptive exact candidate rejected: " + rejection
+                 + " [requiredDryCells=" + required.dryCellCount()
+                 + " rejectedRoadWindows=" + required.roadWindowCount() + "]"
+                 + "\n" + deep.searchDiagnostics();
+         if (!added) break;
+      }
       return null;
    }
 
@@ -624,7 +673,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       }
       // A piece too small to take a street either way (it takes 2 * minBlock + 1 to cut) can only be one block, and
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
-       if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
+       if (allowAbsorb && w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
           Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
           if (one != null && (!root || rootCandidateOwnsRequired(one))) {
                memo.put(key, one);
