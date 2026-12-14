@@ -41,6 +41,23 @@ public final class LayoutSearchFrameAcceptanceProbe {
         ok(!first.isRejectedBlock(new WorldLayout.Rect(102,204,105,209),100,200),
                 "the rejected-rectangle constraint does not ban differently subdivided geometry");
 
+        LayoutSearch.RequiredCells translated=new LayoutSearch.RequiredCells();
+        translated.addLocal(9,9);
+        translated.addRejectedWindowLocal(10,10);
+        translated.addRejectedBlockLocal(8,8,9,9);
+        boolean[][] child=new boolean[4][4];
+        child[0][0]=child[0][1]=child[1][0]=child[1][1]=true;
+        LayoutSearch.RequiredCells childRules=translated.forComponent(child,8,8,100,200);
+        ok(childRules.dryCellCount()==1,
+                "a domain-local required cell is translated into a cropped child mask");
+        ok(childRules.roadWindowCount()==1,
+                "a rejected road window is translated into the child mask");
+        ok(childRules.rejectedBlockCount()==1,
+                "a whole rejected rectangle is propagated to its owning child");
+        LayoutSearch.RequiredCells wrongOrigin=translated.forComponent(child,0,0,100,200);
+        ok(wrongOrigin.isEmpty(),
+                "constraints outside a cropped child are not misapplied to it");
+
         for(int x0:new int[]{-91,7})for(int z0:new int[]{-43,21}) {
             boolean[][] free=new boolean[6][6];for(boolean[] row:free)java.util.Arrays.fill(row,true);
             int wetZ=z0+6;
