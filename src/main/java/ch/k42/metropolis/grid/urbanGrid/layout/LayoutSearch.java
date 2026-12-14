@@ -243,7 +243,9 @@ final class LayoutSearch {
                    + "district still lacks a full side frame after reservation|"
                    + "district still lacks one of its four road-frame corners|"
                    + "district frame corner is occupied, reserved, or outside its domain|"
-                   + "inset would pave a chunk not owned by this district).*?\\["
+                   + "inset would pave a chunk not owned by this district|"
+                   + "district rectangle leaves its exact super-cell ownership|"
+                   + "district rectangle overlaps another block or street).*?\\["
                    + "(-?\\d+)\\.\\.(-?\\d+),(-?\\d+)\\.\\.(-?\\d+)\\]");
 
    private static boolean rememberRejectedDryCell(RequiredCells required, String failure,
@@ -356,8 +358,10 @@ final class LayoutSearch {
          Result accepted = accept == null ? exactRectangle : accept.apply(exactRectangle);
          if (accepted != null) {
             String requiredFailure = required.firstUnowned(accepted, originX, originZ);
-            if (requiredFailure == null) return accepted;
-            lastFail = requiredFailure;
+            if (requiredFailure == null && !required.containsRejectedBlock(accepted,originX,originZ))
+               return accepted;
+            lastFail = requiredFailure != null ? requiredFailure
+                    : "rectangular fast path retained a rejected district block";
          } else {
             String rejection = CandidateRoadFrames.lastFailure();
             rememberRejectedDryCell(required, rejection, originX, originZ);
@@ -365,8 +369,8 @@ final class LayoutSearch {
             rememberRejectedBlock(required,rejection,originX,originZ);
             lastFail = "rectangular candidate rejected: " + rejection;
          }
-         if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
       }
+      if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
       for (int attempt = 0; attempt < maxAttempts; attempt++) {
          // Avoid recreating previously rejected raw windows during recursive search.
          // The last two alternatives relax this heuristic and are still judged
@@ -390,6 +394,8 @@ final class LayoutSearch {
             String rejection = null;
             if (accepted != null) {
                rejection = required.firstUnowned(accepted, originX, originZ);
+               if (rejection == null && required.containsRejectedBlock(accepted,originX,originZ))
+                  rejection = "candidate still contains a previously rejected district block"; 
                if (rejection == null) return accepted;
             } else {
                rejection = CandidateRoadFrames.lastFailure();
@@ -403,7 +409,8 @@ final class LayoutSearch {
                maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
             lastFail = "candidate rejected: " + rejection
                     + " [requiredDryCells=" + required.dryCellCount()
-                    + " rejectedRoadWindows=" + required.roadWindowCount() + "]"
+                    + " rejectedRoadWindows=" + required.roadWindowCount()
+                    + " rejectedBlocks=" + required.rejectedBlockCount() + "]"
                     + "\\n" + s.searchDiagnostics();
          } else {
             lastFail = s.failNote + "\\n" + s.smallestFail
@@ -447,6 +454,8 @@ final class LayoutSearch {
          String rejection = null;
          if (accepted != null) {
             rejection = required.firstUnowned(accepted, originX, originZ);
+            if (rejection == null && required.containsRejectedBlock(accepted,originX,originZ))
+               rejection = "adaptive candidate still contains a previously rejected district block";
             if (rejection == null) return accepted;
          } else {
             rejection = CandidateRoadFrames.lastFailure();
