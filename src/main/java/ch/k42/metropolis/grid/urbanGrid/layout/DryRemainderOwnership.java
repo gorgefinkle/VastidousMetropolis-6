@@ -63,8 +63,9 @@ final class DryRemainderOwnership {
                 // slivers used to evade the previous touchesCity-only audit.
                 // The painter still receives a safe forest owner, but the
                 // domain is failed and can never be accepted as a valid city.
-                boolean outsideDomain = WorldLayout.dryOuterRemainderAt(domain,x,z);
-                if (stillNeedsUrbanOwnership || touchesCity || !outsideDomain)
+                boolean legitimateOuter = WorldLayout.legitimateOuterForestRemainder(
+                        domain,domain.blocks,x,z);
+                if (stillNeedsUrbanOwnership || touchesCity || !legitimateOuter)
                     result.unresolved++;
             }
         }
