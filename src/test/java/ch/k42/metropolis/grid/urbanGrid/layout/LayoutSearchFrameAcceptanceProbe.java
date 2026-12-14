@@ -47,6 +47,12 @@ public final class LayoutSearchFrameAcceptanceProbe {
                 "frame-side rejection is converted into a recursive no-good rectangle");
         ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(110,220,116,226),100,200),
                 "parsed frame-side rejection uses correct world coordinates");
+        ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
+                        "district rectangle overlaps another block or street at 130,244 for block [30..36,40..46]",
+                        100,200),
+                "early road-overlap rejection is converted into a rectangle no-good");
+        ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(130,140,136,146),100,200),
+                "early overlap no-good uses correct world coordinates");
 
         LayoutSearch.RequiredCells translated=new LayoutSearch.RequiredCells();
         translated.addLocal(9,9);
