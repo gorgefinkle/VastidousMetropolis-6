@@ -95,7 +95,9 @@ final class CandidateRoadFrames {
                 if(smaller.width()<minBlock || smaller.depth()<minBlock)return reject("district side has no frame, cannot pave/grow, and cannot shrink legally: "+r+" side="+side);
                 for(int p=0;p<length(r,side);p++){
                     int x=onX(r,side,p),z=onZ(r,side,p);
-                    if(!owned(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject("inset would pave a chunk not owned by this district: "+x+","+z);
+                    if(!owned(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject(
+                            "inset would pave a chunk not owned by this district at "+x+","+z
+                                    +" for block "+r);
                     streets[x-d.minX][z-d.minZ]=true;
                     closed[x-d.minX][z-d.minZ]=false;
                     claimed[x-d.minX][z-d.minZ]=false;
@@ -113,7 +115,9 @@ final class CandidateRoadFrames {
             for(int i=0;i<4;i++) {
                 int x=xs[i],z=zs[i];
                 if(road(d,streets,x,z,external))continue;
-                if(!pavable(d,claimed,x,z,forbidden))return reject("district frame corner is occupied, reserved, or outside its domain at "+x+","+z);
+                if(!pavable(d,claimed,x,z,forbidden))return reject(
+                        "district frame corner is occupied, reserved, or outside its domain at "
+                                +x+","+z+" for block "+r);
                 streets[x-d.minX][z-d.minZ]=true;
                 closed[x-d.minX][z-d.minZ]=false;
             }
