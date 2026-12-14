@@ -92,6 +92,12 @@ final class LayoutSearch {
             if(containsRejectedBlock(child,originX,originZ))return true;
          return false;
       }
+      boolean containsRejectedBlock(Result result,int originX,int originZ) {
+         if(result==null)return false;
+         for(WorldLayout.Rect rect:result.blocks)
+            if(isRejectedBlock(rect,originX,originZ))return true;
+         return false;
+      }
 
       boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty() && rejectedBlocks.isEmpty(); }
       int size() { return cells.size() + rejectedRoadWindows.size() + rejectedBlocks.size(); }
@@ -344,7 +350,9 @@ final class LayoutSearch {
       Result exactRectangle = RectangularTiling.solve(free, originX, originZ, minBlock, maxBlock);
       int maxAttempts = attempts;
       final int feedbackLimit = Math.min(24, attempts + 18);
-      if (exactRectangle != null) {
+      if (exactRectangle != null && required.containsRejectedBlock(exactRectangle,originX,originZ)) {
+         lastFail = "rectangular shortcut reproduced a previously rejected district block";
+      } else if (exactRectangle != null) {
          Result accepted = accept == null ? exactRectangle : accept.apply(exactRectangle);
          if (accepted != null) {
             String requiredFailure = required.firstUnowned(accepted, originX, originZ);
