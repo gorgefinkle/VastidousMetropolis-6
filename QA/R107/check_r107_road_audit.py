@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Source contract for the R107 full road-network self-audit."""
 from pathlib import Path
+import re
+
 ROOT = Path(__file__).resolve().parents[2]
 def read(path): return (ROOT / path).read_text(encoding="utf-8")
 def require(ok, message):
@@ -32,6 +34,10 @@ for term in (
     "uncoveredBlockCells",
 ):
     require(term in audit, "full audit is missing " + term)
+config = read("src/main/resources/config.yml")
+for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack", 3)):
+    require(re.search(rf"(?m)^\\s*{key}:\\s*{expected}(?:\\s|$)", config) is not None,
+            f"production config {key} must remain {expected} for this audit")
 require("RoadNetworkSelfAudit.java" in workflow
         and "Metropolis_R107_Road_Network_Self_Audit.txt" in workflow,
         "the multi-seed self-audit must run in CI and publish its report")
