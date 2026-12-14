@@ -49,11 +49,13 @@ public final class LayoutSearchFrameAcceptanceProbe {
                 "the rejected-rectangle constraint does not ban differently subdivided geometry");
         LayoutSearch.RequiredCells parsedFailure=new LayoutSearch.RequiredCells();
         ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
-                        "district side has no frame, cannot pave/grow, and cannot shrink legally: [110..116,220..226] side=2",
+                        "district side has no frame, cannot pave/grow, and cannot shrink legally: original [110..116,220..226] current [111..116,220..226] side=2",
                         100,200),
                 "frame-side rejection is converted into a recursive no-good rectangle");
         ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(110,220,116,226),100,200),
-                "parsed frame-side rejection uses correct world coordinates");
+                "the no-good records the original rectangle before a failed inset");
+        ok(!parsedFailure.isRejectedBlock(new WorldLayout.Rect(111,220,116,226),100,200),
+                "the transformed working rectangle is not mistaken for the original cut");
         ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
                         "district rectangle overlaps another block or street at 130,244 for block [130..136,240..246]",
                         100,200),
