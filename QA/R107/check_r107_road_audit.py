@@ -24,6 +24,7 @@ for term in (
     "new TestCase(1L",
     "layout.setBlockSlack(BLOCK_SLACK)",
     "private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 97;",
+    'System.setProperty("metropolis.auditContinueOnFailedDomain", "true")',
     "layout.setZoner",
     "new RoadShapes(layout, highway)",
     "PieceOpenness.sides",
