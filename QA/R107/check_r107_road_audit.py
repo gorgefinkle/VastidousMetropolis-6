@@ -11,7 +11,7 @@ def require(ok, message):
 rural = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinks.java")
 probe = read("src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinksProbe.java")
 audit = read("QA/R107/RoadNetworkSelfAudit.java")
-workflow = read(".github/workflows/r107-build.yml")
+workflow = read(".github/workflows/r109-build.yml")
 require("isCreekPlanningOnlyDryAt" in rural
         and "physicalWaterZone(water.at(x, z), planningOnlyDry)" in rural,
         "rural-boundary ownership must distinguish physical water from dry creek reservations")
