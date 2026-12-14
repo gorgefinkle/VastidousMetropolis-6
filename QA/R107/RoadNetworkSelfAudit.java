@@ -91,6 +91,9 @@ public final class RoadNetworkSelfAudit {
     }
 
     public static void main(String[] args) throws IOException {
+        // Diagnostics only: record an unsolved domain as unclaimed and keep
+        // scanning the remaining seeds. Production stays fail-fast.
+        System.setProperty("metropolis.auditContinueOnFailedDomain", "true");
         List<TestCase> cases = List.of(
                 // Covers all three R105 runtime-audit clusters in one 768x768 window.
                 new TestCase(3924616395535647661L, 0, 150, 768, false, "R105-three-cluster-window"),
