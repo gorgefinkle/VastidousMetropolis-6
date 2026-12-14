@@ -847,8 +847,8 @@ private static final class Sol {
             cx++;
          }
       }
-      // Reject a road square while recursive tiling can still try a different partition.
-      if (candidateHasDoubleWindow(combined.streets)) return null;
+      // Road-square validity is resolved only after the complete candidate has
+      // its final zoning contexts and the production Morphomos policy runs.
       return combined;
    }
 
@@ -873,31 +873,10 @@ private static final class Sol {
          if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
       }
 
-      // Raw road-square checks are deferred to CandidateRoadFrames, where
-      // the full zoning contexts and production Morphomos policy are known.
-      // A partial sibling plan cannot classify those roads correctly.
-      // A raw 2x2 is unsafe unless the completed zoning plan can prove
-      // that one of its roads dissolves. The exact candidate preview is still
-      // the final gate, but retaining this conservative recursion veto avoids
-      // wasting the carve on known-live double windows.
-      java.util.Set<Long> allRoads=new java.util.HashSet<>(ar);
-      allRoads.addAll(br);
-      for(long packed:allRoads) {
-         int x=(int)(packed>>32), z=(int)packed;
-         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++) {
-            if(roadInCandidate(allRoads,ox,oz)
-                    && roadInCandidate(allRoads,ox+1,oz)
-                    && roadInCandidate(allRoads,ox,oz+1)
-                    && roadInCandidate(allRoads,ox+1,oz+1)) return false;
-         }
-      }
+      // The final candidate validator applies the full zoning/Morphomos
+      // policy to all recursive cut streets and leaf frames together.
+      // Do not pre-reject raw 2x2s here: some can be retired by that policy.
       return true;
-   }
-
-   private boolean roadInCandidate(java.util.Set<Long> roads,int x,int z) {
-      long packed=((long)x<<32)^(z&0xffffffffL);
-      return roads.contains(packed) || (capacity!=null
-              && capacity.existingRoadAt(originX+x,originZ+z));
    }
 
    private static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
@@ -941,24 +920,9 @@ private static final class Sol {
                candidate.streets.add(new int[]{lx,lz});
          }
       }
-      // A leaf ring may not create a raw 2x2 with already-owned roads.
-      if (candidateHasDoubleWindow(candidate.streets)) return null;
+      // A provisional leaf ring is not judged as a final road graph here.
+      // CandidateRoadFrames checks it after production contexts/protections.
       return candidate;
-   }
-
-   private boolean candidateHasDoubleWindow(List<int[]> candidateRoads) {
-      java.util.Set<Long> roads=new java.util.HashSet<>();
-      for(int[] p:candidateRoads)
-         roads.add(((long)p[0]<<32)^(p[1]&0xffffffffL));
-      for(long packed:roads) {
-         int x=(int)(packed>>32),z=(int)packed;
-         for(int ox=x-1;ox<=x;ox++)for(int oz=z-1;oz<=z;oz++)
-            if(roadInCandidate(roads,ox,oz)
-                    && roadInCandidate(roads,ox+1,oz)
-                    && roadInCandidate(roads,ox,oz+1)
-                    && roadInCandidate(roads,ox+1,oz+1)) return true;
-      }
-      return false;
    }
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
