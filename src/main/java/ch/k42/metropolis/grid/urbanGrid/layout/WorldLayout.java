@@ -160,7 +160,7 @@ public final class WorldLayout {
       // can starve Paper's population watchdog.
       HighwayNetwork.Snapshot preexistingHighways;
       public int unresolvedDryCells;
-      /** Preserved across late-neighbour re-finalization for unresolved dry cells left UNCLAIMED. */
+      /** Unresolved dry-cell count from the most recent neighbour-aware finalization. */
       public int dryRemainderFallbackFailures;
       /** Legitimate dry natural ground and painter-owned shore after carving. */
       public int naturalRemainderCells, shoreRemainderCells;
@@ -835,7 +835,7 @@ public final class WorldLayout {
     * valid city layout. It does not pretend to repair the failed geometry.
     */
    private void auditCompletedCoverage(Domain d, PlannedShoreOwnership.Prepared shore,
-                                         int forestFallbackCellsThatStillNeedRoadOrBlockOwnership) {
+                                         int unresolvedDryRemainderCount) {
       // Idempotent if the zoner was attached late. Earlier dry-deficit audit
       // messages must not survive a now-valid, neighbour-aware handoff.
       if (d.coverageAudited) {
@@ -866,7 +866,7 @@ public final class WorldLayout {
       // so the scan normally counts them directly. Retain the diagnostic
       // floor for late-neighbour re-finalization without double-counting cells
       // already included in the scan.
-      missing = Math.max(missing, forestFallbackCellsThatStillNeedRoadOrBlockOwnership);
+      missing = Math.max(missing, unresolvedDryRemainderCount);
       d.unresolvedDryCells = missing;
       d.coverageFailureAdded = missing > 0 && d.solved;
       if (missing > 0) {
@@ -1067,13 +1067,11 @@ public final class WorldLayout {
       DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(d, this.zone, shore);
       d.naturalRemainderCells += remainder.woodland;
       d.shoreRemainderCells = remainder.shore;
-      // The first finalization converts dry ZONE cells to NATURAL. Preserve
-      // any remaining road/block ownership failures so a later zone-context
-      // refresh cannot erase the diagnostic merely because the cells are no
-      // longer ZONE on the second pass.
-      d.dryRemainderFallbackFailures = Math.max(
-              d.dryRemainderFallbackFailures, remainder.unresolved);
-      auditCompletedCoverage(d, shore, d.dryRemainderFallbackFailures);
+      // Unresolved cells remain UNCLAIMED, so each finalization can
+      // recompute this count from the current neighbour-aware ownership plan.
+      // Do not keep a stale failure if a later context refresh resolves it.
+      d.dryRemainderFallbackFailures = remainder.unresolved;
+      auditCompletedCoverage(d, shore, remainder.unresolved);
       auditCommittedStreetFrames(d);
    }
 
