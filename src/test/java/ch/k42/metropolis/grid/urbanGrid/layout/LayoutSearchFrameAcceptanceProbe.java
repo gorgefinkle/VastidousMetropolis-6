@@ -58,6 +58,20 @@ public final class LayoutSearchFrameAcceptanceProbe {
         ok(wrongOrigin.isEmpty(),
                 "constraints outside a cropped child are not misapplied to it");
 
+        boolean[][] onlyRectangle=new boolean[6][6];
+        for(boolean[] row:onlyRectangle)java.util.Arrays.fill(row,true);
+        LayoutSearch.RequiredCells rejectedWhole=new LayoutSearch.RequiredCells();
+        rejectedWhole.addRejectedBlockLocal(0,0,5,5);
+        LayoutSearch.Result notRepeated=LayoutSearch.solve(
+                onlyRectangle,100,200,4,9,98171L,3,
+                candidate->{
+                    for(boolean[] row: candidate.closed)
+                        for(boolean closedCell:row)if(closedCell)return null;
+                    return candidate;
+                },(x,z)->true,0,rejectedWhole);
+        ok(notRepeated==null || !rejectedWhole.containsRejectedBlock(notRepeated,100,200),
+                "the rectangular fast path cannot republish an exact rejected block");
+
         for(int x0:new int[]{-91,7})for(int z0:new int[]{-43,21}) {
             boolean[][] free=new boolean[6][6];for(boolean[] row:free)java.util.Arrays.fill(row,true);
             int wetZ=z0+6;
