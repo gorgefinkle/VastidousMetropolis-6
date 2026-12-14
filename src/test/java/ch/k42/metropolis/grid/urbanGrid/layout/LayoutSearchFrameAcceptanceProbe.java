@@ -59,7 +59,7 @@ public final class LayoutSearchFrameAcceptanceProbe {
         translated.addRejectedWindowLocal(10,10);
         translated.addRejectedBlockLocal(8,8,9,9);
         boolean[][] child=new boolean[4][4];
-        child[0][0]=child[0][1]=child[1][0]=child[1][1]=true;
+        for(boolean[] row:child)java.util.Arrays.fill(row,true);
         LayoutSearch.RequiredCells childRules=translated.forComponent(child,8,8,100,200);
         ok(childRules.dryCellCount()==1,
                 "a domain-local required cell is translated into a cropped child mask");
