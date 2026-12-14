@@ -423,7 +423,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             if(local.firstMissingPotential(solutions.get(componentIndex),Sol.EMPTY,
                      originX,originZ)==null
                      && (!avoidRejectedRoadWindows || !local.hasRejectedRoadWindow(
-                             solutions.get(componentIndex),Sol.EMPTY,capacity,originX,originZ)))continue;
+                             solutions.get(componentIndex),external,capacity,originX,originZ)))continue;
 
             activeRequiredCells=local;
             requiredExternalPlan=external;
@@ -818,13 +818,17 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              // contains them. Parent cut streets and already-solved siblings
              // are supplied as external owners, so a child is constrained
              // only for cells those accepted frames cannot already cover.
+             Sol previousExternal = requiredExternalPlan;
              Sol childExternal = new Sol();
              childExternal.streets.addAll(res.streets);
              childExternal.children.addAll(res.children);
+             // Keep the enclosing domain's other component plans too; one of
+             // them may own the far side of a rejected road window or dry cell.
+             if(previousExternal!=null && previousExternal!=Sol.EMPTY)
+                childExternal.children.add(previousExternal);
              RequiredCells childRequired = activeRequiredCells.forComponent(
                      p, childExternal, originX, originZ);
              RequiredCells previousRequired = activeRequiredCells;
-             Sol previousExternal = requiredExternalPlan;
              activeRequiredCells = childRequired;
              requiredExternalPlan = childExternal;
              Sol sub;
