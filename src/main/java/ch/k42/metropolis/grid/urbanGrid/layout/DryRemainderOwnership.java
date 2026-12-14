@@ -57,7 +57,15 @@ final class DryRemainderOwnership {
                 // subdivision was geometrically correct.
                 domain.kind[i][j] = WorldLayout.NATURAL;
                 result.woodland++;
-                if (stillNeedsUrbanOwnership || touchesCity) result.unresolved++;
+                // Any dry handoff from INSIDE the exact domain ownership mask
+                // is an incomplete district carve, even if the gap happens
+                // not to touch a BLOCK cardinally. Street-bounded interior
+                // slivers used to evade the previous touchesCity-only audit.
+                // The painter still receives a safe forest owner, but the
+                // domain is failed and can never be accepted as a valid city.
+                boolean outsideDomain = WorldLayout.dryOuterRemainderAt(domain,x,z);
+                if (stillNeedsUrbanOwnership || touchesCity || !outsideDomain)
+                    result.unresolved++;
             }
         }
         return result;
