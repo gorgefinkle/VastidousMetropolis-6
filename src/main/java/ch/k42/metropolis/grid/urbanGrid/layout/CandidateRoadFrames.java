@@ -58,7 +58,15 @@ final class CandidateRoadFrames {
                 claimed[x-d.minX][z-d.minZ]=true;
             }
         }
-        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(streets[x][z]&&claimed[x][z])return reject("candidate street intersects a district block at "+(d.minX+x)+","+(d.minZ+z));
+        for(int x=0;x<width;x++)for(int z=0;z<depth;z++)if(streets[x][z]&&claimed[x][z]) {
+            int wx=d.minX+x,wz=d.minZ+z;
+            for(WorldLayout.Rect block:blocks) {
+                if(wx>=block.minX && wx<=block.maxX && wz>=block.minZ && wz<=block.maxZ)
+                    return reject("district rectangle overlaps another block or street at "
+                            +wx+","+wz+" for block "+block);
+            }
+            return reject("candidate street intersects a district block at "+wx+","+wz);
+        }
         for(int i=0;i<blocks.size();i++) {
             WorldLayout.Rect r=blocks.get(i);
             for(int side=0;side<4;side++) {
