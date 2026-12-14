@@ -51,7 +51,7 @@ public final class LayoutSearchFrameAcceptanceProbe {
                         "district rectangle overlaps another block or street at 130,244 for block [130..136,240..246]",
                         100,200),
                 "early road-overlap rejection is converted into a rectangle no-good");
-        ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(130,140,136,146),100,200),
+        ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(130,240,136,246),100,200),
                 "early overlap no-good uses correct world coordinates");
 
         LayoutSearch.RequiredCells translated=new LayoutSearch.RequiredCells();
