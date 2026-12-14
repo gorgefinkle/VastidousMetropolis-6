@@ -42,13 +42,13 @@ public final class LayoutSearchFrameAcceptanceProbe {
                 "the rejected-rectangle constraint does not ban differently subdivided geometry");
         LayoutSearch.RequiredCells parsedFailure=new LayoutSearch.RequiredCells();
         ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
-                        "district side has no frame, cannot pave/grow, and cannot shrink legally: [10..16,20..26] side=2",
+                        "district side has no frame, cannot pave/grow, and cannot shrink legally: [110..116,220..226] side=2",
                         100,200),
                 "frame-side rejection is converted into a recursive no-good rectangle");
         ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(110,220,116,226),100,200),
                 "parsed frame-side rejection uses correct world coordinates");
         ok(LayoutSearch.rememberRejectedBlock(parsedFailure,
-                        "district rectangle overlaps another block or street at 130,244 for block [30..36,40..46]",
+                        "district rectangle overlaps another block or street at 130,244 for block [130..136,240..246]",
                         100,200),
                 "early road-overlap rejection is converted into a rectangle no-good");
         ok(parsedFailure.isRejectedBlock(new WorldLayout.Rect(130,140,136,146),100,200),
