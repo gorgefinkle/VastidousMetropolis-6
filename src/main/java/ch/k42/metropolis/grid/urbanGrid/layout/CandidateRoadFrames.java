@@ -49,6 +49,10 @@ final class CandidateRoadFrames {
             System.arraycopy(input.closed[x],0,closed[x],0,depth);
         }
         List<WorldLayout.Rect> blocks=new ArrayList<>(input.blocks);
+        // Keep the exact rectangles proposed by the initial cut. Frame
+        // allocation may grow/inset a working copy; a failed transformed
+        // rectangle must feed its no-good back to the original placement.
+        List<WorldLayout.Rect> originalBlocks=new ArrayList<>(input.blocks);
         boolean[][] claimed=new boolean[width][depth];
         for(WorldLayout.Rect r:input.blocks) {
             for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++){
@@ -69,6 +73,7 @@ final class CandidateRoadFrames {
         }
         for(int i=0;i<blocks.size();i++) {
             WorldLayout.Rect r=blocks.get(i);
+            WorldLayout.Rect original=originalBlocks.get(i);
             for(int side=0;side<4;side++) {
                 if(fullFrame(d,streets,r,side,external))continue;
                 WorldLayout.Rect bigger=expanded(r,side);
@@ -102,12 +107,14 @@ final class CandidateRoadFrames {
                     continue;
                 }
                 WorldLayout.Rect smaller=inset(r,side);
-                if(smaller.width()<minBlock || smaller.depth()<minBlock)return reject("district side has no frame, cannot pave/grow, and cannot shrink legally: "+r+" side="+side);
+                if(smaller.width()<minBlock || smaller.depth()<minBlock)return reject(
+                        "district side has no frame, cannot pave/grow, and cannot shrink legally: original "
+                                +original+" current "+r+" side="+side);
                 for(int p=0;p<length(r,side);p++){
                     int x=onX(r,side,p),z=onZ(r,side,p);
                     if(!owned(d,x,z)||!claimed[x-d.minX][z-d.minZ])return reject(
                             "inset would pave a chunk not owned by this district at "+x+","+z
-                                    +" for block "+r);
+                                    +" for original "+original+" current "+r);
                     streets[x-d.minX][z-d.minZ]=true;
                     closed[x-d.minX][z-d.minZ]=false;
                     claimed[x-d.minX][z-d.minZ]=false;
@@ -119,7 +126,9 @@ final class CandidateRoadFrames {
         // as its four straight faces. A side-only frame can pass the old exact
         // search yet fail PlanRegions.completeStreetFrame at the corners.
         // Acquire each corner inside this candidate, never after publication.
-        for(WorldLayout.Rect r:blocks) {
+        for(int blockIndex=0;blockIndex<blocks.size();blockIndex++) {
+            WorldLayout.Rect r=blocks.get(blockIndex);
+            WorldLayout.Rect original=originalBlocks.get(blockIndex);
             int[] xs={r.minX-1,r.maxX+1,r.minX-1,r.maxX+1};
             int[] zs={r.minZ-1,r.minZ-1,r.maxZ+1,r.maxZ+1};
             for(int i=0;i<4;i++) {
@@ -127,7 +136,7 @@ final class CandidateRoadFrames {
                 if(road(d,streets,x,z,external))continue;
                 if(!pavable(d,claimed,x,z,forbidden))return reject(
                         "district frame corner is occupied, reserved, or outside its domain at "
-                                +x+","+z+" for block "+r);
+                                +x+","+z+" for original "+original+" current "+r);
                 streets[x-d.minX][z-d.minZ]=true;
                 closed[x-d.minX][z-d.minZ]=false;
             }
@@ -142,13 +151,19 @@ final class CandidateRoadFrames {
                        "district rectangle overlaps another block or street at "+x+","+z+" for block "+r);
             used[cx][cz]=true;
         }
-        for(WorldLayout.Rect r:blocks) {
+        for(int blockIndex=0;blockIndex<blocks.size();blockIndex++) {
+            WorldLayout.Rect r=blocks.get(blockIndex);
+            WorldLayout.Rect original=originalBlocks.get(blockIndex);
             for(int side=0;side<4;side++)
-                if(!fullFrame(d,streets,r,side,external))return reject("district still lacks a full side frame after reservation: "+r+" side="+side);
+                if(!fullFrame(d,streets,r,side,external))return reject(
+                        "district still lacks a full side frame after reservation: original "
+                                +original+" current "+r+" side="+side);
             if(!road(d,streets,r.minX-1,r.minZ-1,external)
                     || !road(d,streets,r.maxX+1,r.minZ-1,external)
                     || !road(d,streets,r.minX-1,r.maxZ+1,external)
-                    || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject("district still lacks one of its four road-frame corners: "+r);
+                    || !road(d,streets,r.maxX+1,r.maxZ+1,external))return reject(
+                            "district still lacks one of its four road-frame corners: original "
+                                    +original+" current "+r);
         }
 
         // Recursive sibling results can donate a road-frame cell that another
