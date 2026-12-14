@@ -179,10 +179,20 @@ final class CandidateRoadFrames {
         // completed all block extensions, street faces and frame corners.
         // Any closed dry cell that those existing decisions could not claim
         // still rejects the candidate before it can be published.
-        for (int x=0;x<width;x++) for (int z=0;z<depth;z++) if (closed[x][z]
-                && !PlannedShoreOwnership.shoreOwns(forbidden,d.minX+x,d.minZ+z)
-                && (outer == null || !outer.at(d.minX+x,d.minZ+z)))
-            return reject("exact carve leaves dry interior unowned closed chunk at "+(d.minX+x)+","+(d.minZ+z));
+        for (int x=0;x<width;x++) for (int z=0;z<depth;z++) {
+            if(!closed[x][z])continue;
+            int wx=d.minX+x,wz=d.minZ+z;
+            boolean shoreOwned=PlannedShoreOwnership.shoreOwns(forbidden,wx,wz);
+            boolean outerOwned=outer!=null && outer.at(wx,wz);
+            if(!shoreOwned && !outerOwned) {
+                int kind=d.kind[x][z];
+                return reject("exact carve leaves dry interior unowned closed chunk at "+wx+","+wz
+                        +" [kind="+kind+", street="+streets[x][z]+", block="+used[x][z]
+                        +", existingRoad="+existingRoad(d,wx,wz,external)
+                        +", shore="+shoreOwned+", outer="+outerOwned
+                        +", domainOwned="+d.owned[x][z]+"]");
+            }
+        }
         return new LayoutSearch.Result(blocks,streets,closed);
     }
 
