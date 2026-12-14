@@ -1902,6 +1902,21 @@ public final class WorldLayout {
          }
       }
       if (best.closed > 0) {
+         // Retry the initial greedy cut with the opposite frontier order.
+         // This is still a complete pre-publication carve; it does not move
+         // or repaint any cell after the candidate has been selected.
+         for (int attempt = 0; attempt < 2 && best.closed > 0; attempt++) {
+            d.attempts = ATTEMPTS + attempt + 1;
+            Peeler alternate = new Peeler(d, free,
+                    new Random(seed * 0x9E3779B97F4A7C15L
+                            + d.minX * 73856093L + d.minZ * 19349663L
+                            + (ATTEMPTS + attempt) * 83492791L
+                            + 0x51ED2705L), true);
+            alternate.run();
+            if (alternate.closed < best.closed) best = alternate;
+         }
+      }
+      if (best.closed > 0) {
          // The quick peel left pockets. The exact search carves the domain with no leftovers (or gives a stubborn pocket
          // up as ZONE, ground like the rest beside the water), so the peel's result is only kept if it finds nothing.
          searched++;
@@ -2026,8 +2041,16 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
             maxBlock = savedMax;
          }
       }
-      // The exact search found nothing: keep the quick peel, and close its leftover pockets as ground (ZONE), exactly as
-      // the search closes the ones it gives up. There is no third kind of chunk: every chunk is lane, street, block or ground.
+      // Never publish an incomplete greedy carve as a city subdivision.
+      // Exact search has already had its normal and adaptive-depth passes;
+      // the only permitted Peeler remainder is actual shore or true outer
+      // domain exterior. An interior remainder is a failed candidate.
+      String fallbackFailure = peelerFallbackFailure(best);
+      if (fallbackFailure != null) {
+         throw new IllegalStateException("No complete rectangular carve for domain "
+                 + d.minX + "," + d.minZ + ": " + fallbackFailure
+                 + "; exact search: " + LayoutSearch.lastFail);
+      }
       d.blocks.clear();
       d.blocks.addAll(best.blocks);
       // Preserve admitted lots and their roads through the rest of the carve.
@@ -2040,8 +2063,15 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
             if (best.c[x][z] == Peeler.STREET) {
                d.kind[x][z] = STREET;
             } else if (best.c[x][z] == Peeler.CLOSEDC) {
-               d.kind[x][z] = ZONE;
-               shoreCells++;
+               int worldX = d.minX + x, worldZ = d.minZ + z;
+               if (PlannedShoreOwnership.shoreOwns(this.zone, worldX, worldZ)) {
+                  d.kind[x][z] = ZONE;
+                  shoreCells++;
+               } else {
+                  // Only the validated true outer remainder is eligible for
+                  // the later woodland handoff. It is not a fake shoreline.
+                  d.kind[x][z] = UNCLAIMED;
+               }
             }
          }
       }
@@ -2053,11 +2083,10 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
          }
       }
       trackZoneOrigin(d, 3);
-      d.solved = best.closed == 0;
-      d.failNote = d.solved ? "" : best.closed + " chunks closed as ground (the exact search found no carve)";
-      if (!d.solved) {
-         failedDomains++;
-      }
+      // A validated outer-only remainder is legitimate woodland, not a
+      // failed interior subdivision.
+      d.solved = true;
+      d.failNote = "";
       DEBUG_FRAMES(d,"pretrim-peeler");
       trimShoreRoad(d);
       DEBUG_FRAMES(d,"posttrim-peeler");
@@ -2140,6 +2169,44 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
     * next chunk of the road is looked at in turn. A chunk at the edge of the domain counts as joined (the road goes on in
     * the next domain).
     */
+   /**
+    * The Peeler is only a publishable fallback when every closed dry cell is
+    * genuinely outside this domain or already owned by the actual shore, and
+    * every admitted rectangle still has its complete road ring. In particular
+    * a dry interior cell may never be relabelled as ZONE merely because the
+    * greedy cut stranded it.
+    *
+    * @return null when the candidate is complete; otherwise a precise refusal reason.
+    */
+   private String peelerFallbackFailure(Peeler candidate) {
+      int closedCount = 0;
+      for (int x = 0; x < candidate.W; x++) {
+         for (int z = 0; z < candidate.H; z++) {
+            if (candidate.c[x][z] != Peeler.CLOSEDC) continue;
+            closedCount++;
+            int wx = candidate.d.minX + x, wz = candidate.d.minZ + z;
+            boolean shore = PlannedShoreOwnership.shoreOwns(this.zone, wx, wz);
+            boolean outer = dryOuterRemainderAt(candidate.d, wx, wz);
+            if (!shore && !outer) {
+               return "interior dry cell " + wx + "," + wz
+                       + " was stranded by the initial Peeler cut";
+            }
+         }
+      }
+      if (closedCount != candidate.closed) {
+         return "Peeler closed-cell count mismatch: tracked=" + candidate.closed
+                 + " actual=" + closedCount;
+      }
+      for (Rect rect : candidate.blocks) {
+         int x0 = rect.minX - candidate.d.minX;
+         int z0 = rect.minZ - candidate.d.minZ;
+         if (!candidate.completeFrame(x0, z0, rect.width(), rect.depth())) {
+            return "Peeler rectangle lost its complete perimeter frame: " + rect;
+         }
+      }
+      return null;
+   }
+
    /** True for any of the four sides AND four turns of an accepted block's
     * one-chunk road ring. Do not use this to claim an absent road: acceptance
     * is responsible for reserving it before any ownership is committed. */
@@ -2483,10 +2550,17 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
       final java.util.Set<Long> admittedFrameRoads = new java.util.HashSet<>();
       int closed;
       private int rowPtr = 0;
+      private int columnPtr = 0;
+      private final boolean columnsFirst;
 
       Peeler(Domain d, boolean[][] free, Random r) {
+         this(d, free, r, false);
+      }
+
+      Peeler(Domain d, boolean[][] free, Random r, boolean columnsFirst) {
          this.d = d;
          this.r = r;
+         this.columnsFirst = columnsFirst;
          this.W = free.length;
          this.H = free[0].length;
          this.c = new byte[W][H];
@@ -2523,13 +2597,30 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
          strand(0, 0, W - 1, H - 1);
          while (true) {
             int fx = -1, fz = -1;
-            for (int z = rowPtr; z < H && fx < 0; z++) {
-               for (int x = 0; x < W; x++) {
-                  if (c[x][z] == FREE) {
-                     fx = x;
-                     fz = z;
-                     rowPtr = z;
-                     break;
+            if (columnsFirst) {
+               // The row-first peel can commit an early rectangle that
+               // strands the only viable rectangle at a stepped neck. A
+               // column-first deterministic order explores the transposed
+               // greedy frontier without changing any ownership rules.
+               for (int x = columnPtr; x < W && fx < 0; x++) {
+                  for (int z = 0; z < H; z++) {
+                     if (c[x][z] == FREE) {
+                        fx = x;
+                        fz = z;
+                        columnPtr = x;
+                        break;
+                     }
+                  }
+               }
+            } else {
+               for (int z = rowPtr; z < H && fx < 0; z++) {
+                  for (int x = 0; x < W; x++) {
+                     if (c[x][z] == FREE) {
+                        fx = x;
+                        fz = z;
+                        rowPtr = z;
+                        break;
+                     }
                   }
                }
             }
