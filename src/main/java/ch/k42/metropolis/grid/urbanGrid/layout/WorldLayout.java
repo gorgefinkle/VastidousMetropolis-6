@@ -2843,16 +2843,17 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
             }
          }
          Collections.shuffle(cands, r);
-         int bestN = Integer.MAX_VALUE;
          int[] best = null;
          for (int[] wh : cands) {
-            int n = score(x0, z0, wh[0], wh[1]);
-            if (n >= 0 && n < bestN) {
-               bestN = n;
+            int stranded = score(x0, z0, wh[0], wh[1]);
+            // The initial carve may not spend even one dry free cell as a
+            // "least-bad" remnant. A nonzero score is an irreversible greedy
+            // cut: place() strands those cells before the next rectangle is
+            // chosen. Refuse that first cut and let LayoutSearch backtrack over
+            // the untouched domain mask instead of accepting a forest strip.
+            if (stranded == 0) {
                best = wh;
-               if (n == 0) {
-                  break;
-               }
+               break;
             }
          }
          if (best == null) {
