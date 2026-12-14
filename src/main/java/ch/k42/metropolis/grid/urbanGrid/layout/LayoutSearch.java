@@ -578,7 +578,11 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       // When final frame allocation rejects a dry cell, use that cell to
       // backtrack the DFS of its own component. Other components remain
       // available as external frame owners, including diagonal corners.
-      int repairs=0, repairLimit=Math.max(2,Math.min(requiredCells.size()+2,components.size()*2+2));
+      // Each distinct rejected rectangle is a separate no-good. A small
+      // fixed multiplier of component count can stop after only two retries
+      // in one complex component, leaving another rejected leaf in the plan.
+      // Scale with actual feedback while keeping the repair pass bounded.
+      int repairs=0, repairLimit=Math.max(4,Math.min(64,requiredCells.size()+2));
       boolean changed=true;
       while(changed && repairs<repairLimit) {
          changed=false;
