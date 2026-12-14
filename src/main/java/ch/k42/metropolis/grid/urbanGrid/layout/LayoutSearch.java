@@ -547,8 +547,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       long key = 0x9E3779B97F4A7C15L * (offX + x0 + 1) ^ 0xC2B2AE3D27D4EB4FL * (offZ + z0 + 1) ^ 0x165667B19E3779F9L * w ^ 0x27D4EB2F165667C5L * h;
        // A constrained subpiece is not interchangeable with the same shape
        // solved for a different set of mandatory frontage cells.
-       key = (key ^ (requiredCells == null ? 0 : requiredCells.fingerprint()))
-               * 0x100000001B3L;
+       key = (key ^ activeRequiredCells.fingerprint()) * 0x100000001B3L;
        // External parent/sibling frame owners change which constrained
        // solutions are valid, even when the child shape and local requirements
        // are identical. Include that owner set in the memo identity.
