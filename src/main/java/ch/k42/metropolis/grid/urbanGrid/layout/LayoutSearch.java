@@ -276,7 +276,7 @@ final class LayoutSearch {
       }
    }
 
-   private static boolean rememberRejectedBlock(RequiredCells required,String failure,
+   static boolean rememberRejectedBlock(RequiredCells required,String failure,
                                                   int originX,int originZ) {
       if(required==null || failure==null)return false;
       java.util.regex.Matcher matcher=REJECTED_BLOCK_FAILURE.matcher(failure);
