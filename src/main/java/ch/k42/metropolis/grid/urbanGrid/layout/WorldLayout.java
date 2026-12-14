@@ -1835,6 +1835,34 @@ public final class WorldLayout {
       return false;
    }
 
+   /**
+    * A forest remnant is legitimate only beyond the exact domain ownership
+    * mask, with no outstanding urban-frontage reservation and no cardinal
+    * adjacency to a developed rectangle. Shared by candidate acceptance and
+    * the final ownership handoff so an outer-edge label cannot bypass a road
+    * or block requirement.
+    */
+   static boolean legitimateOuterForestRemainder(Domain d,List<Rect> blocks,int x,int z) {
+      if(!dryOuterRemainderAt(d,x,z))return false;
+      if(x>=d.minX && x<=d.maxX && z>=d.minZ && z<=d.maxZ) {
+         int lx=x-d.minX,lz=z-d.minZ;
+         if(!d.owned[lx][lz])return false;
+         if((d.shoreRoad!=null && d.shoreRoad[lx][lz])
+                 || (d.noRing!=null && d.noRing[lx][lz])
+                 || (d.fixedRoadBeforeCarve!=null && d.fixedRoadBeforeCarve[lx][lz])
+                 || d.urbanBoundaryRoads.contains(key(x,z))
+                 || d.creekOutletRing.containsKey(key(x,z)))return false;
+      }
+      for(int i=0;i<4;i++) {
+         int nx=x+DX4[i],nz=z+DZ4[i];
+         if(d.kindAt(nx,nz)==BLOCK)return false;
+         for(Rect block:blocks)
+            if(nx>=block.minX && nx<=block.maxX && nz>=block.minZ && nz<=block.maxZ)
+               return false;
+      }
+      return true;
+   }
+
    private void solveOnce(Domain d, Map<Long, int[]> members) {
       final int W = d.maxX - d.minX + 1, H = d.maxZ - d.minZ + 1;
       HighwayNetwork.Snapshot snap = network.snapshot(d.minX, d.minZ, d.maxX, d.maxZ);
