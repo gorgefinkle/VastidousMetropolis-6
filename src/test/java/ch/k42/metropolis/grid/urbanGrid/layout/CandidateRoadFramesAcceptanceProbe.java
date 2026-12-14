@@ -114,6 +114,24 @@ public final class CandidateRoadFramesAcceptanceProbe {
         ok(outerDry!=null && outerDry.closed[0][8],
                 "a true domain-edge dry remainder may be retained for woodland");
 
+        // An apparent outer-edge remainder is still not wilderness when it
+        // carries a planned frontage obligation or touches an existing block.
+        ownership.urbanBoundaryRoads.add(((long)0<<32) ^ (8 & 0xffffffffL));
+        LayoutSearch.Result reservedOuter=CandidateRoadFrames.reserve(ownership,
+                new LayoutSearch.Result(List.of(ownershipBlock),ownershipStreet,ownershipClosed),
+                (x,z)->false,7,14,(x,z)->false,
+                (x,z)->WorldLayout.dryOuterRemainderAt(ownership,x,z),null);
+        ok(reservedOuter==null,"an outer cell with a mandatory urban-road marker is rejected");
+        ownership.urbanBoundaryRoads.clear();
+
+        ownership.kind[1][8]=(byte)WorldLayout.BLOCK;
+        LayoutSearch.Result blockAdjacentOuter=CandidateRoadFrames.reserve(ownership,
+                new LayoutSearch.Result(List.of(ownershipBlock),ownershipStreet,ownershipClosed),
+                (x,z)->false,7,14,(x,z)->false,
+                (x,z)->WorldLayout.dryOuterRemainderAt(ownership,x,z),null);
+        ok(blockAdjacentOuter==null,"an outer remnant beside a developed block is not wilderness");
+        ownership.kind[1][8]=(byte)WorldLayout.UNCLAIMED;
+
         System.out.println("CandidateRoadFramesAcceptanceProbe PASS checks="+count);
     }
 }
