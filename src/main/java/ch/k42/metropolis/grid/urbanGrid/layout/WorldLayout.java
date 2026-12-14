@@ -1828,7 +1828,6 @@ public final class WorldLayout {
          // is a genuine exterior edge; no city cell lies beyond it.
          if(nx<0||nz<0||nx>=d.owned.length||nz>=d.owned[0].length
                  || !d.owned[nx][nz]) return true;
-         if(d.kind[nx][nz]==NATURAL) return true;
       }
       return false;
    }
