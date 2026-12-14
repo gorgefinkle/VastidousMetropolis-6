@@ -160,7 +160,7 @@ public final class WorldLayout {
       // can starve Paper's population watchdog.
       HighwayNetwork.Snapshot preexistingHighways;
       public int unresolvedDryCells;
-      /** Preserved across late-neighbour re-finalization after dry cells have become NATURAL. */
+      /** Preserved across late-neighbour re-finalization for unresolved dry cells left UNCLAIMED. */
       public int dryRemainderFallbackFailures;
       /** Legitimate dry natural ground and painter-owned shore after carving. */
       public int naturalRemainderCells, shoreRemainderCells;
@@ -873,7 +873,7 @@ public final class WorldLayout {
          if (d.coverageFailureAdded) failedDomains++;
          d.solved = false;
          String detail = "incomplete subdivision: " + missing
-                 + " dry cells required forest fallback instead of an owned block/road (water and painter-owned shore are excluded)";
+                 + " dry interior cells lacked a legitimate shore, outer-woodland, block, or road owner; left UNCLAIMED";
          d.failNote = d.failNote.isEmpty() ? detail : d.failNote + "; " + detail;
       }
    }
