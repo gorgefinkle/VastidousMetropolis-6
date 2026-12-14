@@ -38,10 +38,36 @@ final class LayoutSearch {
     * and are shared by both guided search orders.
     */
    static final class RequiredCells {
+      private static final class RejectedBlock {
+         final int minX, minZ, maxX, maxZ;
+         RejectedBlock(int minX, int minZ, int maxX, int maxZ) {
+            this.minX=minX; this.minZ=minZ; this.maxX=maxX; this.maxZ=maxZ;
+         }
+         @Override public boolean equals(Object value) {
+            if (!(value instanceof RejectedBlock)) return false;
+            RejectedBlock other=(RejectedBlock)value;
+            return minX==other.minX && minZ==other.minZ
+                    && maxX==other.maxX && maxZ==other.maxZ;
+         }
+         @Override public int hashCode() {
+            int h=minX; h=31*h+minZ; h=31*h+maxX; return 31*h+maxZ;
+         }
+         long fingerprint() {
+            long a=(((long)minX)<<32) ^ (minZ & 0xffffffffL);
+            long b=(((long)maxX)<<32) ^ (maxZ & 0xffffffffL);
+            return mixFingerprint(a ^ Long.rotateLeft(b,19));
+         }
+      }
+
       private final java.util.Set<Long> cells = new java.util.HashSet<>();
       // A final Morphomos rejection is retry feedback, not a permanent ban:
       // a different zoning arrangement may dissolve that same raw window.
       private final java.util.Set<Long> rejectedRoadWindows = new java.util.HashSet<>();
+      // A block whose complete frame cannot be owned must not be recreated
+      // unchanged by the next recursive attempt. The no-good is exact geometry,
+      // not a ban on its cells: a different cut may own them as smaller blocks
+      // or roads.
+      private final java.util.Set<RejectedBlock> rejectedBlocks = new java.util.HashSet<>();
 
       boolean addLocal(int x, int z) {
          return cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
@@ -49,19 +75,42 @@ final class LayoutSearch {
       boolean addRejectedWindowLocal(int x, int z) {
          return rejectedRoadWindows.add((((long)x) << 32) ^ (z & 0xffffffffL));
       }
+      boolean addRejectedBlockLocal(int minX,int minZ,int maxX,int maxZ) {
+         if(maxX<minX || maxZ<minZ)return false;
+         return rejectedBlocks.add(new RejectedBlock(minX,minZ,maxX,maxZ));
+      }
+      boolean isRejectedBlock(WorldLayout.Rect rect,int originX,int originZ) {
+         return rejectedBlocks.contains(new RejectedBlock(
+                 rect.minX-originX,rect.minZ-originZ,
+                 rect.maxX-originX,rect.maxZ-originZ));
+      }
+      boolean containsRejectedBlock(Sol solution,int originX,int originZ) {
+         if(solution==null)return false;
+         for(WorldLayout.Rect rect:solution.rects)
+            if(isRejectedBlock(rect,originX,originZ))return true;
+         for(Sol child:solution.children)
+            if(containsRejectedBlock(child,originX,originZ))return true;
+         return false;
+      }
 
-      boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty(); }
-      int size() { return cells.size() + rejectedRoadWindows.size(); }
+      boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty() && rejectedBlocks.isEmpty(); }
+      int size() { return cells.size() + rejectedRoadWindows.size() + rejectedBlocks.size(); }
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
+      int rejectedBlockCount() { return rejectedBlocks.size(); }
       long fingerprint() {
          // Order-independent 64-bit fingerprints; HashSet.hashCode() is only
          // 32-bit and can collide for different required coordinate sets.
          long dry=0x243F6A8885A308D3L, windows=0x13198A2E03707344L;
+         long blocks=0x452821E638D01377L;
          for(long value:cells)dry+=mixFingerprint(value ^ 0xA4093822299F31D0L);
          for(long value:rejectedRoadWindows)windows+=mixFingerprint(value ^ 0x082EFA98EC4E6C89L);
+         for(RejectedBlock value:rejectedBlocks)blocks+=value.fingerprint();
          return mixFingerprint(dry ^ Long.rotateLeft(windows,23)
-                 ^ ((long)cells.size()<<32) ^ rejectedRoadWindows.size());
+                 ^ Long.rotateLeft(blocks,41)
+                 ^ ((long)cells.size()<<42)
+                 ^ ((long)rejectedRoadWindows.size()<<21)
+                 ^ rejectedBlocks.size());
       }
 
       boolean hasRejectedRoadWindow(Sol local, Sol external, RoadCapacity capacity,
@@ -140,6 +189,16 @@ final class LayoutSearch {
             }
             if(touches)subset.rejectedRoadWindows.add(packed);
          }
+         for(RejectedBlock block:rejectedBlocks) {
+            boolean wholeBlockInside=true;
+            for(int x=block.minX;x<=block.maxX && wholeBlockInside;x++) {
+               for(int z=block.minZ;z<=block.maxZ;z++) {
+                  if(x<0 || z<0 || x>=component.length || z>=component[0].length
+                          || !component[x][z]) { wholeBlockInside=false; break; }
+               }
+            }
+            if(wholeBlockInside)subset.rejectedBlocks.add(block);
+         }
          return subset;
       }
 
@@ -164,6 +223,14 @@ final class LayoutSearch {
                    "(?:post-Morphomos plan retains a 2x2 road window|"
                    + "new 2x2 street window itself crosses (?:a domain edge|foreign domain ownership)|"
                    + "new street reservation would create a forbidden 2x2 street window) at (-?\\d+),(-?\\d+)");
+   private static final java.util.regex.Pattern REJECTED_BLOCK_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "(?:district side has no frame, cannot pave/grow, and cannot shrink legally|"
+                   + "district still lacks a full side frame after reservation|"
+                   + "district still lacks one of its four road-frame corners|"
+                   + "district frame corner is occupied, reserved, or outside its domain|"
+                   + "inset would pave a chunk not owned by this district).*?\\["
+                   + "(-?\\d+)\\.\\.(-?\\d+),(-?\\d+)\\.\\.(-?\\d+)\\]");
 
    private static boolean rememberRejectedDryCell(RequiredCells required, String failure,
                                                     int originX, int originZ) {
@@ -189,6 +256,22 @@ final class LayoutSearch {
          int z = Integer.parseInt(matcher.group(2)) - originZ;
          return required.addRejectedWindowLocal(x, z);
       } catch (NumberFormatException ignored) {
+         return false;
+      }
+   }
+
+   private static boolean rememberRejectedBlock(RequiredCells required,String failure,
+                                                  int originX,int originZ) {
+      if(required==null || failure==null)return false;
+      java.util.regex.Matcher matcher=REJECTED_BLOCK_FAILURE.matcher(failure);
+      if(!matcher.find())return false;
+      try {
+         int minX=Integer.parseInt(matcher.group(1))-originX;
+         int maxX=Integer.parseInt(matcher.group(2))-originX;
+         int minZ=Integer.parseInt(matcher.group(3))-originZ;
+         int maxZ=Integer.parseInt(matcher.group(4))-originZ;
+         return required.addRejectedBlockLocal(minX,minZ,maxX,maxZ);
+      } catch(NumberFormatException ignored) {
          return false;
       }
    }
@@ -263,6 +346,7 @@ final class LayoutSearch {
             String rejection = CandidateRoadFrames.lastFailure();
             rememberRejectedDryCell(required, rejection, originX, originZ);
             rememberRejectedRoadWindow(required, rejection, originX, originZ);
+            rememberRejectedBlock(required,rejection,originX,originZ);
             lastFail = "rectangular candidate rejected: " + rejection;
          }
          if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
@@ -298,6 +382,7 @@ final class LayoutSearch {
                rejection = "candidate could not allocate all four street sides";
             boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
             added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
+            added |= rememberRejectedBlock(required,rejection,originX,originZ);
             if (!required.isEmpty() && maxAttempts < feedbackLimit)
                maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
             lastFail = "candidate rejected: " + rejection
@@ -354,9 +439,11 @@ final class LayoutSearch {
             rejection = "adaptive exact candidate failed final ownership validation";
          boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
          added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
+         added |= rememberRejectedBlock(required,rejection,originX,originZ);
          lastFail = "adaptive exact candidate rejected: " + rejection
                  + " [requiredDryCells=" + required.dryCellCount()
-                 + " rejectedRoadWindows=" + required.roadWindowCount() + "]"
+                 + " rejectedRoadWindows=" + required.roadWindowCount()
+                 + " rejectedBlocks=" + required.rejectedBlockCount() + "]"
                  + "\n" + deep.searchDiagnostics();
          // Even when the rejection is not expressible as a required-cell
          // or road-window constraint, the second deterministic order is
@@ -479,10 +566,13 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             if(local.isEmpty())continue;
             // If the current component already supplies every required frame,
             // it does not need to be re-solved.
+            boolean hasRejectedBlock=local.containsRejectedBlock(
+                    solutions.get(componentIndex),originX,originZ);
             if(local.firstMissingPotential(solutions.get(componentIndex),Sol.EMPTY,
                      originX,originZ)==null
                      && (!avoidRejectedRoadWindows || !local.hasRejectedRoadWindow(
-                             solutions.get(componentIndex),external,capacity,originX,originZ)))continue;
+                             solutions.get(componentIndex),external,capacity,originX,originZ))
+                     && !hasRejectedBlock)continue;
 
             activeRequiredCells=local;
             requiredExternalPlan=external;
@@ -1069,6 +1159,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     * candidate is accepted by WorldLayout/CandidateRoadFrames. */
    private Sol framedBlock(int x0, int z0, int x1, int z1) {
       WorldLayout.Rect rect = new WorldLayout.Rect(x0,z0,x1,z1);
+      if(activeRequiredCells.isRejectedBlock(rect,originX,originZ))return null;
       Sol candidate = Sol.block(rect);
       if (capacity == null) return candidate;
 
