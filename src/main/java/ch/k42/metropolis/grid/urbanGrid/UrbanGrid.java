@@ -5526,9 +5526,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
     */
    private void appendNonBlockForestOwnershipAudit(StringBuilder sb) {
       WorldLayout layout = this.cityLayout();
-      sb.append("\\n---- non-block FOREST ownership audit ----\\n");
+      sb.append("\n---- non-block FOREST ownership audit ----\n");
       if (layout == null) {
-         sb.append("layout unavailable; provenance cannot be classified\\n");
+         sb.append("layout unavailable; provenance cannot be classified\n");
          return;
       }
       PlanRegions morphomos = new PlanRegions(layout);
@@ -5587,15 +5587,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
                     + " parcelRegion=" + (region == null ? "none" : region.getId()));
          }
       }
-      sb.append("non-block FOREST parcels=").append(total).append('\\n');
+      sb.append("non-block FOREST parcels=").append(total).append('\n');
       for (java.util.Map.Entry<String,Integer> entry : counts.entrySet()) {
-         sb.append("  ").append(entry.getKey()).append(" = ").append(entry.getValue()).append('\\n');
+         sb.append("  ").append(entry.getKey()).append(" = ").append(entry.getValue()).append('\n');
       }
       if (details.isEmpty()) {
-         sb.append("  none\\n");
+         sb.append("  none\n");
       } else {
-         sb.append("  coordinates and first-owner evidence:\\n");
-         for (String detail : details) sb.append("  ").append(detail).append('\\n');
+         sb.append("  coordinates and first-owner evidence:\n");
+         for (String detail : details) sb.append("  ").append(detail).append('\n');
       }
    }
 
