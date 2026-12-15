@@ -23,13 +23,10 @@ final class DryRemainderOwnership {
                 if (!domain.owned[i][j]) continue;
                 if (domain.kind[i][j] != WorldLayout.ZONE && domain.kind[i][j] != WorldLayout.UNCLAIMED) continue;
                 int x = domain.minX + i, z = domain.minZ + j;
-                // Actual water and the renderer's own bank/shore remain ZONE.
-                // Only dry ZONE and in-domain UNCLAIMED remainders reach the forest handoff.
-                if (shore != null && shore.at(x,z)) {
-                    domain.kind[i][j] = WorldLayout.ZONE;
-                    result.shore++;
-                    continue;
-                }
+                // Use the prepared ownership classifier for both ordinary
+                // water masks and WaterField. WaterField.at() intentionally
+                // includes temporary dry creek-planning envelopes; those are
+                // reservations for CreekReclaim, not proof of real shoreline.
                 if (prepared.owns(x,z)) {
                     domain.kind[i][j] = WorldLayout.ZONE;
                     result.shore++;
