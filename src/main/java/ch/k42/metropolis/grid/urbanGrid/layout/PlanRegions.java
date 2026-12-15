@@ -207,7 +207,16 @@ public final class PlanRegions {
       return result;
    }
 
-   /** A public road between a FARM rectangle and real river/creek/ocean
+   /** Why the existing Morphomos policy kept or dissolved a STREET cell. */
+   public synchronized String dissolutionPolicyAt(int x, int z) {
+      if (this.kindAt(x, z) != WorldLayout.STREET) return "NOT_STREET";
+      if (!this.dissolvedAt(x, z)) return "RETAINED";
+      // A positive rule decision takes precedence; otherwise dissolvedAt()
+      // removed the cell because its continuation was a dead chain.
+      return this.ruleDissolves(x, z) ? "RULE_DISSOLVE" : "DEAD_CHAIN";
+   }
+
+   /** A public road between a FARM rectangle   /** A public road between a FARM rectangle and real river/creek/ocean
     * ownership is a mixed boundary. Compare opposing CARDINAL faces, not
     * diagonals: a lone forest in the northwest must not preserve a street
     * that runs strictly between two farms. This applies even when the
