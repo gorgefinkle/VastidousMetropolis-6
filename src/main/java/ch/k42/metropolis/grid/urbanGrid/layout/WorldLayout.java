@@ -632,14 +632,20 @@ public final class WorldLayout {
          for (int cellZ = firstCellZ; cellZ <= lastCellZ; cellZ++) {
             Domain d = domainOfCell(cellX, cellZ);
             finalizeBendFringe(d);
-            if (!d.solved && !continueAfterFailedCarveForAudit()) {
-               throw new IllegalStateException("Refusing to publish incomplete city layout for tile area ["
-                       + minX + ".." + maxX + "," + minZ + ".." + maxZ + "]: domain "
-                       + d.id + " bounds [" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ
-                       + "]: " + d.failNote);
-            }
+            requirePublishable(d, continueAfterFailedCarveForAudit(),
+                    minX, minZ, maxX, maxZ);
          }
       }
+   }
+
+   /** Shared, directly probeable policy used by the production tile preflight. */
+   static void requirePublishable(Domain d, boolean diagnosticAudit,
+                                  int minX, int minZ, int maxX, int maxZ) {
+      if (d.solved || diagnosticAudit) return;
+      throw new IllegalStateException("Refusing to publish incomplete city layout for tile area ["
+              + minX + ".." + maxX + "," + minZ + ".." + maxZ + "]: domain "
+              + d.id + " bounds [" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ
+              + "]: " + d.failNote);
    }
 
    private Domain domainOfCell(int ca, int cb) {
