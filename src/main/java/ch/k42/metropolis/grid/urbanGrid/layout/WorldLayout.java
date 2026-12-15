@@ -1166,7 +1166,7 @@ public final class WorldLayout {
       }
       d.blocks.clear();
       for(byte[] row:d.diagnosticZoneOrigin) java.util.Arrays.fill(row,(byte)0);
-       for(byte[] row:d.naturalOrigin) java.util.Arrays.fill(row,NATURAL_ORIGIN_NONE);
+      for(byte[] row:d.naturalOrigin) java.util.Arrays.fill(row,NATURAL_ORIGIN_NONE);
       d.contexts.clear();
       d.urbanBoundaryRoads.clear(); // trial-local protected frame ownership must not survive a retry
       d.provisionalRecoveredFrameRoads.clear();
