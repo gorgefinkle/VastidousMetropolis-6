@@ -12,7 +12,13 @@ public final class PlannedShoreOwnership {
             for (int dx = -radius; dx <= radius; ++dx) {
                 for (int dz = -radius; dz <= radius; ++dz) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
-                    WaterField.Kind candidate = field.zoneKind(x + dx, z + dz);
+                    int nx = x + dx, nz = z + dz;
+                    // Creek planning lattices deliberately include dry cells so
+                    // CreekReclaim can try to turn them into framed parcels.
+                    // Those cells are not real shoreline merely because the
+                    // broad zoneKind mask reports CREEK.
+                    if (field.isCreekPlanningOnlyDryAt(nx, nz)) continue;
+                    WaterField.Kind candidate = field.zoneKind(nx, nz);
                     if (candidate == WaterField.Kind.OCEAN) {
                         if (!deepOcean) return candidate;
                     } else if (candidate != WaterField.Kind.NONE) {
@@ -27,12 +33,16 @@ public final class PlannedShoreOwnership {
 
     public static boolean shoreOwns(WorldLayout.Mask zone, int x, int z) {
         if (zone == null) return false;
-        if (zone.at(x,z)) return true;
         if (zone instanceof WaterField) {
             WaterField field = (WaterField) zone;
-            return field.zoneKind(x,z) != WaterField.Kind.NONE
-                    || nearestKind(field,x,z) != WaterField.Kind.NONE;
+            // Preserve ordinary river/ocean lattice shore and explicit dry
+            // natural interfluves. Exclude only the temporary dry creek
+            // planning envelope; its unfilled cells must remain eligible for
+            // the final UNCLAIMED ownership failure instead of posing as shore.
+            if (!field.isCreekPlanningOnlyDryAt(x,z) && field.at(x,z)) return true;
+            return nearestKind(field,x,z) != WaterField.Kind.NONE;
         }
+        if (zone.at(x,z)) return true;
         for (int dx = -16; dx <= 16; dx++) {
             for (int dz = -16; dz <= 16; dz++) {
                 if (zone.at(x + dx, z + dz)) return true;
@@ -66,9 +76,12 @@ public final class PlannedShoreOwnership {
                     int water = 0;
                     int land = 0;
                     if (zone instanceof WaterField) {
-                        WaterField.Kind kind = ((WaterField)zone).zoneKind(bx,bz);
-                        water = kind == WaterField.Kind.OCEAN ? 1 : 0;
-                        land = kind != WaterField.Kind.NONE && kind != WaterField.Kind.OCEAN ? 1 : 0;
+                        WaterField field = (WaterField)zone;
+                        WaterField.Kind kind = field.zoneKind(bx,bz);
+                        boolean temporaryCreekDry = field.isCreekPlanningOnlyDryAt(bx,bz);
+                        water = !temporaryCreekDry && kind == WaterField.Kind.OCEAN ? 1 : 0;
+                        land = !temporaryCreekDry
+                                && kind != WaterField.Kind.NONE && kind != WaterField.Kind.OCEAN ? 1 : 0;
                     } else {
                         land = zone.at(bx,bz) ? 1 : 0;
                     }
@@ -87,7 +100,13 @@ public final class PlannedShoreOwnership {
 
         boolean owns(int x, int z) {
             if (zone == null) return false;
-            if (zone.at(x,z) || count(other,x,z) > 0) return true;
+            if (zone instanceof WaterField) {
+                WaterField field = (WaterField)zone;
+                if (!field.isCreekPlanningOnlyDryAt(x,z) && zone.at(x,z)) return true;
+            } else if (zone.at(x,z)) {
+                return true;
+            }
+            if (count(other,x,z) > 0) return true;
             if (zone instanceof WaterField) {
                 double oceanDistance = ((WaterField)zone).oceanSignedDistanceAt(x,z);
                 if (!Double.isNaN(oceanDistance) && oceanDistance < -160.0) return false;
