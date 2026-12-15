@@ -37,6 +37,12 @@ public final class WorldLayout {
 
    public static final int UNCLAIMED = 0, LANE = 1, STREET = 2, BLOCK = 3, ZONE = 4, NATURAL = 5;
 
+   /** Provenance codes for non-block NATURAL cells; these explain why a forest parcel is not a rectangular district. */
+   public static final byte NATURAL_ORIGIN_NONE = 0;
+   public static final byte NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE = 1;
+   public static final byte NATURAL_ORIGIN_OUTER_DRY_REMAINDER = 2;
+   public static final byte NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE = 3;
+
    /** Decides what each block of a domain is zoned as, from the blocks alone (no tile involved). */
    public interface Zoner {
       /** Contexts for the blocks (base and size arrays, in chunks) of one domain whose chunk range is given. */
@@ -136,6 +142,7 @@ public final class WorldLayout {
       final byte[][] kind;                           // [x - minX][z - minZ]
       final boolean[][] owned;                        // false for bounding-box cells belonging to another domain
       final byte[][] diagnosticZoneOrigin;
+      final byte[][] naturalOrigin;
       boolean[][] shoreRoad;                         // the chunks the shore road took (see shoreStreets)
       boolean[][] noRing;                            // chunks beside the water where no shore road is laid (see handToShore)
       // Boundary, landmark and fixed-park streets reserved BEFORE normal subdivision.
@@ -198,6 +205,7 @@ public final class WorldLayout {
          // real domain factory replaces this with the exact super-cell mask.
          for (boolean[] row : this.owned) java.util.Arrays.fill(row, true);
          this.diagnosticZoneOrigin = new byte[maxX - minX + 1][maxZ - minZ + 1];
+         this.naturalOrigin = new byte[maxX - minX + 1][maxZ - minZ + 1];
       }
 
       public List<Rect> blocks() {
@@ -1158,6 +1166,7 @@ public final class WorldLayout {
       }
       d.blocks.clear();
       for(byte[] row:d.diagnosticZoneOrigin) java.util.Arrays.fill(row,(byte)0);
+       for(byte[] row:d.naturalOrigin) java.util.Arrays.fill(row,NATURAL_ORIGIN_NONE);
       d.contexts.clear();
       d.urbanBoundaryRoads.clear(); // trial-local protected frame ownership must not survive a retry
       d.provisionalRecoveredFrameRoads.clear();
@@ -1973,6 +1982,7 @@ public final class WorldLayout {
                // A deliberate pre-subdivision NATURAL owner, not a ZONE
                // created to excuse a failed rectangular subdivision.
                d.kind[x - d.minX][z - d.minZ] = NATURAL;
+                d.naturalOrigin[x - d.minX][z - d.minZ] = NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE;
                continue;
             }
             if (this.zone != null && this.zone.at(x, z)) {
@@ -3092,6 +3102,40 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
    /** What the layout puts at chunk (x, z): UNCLAIMED, LANE, STREET or BLOCK. */
    public synchronized int kindAt(int x, int z) {
       return domainAt(x, z).kindAt(x, z);
+   }
+
+   /** Stable label for why this cell was assigned NATURAL rather than a rectangular district. */
+   public synchronized String naturalOriginLabelAt(int x, int z) {
+      Domain d = domainAt(x, z);
+      return naturalOriginLabel(d, x, z);
+   }
+
+   /** Package-level fixture entry point shared by the runtime query and focused ownership probes. */
+   static String naturalOriginLabel(Domain d, int x, int z) {
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return "OUTSIDE_DOMAIN";
+      int kind = d.kindAt(x, z);
+      if (kind != NATURAL) return "NOT_NATURAL(kind=" + kind + ")";
+      byte origin = d.naturalOrigin[x - d.minX][z - d.minZ];
+      switch (origin) {
+         case NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE: return "PRE_CARVE_INTERFLUVE";
+         case NATURAL_ORIGIN_OUTER_DRY_REMAINDER: return "OUTER_DRY_REMAINDER";
+         case NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE: return "HIGHWAY_BEND_FRINGE";
+         default: return "NATURAL_ORIGIN_UNKNOWN(code=" + origin + ")";
+      }
+   }
+
+   /** First stage at which a cell became ZONE, useful when auditing a forest parcel against its shore reservation. */
+   public synchronized String zoneOriginLabelAt(int x, int z) {
+      Domain d = domainAt(x, z);
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return "OUTSIDE_DOMAIN";
+      byte stage = d.diagnosticZoneOrigin[x - d.minX][z - d.minZ];
+      switch (stage) {
+         case 1: return "AFTER_FIXED_AND_LANDMARK_RESERVATIONS";
+         case 2: return "AFTER_CLOSE_FREE";
+         case 3: return "AFTER_ACCEPTED_SUBDIVISION";
+         case 4: return "AFTER_SHORE_ROAD_TRIM";
+         default: return "ZONE_ORIGIN_UNKNOWN(code=" + stage + ")";
+      }
    }
 
    /** Is chunk (x, z) a street between blocks (not a highway lane)? */
