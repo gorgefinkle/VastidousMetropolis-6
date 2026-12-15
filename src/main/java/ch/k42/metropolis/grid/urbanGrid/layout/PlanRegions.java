@@ -216,7 +216,7 @@ public final class PlanRegions {
       return this.ruleDissolves(x, z) ? "RULE_DISSOLVE" : "DEAD_CHAIN";
    }
 
-   /** A public road between a FARM rectangle   /** A public road between a FARM rectangle and real river/creek/ocean
+   /** A public road between a FARM rectangle and real river/creek/ocean
     * ownership is a mixed boundary. Compare opposing CARDINAL faces, not
     * diagonals: a lone forest in the northwest must not preserve a street
     * that runs strictly between two farms. This applies even when the
