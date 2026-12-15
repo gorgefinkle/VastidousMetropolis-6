@@ -903,11 +903,14 @@ public final class WorldLayout {
          if(!d.owned[ix][iz])continue;
          if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
-         if(this.zone!=null && this.zone.at(wx,wz))continue;
+         // Use the same prepared owner as the final remainder handoff.
+         // The raw WaterField mask also includes temporary dry creek-planning
+         // cells, which must not bypass this audit as if they were real shore.
+         if(shore.owns(wx,wz))continue;
          // A dry cell on the exact domain-ownership exterior may legitimately
          // be handed to woodland. Interior dry cells may not use that escape.
          if(dryOuterRemainderAt(d,wx,wz))continue;
-         if(!shore.owns(wx,wz))missing++;
+         missing++;
       }
       // Unresolved dry remainders remain UNCLAIMED at the renderer boundary,
       // so the scan normally counts them directly. Retain the diagnostic
