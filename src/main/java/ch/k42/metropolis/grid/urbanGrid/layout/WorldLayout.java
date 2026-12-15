@@ -1981,8 +1981,7 @@ public final class WorldLayout {
             if (this.zone instanceof WaterField && ((WaterField)this.zone).plannedNaturalInterfluveAt(x,z)) {
                // A deliberate pre-subdivision NATURAL owner, not a ZONE
                // created to excuse a failed rectangular subdivision.
-               d.kind[x - d.minX][z - d.minZ] = NATURAL;
-                d.naturalOrigin[x - d.minX][z - d.minZ] = NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE;
+               markNatural(d, x, z, NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE);
                continue;
             }
             if (this.zone != null && this.zone.at(x, z)) {
@@ -3108,6 +3107,19 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
    public synchronized String naturalOriginLabelAt(int x, int z) {
       Domain d = domainAt(x, z);
       return naturalOriginLabel(d, x, z);
+   }
+
+   /** Atomically assigns a legitimate non-block natural owner and its provenance. */
+   static void markNatural(Domain d, int x, int z, byte origin) {
+      if (origin < NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE || origin > NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE) {
+         throw new IllegalArgumentException("unknown natural ownership origin " + origin);
+      }
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) {
+         throw new IllegalArgumentException("natural owner outside domain at (" + x + "," + z + ")");
+      }
+      int ix = x - d.minX, iz = z - d.minZ;
+      d.kind[ix][iz] = NATURAL;
+      d.naturalOrigin[ix][iz] = origin;
    }
 
    /** Package-level fixture entry point shared by the runtime query and focused ownership probes. */
