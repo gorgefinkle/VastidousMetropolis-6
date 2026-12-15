@@ -5,6 +5,10 @@ public final class DryInteriorRemainderProbe {
     private DryInteriorRemainderProbe() { }
 
     public static void main(String[] args) {
+        WorldLayout.Domain interfluve = new WorldLayout.Domain(0,0,0,3,3,1);
+        WorldLayout.markNatural(interfluve,1,1,WorldLayout.NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE);
+        check(WorldLayout.naturalOriginLabel(interfluve,1,1).equals("PRE_CARVE_INTERFLUVE"),
+                "intentional pre-carve natural terrain retains its distinct ownership source");
         WorldLayout.Domain domain = new WorldLayout.Domain(1, 0, 0, 8, 8, 1);
         boolean[][] closed = new boolean[9][9];
         closed[4][4] = true;
@@ -80,6 +84,8 @@ public final class DryInteriorRemainderProbe {
                 "a dry remainder on the true domain exterior may be forest-owned");
         check(edgeRing.kindAt(0,2)==WorldLayout.NATURAL,
                 "only the legitimate outer remainder receives NATURAL woodland ownership");
+        check(WorldLayout.naturalOriginLabel(edgeRing,0,2).equals("OUTER_DRY_REMAINDER"),
+                "outer dry woodland records the exact handoff that claimed it");
 
         WorldLayout.Domain unclaimedInner=new WorldLayout.Domain(5,0,0,4,4,1);
         for(int x=0;x<5;x++)for(int z=0;z<5;z++)
