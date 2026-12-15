@@ -5645,7 +5645,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          sb.append(f).append('\n');
       }
 
-      this.appendNonBlockForestOwnershipAudit(sb);\n      return sb.toString();
+      this.appendNonBlockForestOwnershipAudit(sb);
+      return sb.toString();
    }
 
    private static String padCell(String text) {
