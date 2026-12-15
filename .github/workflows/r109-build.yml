@@ -81,6 +81,8 @@ jobs:
           mkdir -p target/r109-qa
           javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DryInteriorRemainderProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.DryInteriorRemainderProbe
+          javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/CreekReclaimOwnershipProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.CreekReclaimOwnershipProbe
           javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/CandidateRoadFramesAcceptanceProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.CandidateRoadFramesAcceptanceProbe
           javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayoutPublicationGateProbe.java
