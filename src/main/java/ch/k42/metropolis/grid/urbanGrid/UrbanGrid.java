@@ -5518,6 +5518,87 @@ public class UrbanGrid extends Grid implements DistrictHost {
     *   [Wr]     river     [Wc] creek   [Wo] ocean    [Wb] boat    [Wt] boat tail
     * </pre>
     */
+   /**
+    * Appends file-only provenance for every FOREST Morphomos parcel that is
+    * not backed by a rectangular BLOCK in the immutable world layout.
+    * This is deliberately diagnostic-only: it reads the completed parcel
+    * grid and plan, and never repairs or changes ownership.
+    */
+   private void appendNonBlockForestOwnershipAudit(StringBuilder sb) {
+      WorldLayout layout = this.cityLayout();
+      sb.append("\\n---- non-block FOREST ownership audit ----\\n");
+      if (layout == null) {
+         sb.append("layout unavailable; provenance cannot be classified\\n");
+         return;
+      }
+      PlanRegions morphomos = new PlanRegions(layout);
+      WaterField water = this.planWater();
+      java.util.Map<String,Integer> counts = new java.util.TreeMap<String,Integer>();
+      List<String> details = new ArrayList<String>();
+      int total = 0;
+      for (int lz = 0; lz < 64; lz++) {
+         for (int lx = 0; lx < 64; lx++) {
+            Parcel parcel = this.parcels[lx][lz];
+            if (!(parcel instanceof MorphomosParcel)
+                    || parcel.getContextType() != ContextType.FOREST) continue;
+            int x = this.root.X + lx, z = this.root.Y + lz;
+            int kind = layout.kindAt(x, z);
+            if (kind == WorldLayout.BLOCK) continue;
+
+            MorphomosRegion region = ((MorphomosParcel)parcel).getRegion();
+            String source;
+            if (region != null && region == this.rootlessDissolvedForest) {
+               source = "ROOTLESS_DISSOLVED_STREET";
+            } else if (region != null && region == this.creekNaturalGround) {
+               source = "CREEK_DRY_GROUND_HANDOFF";
+            } else if (region != null && region == this.interfluveNaturalGround) {
+               source = "INTERFLUVE_GROUND_PARCEL";
+            } else if (region != null && region == this.ultimateFallbackForest) {
+               source = "ULTIMATE_GROUND_FALLBACK";
+            } else if (kind == WorldLayout.NATURAL) {
+               source = "WORLD_NATURAL/" + layout.naturalOriginLabelAt(x, z);
+            } else if (kind == WorldLayout.STREET) {
+               boolean dissolved = morphomos.dissolvedAt(x, z);
+               String policy = morphomos.dissolutionPolicyAt(x, z);
+               long[] root = morphomos.regionAt(x, z);
+               MorphomosRegion plannedRegion = morphomos.regionFor(x, z);
+               ContextType fallback = morphomos.dissolvedStreetFallbackContextAt(x, z);
+               String rootLabel = root == null ? "none"
+                       : "(" + root[0] + "," + root[1] + ")";
+               source = "STREET/dissolved=" + dissolved + "/policy=" + policy
+                       + "/regionRoot=" + rootLabel
+                       + "/regionObject=" + (plannedRegion == null ? "none" : plannedRegion.getId())
+                       + "/fallbackContext=" + fallback;
+            } else if (kind == WorldLayout.ZONE) {
+               WaterField.Kind zoneKind = water == null ? WaterField.Kind.NONE : water.zoneKind(x, z);
+               WaterField.Kind waterKind = water == null ? WaterField.Kind.NONE : water.kindAt(x, z);
+               boolean interfluve = water != null && water.plannedNaturalInterfluveAt(x, z);
+               source = "ZONE/firstStage=" + layout.zoneOriginLabelAt(x, z)
+                       + "/zoneKind=" + zoneKind + "/waterKind=" + waterKind
+                       + "/plannedInterfluve=" + interfluve;
+            } else if (kind == WorldLayout.UNCLAIMED) {
+               source = "UNCLAIMED_VIOLATION";
+            } else {
+               source = "UNEXPECTED_PLAN_KIND_" + kind;
+            }
+            total++;
+            counts.put(source, counts.getOrDefault(source, 0) + 1);
+            details.add("(" + x + "," + z + ") " + source
+                    + " parcelRegion=" + (region == null ? "none" : region.getId()));
+         }
+      }
+      sb.append("non-block FOREST parcels=").append(total).append('\\n');
+      for (java.util.Map.Entry<String,Integer> entry : counts.entrySet()) {
+         sb.append("  ").append(entry.getKey()).append(" = ").append(entry.getValue()).append('\\n');
+      }
+      if (details.isEmpty()) {
+         sb.append("  none\\n");
+      } else {
+         sb.append("  coordinates and first-owner evidence:\\n");
+         for (String detail : details) sb.append("  ").append(detail).append('\\n');
+      }
+   }
+
    public String asciiMap() {
       StringBuilder sb = new StringBuilder();
       sb.append("================ UrbanGrid root=(").append(this.root.X).append(',').append(this.root.Y)
@@ -5564,7 +5645,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          sb.append(f).append('\n');
       }
 
-      return sb.toString();
+      this.appendNonBlockForestOwnershipAudit(sb);\n      return sb.toString();
    }
 
    private static String padCell(String text) {
