@@ -51,10 +51,8 @@ final class HighwayBendFringe {
                 if(!safeEnvelope(domain,outside,water,x,z,dx,dz,ax,az,length,retired))continue;
                 for(int i=0;i<length;i++){
                     int px=x+dx*i,pz=z+dz*i;
-                    domain.kind[px-domain.minX][pz-domain.minZ]=WorldLayout.NATURAL;
-                    domain.naturalOrigin[px-domain.minX][pz-domain.minZ]=WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE;
-                    domain.kind[px+ax-domain.minX][pz+az-domain.minZ]=WorldLayout.NATURAL;
-                    domain.naturalOrigin[px+ax-domain.minX][pz+az-domain.minZ]=WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE;
+                    WorldLayout.markNatural(domain,px,pz,WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE);
+                    WorldLayout.markNatural(domain,px+ax,pz+az,WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE);
                 }
                 changed+=length*2;
             }
