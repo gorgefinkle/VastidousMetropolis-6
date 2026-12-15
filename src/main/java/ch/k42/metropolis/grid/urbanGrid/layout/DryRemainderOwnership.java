@@ -64,8 +64,7 @@ final class DryRemainderOwnership {
                     domain.kind[i][j] = WorldLayout.UNCLAIMED;
                     result.unresolved++;
                 } else {
-                    domain.kind[i][j] = WorldLayout.NATURAL;
-                    domain.naturalOrigin[i][j] = WorldLayout.NATURAL_ORIGIN_OUTER_DRY_REMAINDER;
+                    WorldLayout.markNatural(domain, x, z, WorldLayout.NATURAL_ORIGIN_OUTER_DRY_REMAINDER);
                     result.woodland++;
                 }
             }
