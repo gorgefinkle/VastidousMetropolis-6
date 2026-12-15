@@ -44,6 +44,9 @@ public final class HighwayBendFringeOwnershipProbe {
                     "the eligible obsolete street tail is naturalized");
             ok(ordinary.kindAt(6, z) == WorldLayout.NATURAL,
                     "its matching dry shoulder is naturalized with it");
+            ok(WorldLayout.naturalOriginLabel(ordinary,5,z).equals("HIGHWAY_BEND_FRINGE")
+                            && WorldLayout.naturalOriginLabel(ordinary,6,z).equals("HIGHWAY_BEND_FRINGE"),
+                    "both released cells retain the constrained highway-bend ownership source");
         }
 
         WorldLayout.Domain fixed = candidate();
