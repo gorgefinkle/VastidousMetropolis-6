@@ -1695,7 +1695,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (layout != null) {
          int plannedKind = layout.kindAt(x, z);
          if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
-                 || plannedKind == WorldLayout.LANE) return;
+                 || plannedKind == WorldLayout.LANE || plannedKind == WorldLayout.UNCLAIMED) return;
       }
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
@@ -1830,10 +1830,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (layout != null) {
          int plannedKind = layout.kindAt(x, z);
          if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
-                 || plannedKind == WorldLayout.LANE) {
+                 || plannedKind == WorldLayout.LANE || plannedKind == WorldLayout.UNCLAIMED) {
             this.groundFallbackSuppressed++;
-            Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
-                    site, x, z, plannedKind);
+            if (plannedKind != WorldLayout.UNCLAIMED) {
+               Minions.w("PLANNED OWNER MISSING site=%s chunk=(%d,%d) plannedKind=%d; retained for district/road audit",
+                       site, x, z, plannedKind);
+            }
             return;
          }
       }
