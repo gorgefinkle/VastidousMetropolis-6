@@ -5581,6 +5581,27 @@ public class UrbanGrid extends Grid implements DistrictHost {
             } else {
                source = "UNEXPECTED_PLAN_KIND_" + kind;
             }
+            // Preserve the world-plan source even when a tile-local
+            // creek/interfluve/rootless fallback supplied this forest parcel.
+            // These annotations are evidence only; this audit never repairs.
+            if (kind == WorldLayout.NATURAL && !source.contains("worldOrigin=")) {
+               source += "/worldOrigin=" + layout.naturalOriginLabelAt(x, z);
+            }
+            if (kind == WorldLayout.STREET && !source.contains("/policy=")) {
+               source += "/dissolved=" + morphomos.dissolvedAt(x, z)
+                       + "/policy=" + morphomos.dissolutionPolicyAt(x, z);
+               long[] root = morphomos.regionAt(x, z);
+               source += "/regionRoot=" + (root == null ? "none" : "(" + root[0] + "," + root[1] + ")");
+            }
+            if (kind == WorldLayout.ZONE && !source.contains("firstStage=")) {
+               WaterField.Kind zoneKind = water == null ? WaterField.Kind.NONE : water.zoneKind(x, z);
+               WaterField.Kind waterKind = water == null ? WaterField.Kind.NONE : water.kindAt(x, z);
+               boolean interfluve = water != null && water.plannedNaturalInterfluveAt(x, z);
+               source += "/firstStage=" + layout.zoneOriginLabelAt(x, z)
+                       + "/zoneKind=" + zoneKind + "/waterKind=" + waterKind
+                       + "/plannedInterfluve=" + interfluve;
+            }
+            if (kind == WorldLayout.UNCLAIMED) source += "/PLAN_UNCLAIMED";
             total++;
             counts.put(source, counts.getOrDefault(source, 0) + 1);
             details.add("(" + x + "," + z + ") " + source
