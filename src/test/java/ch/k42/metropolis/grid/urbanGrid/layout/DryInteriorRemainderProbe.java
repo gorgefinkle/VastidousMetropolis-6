@@ -106,8 +106,9 @@ public final class DryInteriorRemainderProbe {
                 "a remainder explicitly owned by the shore mask may remain closed");
         WorldLayout.Domain trueShore=new WorldLayout.Domain(6,0,0,4,4,1);
         trueShore.kind[4][4]=(byte)WorldLayout.ZONE;
+        WorldLayout.Mask trueShoreMask = (x,z) -> x == 4 && z == 4;
         DryRemainderOwnership.Result shoreFallback=
-                DryRemainderOwnership.commit(trueShore,actualShore);
+                DryRemainderOwnership.commit(trueShore,trueShoreMask);
         check(shoreFallback.shore==1 && trueShore.kindAt(4,4)==WorldLayout.ZONE,
                 "actual painter-owned shore stays ZONE and is not converted to forest or UNCLAIMED");
 
