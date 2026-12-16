@@ -28,16 +28,17 @@ public final class CreekReclaimOwnershipProbe {
             WaterField water = new WaterField(null, null, null, 64);
             water.setCreeks(new WaterField.CreekSource() {
                 @Override public boolean waterOrBank(int x, int z) {
-                    return x == 0 && z == 0;
+                    return x == 8 && z == 8;
                 }
                 @Override public boolean reservedBankAt(int x, int z) {
-                    return x == 0 && z == 0;
+                    return x == 8 && z == 8;
                 }
                 @Override public boolean hasExactBankReservation() { return true; }
                 @Override public boolean useRiverPlanningLattice() { return true; }
             });
 
             int targetX = 27, targetZ = 27;
+            int bankX = 8, bankZ = 8;
             ok(water.kindAt(targetX, targetZ) == WaterField.Kind.NONE,
                     "the test cell is not physical creek water or bank");
             ok(water.zoneKind(targetX, targetZ) == WaterField.Kind.CREEK,
@@ -48,7 +49,7 @@ public final class CreekReclaimOwnershipProbe {
                     "the target is explicitly identified as temporary creek-planning dry ground");
             ok(!PlannedShoreOwnership.shoreOwns(water, targetX, targetZ),
                     "temporary creek-planning dry ground is not treated as real shore");
-            ok(PlannedShoreOwnership.shoreOwns(water, 0, 0),
+            ok(PlannedShoreOwnership.shoreOwns(water, bankX, bankZ),
                     "the actual reserved creek bank remains a legitimate shore owner");
 
             // This six-by-six interior has no legal 7x7 minimum CreekReclaim
@@ -67,7 +68,7 @@ public final class CreekReclaimOwnershipProbe {
                     water, domain.minX, domain.minZ, domain.maxX, domain.maxZ);
             ok(!shore.owns(targetX, targetZ),
                     "prepared shore ownership excludes the dry planning envelope");
-            ok(shore.owns(0, 0),
+            ok(shore.owns(bankX, bankZ),
                     "prepared ownership still recognizes the actual creek bank");
             DryRemainderOwnership.Result ownership = DryRemainderOwnership.commit(domain, water, shore);
             ok(domain.kind[targetX - domain.minX][targetZ - domain.minZ] == WorldLayout.UNCLAIMED,
