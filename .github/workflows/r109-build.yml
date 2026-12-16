@@ -15,6 +15,16 @@ permissions:
   contents: write
 
 jobs:
+  runner-slim-smoke:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Confirm GitHub can assign a slim hosted runner
+        run: |
+          echo "R109 hosted-runner allocation probe"
+          uname -a
+          java -version
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
