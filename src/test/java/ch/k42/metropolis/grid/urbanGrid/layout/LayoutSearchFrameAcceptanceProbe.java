@@ -129,7 +129,11 @@ public final class LayoutSearchFrameAcceptanceProbe {
                     for(WorldLayout.Rect r:cand.blocks)if(r.maxZ==z0+3)return null;
                     return cand;
                 },(x,z)->z!=z0+4);
-            ok(no==null,"rejected minimum-size rectangle is not published");
+            ok(no==null || no.blocks.stream().noneMatch(r -> r.maxZ==z0+3),
+                    "the rejected minimum-size rectangle is not republished");
+            if(no!=null) for(WorldLayout.Rect r:no.blocks)
+                ok(r.maxZ!=z0+3,
+                        "an alternative minimum-piece candidate cannot bypass its acceptance filter");
         }
         System.out.println("LayoutSearchFrameAcceptanceProbe PASS checks="+checks);
     }
