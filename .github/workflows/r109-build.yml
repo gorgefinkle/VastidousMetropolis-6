@@ -268,6 +268,19 @@ jobs:
           sha256sum target/Metropolis_R109_DEV.jar target/Metropolis_R109_DEV_Install.zip target/Metropolis_R109_Source.zip > target/SHA256SUMS.txt
           test -s target/SHA256SUMS.txt
 
+      - name: Upload verified R109 candidate artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R109_Candidate_${{ github.sha }}
+          path: |
+            target/Metropolis_R109_DEV.jar
+            target/Metropolis_R109_DEV_Install.zip
+            target/Metropolis_R109_Source.zip
+            target/SHA256SUMS.txt
+            target/Metropolis_R109_Road_Network_Self_Audit.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish R109 DEV release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r109-interior-sliver-and-approach-signs' && false
         env:
