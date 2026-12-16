@@ -74,6 +74,26 @@ jobs:
       - name: Compile and package R109
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
+      - name: Create compile-only R109 source bundle and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --prefix=Metropolis_R109_Source/ HEAD -o target/Metropolis_R109_Source_Early.zip
+          test -s target/Metropolis_R109_DEV.jar
+          test -s target/Metropolis_R109_Source_Early.zip
+          sha256sum target/Metropolis_R109_DEV.jar target/Metropolis_R109_Source_Early.zip > target/Metropolis_R109_Early_SHA256SUMS.txt
+
+      - name: Upload compile-only R109 candidate (full validation continues below)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R109_CompileCandidate_${{ github.sha }}
+          path: |
+            target/Metropolis_R109_DEV.jar
+            target/Metropolis_R109_Source_Early.zip
+            target/Metropolis_R109_Early_SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Run dry interior remainder and road-frame recovery regressions
         shell: bash
         run: |
