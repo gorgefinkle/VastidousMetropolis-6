@@ -109,6 +109,10 @@ public final class DryInteriorRemainderProbe {
         WorldLayout.Mask trueShoreMask = (x,z) -> x == 4 && z == 4;
         DryRemainderOwnership.Result shoreFallback=
                 DryRemainderOwnership.commit(trueShore,trueShoreMask);
+        System.out.println("DEBUG shore=" + shoreFallback.shore + " woodland=" + shoreFallback.woodland
+                + " unresolved=" + shoreFallback.unresolved + " kind=" + trueShore.kindAt(4,4)
+                + " mask=" + trueShoreMask.at(4,4) + " prepared="
+                + new PlannedShoreOwnership.Prepared(trueShoreMask,0,0,4,4).owns(4,4));
         check(shoreFallback.shore==1 && trueShore.kindAt(4,4)==WorldLayout.ZONE,
                 "actual painter-owned shore stays ZONE and is not converted to forest or UNCLAIMED");
 
