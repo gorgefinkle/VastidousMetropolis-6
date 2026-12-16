@@ -25,7 +25,7 @@ public final class HighwayBendFringeOwnershipProbe {
     }
 
     private static final HighwayNetwork.Mask CLOSED_NORTH_BEND_FACE = (x, z) ->
-            (z == 5 && (x == 4 || x == 6)) || (x == 5 && z == 6);
+            (x == 5 && z == 5) || (x == 4 && z == 5) || (x == 5 && z == 6);
 
     private static int release(WorldLayout.Domain d) {
         return HighwayBendFringe.release(d, CLOSED_NORTH_BEND_FACE, (x, z) -> false);
