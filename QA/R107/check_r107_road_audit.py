@@ -40,7 +40,7 @@ for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack",
     require(re.search(rf"(?m)^\s*{key}:\s*{expected}(?:\s|$)", config) is not None,
             f"production config {key} must remain {expected} for this audit")
 require("RoadNetworkSelfAudit.java" in workflow
-        and "Metropolis_R107_Road_Network_Self_Audit.txt" in workflow,
+        and "Metropolis_R109_Road_Network_Self_Audit.txt" in workflow,
         "the multi-seed self-audit must run in CI and publish its report")
 require(workflow.count("RoadNetworkSelfAudit") >= 2, "the self-audit must execute and write a report")
 require("int roadFailures()" in audit and "int coverageWarnings()" in audit,
