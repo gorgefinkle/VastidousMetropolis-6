@@ -380,9 +380,11 @@ final class LayoutSearch {
          LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
                   new Random(seed + attempt * 83492791L), capacity, guideMode, required,
                   avoidRejectedWindows);
-         // Search all available separators in each distinct seeded order. A
-         // rejected interior dry cell earns a bounded additional alternative.
-         s.candLimit = free.length + free[0].length;
+         // Expand the separator horizon progressively across seeded attempts.
+         // The bounded retries stay quick; the adaptive exact fallback below
+         // still explores the full legal separator set when these passes fail.
+         // This avoids paying the full cut-enumeration cost on every feedback retry.
+         s.candLimit = Math.min(free.length + free[0].length, 6 + attempt * 6);
          s.allowAbsorb = attempt >= attempts / 2;
          if (s.run()) {
             boolean[][] closed = new boolean[free.length][free[0].length];
