@@ -105,14 +105,15 @@ public final class DryInteriorRemainderProbe {
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, actualShore),
                 "a remainder explicitly owned by the shore mask may remain closed");
         WorldLayout.Domain trueShore=new WorldLayout.Domain(6,0,0,4,4,1);
+        // Prepared shoreline ownership extends 16 chunks around a real
+        // painter-owned cell. Keep the other fixture cells as streets so
+        // exactly one eligible dry/shore cell is handed to this classifier.
+        for(int x=0;x<5;x++)for(int z=0;z<5;z++)
+            trueShore.kind[x][z]=(byte)WorldLayout.STREET;
         trueShore.kind[4][4]=(byte)WorldLayout.ZONE;
         WorldLayout.Mask trueShoreMask = (x,z) -> x == 4 && z == 4;
         DryRemainderOwnership.Result shoreFallback=
                 DryRemainderOwnership.commit(trueShore,trueShoreMask);
-        System.out.println("DEBUG shore=" + shoreFallback.shore + " woodland=" + shoreFallback.woodland
-                + " unresolved=" + shoreFallback.unresolved + " kind=" + trueShore.kindAt(4,4)
-                + " mask=" + trueShoreMask.at(4,4) + " prepared="
-                + new PlannedShoreOwnership.Prepared(trueShoreMask,0,0,4,4).owns(4,4));
         check(shoreFallback.shore==1 && trueShore.kindAt(4,4)==WorldLayout.ZONE,
                 "actual painter-owned shore stays ZONE and is not converted to forest or UNCLAIMED");
 
