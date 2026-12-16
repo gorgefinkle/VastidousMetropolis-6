@@ -54,11 +54,15 @@ public final class DryInteriorRemainderProbe {
                         (x,z) -> x == 3 && z == 3, (x,z) -> false, null) != null,
                 "a foreign-owned frame cell may only be reused when it is an existing external road");
 
+        // Isolate the outer-edge case from the still-closed interior cell
+        // exercised above; the helper validates every closed cell at once.
+        closed[4][4] = false;
         closed[0][4] = true;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, dry,
                         (x,z) -> WorldLayout.dryOuterRemainderAt(domain,x,z)),
                 "a dry remainder touching the rectangular outer edge may be forest-owned");
         closed[0][4] = false;
+        closed[4][4] = true;
 
         // The final forest handoff audit must also catch an isolated
         // interior ZONE cell bordered only by roads. It used to evade the
@@ -97,7 +101,7 @@ public final class DryInteriorRemainderProbe {
                         && unclaimedInner.kindAt(2,2)==WorldLayout.UNCLAIMED,
                 "an initially unclaimed interior cell also remains unclaimed, not forest-owned");
 
-        WorldLayout.Mask actualShore = (x, z) -> x == 4 && z == 4;
+        WorldLayout.Mask actualShore = (x, z) -> x == 5 && z == 4;
         check(CandidateRoadFrames.closedCellsHaveLegitimateOwner(domain, closed, actualShore),
                 "a remainder explicitly owned by the shore mask may remain closed");
         WorldLayout.Domain trueShore=new WorldLayout.Domain(6,0,0,4,4,1);
