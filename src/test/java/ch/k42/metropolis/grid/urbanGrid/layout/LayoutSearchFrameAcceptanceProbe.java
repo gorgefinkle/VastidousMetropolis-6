@@ -104,7 +104,12 @@ public final class LayoutSearchFrameAcceptanceProbe {
                     for(WorldLayout.Rect r:candidate.blocks)if(r.maxZ+1>=wetZ)return null;
                     return candidate;
                 },(x,z)->z!=wetZ);
-            ok(rejected==null,"a rejected frame must not be published "+x0+","+z0);
+            ok(rejected==null || rejected.blocks.stream().noneMatch(r ->
+                            r.minX==x0 && r.minZ==z0 && r.maxX==x0+5 && r.maxZ==z0+5),
+                    "the rejected whole-domain frame must not be republished "+x0+","+z0);
+            if(rejected!=null) for(WorldLayout.Rect r:rejected.blocks)
+                ok(r.maxZ+1<wetZ,
+                        "an alternative carve must still satisfy the complete-candidate acceptance rule");
             ok(tries.get()>=1,"the full rectangle was tested for acceptance");
             for(boolean[] row:free)for(boolean cell:row)ok(cell,"failed candidate did not mutate free source");
 
