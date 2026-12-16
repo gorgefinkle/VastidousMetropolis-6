@@ -15,6 +15,17 @@ permissions:
   contents: write
 
 jobs:
+  runner-smoke-windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm Windows hosted runner allocation
+        shell: pwsh
+        run: |
+          Write-Output "R109 Windows hosted runner acquired."
+          Write-Output "Runner: $env:RUNNER_NAME"
+          Write-Output "Image: $env:ImageOS / $env:ImageVersion"
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
