@@ -35,10 +35,12 @@ public class Minions {
    private static final int sigma_factor = PluginConfig.getSigmaCut();
 
    public static final void w(String msg) {
+      if (Bukkit.getServer() == null) return; // Headless geometry probes have no server logger.
       Bukkit.getLogger().warning("[Metropolis] " + msg);
    }
 
    public static final void w(String msg, Object... args) {
+      if (Bukkit.getServer() == null) return; // Headless geometry probes have no server logger.
       Bukkit.getLogger().warning("[Metropolis] " + String.format(msg, args));
    }
 
