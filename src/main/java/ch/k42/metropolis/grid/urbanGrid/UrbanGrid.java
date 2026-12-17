@@ -790,7 +790,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                                }
                             }
                          }
-                 });
+                 );
       }
    }
 
