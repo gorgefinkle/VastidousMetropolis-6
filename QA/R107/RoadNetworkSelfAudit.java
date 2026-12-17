@@ -169,6 +169,7 @@ public final class RoadNetworkSelfAudit {
         int missingSurvivingStreetShapes, missingHighwayLaneShapes, invalidShapeMasks;
         int nonReciprocalOpenEdges, isolatedSurvivingRoads, invalidDeadEndShapes;
         int finalDoubleWindows, finalParallelBesideHighway, graphComponents, singletonComponents;
+        long setupMs, preflightMs, planReadMs, preMorphAuditMs, morphomosMs, roadShapeAuditMs, totalMs, morphomosElapsedMs;
         final List<String> examples = new ArrayList<>();
         void example(String text) { if (examples.size() < 12) examples.add(text); }
         /** A failed exact carve is a dry ownership gap, not a harmless graph warning. */
@@ -226,6 +227,10 @@ public final class RoadNetworkSelfAudit {
                     ? runWithTimeout(test, 180_000L) : run(test);
             long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
             System.out.println("DONE ROAD AUDIT " + test.name + " elapsedMs=" + elapsedMillis
+                    + " setupMs=" + m.setupMs + " preflightMs=" + m.preflightMs
+                    + " planReadMs=" + m.planReadMs + " preMorphAuditMs=" + m.preMorphAuditMs
+                    + " morphomosMs=" + m.morphomosMs + " roadShapeAuditMs=" + m.roadShapeAuditMs
+                    + " productionCriticalMs=" + (m.setupMs + m.preflightMs + m.planReadMs + m.morphomosMs)
                     + " roadFailures=" + m.roadFailures() + " failedDomains=" + m.failedDomains);
             totalFailures += m.roadFailures();
             report.append(test.name).append(" seed=").append(test.seed)
@@ -286,6 +291,9 @@ public final class RoadNetworkSelfAudit {
     }
 
     private static Metrics run(TestCase test) {
+        final long totalStarted = System.nanoTime();
+        long phaseStarted = totalStarted;
+        Metrics m = new Metrics();
         boolean crashSeed = "R109-watchdog-crash-seed".equals(test.name);
         WorldLayout layout;
         HighwayNetwork highway;
@@ -362,6 +370,8 @@ public final class RoadNetworkSelfAudit {
             });
         }
 
+        m.setupMs = (System.nanoTime() - phaseStarted) / 1_000_000L;
+        phaseStarted = System.nanoTime();
         int size = test.size, x0 = test.centreX - size / 2, z0 = test.centreZ - size / 2;
         int x1 = x0 + size - 1, z1 = z0 + size - 1;
         if (crashSeed) {
@@ -370,11 +380,13 @@ public final class RoadNetworkSelfAudit {
             // UrbanGrid Morphomos dissolution pass.
             layout.requireCompleteArea(x0, z0, x1, z1);
         }
+        m.preflightMs = (System.nanoTime() - phaseStarted) / 1_000_000L;
+        phaseStarted = System.nanoTime();
         int[][] kind = new int[size + 2][size + 2];
         for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
             kind[x + 1][z + 1] = layout.kindAt(x0 + x, z0 + z);
-
-        Metrics m = new Metrics();
+        m.planReadMs = (System.nanoTime() - phaseStarted) / 1_000_000L;
+        phaseStarted = System.nanoTime();
         m.failedDomains = layout.failedDomains;
         for (WorldLayout.Domain d : layout.failures()) m.example(
                 "failed domain " + d.id + " bounds=[" + d.minX + ".." + d.maxX + ","
@@ -446,6 +458,8 @@ public final class RoadNetworkSelfAudit {
             else if (degree == 1 && !nearWater) m.rawDeadEnds++;
         }
         m.rawParallelBesideHighway = countParallelStreetRuns(kind, size);
+        m.preMorphAuditMs = (System.nanoTime() - phaseStarted) / 1_000_000L;
+        phaseStarted = System.nanoTime();
 
         RoadShapes shapes = new RoadShapes(layout, highway);
         if (crashSeed) {
@@ -453,6 +467,7 @@ public final class RoadNetworkSelfAudit {
             // 64x64 tile. This forces PlanRegions.dissolvedAt()/regionFor(),
             // including waterfront protection and region-root traversal, not
             // only the lower-level WorldLayout solve.
+            long morphStarted = System.nanoTime();
             PlanRegions morphomos = shapes.regions();
             for (int z = z0; z <= z1; z++) {
                 for (int x = x0; x <= x1; x++) {
@@ -463,6 +478,7 @@ public final class RoadNetworkSelfAudit {
                     if (morphomos.regionFor(x, z) != null) m.morphomosRegionOwners++;
                 }
             }
+            m.morphomosElapsedMs = (System.nanoTime() - morphStarted) / 1_000_000L;
         }
         RoadType[][] pieces = new RoadType[size + 2][size + 2];
         for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
@@ -524,6 +540,9 @@ public final class RoadNetworkSelfAudit {
         int[] graph = graphComponents(pieces, size);
         m.graphComponents = graph[0];
         m.singletonComponents = graph[1];
+        m.morphomosMs = crashSeed ? (m.morphomosVisitedCells == 0 ? 0L : m.morphomosElapsedMs) : 0L;
+        m.roadShapeAuditMs = (System.nanoTime() - phaseStarted) / 1_000_000L;
+        m.totalMs = (System.nanoTime() - totalStarted) / 1_000_000L;
         return m;
     }
 
