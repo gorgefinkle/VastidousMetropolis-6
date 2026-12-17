@@ -766,7 +766,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          this.auditFinalPlannedRoadOwnership();
          this.dumpAsciiMap();
       }
-      if (PluginConfig.isDebugEnabled()) {
+      if (PluginConfig.isDebugEnabled() && generator.getPlugin().isEnabled()) {
          Bukkit.getScheduler()
                  .runTaskAsynchronously(
                          generator.getPlugin(),
@@ -5867,6 +5867,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
       }
+      if (!this.generator.getPlugin().isEnabled()) return;
       Bukkit.getScheduler().runTaskAsynchronously(this.generator.getPlugin(), new Runnable() {
          @Override
          public void run() {
