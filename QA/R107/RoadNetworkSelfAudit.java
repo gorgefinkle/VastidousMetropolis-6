@@ -237,6 +237,15 @@ public final class RoadNetworkSelfAudit {
                     .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
                     .append(" size=").append(test.size).append(" water=").append(test.water)
                     .append(" elapsedMs=").append(elapsedMillis).append('\n');
+            report.append("  timingMs setup=").append(m.setupMs)
+                    .append(" preflight=").append(m.preflightMs)
+                    .append(" planRead=").append(m.planReadMs)
+                    .append(" preMorphAudit=").append(m.preMorphAuditMs)
+                    .append(" morphomos=").append(m.morphomosMs)
+                    .append(" roadShapeAudit=").append(m.roadShapeAuditMs)
+                    .append(" productionCritical=")
+                    .append(m.setupMs + m.preflightMs + m.planReadMs + m.morphomosMs)
+                    .append(" totalInRun=").append(m.totalMs).append('\n');
             report.append("  roadFailures=").append(m.roadFailures())
                     .append(" morphomosVisited=").append(m.morphomosVisitedCells)
                     .append(" morphomosRegionOwners=").append(m.morphomosRegionOwners)
