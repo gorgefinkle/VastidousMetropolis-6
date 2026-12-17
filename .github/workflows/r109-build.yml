@@ -165,6 +165,14 @@ jobs:
           javac --release 25 -cp target/classes -d target/r109-qa QA/R14_8/MorphomosBoundaryFamilyProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.MorphomosBoundaryFamilyProbe
 
+      - name: Run R109 deep candidate-tree and memo-context regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r109-qa
+          javac --release 25 -cp target/classes -d target/r109-qa QA/R109/LayoutSearchMemoContextProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchMemoContextProbe
+
       - name: Run pure T/X sign-corner policy probe
         shell: bash
         run: |
