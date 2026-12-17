@@ -66,7 +66,7 @@ require("PITCH = 99" in crash_audit
         and "HighwayNetworks.forSeed(test.seed)" in crash_audit,
         "the exact-seed case must use the production pitch/lattice, water and highway factories")
 require("new ContextProviderSimplex(test.seed, new ContextConfig())" in crash_audit
-        and "assigner.getDistrictAssigner()" in crash_audit
+        and "DistrictContextAssigner assigner = zoning.getDistrictAssigner()" in crash_audit
         and "assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts" in crash_audit,
         "the exact-seed case must use production CityRingField/DistrictContextAssigner zoning")
 require("PlanRegions morphomos = shapes.regions()" in crash_audit
