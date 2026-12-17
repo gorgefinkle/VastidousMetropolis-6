@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""R109 regression audit for bounded, stack-safe candidate-plan memoization."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R109 layout-search safety audit: " + message)
+
+
+source = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearch.java")
+require("private final Map<MemoKey, Sol> memo" in source,
+        "memoization must retain the external-owner context as a typed key")
+require("requiredExternalPlan == null ? 0L : requiredExternalPlan.identity" in source,
+        "the exact parent/sibling owner snapshot identity must distinguish memo entries")
+require("planFingerprint(" not in source,
+        "recursive whole-tree fingerprinting must not return to each memo-key construction")
+require("static final class MemoKey" in source and "externalPlanIdentity" in source,
+        "memo key must compare the owner snapshot separately from the carve hash")
+
+flatten_start = source.index("static void flatten(Sol s")
+flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
+flatten = source[flatten_start:flatten_end]
+require("ArrayDeque<Sol>" in flatten and "while(!pending.isEmpty())" in flatten,
+        "candidate flattening must be iterative")
+require("flatten(ch,blocks,roads)" not in flatten,
+        "candidate flattening must not recurse through child nodes")
+
+sol_start = source.index("static final class Sol")
+sol_end = source.index("static final class MemoKey", sol_start)
+sol = source[sol_start:sol_end]
+require("void apply(LayoutSearch c)" in sol
+        and "ArrayDeque<Sol>" in sol
+        and "ch.apply(c)" not in sol,
+        "applying a candidate tree must be iterative")
+
+for method, next_marker in (
+    ("boolean containsRejectedBlock(Sol solution", "boolean containsRejectedBlock(Result result"),
+    ("private static boolean roadInSol", "String firstUnowned"),
+    ("private static boolean potentialInSol", "private static final java.util.regex.Pattern"),
+):
+    start = source.index(method)
+    end = source.index(next_marker, start)
+    body = source[start:end]
+    require("ArrayDeque<Sol>" in body and "while(!pending.isEmpty())" in body,
+            method + " must traverse candidates iteratively")
+
+probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
+require("different owner snapshots shared a memo entry" in probe
+        and "50000" in probe
+        and "LayoutSearch.flatten(root, blocks, roads)" in probe,
+        "runtime regression must test distinct memo owners and a 50,000-level tree")
+
+print("PASS R109 layout-search audit: exact owner-context memoization and iterative candidate traversal.")
