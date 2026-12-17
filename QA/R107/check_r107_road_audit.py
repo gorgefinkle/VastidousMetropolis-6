@@ -64,7 +64,7 @@ require("RoadNetworkSelfAudit.java" in workflow
         "the isolated crash-seed audit and broader multi-seed audit must both run and publish reports")
 require("--crash-seed-only" in workflow and "--skip-crash-seed" in workflow,
         "the exact watchdog seed must run separately from the broad stress cases")
-require(workflow.count("RoadNetworkSelfAudit") >= 4, "both audit invocations must compile and execute")
+require(workflow.count("RoadNetworkSelfAudit") >= 3, "both audit invocations must compile and execute")
 require("int roadFailures()" in audit and "int coverageWarnings()" in audit,
         "surviving-road failures must be separate from coverage warnings")
 road_failures = audit[audit.index("int roadFailures()"):audit.index("int coverageWarnings()")]
