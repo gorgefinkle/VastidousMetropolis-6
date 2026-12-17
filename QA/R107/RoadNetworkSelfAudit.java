@@ -100,7 +100,10 @@ public final class RoadNetworkSelfAudit {
                 new TestCase(4199295574049237295L, 0, 0, 512, false, "road-absorption-seed"),
                 new TestCase(13L, 0, 0, 512, false, "historical-double-frontage-seed"),
                 new TestCase(1L, 0, 0, 400, true, "lattice-water-mask"),
-                new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask")
+                new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask"),
+                // Exact seed from the R109 Paper watchdog incident. The 64x64
+                // window covers the origin tile that was blocked during layout.
+                new TestCase(-7703867191914166154L, 32, 32, 64, false, "R109-watchdog-crash-seed")
         );
         StringBuilder report = new StringBuilder();
         report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
@@ -111,11 +114,19 @@ public final class RoadNetworkSelfAudit {
                 .append("Water cases use a deterministic lattice-snapped stand-in, not the live WaterField.\n\n");
         int totalFailures = 0;
         for (TestCase test : cases) {
+            long startedNanos = System.nanoTime();
             Metrics m = run(test);
+            long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
             totalFailures += m.roadFailures();
             report.append(test.name).append(" seed=").append(test.seed)
                     .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
-                    .append(" size=").append(test.size).append(" water=").append(test.water).append('\n');
+                    .append(" size=").append(test.size).append(" water=").append(test.water)
+                    .append(" elapsedMs=").append(elapsedMillis).append('\n');
+            if ("R109-watchdog-crash-seed".equals(test.name) && elapsedMillis > 180_000L) {
+                System.out.print(report);
+                throw new IllegalStateException("R109 watchdog regression seed exceeded 180000 ms: "
+                        + elapsedMillis + " ms");
+            }
             report.append("  roadFailures=").append(m.roadFailures())
                     .append(" coverageWarnings=").append(m.coverageWarnings())
                     .append(" unclaimed=").append(m.unclaimed)
