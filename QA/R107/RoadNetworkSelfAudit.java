@@ -95,15 +95,15 @@ public final class RoadNetworkSelfAudit {
         // scanning the remaining seeds. Production stays fail-fast.
         System.setProperty("metropolis.auditContinueOnFailedDomain", "true");
         List<TestCase> cases = List.of(
+                // Exact seed from the R109 Paper watchdog incident. Run it first
+                // so the regression budget is exercised before the broader sweeps.
+                new TestCase(-7703867191914166154L, 32, 32, 64, false, "R109-watchdog-crash-seed"),
                 // Covers all three R105 runtime-audit clusters in one 768x768 window.
                 new TestCase(3924616395535647661L, 0, 150, 768, false, "R105-three-cluster-window"),
                 new TestCase(4199295574049237295L, 0, 0, 512, false, "road-absorption-seed"),
                 new TestCase(13L, 0, 0, 512, false, "historical-double-frontage-seed"),
                 new TestCase(1L, 0, 0, 400, true, "lattice-water-mask"),
-                new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask"),
-                // Exact seed from the R109 Paper watchdog incident. The 64x64
-                // window covers the origin tile that was blocked during layout.
-                new TestCase(-7703867191914166154L, 32, 32, 64, false, "R109-watchdog-crash-seed")
+                new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask")
         );
         StringBuilder report = new StringBuilder();
         report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
@@ -114,9 +114,14 @@ public final class RoadNetworkSelfAudit {
                 .append("Water cases use a deterministic lattice-snapped stand-in, not the live WaterField.\n\n");
         int totalFailures = 0;
         for (TestCase test : cases) {
+            System.out.println("RUN ROAD AUDIT " + test.name + " seed=" + test.seed
+                    + " centre=" + test.centreX + "," + test.centreZ + " size=" + test.size
+                    + " water=" + test.water);
             long startedNanos = System.nanoTime();
             Metrics m = run(test);
             long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
+            System.out.println("DONE ROAD AUDIT " + test.name + " elapsedMs=" + elapsedMillis
+                    + " roadFailures=" + m.roadFailures() + " failedDomains=" + m.failedDomains);
             totalFailures += m.roadFailures();
             report.append(test.name).append(" seed=").append(test.seed)
                     .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
