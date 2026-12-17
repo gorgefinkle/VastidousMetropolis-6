@@ -14,16 +14,24 @@ import java.util.List;
 import org.bukkit.util.noise.SimplexOctaveGenerator;
 
 public class ContextProviderSimplex implements ContextProvider {
-   private MetropolisGenerator generator;
+   private long worldSeed;
    private ContextZone[] contextZones;
    private SimplexOctaveGenerator gen1;
    private ContextConfig config;
    private DistrictContextAssigner districtAssigner;
 
    public ContextProviderSimplex(MetropolisGenerator generator, ContextConfig contextConfig) {
-      this.generator = generator;
+      this(generator.getWorldSeed(), contextConfig);
+   }
+
+   /**
+    * Seed-only construction for deterministic world-plan probes which do not
+    * boot a Bukkit generator. Production worlds use the generator overload.
+    */
+   public ContextProviderSimplex(long worldSeed, ContextConfig contextConfig) {
+      this.worldSeed = worldSeed;
       this.config = contextConfig;
-      this.gen1 = new SimplexOctaveGenerator(generator.getWorldSeed(), 2);
+      this.gen1 = new SimplexOctaveGenerator(worldSeed, 2);
       // contexts.json is shared across every world this plugin instance
       // generates, so this filters into a FRESH array rather than pruning
       // contextConfig's own tree in place -- see stripDisabledTypes()'s
@@ -51,7 +59,7 @@ public class ContextProviderSimplex implements ContextProvider {
    }
 
    public long getWorldSeed() {
-      return this.generator.getWorldSeed();
+      return this.worldSeed;
    }
 
    /**
