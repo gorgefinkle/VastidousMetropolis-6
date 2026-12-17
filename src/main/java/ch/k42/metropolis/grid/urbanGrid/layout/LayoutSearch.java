@@ -86,10 +86,14 @@ final class LayoutSearch {
       }
       boolean containsRejectedBlock(Sol solution,int originX,int originZ) {
          if(solution==null)return false;
-         for(WorldLayout.Rect rect:solution.rects)
-            if(isRejectedBlock(rect,originX,originZ))return true;
-         for(Sol child:solution.children)
-            if(containsRejectedBlock(child,originX,originZ))return true;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(solution);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(WorldLayout.Rect rect:current.rects)
+               if(isRejectedBlock(rect,originX,originZ))return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
          return false;
       }
       boolean containsRejectedBlock(Result result,int originX,int originZ) {
@@ -139,8 +143,13 @@ final class LayoutSearch {
 
       private static boolean roadInSol(Sol sol,int x,int z) {
          if(sol==null)return false;
-         for(int[] road:sol.streets)if(road[0]==x && road[1]==z)return true;
-         for(Sol child:sol.children)if(roadInSol(child,x,z))return true;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(sol);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] road:current.streets)if(road[0]==x && road[1]==z)return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
          return false;
       }
 
@@ -218,13 +227,17 @@ final class LayoutSearch {
 
       private static boolean potentialInSol(Sol sol,int lx,int lz,int wx,int wz) {
          if(sol==null)return false;
-         for(int[] road:sol.streets)
-            if(road[0]==lx && road[1]==lz)return true;
-         for(WorldLayout.Rect r:sol.rects)
-            if(wx>=r.minX-1 && wx<=r.maxX+1 && wz>=r.minZ-1 && wz<=r.maxZ+1)
-               return true;
-         for(Sol child:sol.children)
-            if(potentialInSol(child,lx,lz,wx,wz))return true;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(sol);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] road:current.streets)
+               if(road[0]==lx && road[1]==lz)return true;
+            for(WorldLayout.Rect r:current.rects)
+               if(wx>=r.minX-1 && wx<=r.maxX+1 && wz>=r.minZ-1 && wz<=r.maxZ+1)
+                  return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
          return false;
       }
    }
@@ -479,7 +492,10 @@ final class LayoutSearch {
       return null;
    }
 
-private static final class Sol {
+static final class Sol {
+      private static final java.util.concurrent.atomic.AtomicLong NEXT_ID =
+              new java.util.concurrent.atomic.AtomicLong(1L);
+      final long identity = NEXT_ID.getAndIncrement();
       static final Sol EMPTY = new Sol(), FAILED = new Sol();
       final List<int[]> streets = new ArrayList<int[]>();
       final List<WorldLayout.Rect> rects = new ArrayList<WorldLayout.Rect>();
@@ -493,14 +509,42 @@ private static final class Sol {
       }
 
       void apply(LayoutSearch c) {
-         for (int[] st : streets) {
-            c.street[st[0]][st[1]] = true;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(this);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] st:current.streets)c.street[st[0]][st[1]]=true;
+            c.blocks.addAll(current.rects);
+            c.extraClosed.addAll(current.closed);
+            for(int i=current.children.size()-1;i>=0;i--) {
+               Sol child=current.children.get(i);
+               if(child!=null)pending.push(child);
+            }
          }
-         c.blocks.addAll(rects);
-         c.extraClosed.addAll(closed);
-         for (Sol ch : children) {
-            ch.apply(c);
-         }
+      }
+   }
+
+   /** Exact memo context: identical owner snapshots may reuse results; distinct
+    * parent/sibling snapshots may never share a constrained carve. */
+   static final class MemoKey {
+      private final long carveKey;
+      private final long externalPlanIdentity;
+
+      MemoKey(long carveKey,long externalPlanIdentity) {
+         this.carveKey=carveKey;
+         this.externalPlanIdentity=externalPlanIdentity;
+      }
+
+      @Override public boolean equals(Object other) {
+         if(this==other)return true;
+         if(!(other instanceof MemoKey))return false;
+         MemoKey that=(MemoKey)other;
+         return this.carveKey==that.carveKey
+                 && this.externalPlanIdentity==that.externalPlanIdentity;
+      }
+
+      @Override public int hashCode() {
+         return 31*Long.hashCode(carveKey)+Long.hashCode(externalPlanIdentity);
       }
    }
 
@@ -515,7 +559,7 @@ private static final class Sol {
    private final boolean[][] street;
    private final List<WorldLayout.Rect> blocks = new ArrayList<WorldLayout.Rect>();
    private final List<int[]> extraClosed = new ArrayList<int[]>();
-   private final Map<Long, Sol> memo = new HashMap<Long, Sol>();
+   private final Map<MemoKey, Sol> memo = new HashMap<MemoKey, Sol>();
    private int budget = 20000;
    private int candLimit = 6;
    private boolean allowAbsorb = false;
@@ -730,8 +774,9 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        key = (key ^ activeRequiredCells.fingerprint()) * 0x100000001B3L;
        // External parent/sibling frame owners change which constrained
        // solutions are valid, even when the child shape and local requirements
-       // are identical. Include that owner set in the memo identity.
-       key = (key ^ planFingerprint(requiredExternalPlan)) * 0x100000001B3L;
+       // are identical. Keep their exact snapshot identity in the memo key;
+       // recursively flattening the entire owner tree here was expensive and
+       // could overflow the server thread on deep subdivision plans.
        key = (key ^ (root ? 0x51ED2705L : 0L)) * 0x100000001B3L;
        key = (key ^ (allowAbsorb ? 0x2C9277B5L : 0L)) * 0x100000001B3L;
       for (int x = x0; x <= x1; x++) {
@@ -741,7 +786,9 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          }
          key = (key ^ row) * 0x100000001B3L + x;
       }
-      Sol known = memo.get(key);
+      MemoKey memoKey = new MemoKey(key,
+              requiredExternalPlan == null ? 0L : requiredExternalPlan.identity);
+      Sol known = memo.get(memoKey);
        if (known != null) {
           memoHits++;
           return known == Sol.FAILED ? null : known;
@@ -755,7 +802,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          Sol one = framedBlock(originX + offX + x0, originZ + offZ + z0,
                  originX + offX + x1, originZ + offZ + z1);
          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-            memo.put(key, one);
+            memo.put(memoKey, one);
             return one;
          }
          // This shape fits a rectangle, but NOT a road frame.. It is not a
@@ -777,7 +824,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          // A narrow child may be claimed by a sibling's road frame; the
           // complete candidate allocator resolves this once all rings are known.
           if (!root || rootCandidateOwnsRequired(frameOnly)) {
-             memo.put(key, frameOnly);
+             memo.put(memoKey, frameOnly);
              return frameOnly;
           }
           return null;
@@ -789,7 +836,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       if (rect) {
          Sol tiled = tileRectangularPiece(x0,z0,w,h,offX,offZ);
          if (tiled != null && (!root || rootCandidateOwnsRequired(tiled))) {
-              memo.put(key,tiled);
+              memo.put(memoKey,tiled);
               return tiled;
            }
           rectangularTilingRejections++;
@@ -799,7 +846,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        if (allowAbsorb && w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
           Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
           if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-               memo.put(key, one);
+               memo.put(memoKey, one);
                return one;
             }
          }
@@ -1036,7 +1083,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              res.children.add(sub);
           }
           if (all && (!root || rootCandidateOwnsRequired(res))) {
-             memo.put(key, res);
+             memo.put(memoKey, res);
              return res;
           }
 
@@ -1046,7 +1093,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-             memo.put(key, one);
+             memo.put(memoKey, one);
              return one;
           }
        }
@@ -1061,7 +1108,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          }
          smallestFail = sb.toString();
       }
-      memo.put(key, Sol.FAILED);
+      memo.put(memoKey, Sol.FAILED);
       return null;
    }
 
@@ -1121,21 +1168,6 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     * the same time. This is a candidate-search veto, not a post-carve repair.
     * A common street may serve both lots; a street can never be a lot cell.
     */
-   private static long planFingerprint(Sol plan) {
-      if(plan==null || plan==Sol.EMPTY)return 0L;
-      List<WorldLayout.Rect> blocks=new ArrayList<>();
-      java.util.Set<Long> roads=new java.util.HashSet<>();
-      flatten(plan,blocks,roads);
-      long hash=0x9E3779B97F4A7C15L;
-      for(long road:roads) hash += mixFingerprint(road ^ 0x632BE59BD9B4E019L);
-      for(WorldLayout.Rect r:blocks) {
-         long a=(((long)r.minX)<<32) ^ (r.minZ & 0xffffffffL);
-         long b=(((long)r.maxX)<<32) ^ (r.maxZ & 0xffffffffL);
-         hash += mixFingerprint(a ^ Long.rotateLeft(b,23));
-      }
-      return mixFingerprint(hash ^ (((long)roads.size())<<32) ^ blocks.size());
-   }
-
    private static long mixFingerprint(long value) {
       value ^= value >>> 30;
       value *= 0xBF58476D1CE4E5B9L;
@@ -1167,10 +1199,20 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       return true;
    }
 
-   private static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
-      blocks.addAll(s.rects);
-      for(int[] street:s.streets) roads.add(((long)street[0]<<32) ^ (street[1]&0xffffffffL));
-      for(Sol ch:s.children)flatten(ch,blocks,roads);
+   static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
+      if(s==null)return;
+      java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+      pending.push(s);
+      while(!pending.isEmpty()) {
+         Sol current=pending.pop();
+         blocks.addAll(current.rects);
+         for(int[] street:current.streets)
+            roads.add(((long)street[0]<<32) ^ (street[1]&0xffffffffL));
+         for(int i=current.children.size()-1;i>=0;i--) {
+            Sol child=current.children.get(i);
+            if(child!=null)pending.push(child);
+         }
+      }
    }
 
    /** Validate the rectangle's actual external road budget as a leaf of
