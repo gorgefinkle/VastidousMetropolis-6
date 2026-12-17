@@ -70,7 +70,10 @@ jobs:
 
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
-\n      - name: Audit shutdown paths do not re-enter chunk generation\n        run: python3 QA/R109/check_r109_shutdown_safety.py\n
+
+      - name: Audit shutdown paths do not re-enter chunk generation
+        run: python3 QA/R109/check_r109_shutdown_safety.py
+
       - name: Compile and package R109
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
