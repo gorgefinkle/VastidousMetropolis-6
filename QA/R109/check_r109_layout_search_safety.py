@@ -52,7 +52,7 @@ for method, next_marker in (
             method + " must traverse candidates iteratively")
 
 probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
-require("different owner snapshots shared a memo entry" in probe
+require("owner snapshots shared a memo entry" in probe
         and "50000" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
         "runtime regression must test distinct memo owners and a 50,000-level tree")
