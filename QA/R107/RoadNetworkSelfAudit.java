@@ -16,6 +16,7 @@ import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
+import com.google.gson.Gson;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -32,8 +33,8 @@ import java.util.List;
  *
  * Broad water cases use a deterministic lattice-snapped stand-in. The first
  * R109 watchdog case uses the server's ocean/river settings, production
- * WorldLayouts/HighwayNetworks factories, CityRingField/DistrictContextAssigner
- * zoning and the actual PlanRegions Morphomos ownership pass.
+ * WorldLayouts/HighwayNetworks factories, uploaded contexts(2).json zoning,
+ * and the actual PlanRegions Morphomos ownership pass.
  */
 public final class RoadNetworkSelfAudit {
     // Match src/main/resources/config.yml: blockSizeMin=7, blockSize=14,
@@ -56,6 +57,15 @@ public final class RoadNetworkSelfAudit {
     }
 
     /** Match the supplied server config before using the production plan factories. */
+    private static ContextConfig loadUploadedContextConfig() {
+        Path path = Path.of("QA/R109/contexts-provided.json");
+        try {
+            return new Gson().fromJson(Files.readString(path, StandardCharsets.UTF_8), ContextConfig.class);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Could not read the uploaded contexts(2).json fixture", failure);
+        }
+    }
+
     private static void configureCrashSeed() {
         setPluginConfig("blockSize", 14);
         setPluginConfig("blockSizeMin", 7);
@@ -300,7 +310,7 @@ public final class RoadNetworkSelfAudit {
                 throw new IllegalStateException("Production WorldLayouts.forSeed rejected the R109 crash-seed config");
             }
             highway = HighwayNetworks.forSeed(test.seed);
-            ContextProviderSimplex zoning = new ContextProviderSimplex(test.seed, new ContextConfig());
+            ContextProviderSimplex zoning = new ContextProviderSimplex(test.seed, loadUploadedContextConfig());
             DistrictContextAssigner assigner = zoning.getDistrictAssigner();
             if (assigner == null || !assigner.isUsable()) {
                 throw new IllegalStateException("Production DistrictContextAssigner is not usable for the R109 crash-seed config");
