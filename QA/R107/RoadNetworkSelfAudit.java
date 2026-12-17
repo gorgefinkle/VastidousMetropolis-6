@@ -94,6 +94,7 @@ public final class RoadNetworkSelfAudit {
         setPluginConfig("landmarkCloneRadius", 3);
         setPluginConfig("landmarkMinSpacing", 12);
         setPluginConfig("landmarkZoneMatch", true);
+        setPluginConfig("forestGenerate", true);
     }
 
     /** Run the historical watchdog seed on a daemon worker with a real wall-clock deadline. */
