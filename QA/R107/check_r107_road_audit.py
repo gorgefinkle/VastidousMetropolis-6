@@ -27,9 +27,11 @@ for term in (
     'new TestCase(-7703867191914166154L, 32, 32, 64, false, "R109-watchdog-crash-seed")',
     "WorldLayouts.forSeed(test.seed)",
     "HighwayNetworks.forSeed(test.seed)",
-    "new ContextProviderSimplex(test.seed, new ContextConfig())",
+    "new ContextProviderSimplex(test.seed, loadUploadedContextConfig())",
     "DistrictContextAssigner assigner = zoning.getDistrictAssigner()",
     "assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts",
+    'Path.of("QA/R109/contexts-provided.json")',
+    "new Gson().fromJson(Files.readString(path, StandardCharsets.UTF_8), ContextConfig.class)",
     "PlanRegions morphomos = shapes.regions()",
     "morphomos.dissolvedAt(x, z)",
     "morphomos.regionFor(x, z)",
@@ -44,6 +46,10 @@ for term in (
     "uncoveredBlockCells",
 ):
     require(term in audit, "full audit is missing " + term)
+context_fixture = read("QA/R109/contexts-provided.json")
+for term in ('"scale": 1.0', '"scatterScale": 0.05', '"recurseScale": 5.0',
+             '"contextType": "FOREST"', '"contextType": "FARM"'):
+    require(term in context_fixture, "uploaded contexts fixture must retain " + term)
 config = read("src/main/resources/config.yml")
 for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack", 3)):
     require(re.search(rf"(?m)^\s*{key}:\s*{expected}(?:\s|$)", config) is not None,
