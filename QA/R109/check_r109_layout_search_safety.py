@@ -62,10 +62,13 @@ require("-7703867191914166154L" in crash_audit
         and '"R109-watchdog-crash-seed"' in crash_audit,
         "the exact world seed from the R109 watchdog crash must remain in the audit")
 require("PITCH = 99" in crash_audit
-        and "WaterFields.forSeed(test.seed, LATTICE)" in crash_audit
-        and "new OceanHighwaySafety(productionWater.ocean())" in crash_audit
-        and "new RiverHighwaySafety(productionWater.mainRiver(), productionWater.zBoundRiver())" in crash_audit,
-        "the exact-seed case must use production pitch/lattice and real ocean/river water providers")
+        and "WorldLayouts.forSeed(test.seed)" in crash_audit
+        and "HighwayNetworks.forSeed(test.seed)" in crash_audit,
+        "the exact-seed case must use the production pitch/lattice, water and highway factories")
+require("new ContextProviderSimplex(test.seed, new ContextConfig())" in crash_audit
+        and "assigner.getDistrictAssigner()" in crash_audit
+        and "assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts" in crash_audit,
+        "the exact-seed case must use production CityRingField/DistrictContextAssigner zoning")
 require("PlanRegions morphomos = shapes.regions()" in crash_audit
         and "morphomos.dissolvedAt(x, z)" in crash_audit
         and "morphomos.regionFor(x, z)" in crash_audit,
