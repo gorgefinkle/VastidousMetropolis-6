@@ -35,6 +35,10 @@ for term in (
     "PlanRegions morphomos = shapes.regions()",
     "morphomos.dissolvedAt(x, z)",
     "morphomos.regionFor(x, z)",
+    "WildernessFeatures.install(test.seed)",
+    "WildernessFeatures.prepareForTile(test.seed, x0, z0)",
+    "layout.requireCompleteArea(x0, z0, x1, z1)",
+    'setPluginConfig("forestGenerate", true)',
     'System.setProperty("metropolis.auditContinueOnFailedDomain", "true")',
     "layout.setZoner",
     "new RoadShapes(layout, highway)",
@@ -55,9 +59,12 @@ for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack",
     require(re.search(rf"(?m)^\s*{key}:\s*{expected}(?:\s|$)", config) is not None,
             f"production config {key} must remain {expected} for this audit")
 require("RoadNetworkSelfAudit.java" in workflow
+        and "Metropolis_R109_Crash_Seed_Audit.txt" in workflow
         and "Metropolis_R109_Road_Network_Self_Audit.txt" in workflow,
-        "the multi-seed self-audit must run in CI and publish its report")
-require(workflow.count("RoadNetworkSelfAudit") >= 2, "the self-audit must execute and write a report")
+        "the isolated crash-seed audit and broader multi-seed audit must both run and publish reports")
+require("--crash-seed-only" in workflow and "--skip-crash-seed" in workflow,
+        "the exact watchdog seed must run separately from the broad stress cases")
+require(workflow.count("RoadNetworkSelfAudit") >= 4, "both audit invocations must compile and execute")
 require("int roadFailures()" in audit and "int coverageWarnings()" in audit,
         "surviving-road failures must be separate from coverage warnings")
 road_failures = audit[audit.index("int roadFailures()"):audit.index("int coverageWarnings()")]
