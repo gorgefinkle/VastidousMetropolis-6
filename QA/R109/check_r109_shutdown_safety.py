@@ -36,13 +36,39 @@ require("command.collect(world, true, false)" in shutdown,
 generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
 populate_start = generator.index("private boolean populateComplete(World aWorld, Random random, Chunk chunk)")
 populate = generator[populate_start:populate_start + 900]
-require("if (!MetropolisGenerator.this.plugin.isEnabled()) return false;" in populate,
-        "late BlockPopulator callbacks must stop after plugin disable")
+require("if (MetropolisGenerator.this.isShuttingDown() || !MetropolisGenerator.this.plugin.isEnabled()) return false;" in populate,
+        "late BlockPopulator callbacks must stop as soon as generator shutdown begins")
+
+require("private final AtomicBoolean shuttingDown = new AtomicBoolean();" in generator
+        and "public void beginShutdown()" in generator
+        and "public boolean isShuttingDown()" in generator,
+        "generator must expose an explicit, thread-safe shutdown state")
+
+schedule_start = generator.index("private void scheduleDrain(long delayTicks)")
+finish_start = generator.index("private void finishDeferredLoad", schedule_start)
+schedule = generator[schedule_start:finish_start]
+require("MetropolisGenerator.this.isShuttingDown()" in schedule
+        and "!MetropolisGenerator.this.plugin.isEnabled()" in schedule,
+        "deferred queue submission and callbacks must stop once shutdown begins")
+finish = generator[finish_start:finish_start + 900]
+require("MetropolisGenerator.this.isShuttingDown()" in finish
+        and "this.deferred.retry(System.nanoTime())" in finish,
+        "late async deferred-load completion must return its job to the durable queue during shutdown")
+
+plugin = read("src/main/java/ch/k42/metropolis/plugin/MetropolisPlugin.java")
+disable_start = plugin.index("public void onDisable()")
+disable_end = plugin.index("private void loadJsonConfigs", disable_start)
+disable = plugin[disable_start:disable_end]
+require("for (MetropolisGenerator generator : this.generators)" in disable
+        and "generator.beginShutdown();" in disable
+        and disable.index("generator.beginShutdown();") < disable.index("CommandMetropolisLandmark.saveOnShutdown(this)"),
+        "every generator must publish shutdown before landmark persistence and teardown")
 
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
-require("if (PluginConfig.isDebugEnabled() && generator.getPlugin().isEnabled())" in urban,
-        "debug statistics writer must not be scheduled after plugin disable")
-require("if (!this.generator.getPlugin().isEnabled()) return;\n      Bukkit.getScheduler().runTaskAsynchronously" in urban,
-        "ASCII map writer must not be scheduled after plugin disable")
+require("if (PluginConfig.isDebugEnabled() && !generator.isShuttingDown() && generator.getPlugin().isEnabled())" in urban,
+        "debug statistics writer must not be scheduled after generator shutdown")
+require("if (this.generator.isShuttingDown() || !this.generator.getPlugin().isEnabled()) return;" in urban
+        and "Bukkit.getScheduler().runTaskAsynchronously" in urban,
+        "ASCII map writer must not be scheduled after generator shutdown")
 
 print("PASS R109 shutdown-safety audit: no chunk-status task pumping or scheduler registration during disable.")
