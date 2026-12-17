@@ -16,6 +16,7 @@ import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
+import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
 import com.google.gson.Gson;
 
 import java.io.IOException;
@@ -87,6 +88,12 @@ public final class RoadNetworkSelfAudit {
         setPluginConfig("highwayNetworkOceanMarginMin", 8);
         setPluginConfig("highwayNetworkOceanMarginMax", 24);
         setPluginConfig("highwayNetworkSingleSeamStreet", true);
+        setPluginConfig("enableLandmarkDistricts", true);
+        setPluginConfig("landmarkAttemptChancePercent", 100);
+        setPluginConfig("landmarkMaxPerGrid", 1);
+        setPluginConfig("landmarkCloneRadius", 3);
+        setPluginConfig("landmarkMinSpacing", 12);
+        setPluginConfig("landmarkZoneMatch", true);
     }
 
     /** Run the historical watchdog seed on a daemon worker with a real wall-clock deadline. */
@@ -191,13 +198,20 @@ public final class RoadNetworkSelfAudit {
                 new TestCase(1L, 0, 0, 400, true, "lattice-water-mask"),
                 new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask")
         );
+        if (args.length > 1 && "--crash-seed-only".equals(args[1])) {
+            cases = List.of(cases.get(0));
+        } else if (args.length > 1 && "--skip-crash-seed".equals(args[1])) {
+            cases = List.copyOf(cases.subList(1, cases.size()));
+        }
         StringBuilder report = new StringBuilder();
         report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
                 .append("Block range=").append(MIN_BLOCK).append("..").append(MAX_BLOCK)
                 .append("; block slack=").append(BLOCK_SLACK)
                 .append("; highway spacing=").append(SPACING).append("; pitch=").append(PITCH)
                 .append("; zoning hook enabled; raw plan and post-Morphomos graph checked.\n")
-                .append("Water cases use a deterministic lattice-snapped stand-in, not the live WaterField.\n\n");
+                .append("Crash-seed water/highway/context providers are production-backed; ")
+                .append("external schematic-dependent landmarks and CreekOrigin lots are not loaded in this QA checkout.\n")
+                .append("Broad water cases use a deterministic lattice-snapped stand-in.\n\n");
         int totalFailures = 0;
         for (TestCase test : cases) {
             System.out.println("RUN ROAD AUDIT " + test.name + " seed=" + test.seed
@@ -304,6 +318,9 @@ public final class RoadNetworkSelfAudit {
             RiverConfig.setRiverMeanderSlowAmplitude(34.0);
             RiverConfig.setRiverMeanderFastFrequency(0.0135);
             RiverConfig.setRiverMeanderFastAmplitude(7.0);
+            RiverConfig.setBoundedMaxLengthChunks(192);
+            RiverConfig.setCreekSiteChancePercent(20);
+            RiverConfig.setCreekSiteAttempts(24);
 
             layout = WorldLayouts.forSeed(test.seed);
             if (layout == null) {
@@ -318,6 +335,12 @@ public final class RoadNetworkSelfAudit {
             DistrictContextAssigner.TierLookup noPriorTile = (x, z) -> -1;
             layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) ->
                     assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts);
+            // Production prepareWorldPlan installs this shared hydrology layer
+            // before the tile's wilderness preflight. The uploaded schematic
+            // archive is not present in this QA checkout, so its
+            // LandmarkPlans/CreekOrigin clipboard candidates are intentionally
+            // not fabricated here.
+            WildernessFeatures.install(test.seed);
         } else {
             WorldLayout.Mask water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
             highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
@@ -337,6 +360,12 @@ public final class RoadNetworkSelfAudit {
 
         int size = test.size, x0 = test.centreX - size / 2, z0 = test.centreZ - size / 2;
         int x1 = x0 + size - 1, z1 = z0 + size - 1;
+        if (crashSeed) {
+            WildernessFeatures.prepareForTile(test.seed, x0, z0);
+            // Same tile-level domain preflight performed before the production
+            // UrbanGrid Morphomos dissolution pass.
+            layout.requireCompleteArea(x0, z0, x1, z1);
+        }
         int[][] kind = new int[size + 2][size + 2];
         for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
             kind[x + 1][z + 1] = layout.kindAt(x0 + x, z0 + z);
