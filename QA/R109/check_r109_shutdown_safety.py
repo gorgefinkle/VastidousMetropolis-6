@@ -65,10 +65,23 @@ require("for (MetropolisGenerator generator : this.generators)" in disable
         "every generator must publish shutdown before landmark persistence and teardown")
 
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
-require("if (PluginConfig.isDebugEnabled() && !generator.isShuttingDown() && generator.getPlugin().isEnabled())" in urban,
-        "debug statistics writer must not be scheduled after generator shutdown")
-require("if (this.generator.isShuttingDown() || !this.generator.getPlugin().isEnabled()) return;" in urban
-        and "Bukkit.getScheduler().runTaskAsynchronously" in urban,
-        "ASCII map writer must not be scheduled after generator shutdown")
+helper_start = urban.index("private void scheduleDebugAsync(Runnable task)")
+helper_end = urban.index("public void notifyParcelPopulated", helper_start)
+helper = urban[helper_start:helper_end]
+require("owner.isShuttingDown() || !owner.getPlugin().isEnabled()" in helper
+        and "catch (IllegalPluginAccessException rejectedDuringDisable)" in helper
+        and "if (!owner.isShuttingDown() && owner.getPlugin().isEnabled())" in helper
+        and "throw rejectedDuringDisable;" in helper,
+        "debug scheduler helper must absorb only the expected race during disable")
+
+stats_start = urban.index("if (PluginConfig.isDebugEnabled())")
+ascii_start = urban.index("private void dumpAsciiMap()")
+ascii_end = urban.index("public Set<ClipboardParcel> getNeighbours", ascii_start)
+require("this.scheduleDebugAsync(new Runnable()" in urban[stats_start:helper_start],
+        "statistics writer must use the guarded debug scheduling helper")
+require("this.scheduleDebugAsync(new Runnable()" in urban[ascii_start:ascii_end],
+        "ASCII writer must use the guarded debug scheduling helper")
+require(urban.count("Bukkit.getScheduler().runTaskAsynchronously(owner.getPlugin(), task)") == 1,
+        "only the shared helper may directly register Metropolis debug async tasks")
 
 print("PASS R109 shutdown-safety audit: no chunk-status task pumping or scheduler registration during disable.")
