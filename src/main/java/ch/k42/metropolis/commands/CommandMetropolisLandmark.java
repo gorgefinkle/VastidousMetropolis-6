@@ -174,12 +174,26 @@ public final class CommandMetropolisLandmark implements CommandExecutor, TabComp
         return new ArrayList<>(entries.values());
     }
 
+    /**
+     * Persist only the already-filtered index on teardown. Interactive list/tp
+     * operations update this map and save it while the server is live. Rebuilding
+     * it from solved plans here could index landmarks whose chunks were never
+     * generated; asking Bukkit for that status can also pump pending chunk tasks.
+     */
+    private void saveKnown(World world) throws IOException {
+        Map<String, Site> entries = sitesFor(world);
+        save(world, entries);
+    }
+
     public static void saveOnShutdown(MetropolisPlugin plugin) {
         CommandMetropolisLandmark command = ACTIVE.remove(plugin);
         if (command == null) return;
         for (World world : Bukkit.getWorlds()) {
-            try { if (plugin.generatorForWorld(world) != null) command.collect(world, true, false); }
-            catch (RuntimeException e) { plugin.getLogger().warning("Landmark flush for " + world.getName() + ": " + e); }
+            try {
+                if (plugin.generatorForWorld(world) != null) command.saveKnown(world);
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().warning("Landmark flush for " + world.getName() + ": " + e);
+            }
         }
     }
 
