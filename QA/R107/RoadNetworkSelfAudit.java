@@ -1,14 +1,20 @@
 package ch.k42.metropolis.grid.urbanGrid.layout;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.context.ContextConfig;
+import ch.k42.metropolis.grid.urbanGrid.context.ContextProviderSimplex;
+import ch.k42.metropolis.grid.urbanGrid.context.DistrictContextAssigner;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.highway.OceanHighwaySafety;
 import ch.k42.metropolis.grid.urbanGrid.highway.RiverHighwaySafety;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
+import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
+import ch.k42.metropolis.plugin.PluginConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 
 import java.io.IOException;
@@ -25,8 +31,9 @@ import java.util.List;
  * zoning hook so the same frontage reducers used by Paper are included.
  *
  * Broad water cases use a deterministic lattice-snapped stand-in. The first
- * R109 watchdog case additionally uses the uploaded server's ocean/river
- * settings and runs the actual PlanRegions Morphomos ownership pass.
+ * R109 watchdog case uses the server's ocean/river settings, production
+ * WorldLayouts/HighwayNetworks factories, CityRingField/DistrictContextAssigner
+ * zoning and the actual PlanRegions Morphomos ownership pass.
  */
 public final class RoadNetworkSelfAudit {
     // Match src/main/resources/config.yml: blockSizeMin=7, blockSize=14,
@@ -37,6 +44,40 @@ public final class RoadNetworkSelfAudit {
     private static final int[] SIDE = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
 
     private RoadNetworkSelfAudit() { }
+
+    private static void setPluginConfig(String fieldName, Object value) {
+        try {
+            java.lang.reflect.Field field = PluginConfig.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            field.set(null, value);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Could not set crash-seed audit config " + fieldName, failure);
+        }
+    }
+
+    /** Match the supplied server config before using the production plan factories. */
+    private static void configureCrashSeed() {
+        setPluginConfig("blockSize", 14);
+        setPluginConfig("blockSizeMin", 7);
+        setPluginConfig("blockSizeSlack", 3);
+        setPluginConfig("districtNeighborRules", true);
+        setPluginConfig("districtNeighborRulesCrossTile", true);
+        setPluginConfig("districtNeighborRulesRoadGap", 2);
+        setPluginConfig("enableDenseResidential", false);
+        setPluginConfig("cityRings", true);
+        setPluginConfig("cityRingsRadius", 68);
+        setPluginConfig("cityRingsSpacing", 230);
+        setPluginConfig("cityRingsSizeVariation", 50);
+        setPluginConfig("cityRingsEdgeWobble", 40);
+        setPluginConfig("cityRingsFarmBandWidth", 36);
+        setPluginConfig("cityRingsFarmForestOverlap", 27);
+        setPluginConfig("highwayNetwork", true);
+        setPluginConfig("highwayNetworkBoxScale", 100);
+        setPluginConfig("highwayNetworkExtraLinks", 0);
+        setPluginConfig("highwayNetworkOceanMarginMin", 8);
+        setPluginConfig("highwayNetworkOceanMarginMax", 24);
+        setPluginConfig("highwayNetworkSingleSeamStreet", true);
+    }
 
     /** Run the historical watchdog seed on a daemon worker with a real wall-clock deadline. */
     private static Metrics runWithTimeout(TestCase test, long timeoutMillis) {
@@ -218,12 +259,13 @@ public final class RoadNetworkSelfAudit {
 
     private static Metrics run(TestCase test) {
         boolean crashSeed = "R109-watchdog-crash-seed".equals(test.name);
-        WorldLayout.Mask water;
+        WorldLayout layout;
         HighwayNetwork highway;
         if (crashSeed) {
-            // Recreate the water and highway settings from the uploaded server
-            // config: 3.3-tile ocean, 30-chunk center range, converged X/Z
-            // rivers, and the same river meander/width policy.
+            // Recreate the user server's ocean and river config. WorldLayouts
+            // and HighwayNetworks then build the exact production pitch,
+            // offsets, shared WaterField and city highway network.
+            configureCrashSeed();
             OceanConfig.setOceanEnabled(true);
             OceanConfig.setOceanSizeTiles(3.3);
             OceanConfig.setOceanMaxDistanceFromSpawn(30);
@@ -252,31 +294,36 @@ public final class RoadNetworkSelfAudit {
             RiverConfig.setRiverMeanderSlowAmplitude(34.0);
             RiverConfig.setRiverMeanderFastFrequency(0.0135);
             RiverConfig.setRiverMeanderFastAmplitude(7.0);
-            WaterField productionWater = WaterFields.forSeed(test.seed, LATTICE);
-            water = productionWater;
-            highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
-                    0.50, 1.0, 0.0, 20,
-                    new OceanHighwaySafety(productionWater.ocean()), LATTICE,
-                    new RiverHighwaySafety(productionWater.mainRiver(), productionWater.zBoundRiver()));
+
+            layout = WorldLayouts.forSeed(test.seed);
+            if (layout == null) {
+                throw new IllegalStateException("Production WorldLayouts.forSeed rejected the R109 crash-seed config");
+            }
+            highway = HighwayNetworks.forSeed(test.seed);
+            ContextProviderSimplex zoning = new ContextProviderSimplex(test.seed, new ContextConfig());
+            DistrictContextAssigner assigner = zoning.getDistrictAssigner();
+            if (assigner == null || !assigner.isUsable()) {
+                throw new IllegalStateException("Production DistrictContextAssigner is not usable for the R109 crash-seed config");
+            }
+            DistrictContextAssigner.TierLookup noPriorTile = (x, z) -> -1;
+            layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) ->
+                    assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts);
         } else {
-            water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
+            WorldLayout.Mask water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
             highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
                     0.50, 1.0, 0.0, 20, null, LATTICE);
+            int offX = (int) Math.floorMod(mix(test.seed ^ 0x57A11E5L), (long) PITCH);
+            int offZ = (int) Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), (long) PITCH);
+            layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
+                    PITCH, offX, offZ, water);
+            layout.setBlockSlack(BLOCK_SLACK);
+            layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
+                ContextType[] out = new ContextType[bx.length];
+                for (int i = 0; i < bx.length; i++) out[i] = contextFor(
+                        bx[i] + sx[i] / 2, bz[i] + sz[i] / 2);
+                return out;
+            });
         }
-        // Match WorldLayouts.forSeed(): all lattice-aligned road, zone and
-        // super-cell offsets are multiples of blockSizeMin + 2 (9 chunks).
-        int latticeCells = PITCH / LATTICE;
-        int offX = Math.floorMod(mix(test.seed ^ 0x57A11E5L), latticeCells) * LATTICE;
-        int offZ = Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), latticeCells) * LATTICE;
-        WorldLayout layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
-                PITCH, offX, offZ, water);
-        layout.setBlockSlack(BLOCK_SLACK);
-        layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
-            ContextType[] out = new ContextType[bx.length];
-            for (int i = 0; i < bx.length; i++) out[i] = contextFor(
-                    bx[i] + sx[i] / 2, bz[i] + sz[i] / 2);
-            return out;
-        });
 
         int size = test.size, x0 = test.centreX - size / 2, z0 = test.centreZ - size / 2;
         int x1 = x0 + size - 1, z1 = z0 + size - 1;
