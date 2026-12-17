@@ -32,6 +32,34 @@ public final class RoadNetworkSelfAudit {
 
     private RoadNetworkSelfAudit() { }
 
+    /** Run the historical watchdog seed on a daemon worker with a real wall-clock deadline. */
+    private static Metrics runWithTimeout(TestCase test, long timeoutMillis) {
+        java.util.concurrent.ExecutorService executor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                    Thread worker = new Thread(task, "Metropolis-R109-crash-seed-audit");
+                    worker.setDaemon(true);
+                    return worker;
+                });
+        java.util.concurrent.Future<Metrics> future = executor.submit(() -> run(test));
+        try {
+            return future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            future.cancel(true);
+            throw new IllegalStateException("R109 watchdog regression seed exceeded "
+                    + timeoutMillis + " ms; candidate layout search did not return.", timeout);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("R109 watchdog regression seed audit was interrupted.", interrupted);
+        } catch (java.util.concurrent.ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException("R109 watchdog regression seed audit failed.", cause);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private static final class WaterRibbon implements WorldLayout.Mask {
         private final int lattice;
         private final double base;
@@ -118,7 +146,8 @@ public final class RoadNetworkSelfAudit {
                     + " centre=" + test.centreX + "," + test.centreZ + " size=" + test.size
                     + " water=" + test.water);
             long startedNanos = System.nanoTime();
-            Metrics m = run(test);
+            Metrics m = "R109-watchdog-crash-seed".equals(test.name)
+                    ? runWithTimeout(test, 180_000L) : run(test);
             long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
             System.out.println("DONE ROAD AUDIT " + test.name + " elapsedMs=" + elapsedMillis
                     + " roadFailures=" + m.roadFailures() + " failedDomains=" + m.failedDomains);
@@ -127,11 +156,6 @@ public final class RoadNetworkSelfAudit {
                     .append(" centre=").append(test.centreX).append(',').append(test.centreZ)
                     .append(" size=").append(test.size).append(" water=").append(test.water)
                     .append(" elapsedMs=").append(elapsedMillis).append('\n');
-            if ("R109-watchdog-crash-seed".equals(test.name) && elapsedMillis > 180_000L) {
-                System.out.print(report);
-                throw new IllegalStateException("R109 watchdog regression seed exceeded 180000 ms: "
-                        + elapsedMillis + " ms");
-            }
             report.append("  roadFailures=").append(m.roadFailures())
                     .append(" coverageWarnings=").append(m.coverageWarnings())
                     .append(" unclaimed=").append(m.unclaimed)
