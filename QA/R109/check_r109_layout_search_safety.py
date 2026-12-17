@@ -57,4 +57,13 @@ require("owner snapshots shared a memo entry" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
         "runtime regression must test distinct memo owners and a 50,000-level tree")
 
-print("PASS R109 layout-search audit: exact owner-context memoization and iterative candidate traversal.")
+crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
+require("-7703867191914166154L" in crash_audit
+        and '"R109-watchdog-crash-seed"' in crash_audit,
+        "the exact world seed from the R109 watchdog crash must remain in the audit")
+require("runWithTimeout(test, 180_000L)" in crash_audit
+        and "future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)" in crash_audit
+        and "worker.setDaemon(true)" in crash_audit,
+        "the exact crash-seed regression must have an enforceable 180-second deadline")
+
+print("PASS R109 layout-search audit: exact owner-context memoization and bounded iterative candidate traversal.")
