@@ -30,8 +30,17 @@ require("if (filterGenerated)" in collect and "world.isChunkGenerated" in collec
 shutdown_start = landmark.index("public static void saveOnShutdown")
 shutdown_end = landmark.index("private static long distance2", shutdown_start)
 shutdown = landmark[shutdown_start:shutdown_end]
-require("command.collect(world, true, false)" in shutdown,
-        "shutdown flush must disable generated-status queries")
+require("command.saveKnown(world)" in shutdown
+        and "command.collect(" not in shutdown,
+        "shutdown flush must persist only the already-filtered known index, never rescan planned landmarks")
+known_start = landmark.index("private void saveKnown(World world)")
+known_end = landmark.index("public static void saveOnShutdown", known_start)
+known = landmark[known_start:known_end]
+require("Map<String, Site> entries = sitesFor(world)" in known
+        and "save(world, entries)" in known
+        and "snapshot(" not in known
+        and "isChunkGenerated" not in known,
+        "shutdown persistence must not index ungenerated planned landmarks or query chunk status")
 
 generator = read("src/main/java/ch/k42/metropolis/generator/MetropolisGenerator.java")
 populate_start = generator.index("private boolean populateComplete(World aWorld, Random random, Chunk chunk)")
