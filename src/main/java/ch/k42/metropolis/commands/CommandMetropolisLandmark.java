@@ -63,7 +63,7 @@ public final class CommandMetropolisLandmark implements CommandExecutor, TabComp
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Site> snapshot(WorldLayout layout, World world) throws ReflectiveOperationException {
+    private static List<Site> snapshot(WorldLayout layout) throws ReflectiveOperationException {
         List<Site> sites = new ArrayList<>();
         Field byId = WorldLayout.class.getDeclaredField("byId");
         byId.setAccessible(true);
@@ -89,7 +89,6 @@ public final class CommandMetropolisLandmark implements CommandExecutor, TabComp
                 }
             }
         }
-        sites.removeIf(site -> !world.isChunkGenerated(site.minX, site.minZ));
         return sites;
     }
 
@@ -144,19 +143,30 @@ public final class CommandMetropolisLandmark implements CommandExecutor, TabComp
     }
 
     private List<Site> collect(World world, boolean save) {
+        return collect(world, save, true);
+    }
+
+    /**
+     * Shutdown flushes may only inspect the already-solved in-memory plan.
+     * World.isChunkGenerated can pump Paper's pending chunk tasks and re-enter
+     * generation while this plugin is disabling, so that check is runtime-only.
+     */
+    private List<Site> collect(World world, boolean save, boolean filterGenerated) {
         Map<String, Site> entries = sitesFor(world);
         MetropolisGenerator generator = plugin.generatorForWorld(world);
         if (generator != null && generator.getWorldSeed() != null) {
             WorldLayout layout = WorldLayouts.forSeed(generator.getWorldSeed());
             if (layout != null) {
                 try {
-                    for (Site site : snapshot(layout, world)) entries.put(site.key(), site);
+                    for (Site site : snapshot(layout)) entries.put(site.key(), site);
                 } catch (ReflectiveOperationException e) {
                     plugin.getLogger().warning("Could not inspect accepted landmarks: " + e);
                 }
             }
         }
-        entries.values().removeIf(site -> !world.isChunkGenerated(site.minX, site.minZ));
+        if (filterGenerated) {
+            entries.values().removeIf(site -> !world.isChunkGenerated(site.minX, site.minZ));
+        }
         if (save) {
             try { save(world, entries); }
             catch (IOException e) { plugin.getLogger().warning("Cannot save landmarks for " + world.getName() + ": " + e); }
@@ -164,12 +174,26 @@ public final class CommandMetropolisLandmark implements CommandExecutor, TabComp
         return new ArrayList<>(entries.values());
     }
 
+    /**
+     * Persist only the already-filtered index on teardown. Interactive list/tp
+     * operations update this map and save it while the server is live. Rebuilding
+     * it from solved plans here could index landmarks whose chunks were never
+     * generated; asking Bukkit for that status can also pump pending chunk tasks.
+     */
+    private void saveKnown(World world) throws IOException {
+        Map<String, Site> entries = sitesFor(world);
+        save(world, entries);
+    }
+
     public static void saveOnShutdown(MetropolisPlugin plugin) {
         CommandMetropolisLandmark command = ACTIVE.remove(plugin);
         if (command == null) return;
         for (World world : Bukkit.getWorlds()) {
-            try { if (plugin.generatorForWorld(world) != null) command.collect(world, true); }
-            catch (RuntimeException e) { plugin.getLogger().warning("Landmark flush for " + world.getName() + ": " + e); }
+            try {
+                if (plugin.generatorForWorld(world) != null) command.saveKnown(world);
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().warning("Landmark flush for " + world.getName() + ": " + e);
+            }
         }
     }
 

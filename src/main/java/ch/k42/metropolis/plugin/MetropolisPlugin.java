@@ -107,6 +107,11 @@ public class MetropolisPlugin extends JavaPlugin {
    }
 
    public void onDisable() {
+      // Publish shutdown before any persistence or teardown. Paper may still
+      // drain pending chunk callbacks while onDisable is running.
+      for (MetropolisGenerator generator : this.generators) {
+         generator.beginShutdown();
+      }
       // PlotSquared persists PARTIAL-area definitions in worlds.yml. Retire
       // only Metropolis-owned area entries before PlotSquared itself disables;
       // keep the registered area and all world/block data untouched while the

@@ -32,6 +32,279 @@ final class LayoutSearch {
       }
    }
 
+   /**
+    * Dry cells rejected by the complete frame allocator become constraints
+    * on subsequent deterministic alternatives. Coordinates are domain-local
+    * and are shared by both guided search orders.
+    */
+   static final class RequiredCells {
+      private static final class RejectedBlock {
+         final int minX, minZ, maxX, maxZ;
+         RejectedBlock(int minX, int minZ, int maxX, int maxZ) {
+            this.minX=minX; this.minZ=minZ; this.maxX=maxX; this.maxZ=maxZ;
+         }
+         @Override public boolean equals(Object value) {
+            if (!(value instanceof RejectedBlock)) return false;
+            RejectedBlock other=(RejectedBlock)value;
+            return minX==other.minX && minZ==other.minZ
+                    && maxX==other.maxX && maxZ==other.maxZ;
+         }
+         @Override public int hashCode() {
+            int h=minX; h=31*h+minZ; h=31*h+maxX; return 31*h+maxZ;
+         }
+         long fingerprint() {
+            long a=(((long)minX)<<32) ^ (minZ & 0xffffffffL);
+            long b=(((long)maxX)<<32) ^ (maxZ & 0xffffffffL);
+            return mixFingerprint(a ^ Long.rotateLeft(b,19));
+         }
+      }
+
+      private final java.util.Set<Long> cells = new java.util.HashSet<>();
+      // A final Morphomos rejection is retry feedback, not a permanent ban:
+      // a different zoning arrangement may dissolve that same raw window.
+      private final java.util.Set<Long> rejectedRoadWindows = new java.util.HashSet<>();
+      // A block whose complete frame cannot be owned must not be recreated
+      // unchanged by the next recursive attempt. The no-good is exact geometry,
+      // not a ban on its cells: a different cut may own them as smaller blocks
+      // or roads.
+      private final java.util.Set<RejectedBlock> rejectedBlocks = new java.util.HashSet<>();
+
+      boolean addLocal(int x, int z) {
+         return cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
+      }
+      boolean addRejectedWindowLocal(int x, int z) {
+         return rejectedRoadWindows.add((((long)x) << 32) ^ (z & 0xffffffffL));
+      }
+      boolean addRejectedBlockLocal(int minX,int minZ,int maxX,int maxZ) {
+         if(maxX<minX || maxZ<minZ)return false;
+         return rejectedBlocks.add(new RejectedBlock(minX,minZ,maxX,maxZ));
+      }
+      boolean isRejectedBlock(WorldLayout.Rect rect,int originX,int originZ) {
+         return rejectedBlocks.contains(new RejectedBlock(
+                 rect.minX-originX,rect.minZ-originZ,
+                 rect.maxX-originX,rect.maxZ-originZ));
+      }
+      boolean containsRejectedBlock(Sol solution,int originX,int originZ) {
+         if(solution==null)return false;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(solution);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(WorldLayout.Rect rect:current.rects)
+               if(isRejectedBlock(rect,originX,originZ))return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
+         return false;
+      }
+      boolean containsRejectedBlock(Result result,int originX,int originZ) {
+         if(result==null)return false;
+         for(WorldLayout.Rect rect:result.blocks)
+            if(isRejectedBlock(rect,originX,originZ))return true;
+         return false;
+      }
+
+      boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty() && rejectedBlocks.isEmpty(); }
+      int size() { return cells.size() + rejectedRoadWindows.size() + rejectedBlocks.size(); }
+      int dryCellCount() { return cells.size(); }
+      int roadWindowCount() { return rejectedRoadWindows.size(); }
+      int rejectedBlockCount() { return rejectedBlocks.size(); }
+      long fingerprint() {
+         // Order-independent 64-bit fingerprints; HashSet.hashCode() is only
+         // 32-bit and can collide for different required coordinate sets.
+         long dry=0x243F6A8885A308D3L, windows=0x13198A2E03707344L;
+         long blocks=0x452821E638D01377L;
+         for(long value:cells)dry+=mixFingerprint(value ^ 0xA4093822299F31D0L);
+         for(long value:rejectedRoadWindows)windows+=mixFingerprint(value ^ 0x082EFA98EC4E6C89L);
+         for(RejectedBlock value:rejectedBlocks)blocks+=value.fingerprint();
+         return mixFingerprint(dry ^ Long.rotateLeft(windows,23)
+                 ^ Long.rotateLeft(blocks,41)
+                 ^ ((long)cells.size()<<42)
+                 ^ ((long)rejectedRoadWindows.size()<<21)
+                 ^ rejectedBlocks.size());
+      }
+
+      boolean hasRejectedRoadWindow(Sol local, Sol external, RoadCapacity capacity,
+                                    int originX, int originZ) {
+         for(long packed:rejectedRoadWindows) {
+            int x=(int)(packed >> 32), z=(int)packed;
+            boolean allRoads=true;
+            for(int dx=0;dx<=1 && allRoads;dx++)for(int dz=0;dz<=1;dz++) {
+               int lx=x+dx,lz=z+dz,wx=originX+lx,wz=originZ+lz;
+               if(!roadInSol(local,lx,lz) && !roadInSol(external,lx,lz)
+                       && (capacity==null || !capacity.existingRoadAt(wx,wz))) {
+                  allRoads=false;
+                  break;
+               }
+            }
+            if(allRoads)return true;
+         }
+         return false;
+      }
+
+      private static boolean roadInSol(Sol sol,int x,int z) {
+         if(sol==null)return false;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(sol);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] road:current.streets)if(road[0]==x && road[1]==z)return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
+         return false;
+      }
+
+      String firstUnowned(Result result, int originX, int originZ) {
+         for (long packed : cells) {
+            int lx = (int)(packed >> 32), lz = (int)packed;
+            if (lx < 0 || lz < 0 || lx >= result.street.length || lz >= result.street[0].length)
+               return "required dry ownership lies outside candidate at "
+                       + (originX + lx) + "," + (originZ + lz);
+            if (result.street[lx][lz]) continue;
+            int wx = originX + lx, wz = originZ + lz;
+            boolean inBlock = false;
+            for (WorldLayout.Rect r : result.blocks) {
+               if (wx >= r.minX && wx <= r.maxX && wz >= r.minZ && wz <= r.maxZ) {
+                  inBlock = true;
+                  break;
+               }
+            }
+            if (!inBlock)
+               return "required dry cell remains unowned after frame allocation at " + wx + "," + wz;
+         }
+         return null;
+      }
+
+      Long firstMissingPotential(Sol local, Sol external, int originX, int originZ) {
+         for (long packed : cells) {
+            int lx=(int)(packed >> 32), lz=(int)packed;
+            int wx=originX+lx, wz=originZ+lz;
+            if (!potentialInSol(local,lx,lz,wx,wz)
+                    && !potentialInSol(external,lx,lz,wx,wz)) return packed;
+         }
+         return null;
+      }
+
+      RequiredCells forComponent(boolean[][] component,int componentOffX,int componentOffZ,
+                                 int originX,int originZ) {
+         return forComponent(component,Sol.EMPTY,componentOffX,componentOffZ,originX,originZ);
+      }
+
+      RequiredCells forComponent(boolean[][] component, Sol external,
+                                 int componentOffX,int componentOffZ,
+                                 int originX, int originZ) {
+         RequiredCells subset=new RequiredCells();
+         for(long packed:cells) {
+            int lx=(int)(packed >> 32), lz=(int)packed;
+            int cx=lx-componentOffX, cz=lz-componentOffZ;
+            if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
+                    || !component[cx][cz]) continue;
+            int wx=originX+lx, wz=originZ+lz;
+            if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
+         }
+         for(long packed:rejectedRoadWindows) {
+            int x=(int)(packed >> 32), z=(int)packed;
+            boolean touches=false;
+            for(int dx=0;dx<=1 && !touches;dx++)for(int dz=0;dz<=1;dz++) {
+               int cx=x+dx-componentOffX, cz=z+dz-componentOffZ;
+               if(cx>=0 && cz>=0 && cx<component.length && cz<component[0].length
+                       && component[cx][cz]) { touches=true; break; }
+            }
+            if(touches)subset.rejectedRoadWindows.add(packed);
+         }
+         for(RejectedBlock block:rejectedBlocks) {
+            boolean wholeBlockInside=true;
+            for(int x=block.minX;x<=block.maxX && wholeBlockInside;x++) {
+               for(int z=block.minZ;z<=block.maxZ;z++) {
+                  int cx=x-componentOffX, cz=z-componentOffZ;
+                  if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
+                          || !component[cx][cz]) { wholeBlockInside=false; break; }
+               }
+            }
+            if(wholeBlockInside)subset.rejectedBlocks.add(block);
+         }
+         return subset;
+      }
+
+      private static boolean potentialInSol(Sol sol,int lx,int lz,int wx,int wz) {
+         if(sol==null)return false;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(sol);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] road:current.streets)
+               if(road[0]==lx && road[1]==lz)return true;
+            for(WorldLayout.Rect r:current.rects)
+               if(wx>=r.minX-1 && wx<=r.maxX+1 && wz>=r.minZ-1 && wz<=r.maxZ+1)
+                  return true;
+            for(Sol child:current.children)if(child!=null)pending.push(child);
+         }
+         return false;
+      }
+   }
+
+   private static final java.util.regex.Pattern DRY_CLOSED_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "exact carve leaves dry interior unowned closed chunk at (-?\\d+),(-?\\d+)");
+   private static final java.util.regex.Pattern ROAD_WINDOW_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "(?:post-Morphomos plan retains a 2x2 road window|"
+                   + "new 2x2 street window itself crosses (?:a domain edge|foreign domain ownership)|"
+                   + "new street reservation would create a forbidden 2x2 street window) at (-?\\d+),(-?\\d+)");
+   private static final java.util.regex.Pattern REJECTED_BLOCK_FAILURE =
+           java.util.regex.Pattern.compile(
+                   "(?:district side has no frame, cannot pave/grow, and cannot shrink legally|"
+                   + "district still lacks a full side frame after reservation|"
+                   + "district still lacks one of its four road-frame corners|"
+                   + "district frame corner is occupied, reserved, or outside its domain|"
+                   + "inset would pave a chunk not owned by this district|"
+                   + "district rectangle leaves its exact super-cell ownership|"
+                   + "district rectangle overlaps another block or street).*?\\["
+                   + "(-?\\d+)\\.\\.(-?\\d+),(-?\\d+)\\.\\.(-?\\d+)\\]");
+
+   private static boolean rememberRejectedDryCell(RequiredCells required, String failure,
+                                                    int originX, int originZ) {
+      if (required == null || failure == null) return false;
+      java.util.regex.Matcher matcher = DRY_CLOSED_FAILURE.matcher(failure);
+      if (!matcher.find()) return false;
+      try {
+         int x = Integer.parseInt(matcher.group(1)) - originX;
+         int z = Integer.parseInt(matcher.group(2)) - originZ;
+         return required.addLocal(x, z);
+      } catch (NumberFormatException ignored) {
+         return false;
+      }
+   }
+
+   private static boolean rememberRejectedRoadWindow(RequiredCells required, String failure,
+                                                      int originX, int originZ) {
+      if (required == null || failure == null) return false;
+      java.util.regex.Matcher matcher = ROAD_WINDOW_FAILURE.matcher(failure);
+      if (!matcher.find()) return false;
+      try {
+         int x = Integer.parseInt(matcher.group(1)) - originX;
+         int z = Integer.parseInt(matcher.group(2)) - originZ;
+         return required.addRejectedWindowLocal(x, z);
+      } catch (NumberFormatException ignored) {
+         return false;
+      }
+   }
+
+   static boolean rememberRejectedBlock(RequiredCells required,String failure,
+                                                  int originX,int originZ) {
+      if(required==null || failure==null)return false;
+      java.util.regex.Matcher matcher=REJECTED_BLOCK_FAILURE.matcher(failure);
+      if(!matcher.find())return false;
+      try {
+         int minX=Integer.parseInt(matcher.group(1))-originX;
+         int maxX=Integer.parseInt(matcher.group(2))-originX;
+         int minZ=Integer.parseInt(matcher.group(3))-originZ;
+         int maxZ=Integer.parseInt(matcher.group(4))-originZ;
+         return required.addRejectedBlockLocal(minX,minZ,maxX,maxZ);
+      } catch(NumberFormatException ignored) {
+         return false;
+      }
+   }
+
    /** Whether a perimeter cell can be reserved as a road in the original
     * world plan, before any tentative subdivision commits. It may be a
     * committed road, a cut row from the free region, or explicitly dry
@@ -41,6 +314,10 @@ final class LayoutSearch {
       boolean at(int x, int z);
       /** Already-owned roads are reused, never reclassified as streets. */
       default boolean existingRoadAt(int x, int z) { return false; }
+      /** A dry-looking cell may still belong to the established shore buffer. */
+
+      /** A residual may be handed to forest only at the domain's genuine outer edge. */
+
    }
 
    static volatile String lastFail = "";
@@ -50,42 +327,78 @@ final class LayoutSearch {
     * @param originX world chunk of free[0][..]; originZ likewise
     * @return the carve, or null if no attempt found one
     */
-   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock, long seed, int attempts) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, null, null);
+   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                       long seed, int attempts) {
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              null, null, 0, new RequiredCells());
    }
 
-   /** Frame reservation is part of accepting the search's candidate, not an
-    * after-the-fact terrain or road repair. If a candidate cannot reserve its
-    * real four-sided road perimeter, search tries another deterministic cut.
-    * Neither a failed search nor a rejected candidate mutates the domain.
-    */
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, accept, null);
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, null, 0, new RequiredCells());
    }
 
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
                        RoadCapacity capacity) {
-      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts, accept, capacity, 0);
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, capacity, 0, new RequiredCells());
    }
 
-   // R30ea's two guided search orders are alternatives of this same exact solver,
-   // not separate planners. The unguided public overload retains mode zero.
    static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
                        long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
                        RoadCapacity capacity, int guideMode) {
-      // A rectangular component has an exact dimension-arithmetic solution;
-      // use it before the general irregular-shape DFS.
+      return solve(free, originX, originZ, minBlock, maxBlock, seed, attempts,
+              accept, capacity, guideMode, new RequiredCells());
+   }
+
+   /**
+    * Share dry-cell ownership feedback between the two guided search orders.
+    * A cell rejected by complete frame allocation becomes mandatory in the
+    * next deterministic carve, so a new attempt cannot repeat that sliver.
+    */
+   static Result solve(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                       long seed, int attempts, java.util.function.UnaryOperator<Result> accept,
+                       RoadCapacity capacity, int guideMode, RequiredCells required) {
+      if (required == null) required = new RequiredCells();
       Result exactRectangle = RectangularTiling.solve(free, originX, originZ, minBlock, maxBlock);
-      if (exactRectangle != null) {
+      int maxAttempts = attempts;
+      final int feedbackLimit = Math.min(24, attempts + 18);
+      if (exactRectangle != null && required.containsRejectedBlock(exactRectangle,originX,originZ)) {
+         lastFail = "rectangular shortcut reproduced a previously rejected district block";
+      } else if (exactRectangle != null) {
          Result accepted = accept == null ? exactRectangle : accept.apply(exactRectangle);
-         if (accepted != null) return accepted;
+         if (accepted != null) {
+            String requiredFailure = required.firstUnowned(accepted, originX, originZ);
+            if (requiredFailure == null && !required.containsRejectedBlock(accepted,originX,originZ))
+               return accepted;
+            lastFail = requiredFailure != null ? requiredFailure
+                    : "rectangular fast path retained a rejected district block";
+         } else {
+            String rejection = CandidateRoadFrames.lastFailure();
+            rememberRejectedDryCell(required, rejection, originX, originZ);
+            rememberRejectedRoadWindow(required, rejection, originX, originZ);
+            rememberRejectedBlock(required,rejection,originX,originZ);
+            lastFail = "rectangular candidate rejected: " + rejection;
+         }
       }
-      for (int attempt = 0; attempt < attempts; attempt++) {
-         LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock, new Random(seed + attempt * 83492791L), capacity, guideMode);
-         s.candLimit = 6 + attempt * 6;                // the first tries are quick; a hard piece gets a wider search each time
-         s.allowAbsorb = attempt >= attempts / 2;       // exact tilings first; only then give a small stubborn piece up
+      if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
+      for (int attempt = 0; attempt < maxAttempts; attempt++) {
+         // Avoid recreating previously rejected raw windows during recursive search.
+         // The last two alternatives relax this heuristic and are still judged
+         // by the authoritative Morphomos preview, so a different context
+         // assignment may legitimately dissolve a window.
+         boolean avoidRejectedWindows = attempt < maxAttempts - 2;
+         LayoutSearch s = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
+                  new Random(seed + attempt * 83492791L), capacity, guideMode, required,
+                  avoidRejectedWindows);
+         // Expand the separator horizon progressively across seeded attempts.
+         // The bounded retries stay quick; the adaptive exact fallback below
+         // still explores the full legal separator set when these passes fail.
+         // This avoids paying the full cut-enumeration cost on every feedback retry.
+         s.candLimit = Math.min(free.length + free[0].length, 6 + attempt * 6);
+         s.allowAbsorb = attempt >= attempts / 2;
          if (s.run()) {
             boolean[][] closed = new boolean[free.length][free[0].length];
             for (int[] e : s.extraClosed) {
@@ -93,15 +406,96 @@ final class LayoutSearch {
             }
             Result candidate = new Result(s.blocks, s.street, closed);
             Result accepted = accept == null ? candidate : accept.apply(candidate);
-            if (accepted != null) return accepted;
-            lastFail = "candidate could not allocate all four street sides";
+            String rejection = null;
+            if (accepted != null) {
+               rejection = required.firstUnowned(accepted, originX, originZ);
+               if (rejection == null && required.containsRejectedBlock(accepted,originX,originZ))
+                  rejection = "candidate still contains a previously rejected district block"; 
+               if (rejection == null) return accepted;
+            } else {
+               rejection = CandidateRoadFrames.lastFailure();
+            }
+            if (rejection == null || rejection.isBlank())
+               rejection = "candidate could not allocate all four street sides";
+            boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
+            added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
+            added |= rememberRejectedBlock(required,rejection,originX,originZ);
+            if (!required.isEmpty() && maxAttempts < feedbackLimit)
+               maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
+            lastFail = "candidate rejected: " + rejection
+                    + " [requiredDryCells=" + required.dryCellCount()
+                    + " rejectedRoadWindows=" + required.roadWindowCount()
+                    + " rejectedBlocks=" + required.rejectedBlockCount() + "]"
+                    + "\\n" + s.searchDiagnostics();
+         } else {
+            lastFail = s.failNote + "\\n" + s.smallestFail
+                    + "\\n" + s.searchDiagnostics();
+            if (!required.isEmpty() && maxAttempts < feedbackLimit)
+               maxAttempts++;
          }
-         lastFail = s.failNote + "\n" + s.smallestFail;
+      }
+
+      // The bounded randomized passes are the fast path. A dense stepped
+      // component can still exhaust their per-run node budget even though a
+      // valid separator sequence exists. Before WorldLayout considers any
+      // Peeler fallback, run an adaptive-depth exact search over every legal
+      // separator. This pass does not give up an interior piece as a closed
+      // remainder; any outer/shore remainder is still checked by accept().
+      final long domainCells = (long) free.length * (long) free[0].length;
+      final int deepBudget = (int) Math.min(240000L, Math.max(90000L, domainCells * 3L));
+      for (int deepAttempt = 0; deepAttempt < 2; deepAttempt++) {
+         boolean avoidRejectedWindows = deepAttempt == 0 && required.roadWindowCount() > 0;
+         LayoutSearch deep = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
+                 new Random(seed ^ (0xD1B54A32D192ED03L + deepAttempt * 0x9E3779B97F4A7C15L)),
+                 capacity, guideMode, required, avoidRejectedWindows);
+         deep.budget = deepBudget;
+         deep.candLimit = free.length + free[0].length;
+         // Pass zero insists on exact coverage. Pass one may absorb a tiny
+         // component, but the same final ownership callback must prove that
+         // every closed cell is legitimate shore or genuine domain exterior.
+         deep.allowAbsorb = deepAttempt == 1;
+         if (!deep.run()) {
+            lastFail = "adaptive exact search failed: " + deep.failNote
+                    + "\n" + deep.searchDiagnostics();
+            continue;
+         }
+
+         boolean[][] closed = new boolean[free.length][free[0].length];
+         for (int[] e : deep.extraClosed) {
+            if (!deep.street[e[0]][e[1]]) closed[e[0]][e[1]] = true;
+         }
+         Result candidate = new Result(deep.blocks, deep.street, closed);
+         Result accepted = accept == null ? candidate : accept.apply(candidate);
+         String rejection = null;
+         if (accepted != null) {
+            rejection = required.firstUnowned(accepted, originX, originZ);
+            if (rejection == null && required.containsRejectedBlock(accepted,originX,originZ))
+               rejection = "adaptive candidate still contains a previously rejected district block";
+            if (rejection == null) return accepted;
+         } else {
+            rejection = CandidateRoadFrames.lastFailure();
+         }
+         if (rejection == null || rejection.isBlank())
+            rejection = "adaptive exact candidate failed final ownership validation";
+         boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
+         added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
+         added |= rememberRejectedBlock(required,rejection,originX,originZ);
+         lastFail = "adaptive exact candidate rejected: " + rejection
+                 + " [requiredDryCells=" + required.dryCellCount()
+                 + " rejectedRoadWindows=" + required.roadWindowCount()
+                 + " rejectedBlocks=" + required.rejectedBlockCount() + "]"
+                 + "\n" + deep.searchDiagnostics();
+         // Even when the rejection is not expressible as a required-cell
+         // or road-window constraint, the second deterministic order is
+         // still valuable: it explores a different recursive cut sequence.
       }
       return null;
    }
 
-   private static final class Sol {
+static final class Sol {
+      private static final java.util.concurrent.atomic.AtomicLong NEXT_ID =
+              new java.util.concurrent.atomic.AtomicLong(1L);
+      final long identity = NEXT_ID.getAndIncrement();
       static final Sol EMPTY = new Sol(), FAILED = new Sol();
       final List<int[]> streets = new ArrayList<int[]>();
       final List<WorldLayout.Rect> rects = new ArrayList<WorldLayout.Rect>();
@@ -115,36 +509,74 @@ final class LayoutSearch {
       }
 
       void apply(LayoutSearch c) {
-         for (int[] st : streets) {
-            c.street[st[0]][st[1]] = true;
+         java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+         pending.push(this);
+         while(!pending.isEmpty()) {
+            Sol current=pending.pop();
+            for(int[] st:current.streets)c.street[st[0]][st[1]]=true;
+            c.blocks.addAll(current.rects);
+            c.extraClosed.addAll(current.closed);
+            for(int i=current.children.size()-1;i>=0;i--) {
+               Sol child=current.children.get(i);
+               if(child!=null)pending.push(child);
+            }
          }
-         c.blocks.addAll(rects);
-         c.extraClosed.addAll(closed);
-         for (Sol ch : children) {
-            ch.apply(c);
-         }
+      }
+   }
+
+   /** Exact memo context: identical owner snapshots may reuse results; distinct
+    * parent/sibling snapshots may never share a constrained carve. */
+   static final class MemoKey {
+      private final long carveKey;
+      private final long externalPlanIdentity;
+
+      MemoKey(long carveKey,long externalPlanIdentity) {
+         this.carveKey=carveKey;
+         this.externalPlanIdentity=externalPlanIdentity;
+      }
+
+      @Override public boolean equals(Object other) {
+         if(this==other)return true;
+         if(!(other instanceof MemoKey))return false;
+         MemoKey that=(MemoKey)other;
+         return this.carveKey==that.carveKey
+                 && this.externalPlanIdentity==that.externalPlanIdentity;
+      }
+
+      @Override public int hashCode() {
+         return 31*Long.hashCode(carveKey)+Long.hashCode(externalPlanIdentity);
       }
    }
 
    private final boolean[][] free;
    private final RoadCapacity capacity;
    private final int guideMode;
+   private final RequiredCells requiredCells;
+   private RequiredCells activeRequiredCells = new RequiredCells();
+   private Sol requiredExternalPlan = Sol.EMPTY;
    private final int originX, originZ, minBlock, maxBlock;
    private final long salt;
    private final boolean[][] street;
    private final List<WorldLayout.Rect> blocks = new ArrayList<WorldLayout.Rect>();
    private final List<int[]> extraClosed = new ArrayList<int[]>();
-   private final Map<Long, Sol> memo = new HashMap<Long, Sol>();
+   private final Map<MemoKey, Sol> memo = new HashMap<MemoKey, Sol>();
    private int budget = 20000;
    private int candLimit = 6;
    private boolean allowAbsorb = false;
    private int smallestFailArea = -1;
    private String smallestFail = "", failNote = "";
-
-   private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
-                        Random r, RoadCapacity capacity, int guideMode) {
-      this.capacity = capacity;
+   private int pieceCalls, memoHits, budgetExhaustions;
+   private int cutsTried, cutsWithRoadCells, cutsThatSplit;
+   private int childFailures, compatibilityRejections;
+   private int frameRingRejections, rectangularTilingRejections;
+   private final boolean avoidRejectedRoadWindows;
+private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, int maxBlock,
+                         Random r, RoadCapacity capacity, int guideMode, RequiredCells requiredCells,
+                         boolean avoidRejectedRoadWindows) {
+       this.capacity = capacity;
+       this.avoidRejectedRoadWindows = avoidRejectedRoadWindows;
       this.guideMode = guideMode;
+      this.requiredCells = requiredCells;
       this.free = free;
       this.originX = originX;
       this.originZ = originZ;
@@ -154,29 +586,103 @@ final class LayoutSearch {
       this.street = new boolean[free.length][free[0].length];
    }
 
+   private String searchDiagnostics() {
+      return "calls=" + pieceCalls
+              + " memoHits=" + memoHits
+              + " budgetExhaustions=" + budgetExhaustions
+              + " budgetRemaining=" + budget
+              + " cutsTried=" + cutsTried
+              + " cutsWithRoadCells=" + cutsWithRoadCells
+              + " cutsThatSplit=" + cutsThatSplit
+              + " childFailures=" + childFailures
+              + " compatibilityRejections=" + compatibilityRejections
+              + " frameRingRejections=" + frameRingRejections
+              + " rectangularTilingRejections=" + rectangularTilingRejections;
+   }
+
    private boolean run() {
-      int W = free.length, H = free[0].length;
-      boolean[][] seen = new boolean[W][H];
-      for (int x = 0; x < W; x++) {
-         for (int z = 0; z < H; z++) {
-            if (!free[x][z] || seen[x][z]) {
-               continue;
-            }
-            boolean[][] comp = new boolean[W][H];
-            flood(free, comp, seen, x, z, W, H);
-            if (!coverable(comp)) {
-               failNote = "free area at " + (originX + x) + "," + (originZ + z) + " has a part narrower than minBlock";
+      int W=free.length,H=free[0].length;
+      boolean[][] seen=new boolean[W][H];
+      List<boolean[][]> components=new ArrayList<>();
+      List<Sol> solutions=new ArrayList<>();
+
+      for(int x=0;x<W;x++)for(int z=0;z<H;z++) {
+         if(!free[x][z] || seen[x][z])continue;
+         boolean[][] component=new boolean[W][H];
+         flood(free,component,seen,x,z,W,H);
+         Sol solution=solvePiece(component,0,0,false);
+         if(solution==null) {
+            failNote=(budget<0?"search budget exhausted":"no cut found")
+                    +" in the piece at "+(originX+x)+","+(originZ+z);
+            return false;
+         }
+         components.add(component);
+         solutions.add(solution);
+      }
+
+      Sol domainPlan=combineSolutions(solutions);
+      // When final frame allocation rejects a dry cell, use that cell to
+      // backtrack the DFS of its own component. Other components remain
+      // available as external frame owners, including diagonal corners.
+      // Each distinct rejected rectangle is a separate no-good. A small
+      // fixed multiplier of component count can stop after only two retries
+      // in one complex component, leaving another rejected leaf in the plan.
+      // Scale with actual feedback while keeping the repair pass bounded.
+      int repairs=0, repairLimit=Math.max(4,Math.min(64,requiredCells.size()+2));
+      boolean changed=true;
+      while(changed && repairs<repairLimit) {
+         changed=false;
+         for(int componentIndex=0;componentIndex<components.size();componentIndex++) {
+            Sol external=new Sol();
+            for(int i=0;i<solutions.size();i++)
+               if(i!=componentIndex)external.children.add(solutions.get(i));
+            RequiredCells local=requiredCells.forComponent(
+                    components.get(componentIndex),external,0,0,originX,originZ);
+            if(local.isEmpty())continue;
+            // If the current component already supplies every required frame,
+            // it does not need to be re-solved.
+            boolean hasRejectedBlock=local.containsRejectedBlock(
+                    solutions.get(componentIndex),originX,originZ);
+            if(local.firstMissingPotential(solutions.get(componentIndex),Sol.EMPTY,
+                     originX,originZ)==null
+                     && (!avoidRejectedRoadWindows || !local.hasRejectedRoadWindow(
+                             solutions.get(componentIndex),external,capacity,originX,originZ))
+                     && !hasRejectedBlock)continue;
+
+            activeRequiredCells=local;
+            requiredExternalPlan=external;
+            memo.clear();
+            Sol alternative=solvePiece(components.get(componentIndex),0,0,true);
+            activeRequiredCells=new RequiredCells();
+            requiredExternalPlan=Sol.EMPTY;
+            if(alternative==null) {
+               failNote="no alternate cut can frame rejected dry cells in component "
+                       +componentIndex+"; "+searchDiagnostics();
                return false;
             }
-            Sol s = solvePiece(comp, 0, 0);
-            if (s == null) {
-               failNote = (budget < 0 ? "search budget exhausted" : "no cut found") + " in the piece at " + (originX + x) + "," + (originZ + z);
-               return false;
-            }
-            s.apply(this);
+            solutions.set(componentIndex,alternative);
+            domainPlan=combineSolutions(solutions);
+            changed=true;
+            repairs++;
+            if(repairs>=repairLimit)break;
          }
       }
+
+      Long missing=requiredCells.firstMissingPotential(domainPlan,Sol.EMPTY,originX,originZ);
+      if(missing!=null) {
+         int lx=(int)(missing >> 32),lz=(int)(long)missing;
+         failNote="domain-wide required-cell ownership incomplete at "
+                 +(originX+lx)+","+(originZ+lz);
+         return false;
+      }
+      domainPlan.apply(this);
       return true;
+   }
+
+   private static Sol combineSolutions(List<Sol> solutions) {
+      Sol combined=new Sol();
+      combined.children.addAll(solutions);
+      return combined;
    }
 
    private static void flood(boolean[][] src, boolean[][] dst, boolean[][] seen, int sx, int sz, int W, int H) {
@@ -209,7 +715,11 @@ final class LayoutSearch {
 
    /** Crops a mask to its bounding box (plus a one-cell border of false) and solves that. */
    private Sol solvePiece(boolean[][] m, int offX, int offZ) {
-      int W = m.length, H = m[0].length;
+      return solvePiece(m,offX,offZ,false);
+   }
+
+   private Sol solvePiece(boolean[][] m, int offX, int offZ, boolean root) {
+       int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1;
       for (int x = 0; x < W; x++) {
          for (int z = 0; z < H; z++) {
@@ -228,12 +738,17 @@ final class LayoutSearch {
       for (int x = x0; x <= x1; x++) {
          System.arraycopy(m[x], z0, c[x - x0 + 1], 1, z1 - z0 + 1);
       }
-      return solve(c, offX + x0 - 1, offZ + z0 - 1);
+      return solve(c, offX + x0 - 1, offZ + z0 - 1, root);
+    }
+
+    /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
+    private Sol solve(boolean[][] m, int offX, int offZ) {
+      return solve(m,offX,offZ,false);
    }
 
-   /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
-   private Sol solve(boolean[][] m, int offX, int offZ) {
-      int W = m.length, H = m[0].length;
+   private Sol solve(boolean[][] m, int offX, int offZ, boolean root) {
+       pieceCalls++;
+       int W = m.length, H = m[0].length;
       int x0 = W, x1 = -1, z0 = H, z1 = -1, area = 0;
       for (int x = 0; x < W; x++) {
          for (int z = 0; z < H; z++) {
@@ -254,6 +769,16 @@ final class LayoutSearch {
       // A piece is solved once: its answer depends only on its own shape and place, so it is remembered, and the
       // random stream it draws from is its own, not whatever the search happened to have drawn before it.
       long key = 0x9E3779B97F4A7C15L * (offX + x0 + 1) ^ 0xC2B2AE3D27D4EB4FL * (offZ + z0 + 1) ^ 0x165667B19E3779F9L * w ^ 0x27D4EB2F165667C5L * h;
+       // A constrained subpiece is not interchangeable with the same shape
+       // solved for a different set of mandatory frontage cells.
+       key = (key ^ activeRequiredCells.fingerprint()) * 0x100000001B3L;
+       // External parent/sibling frame owners change which constrained
+       // solutions are valid, even when the child shape and local requirements
+       // are identical. Keep their exact snapshot identity in the memo key;
+       // recursively flattening the entire owner tree here was expensive and
+       // could overflow the server thread on deep subdivision plans.
+       key = (key ^ (root ? 0x51ED2705L : 0L)) * 0x100000001B3L;
+       key = (key ^ (allowAbsorb ? 0x2C9277B5L : 0L)) * 0x100000001B3L;
       for (int x = x0; x <= x1; x++) {
          long row = 0;
          for (int z = z0; z <= z1; z++) {
@@ -261,28 +786,48 @@ final class LayoutSearch {
          }
          key = (key ^ row) * 0x100000001B3L + x;
       }
-      Sol known = memo.get(key);
-      if (known != null) {
-         return known == Sol.FAILED ? null : known;
-      }
-      if (--budget < 0) {
-         return null;
-      }
+      MemoKey memoKey = new MemoKey(key,
+              requiredExternalPlan == null ? 0L : requiredExternalPlan.identity);
+      Sol known = memo.get(memoKey);
+       if (known != null) {
+          memoHits++;
+          return known == Sol.FAILED ? null : known;
+       }
+       if (--budget < 0) {
+          budgetExhaustions++;
+          return null;
+       }
       final Random r = new Random(key ^ salt);
       if (rect && w >= minBlock && w <= maxBlock && h >= minBlock && h <= maxBlock) {
          Sol one = framedBlock(originX + offX + x0, originZ + offZ + z0,
                  originX + offX + x1, originZ + offZ + z1);
-         if (one != null) {
-            memo.put(key, one);
+         if (one != null && (!root || rootCandidateOwnsRequired(one))) {
+            memo.put(memoKey, one);
             return one;
          }
-         // This shape fits a rectangle, but NOT a road frame. It is not a
+         // This shape fits a rectangle, but NOT a road frame.. It is not a
          // subdivision leaf. Try an alternative cut (if room exists), rather
          // than publishing it and expecting a coastal painter to fix it.
       }
       if (w < minBlock || h < minBlock) {
-         memo.put(key, Sol.FAILED);
-         return null;
+         // This component cannot contain a legal district rectangle, but it
+         // may still be the road-frame cells of a neighboring rectangle.
+         // Carry it forward as candidate-owned cells instead of rejecting the
+         // entire exact carve. CandidateRoadFrames must claim every dry cell
+         // as a full side/corner, or reject the candidate before publication.
+         Sol frameOnly = new Sol();
+         for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+               if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
+            }
+         }
+         // A narrow child may be claimed by a sibling's road frame; the
+          // complete candidate allocator resolves this once all rings are known.
+          if (!root || rootCandidateOwnsRequired(frameOnly)) {
+             memo.put(memoKey, frameOnly);
+             return frameOnly;
+          }
+          return null;
       }
       // A rectangular subcomponent need not consume thousands of recursive
       // trial cuts. Partition it exactly with one-cell roads, then require
@@ -290,22 +835,22 @@ final class LayoutSearch {
       // This is an actual construction, not a post-plan hole filler.
       if (rect) {
          Sol tiled = tileRectangularPiece(x0,z0,w,h,offX,offZ);
-         if (tiled != null) {
-            memo.put(key,tiled);
-            return tiled;
-         }
+         if (tiled != null && (!root || rootCandidateOwnsRequired(tiled))) {
+              memo.put(memoKey,tiled);
+              return tiled;
+           }
+          rectangularTilingRejections++;
       }
       // A piece too small to take a street either way (it takes 2 * minBlock + 1 to cut) can only be one block, and
       // if it is not a rectangle no exact tiling exists: its largest block is kept, the rest of it is of no use.
-      if (w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
-         Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
-            memo.put(key, one);
-            return one;
+       if (allowAbsorb && w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
+          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
+          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
+               memo.put(memoKey, one);
+               return one;
+            }
          }
-      }
-
-      // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
+         // candidate cuts: {axis (0 = a vertical street at column c, 1 = horizontal at row c), position}
       List<int[]> cands = new ArrayList<int[]>();
       // R30ea: prioritize a cut whose new road can connect to an existing
       // street at a free component's edge WITHOUT running parallel to an
@@ -414,52 +959,56 @@ final class LayoutSearch {
          cands.addAll(peel);
          cands.addAll(rest);
       }
+      // Step candidates are generated around every outline transition;
+      // adjacent transitions can nominate the same separator many times.
+      // Deduplicate without changing their seeded priority order, otherwise
+      // the per-component search budget is spent retrying identical cuts.
+      List<int[]> distinctCuts = new ArrayList<int[]>(cands.size());
+      java.util.Set<Long> uniqueCuts = new java.util.HashSet<Long>();
+      for (int[] candidate : cands) {
+         long signature = ((long) candidate[0] << 32) ^ (candidate[1] & 0xffffffffL);
+         if (uniqueCuts.add(signature)) distinctCuts.add(candidate);
+      }
+      cands = distinctCuts;
       int tried = 0;
       for (int[] cand : cands) {
-         if (tried++ > candLimit || budget < 0) {
+          if (tried++ > candLimit || budget < 0) {
             break;
          }
-         boolean vertical = cand[0] == 0;
-         int c = cand[1];
-         // a street needs a free chunk on both sides of every chunk of it
-         boolean ok = true;
-         int cells = 0;
-         if (vertical) {
-            for (int z = z0; z <= z1 && ok; z++) {
-               if (m[c][z]) {
-                  cells++;
-                  if (!(m[c - 1][z] && m[c + 1][z])) {
-                     ok = false;
-                  }
-               }
-            }
-         } else {
-            for (int x = x0; x <= x1 && ok; x++) {
-               if (m[x][c]) {
-                  cells++;
-                  if (!(m[x][c - 1] && m[x][c + 1])) {
-                     ok = false;
-                  }
-               }
-            }
-         }
-         if (!ok || cells == 0) {
-            continue;
-         }
+         cutsTried++;
+          boolean vertical = cand[0] == 0;
+          int c = cand[1];
+         // A legal separator may cover only the part of this row/column
+         // that actually has free land on BOTH sides. The old all-or-nothing
+         // test rejected a whole scanline when unrelated one-sided cells
+         // elsewhere on it belonged only to one side of the component.
+         // This is common at stepped city necks and falsely makes those
+         // irregular components impossible to cut.
          boolean[][] cut = new boolean[W][H];
          for (int x = 0; x < W; x++) {
             System.arraycopy(m[x], 0, cut[x], 0, H);
          }
+         int cells = 0;
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
-               cut[c][z] = false;
+               if (m[c][z] && m[c - 1][z] && m[c + 1][z]) {
+                  cut[c][z] = false;
+                  cells++;
+               }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
-               cut[x][c] = false;
+               if (m[x][c] && m[x][c - 1] && m[x][c + 1]) {
+                  cut[x][c] = false;
+                  cells++;
+               }
             }
          }
-         List<boolean[][]> parts = new ArrayList<boolean[][]>();
+         if (cells == 0) {
+             continue;
+          }
+          cutsWithRoadCells++;
+          List<boolean[][]> parts = new ArrayList<boolean[][]>();
          boolean[][] seen = new boolean[W][H];
          boolean feasible = true;
          for (int x = 0; x < W && feasible; x++) {
@@ -469,53 +1018,86 @@ final class LayoutSearch {
                }
                boolean[][] part = new boolean[W][H];
                flood(cut, part, seen, x, z, W, H);
-               if (!coverable(part)) {
-                  feasible = false;
-               } else {
-                  parts.add(part);
-               }
+               // A component may include narrow cells that will become its
+               // neighbour's street frame. Let the recursive carve try it;
+               // candidate-wide frame acceptance is the actual ownership test.
+               parts.add(part);
             }
          }
-         if (!feasible) {
-            continue;
-         }
-         Sol res = new Sol();
+         if (!feasible || parts.size() < 2) {
+             // A cut that does not disconnect the free component is not useful
+             // here; do not recurse on the same region with an internal road.
+             continue;
+          }
+          cutsThatSplit++;
+          Sol res = new Sol();
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
-               if (m[c][z]) {
+               if (m[c][z] && !cut[c][z]) {
                   res.streets.add(new int[]{offX + c, offZ + z});
                }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
-               if (m[x][c]) {
+               if (m[x][c] && !cut[x][c]) {
                   res.streets.add(new int[]{offX + x, offZ + c});
                }
             }
          }
          boolean all = true;
-         for (boolean[][] p : parts) {
-            Sol sub = solvePiece(p, offX, offZ);
-            if (sub == null || !compatible(res,sub)) {
-               all = false;
-               break;
-            }
-            res.children.add(sub);
-         }
-         if (all) {
-            memo.put(key, res);
-            return res;
-         }
+          for (boolean[][] p : parts) {
+             // Required frontage cells are propagated into the child that
+             // contains them. Parent cut streets and already-solved siblings
+             // are supplied as external owners, so a child is constrained
+             // only for cells those accepted frames cannot already cover.
+             Sol previousExternal = requiredExternalPlan;
+             Sol childExternal = new Sol();
+             childExternal.streets.addAll(res.streets);
+             childExternal.children.addAll(res.children);
+             // Keep the enclosing domain's other component plans too; one of
+             // them may own the far side of a rejected road window or dry cell.
+             if(previousExternal!=null && previousExternal!=Sol.EMPTY)
+                childExternal.children.add(previousExternal);
+             RequiredCells childRequired = activeRequiredCells.forComponent(
+                     p, childExternal, offX, offZ, originX, originZ);
+             RequiredCells previousRequired = activeRequiredCells;
+             activeRequiredCells = childRequired;
+             requiredExternalPlan = childExternal;
+             Sol sub;
+             try {
+                sub = solvePiece(p, offX, offZ, !childRequired.isEmpty());
+             } finally {
+                activeRequiredCells = previousRequired;
+                requiredExternalPlan = previousExternal;
+             }
+             if (sub == null) {
+                childFailures++;
+                all = false;
+                break;
+             }
+             if (!compatible(res,sub)) {
+                compatibilityRejections++;
+                all = false;
+                break;
+             }
+             res.children.add(sub);
+          }
+          if (all && (!root || rootCandidateOwnsRequired(res))) {
+             memo.put(memoKey, res);
+             return res;
+          }
+
+          // A failed root ownership check is not memoized: try the next cut.
       }
       // every cut failed: a small stubborn piece is given up, in the later attempts
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
-         if (one != null) {
-            memo.put(key, one);
-            return one;
-         }
-      }
-      if (budget >= 0 && (smallestFailArea < 0 || area < smallestFailArea)) {
+         if (one != null && (!root || rootCandidateOwnsRequired(one))) {
+             memo.put(memoKey, one);
+             return one;
+          }
+       }
+       if (budget >= 0 && (smallestFailArea < 0 || area < smallestFailArea)) {
          smallestFailArea = area;
          StringBuilder sb = new StringBuilder("smallest exhausted piece: area=" + area + " bbox x[" + (originX + offX + x0) + ".." + (originX + offX + x1) + "] z[" + (originZ + offZ + z0) + ".." + (originZ + offZ + z1) + "]\n");
          for (int z = z0; z <= z1; z++) {
@@ -526,18 +1108,26 @@ final class LayoutSearch {
          }
          smallestFail = sb.toString();
       }
-      memo.put(key, Sol.FAILED);
+      memo.put(memoKey, Sol.FAILED);
       return null;
    }
+
+      /**
+    * Ownership check for the completed recursive carve of one connected
+    * free component. Leaf rings are already reserved by framedBlock(); any
+    * remaining closed cell must therefore be shore-owned, not an interior
+    * dry remainder that a later whole-candidate check will reject.
+    */
 
    /** The exact tiler also applies to rectangular SUBPIECES of an irregular
     * coastal domain. Every leaf reserves its 4 road faces while tiling; an
     * unframeable tile returns null and normal cut search keeps looking.
     */
-   /** The reference exact rectangular subpiece tiler. Split roads are part of
-    * the candidate, and the enclosing candidate is subsequently checked by
-    * CandidateRoadFrames; individual sub-rectangles do not pre-emptively
-    * donate land or reject otherwise valid partitions here. */
+   /** Partition a rectangular component while each leaf is still a
+    * candidate. Every tile claims its complete external eight-cell frame
+    * now, rather than relying on CandidateRoadFrames to grow/pave/inset it
+    * after all subdivision choices have been committed.
+    */
    private Sol tileRectangularPiece(int x0, int z0, int w, int h, int offX, int offZ) {
       int[] widths = RectangularTiling.partition(w, minBlock, maxBlock);
       int[] depths = RectangularTiling.partition(h, minBlock, maxBlock);
@@ -547,12 +1137,16 @@ final class LayoutSearch {
       for (int i = 0; i < widths.length; i++) {
          int cz = z0;
          for (int j = 0; j < depths.length; j++) {
-            combined.rects.add(new WorldLayout.Rect(
-                  originX + offX + cx, originZ + offZ + cz,
-                  originX + offX + cx + widths[i] - 1,
-                  originZ + offZ + cz + depths[j] - 1));
+            int ax = originX + offX + cx, az = originZ + offZ + cz;
+            int bx = ax + widths[i] - 1, bz = az + depths[j] - 1;
+            Sol framed = framedBlock(ax, az, bx, bz);
+            if (framed == null) return null;
+            combined.rects.add(framed.rects.get(0));
+            combined.streets.addAll(framed.streets);
             cz += depths[j];
             if (j + 1 < depths.length) {
+               // The shared separator is the common side road for adjacent
+               // blocks; both perimeter reservations may reuse it.
                for (int x = x0; x < x0 + w; x++)
                   combined.streets.add(new int[]{offX + x, offZ + cz});
                cz++;
@@ -565,6 +1159,8 @@ final class LayoutSearch {
             cx++;
          }
       }
+      // Road-square validity is resolved only after the complete candidate has
+      // its final zoning contexts and the production Morphomos policy runs.
       return combined;
    }
 
@@ -572,6 +1168,14 @@ final class LayoutSearch {
     * the same time. This is a candidate-search veto, not a post-carve repair.
     * A common street may serve both lots; a street can never be a lot cell.
     */
+   private static long mixFingerprint(long value) {
+      value ^= value >>> 30;
+      value *= 0xBF58476D1CE4E5B9L;
+      value ^= value >>> 27;
+      value *= 0x94D049BB133111EBL;
+      return value ^ (value >>> 31);
+   }
+
    private boolean compatible(Sol accepted,Sol candidate) {
       List<WorldLayout.Rect> ab=new ArrayList<>(),bb=new ArrayList<>();
       java.util.Set<Long> ar=new java.util.HashSet<>(),br=new java.util.HashSet<>();
@@ -588,12 +1192,27 @@ final class LayoutSearch {
       for(WorldLayout.Rect a:ab)for(WorldLayout.Rect b:bb) {
          if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
       }
+
+      // The final candidate validator applies the full zoning/Morphomos
+      // policy to all recursive cut streets and leaf frames together.
+      // Do not pre-reject raw 2x2s here: some can be retired by that policy.
       return true;
    }
-   private static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
-      blocks.addAll(s.rects);
-      for(int[] street:s.streets) roads.add(((long)street[0]<<32) ^ (street[1]&0xffffffffL));
-      for(Sol ch:s.children)flatten(ch,blocks,roads);
+
+   static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
+      if(s==null)return;
+      java.util.ArrayDeque<Sol> pending=new java.util.ArrayDeque<>();
+      pending.push(s);
+      while(!pending.isEmpty()) {
+         Sol current=pending.pop();
+         blocks.addAll(current.rects);
+         for(int[] street:current.streets)
+            roads.add(((long)street[0]<<32) ^ (street[1]&0xffffffffL));
+         for(int i=current.children.size()-1;i>=0;i--) {
+            Sol child=current.children.get(i);
+            if(child!=null)pending.push(child);
+         }
+      }
    }
 
    /** Validate the rectangle's actual external road budget as a leaf of
@@ -601,16 +1220,55 @@ final class LayoutSearch {
     * strip of its OWN free land as a road before accepting the rectangle.
     * Minimum size is checked AFTER donation. Nothing mutates global plan.
     */
+   private boolean rootCandidateOwnsRequired(Sol candidate) {
+       if(activeRequiredCells.firstMissingPotential(
+               candidate,requiredExternalPlan,originX,originZ)!=null)return false;
+       if(activeRequiredCells.containsRejectedBlock(candidate,originX,originZ))return false;
+       return !avoidRejectedRoadWindows || !activeRequiredCells.hasRejectedRoadWindow(
+               candidate,requiredExternalPlan,capacity,originX,originZ);
+    }
+
    /** As in R30ea, the rectangle is recorded without an early per-leaf
     * road-capacity veto. Road-frame validation takes place when the complete
     * candidate is accepted by WorldLayout/CandidateRoadFrames. */
    private Sol framedBlock(int x0, int z0, int x1, int z1) {
-      return Sol.block(new WorldLayout.Rect(x0, z0, x1, z1));
+      WorldLayout.Rect rect = new WorldLayout.Rect(x0,z0,x1,z1);
+      if(activeRequiredCells.isRejectedBlock(rect,originX,originZ))return null;
+      Sol candidate = Sol.block(rect);
+      if (capacity == null) return candidate;
+
+      // Reserve this leaf's complete road ring while it is still a recursive
+      // candidate. Do not postpone ring acquisition until the whole domain is
+      // chosen: a late rejection otherwise throws away the cut without
+      // letting its parent try a different sibling arrangement.
+      for (int x=x0-1;x<=x1+1;x++) {
+         for (int z=z0-1;z<=z1+1;z++) {
+            if (x!=x0-1 && x!=x1+1 && z!=z0-1 && z!=z1+1) continue;
+            if (!capacity.at(x,z)) {
+                frameRingRejections++;
+                return null;
+             }
+            if (capacity.existingRoadAt(x,z)) continue;
+            int lx=x-originX,lz=z-originZ;
+            if (lx>=0 && lz>=0 && lx<free.length && lz<free[0].length)
+               candidate.streets.add(new int[]{lx,lz});
+         }
+      }
+      // A provisional leaf ring is not judged as a final road graph here.
+      // CandidateRoadFrames checks it after production contexts/protections.
+      return candidate;
    }
 
    /** The largest block that fits in the piece; whatever of the piece it leaves is handed back as unusable. Null if none fits. */
    private Sol absorb(boolean[][] m, int x0, int z0, int x1, int z1, int offX, int offZ) {
-      int bx = -1, bz = -1, bw = 0, bh = 0;
+      Sol best = null;
+      WorldLayout.Rect kept = null;
+      int bestArea = 0;
+
+      // Prefer the largest rectangle that is actually road-frameable, not
+      // merely the largest rectangle-shaped patch. A geometrically larger
+      // patch can fail its road/corner requirements while a smaller one is
+      // perfectly valid; do not give up before testing those alternatives.
       for (int ax = x0; ax <= x1; ax++) {
          for (int az = z0; az <= z1; az++) {
             for (int cw = minBlock; cw <= maxBlock && ax + cw - 1 <= x1; cw++) {
@@ -627,36 +1285,49 @@ final class LayoutSearch {
                   if (!all) {
                      break;      // a taller one at this width cannot fit either
                   }
-                  if (cw * ch > bw * bh) {
-                     bx = ax;
-                     bz = az;
-                     bw = cw;
-                     bh = ch;
+                  int area = cw * ch;
+                  if (area <= bestArea) continue;
+                  Sol framed = framedBlock(originX + offX + ax, originZ + offZ + az,
+                          originX + offX + ax + cw - 1, originZ + offZ + az + ch - 1);
+                  if (framed != null) {
+                     best = framed;
+                     kept = framed.rects.get(0);
+                     bestArea = area;
                   }
                }
             }
          }
       }
-      if (bw == 0) {
-         return null;
+
+      if (best == null) {
+         // No block fits this component. It may still be a road-frame-only
+         // component for a neighboring block in the complete domain. Carry
+         // it to CandidateRoadFrames as unowned candidate cells; that final
+         // candidate-level check must claim every dry cell as a legal frame
+         // or reject the entire carve.
+         Sol frameOnly = new Sol();
+         for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+               if (m[x][z]) frameOnly.closed.add(new int[]{offX + x, offZ + z});
+            }
+         }
+         return frameOnly;
       }
-      Sol one = framedBlock(originX + offX + bx, originZ + offZ + bz,
-              originX + offX + bx + bw - 1, originZ + offZ + bz + bh - 1);
-      if (one == null) return null;
+
       java.util.Set<Long> keptStreet = new java.util.HashSet<>();
-      for (int[] e : one.streets) keptStreet.add(((long)e[0]<<32) ^ (e[1]&0xffffffffL));
-      WorldLayout.Rect kept = one.rects.get(0);
+      for (int[] e : best.streets) keptStreet.add(((long)e[0]<<32) ^ (e[1]&0xffffffffL));
       for (int x = x0; x <= x1; x++) {
          for (int z = z0; z <= z1; z++) {
             int lx = offX + x, lz = offZ + z;
-            int wx=originX+lx, wz=originZ+lz;
-            if (m[x][z] && !(wx>=kept.minX&&wx<=kept.maxX&&wz>=kept.minZ&&wz<=kept.maxZ)
-                && !keptStreet.contains(((long)lx<<32) ^ (lz&0xffffffffL))) {
-               one.closed.add(new int[]{lx, lz});
+            int wx = originX + lx, wz = originZ + lz;
+            if (m[x][z] && !(wx >= kept.minX && wx <= kept.maxX
+                    && wz >= kept.minZ && wz <= kept.maxZ)
+                    && !keptStreet.contains(((long)lx<<32) ^ (lz&0xffffffffL))) {
+               best.closed.add(new int[]{lx, lz});
             }
          }
       }
-      return one;
+      return best;
    }
 
    /** Is every chunk of the part inside some minBlock x minBlock square that lies wholly inside it? */

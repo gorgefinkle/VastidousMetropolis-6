@@ -62,6 +62,7 @@ import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 
 public class MetropolisGenerator extends ChunkGenerator {
    private MetropolisPlugin plugin;
+   private final AtomicBoolean shuttingDown = new AtomicBoolean();
    private final NamespacedKey chunkPopulationCompleteKey;
    private Long worldSeed;
    private World world;
@@ -128,6 +129,15 @@ public class MetropolisGenerator extends ChunkGenerator {
 
    public MetropolisPlugin getPlugin() {
       return this.plugin;
+   }
+
+   /** Stop new chunk callbacks and scheduled work before plugin teardown begins. */
+   public void beginShutdown() {
+      this.shuttingDown.set(true);
+   }
+
+   public boolean isShuttingDown() {
+      return this.shuttingDown.get();
    }
 
    public Long getWorldSeed() {
@@ -547,8 +557,13 @@ public class MetropolisGenerator extends ChunkGenerator {
          this.populateComplete(aWorld, random, chunk);
       }
 
-      /** Returns false only when the operation was durably deferred again. */
+      /** Returns false when durably deferred or skipped during plugin shutdown. */
       private boolean populateComplete(World aWorld, Random random, Chunk chunk) {
+          // Paper may finish a pending chunk callback while onDisable is
+          // draining its task queue (for example, during a generated-status
+          // query). Do not re-enter the grid provider or schedule new work
+          // after this plugin has been disabled.
+          if (MetropolisGenerator.this.isShuttingDown() || !MetropolisGenerator.this.plugin.isEnabled()) return false;
          if (this.loggedLegacy.compareAndSet(false, true)) {
             Minions.i("Populate step reached through the LEGACY BlockPopulator hook (first chunk: [%d,%d])", chunk.getX(), chunk.getZ());
          }
@@ -711,10 +726,19 @@ public class MetropolisGenerator extends ChunkGenerator {
        * the plugin's periodic queue watchdog will try again.
        */
       private void scheduleDrain(long delayTicks) {
-         if (!MetropolisGenerator.this.plugin.isEnabled()) return;
+         if (MetropolisGenerator.this.isShuttingDown()
+                 || !MetropolisGenerator.this.plugin.isEnabled()) {
+            this.drainScheduled.set(false);
+            return;
+         }
          if (!this.drainScheduled.compareAndSet(false, true)) return;
          try {
             Bukkit.getScheduler().runTaskLater(MetropolisGenerator.this.plugin, () -> {
+               if (MetropolisGenerator.this.isShuttingDown()
+                       || !MetropolisGenerator.this.plugin.isEnabled()) {
+                  this.drainScheduled.set(false);
+                  return;
+               }
                long followUpDelayTicks = 1L;
                boolean asyncInFlight = false;
                DiskDeferredChunkQueue.Chunk job = null;
@@ -816,6 +840,17 @@ public class MetropolisGenerator extends ChunkGenerator {
 
       /** Complete one disk-backed async chunk load on the server thread. */
       private void finishDeferredLoad(DiskDeferredChunkQueue.Chunk job, Chunk loaded, Throwable loadFailure) {
+         if (MetropolisGenerator.this.isShuttingDown()
+                 || !MetropolisGenerator.this.plugin.isEnabled()) {
+            try {
+               this.deferred.retry(System.nanoTime());
+            } catch (RuntimeException retryFailure) {
+               Minions.w("Could not return deferred chunk [%d,%d] to disk queue during shutdown: %s",
+                       job.x(), job.z(), retryFailure);
+            }
+            this.drainScheduled.set(false);
+            return;
+         }
          try {
             if (loadFailure != null || loaded == null) {
                this.deferred.retry(System.nanoTime());

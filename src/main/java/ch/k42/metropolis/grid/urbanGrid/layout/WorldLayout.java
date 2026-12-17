@@ -37,6 +37,12 @@ public final class WorldLayout {
 
    public static final int UNCLAIMED = 0, LANE = 1, STREET = 2, BLOCK = 3, ZONE = 4, NATURAL = 5;
 
+   /** Provenance codes for non-block NATURAL cells; these explain why a forest parcel is not a rectangular district. */
+   public static final byte NATURAL_ORIGIN_NONE = 0;
+   public static final byte NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE = 1;
+   public static final byte NATURAL_ORIGIN_OUTER_DRY_REMAINDER = 2;
+   public static final byte NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE = 3;
+
    /** Decides what each block of a domain is zoned as, from the blocks alone (no tile involved). */
    public interface Zoner {
       /** Contexts for the blocks (base and size arrays, in chunks) of one domain whose chunk range is given. */
@@ -136,6 +142,7 @@ public final class WorldLayout {
       final byte[][] kind;                           // [x - minX][z - minZ]
       final boolean[][] owned;                        // false for bounding-box cells belonging to another domain
       final byte[][] diagnosticZoneOrigin;
+      final byte[][] naturalOrigin;
       boolean[][] shoreRoad;                         // the chunks the shore road took (see shoreStreets)
       boolean[][] noRing;                            // chunks beside the water where no shore road is laid (see handToShore)
       // Boundary, landmark and fixed-park streets reserved BEFORE normal subdivision.
@@ -160,7 +167,7 @@ public final class WorldLayout {
       // can starve Paper's population watchdog.
       HighwayNetwork.Snapshot preexistingHighways;
       public int unresolvedDryCells;
-      /** Preserved across late-neighbour re-finalization after dry cells have become NATURAL. */
+      /** Unresolved dry-cell count from the most recent neighbour-aware finalization. */
       public int dryRemainderFallbackFailures;
       /** Legitimate dry natural ground and painter-owned shore after carving. */
       public int naturalRemainderCells, shoreRemainderCells;
@@ -198,6 +205,7 @@ public final class WorldLayout {
          // real domain factory replaces this with the exact super-cell mask.
          for (boolean[] row : this.owned) java.util.Arrays.fill(row, true);
          this.diagnosticZoneOrigin = new byte[maxX - minX + 1][maxZ - minZ + 1];
+         this.naturalOrigin = new byte[maxX - minX + 1][maxZ - minZ + 1];
       }
 
       public List<Rect> blocks() {
@@ -386,6 +394,16 @@ public final class WorldLayout {
             d.contexts.put(e.getKey(), e.getValue().context);
          }
       }
+       applyZoningRoadPolicies(d);
+   }
+
+   /**
+    * The single authoritative zoning-time road policy sequence. Normal
+    * publication and exact candidate previews both use it, so the solver tests
+    * the same frontage, reducer and dry-gap ownership decisions that the final
+    * post-zoning road graph will actually receive.
+    */
+   private void applyZoningRoadPolicies(Domain d) {
       // Discharge only reclaimed frames' temporary ownership now that
       // their actual contexts are known. The existing urban-frontage
       // registration below re-protects every genuine developed road.
@@ -597,6 +615,45 @@ public final class WorldLayout {
       Domain d = domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch));
       finalizeBendFringe(d);
       return d;
+   }
+
+   /**
+    * Preflight every world-layout super-cell touched by a tile before the
+    * tile publishes any road, ground, or district parcel. The late ownership
+    * audit can mark an otherwise carved domain unsolved when a dry interior
+    * remainder has no real owner; returning that domain to the renderer
+    * would still expose its accepted blocks while silently leaving the
+    * remainder unassigned. Production must reject that tile instead.
+    *
+    * The deterministic audit harness explicitly opts into inspecting failed
+    * domains, so it keeps its continue-on-failure behavior.
+    */
+   public synchronized void requireCompleteArea(int minX, int minZ, int maxX, int maxZ) {
+      if (minX > maxX || minZ > maxZ) {
+         throw new IllegalArgumentException("Invalid world-layout area bounds");
+      }
+      int firstCellX = fd(minX - offX, pitch);
+      int lastCellX = fd(maxX - offX, pitch);
+      int firstCellZ = fd(minZ - offZ, pitch);
+      int lastCellZ = fd(maxZ - offZ, pitch);
+      for (int cellX = firstCellX; cellX <= lastCellX; cellX++) {
+         for (int cellZ = firstCellZ; cellZ <= lastCellZ; cellZ++) {
+            Domain d = domainOfCell(cellX, cellZ);
+            finalizeBendFringe(d);
+            requirePublishable(d, continueAfterFailedCarveForAudit(),
+                    minX, minZ, maxX, maxZ);
+         }
+      }
+   }
+
+   /** Shared, directly probeable policy used by the production tile preflight. */
+   static void requirePublishable(Domain d, boolean diagnosticAudit,
+                                  int minX, int minZ, int maxX, int maxZ) {
+      if (d.solved || diagnosticAudit) return;
+      throw new IllegalStateException("Refusing to publish incomplete city layout for tile area ["
+              + minX + ".." + maxX + "," + minZ + ".." + maxZ + "]: domain "
+              + d.id + " bounds [" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ
+              + "]: " + d.failNote);
    }
 
    private Domain domainOfCell(int ca, int cb) {
@@ -825,7 +882,7 @@ public final class WorldLayout {
     * valid city layout. It does not pretend to repair the failed geometry.
     */
    private void auditCompletedCoverage(Domain d, PlannedShoreOwnership.Prepared shore,
-                                         int forestFallbackCellsThatStillNeedRoadOrBlockOwnership) {
+                                         int unresolvedDryRemainderCount) {
       // Idempotent if the zoner was attached late. Earlier dry-deficit audit
       // messages must not survive a now-valid, neighbour-aware handoff.
       if (d.coverageAudited) {
@@ -846,21 +903,27 @@ public final class WorldLayout {
          if(!d.owned[ix][iz])continue;
          if(d.kind[ix][iz]!=ZONE && d.kind[ix][iz]!=UNCLAIMED)continue;
          int wx=d.minX+ix,wz=d.minZ+iz;
-         if(this.zone!=null && this.zone.at(wx,wz))continue;
-         if(!shore.owns(wx,wz))missing++;
+         // Use the same prepared owner as the final remainder handoff.
+         // The raw WaterField mask also includes temporary dry creek-planning
+         // cells, which must not bypass this audit as if they were real shore.
+         if(shore.owns(wx,wz))continue;
+         // A dry cell on the exact domain-ownership exterior may legitimately
+         // be handed to woodland. Interior dry cells may not use that escape.
+         if(dryOuterRemainderAt(d,wx,wz))continue;
+         missing++;
       }
-      // Dry cells without legitimate shore ownership are painted as FOREST
-      // by DryRemainderOwnership, never left as ZONE or null. Keep the
-      // planner failure signal when one of those cells should have been a
-      // block/road frame: rendering it naturally must not conceal bad geometry.
-      missing += forestFallbackCellsThatStillNeedRoadOrBlockOwnership;
+      // Unresolved dry remainders remain UNCLAIMED at the renderer boundary,
+      // so the scan normally counts them directly. Retain the diagnostic
+      // floor for late-neighbour re-finalization without double-counting cells
+      // already included in the scan.
+      missing = Math.max(missing, unresolvedDryRemainderCount);
       d.unresolvedDryCells = missing;
       d.coverageFailureAdded = missing > 0 && d.solved;
       if (missing > 0) {
          if (d.coverageFailureAdded) failedDomains++;
          d.solved = false;
          String detail = "incomplete subdivision: " + missing
-                 + " dry cells required forest fallback instead of an owned block/road (water and painter-owned shore are excluded)";
+                 + " dry interior cells lacked a legitimate shore, outer-woodland, block, or road owner; left UNCLAIMED";
          d.failNote = d.failNote.isEmpty() ? detail : d.failNote + "; " + detail;
       }
    }
@@ -882,9 +945,26 @@ public final class WorldLayout {
       System.err.println("FRAMESTAGE "+stage+" missing="+missing+" block="+block+" zone="+zone+" other="+other+" outside="+out+" rects="+d.blocks.size());
    }
 
+   private boolean continueAfterFailedCarveForAudit() {
+      // Only the deterministic road-audit harness sets this property. Normal
+      // server generation remains fail-fast: an incomplete domain is never
+      // made available as a usable city layout.
+      return Boolean.getBoolean("metropolis.auditContinueOnFailedDomain");
+   }
+
    private void solve(Domain d, Map<Long, int[]> members) {
       if (this.blockSlack <= 0) {
+         int failedBefore = failedDomains;
          solveOnce(d, members);
+         if (!d.solved) {
+            if (continueAfterFailedCarveForAudit()) {
+               failedDomains = Math.max(failedDomains, failedBefore + 1);
+               return; // diagnostics only: leave this domain unclaimed, never publish partial geometry
+            }
+            throw new IllegalStateException("No complete rectangular carve for domain "
+                    + d.minX + "," + d.minZ + ": " + d.failNote
+                    + "; exact search: " + LayoutSearch.lastFail);
+         }
          adoptLandmarks(d);
          // Absorption is not a side-effect of relaxed block sizes. Even with
          // slack=0, a dry 2xN remainder can be absorbed into a neighbouring
@@ -899,9 +979,14 @@ public final class WorldLayout {
       }
       final int failed0 = failedDomains, shore0 = shoreCells, retries0 = retries, searched0 = searched;
       try {
-         int bestS = 0, bestDeficit = Integer.MAX_VALUE, lastDeficit = 0;
+         int bestS = -1, bestDeficit = Integer.MAX_VALUE, lastDeficit = Integer.MAX_VALUE;
+         String lastCarveFailure = "no relaxation produced a complete carve";
          for (int s = 0; s <= this.blockSlack; s++) {
             solveAt(d, members, s, failed0, shore0, retries0, searched0);
+            if (!d.solved) {
+               lastCarveFailure = d.failNote;
+               continue; // reject this initial cut, but try the next legal block range
+            }
             lastDeficit = deficit(d);
             if (lastDeficit < bestDeficit) {
                bestDeficit = lastDeficit;
@@ -911,8 +996,27 @@ public final class WorldLayout {
                break;           // the smallest relaxation that wastes nothing
             }
          }
-         if (lastDeficit > bestDeficit) {
+         if (bestS < 0) {
+            d.solved = false;
+            d.failNote = "no complete initial rectangular cut across block relaxations 0.."
+                    + this.blockSlack + ": " + lastCarveFailure;
+            if (continueAfterFailedCarveForAudit()) {
+               failedDomains = failed0 + 1;
+               return; // diagnostics only: domain remains unclaimed; no partial plan is committed
+            }
+            throw new IllegalStateException("No complete rectangular carve for domain "
+                    + d.minX + "," + d.minZ + " across block relaxations 0.." + this.blockSlack
+                    + ": " + lastCarveFailure + "; exact search: " + LayoutSearch.lastFail);
+         }
+         // The final trial may have failed even though an earlier relaxation
+         // produced a complete plan. Rebuild the best successful trial before
+         // running any downstream absorption or zoning work.
+         if (!d.solved || lastDeficit > bestDeficit) {
             solveAt(d, members, bestS, failed0, shore0, retries0, searched0);
+            if (!d.solved) {
+               throw new IllegalStateException("Previously accepted rectangular carve could not be reproduced for domain "
+                       + d.minX + "," + d.minZ + ": " + d.failNote);
+            }
          }
          // Whatever even the widest blocks could not use is re-mathed into the blocks beside it (and the road): the domain is
          // used to the last chunk, so no ground is left over in the middle of the land.
@@ -1013,13 +1117,11 @@ public final class WorldLayout {
       DryRemainderOwnership.Result remainder = DryRemainderOwnership.commit(d, this.zone, shore);
       d.naturalRemainderCells += remainder.woodland;
       d.shoreRemainderCells = remainder.shore;
-      // The first finalization converts dry ZONE cells to NATURAL. Preserve
-      // any remaining road/block ownership failures so a later zone-context
-      // refresh cannot erase the diagnostic merely because the cells are no
-      // longer ZONE on the second pass.
-      d.dryRemainderFallbackFailures = Math.max(
-              d.dryRemainderFallbackFailures, remainder.unresolved);
-      auditCompletedCoverage(d, shore, d.dryRemainderFallbackFailures);
+      // Unresolved cells remain UNCLAIMED, so each finalization can
+      // recompute this count from the current neighbour-aware ownership plan.
+      // Do not keep a stale failure if a later context refresh resolves it.
+      d.dryRemainderFallbackFailures = remainder.unresolved;
+      auditCompletedCoverage(d, shore, remainder.unresolved);
       auditCommittedStreetFrames(d);
    }
 
@@ -1067,6 +1169,7 @@ public final class WorldLayout {
       }
       d.blocks.clear();
       for(byte[] row:d.diagnosticZoneOrigin) java.util.Arrays.fill(row,(byte)0);
+      for(byte[] row:d.naturalOrigin) java.util.Arrays.fill(row,NATURAL_ORIGIN_NONE);
       d.contexts.clear();
       d.urbanBoundaryRoads.clear(); // trial-local protected frame ownership must not survive a retry
       d.provisionalRecoveredFrameRoads.clear();
@@ -1084,6 +1187,10 @@ public final class WorldLayout {
       retries = retries0;
       searched = searched0;
       solveOnce(d, members);
+      // An incomplete initial cut is a rejected relaxation trial. Do not let
+      // downstream absorption turn its unowned cells into a candidate plan;
+      // the outer solve() loop will try the next legal block-size range.
+      if (!d.solved) return;
       // Score each relaxation only after trying legal rectangular absorption.
       // Otherwise the candidate selector prefers a carve with less raw ZONE
       // area even when a neighbouring block could have absorbed that area.
@@ -1684,6 +1791,172 @@ public final class WorldLayout {
       return b > a ? second : first;
    }
 
+   /**
+    * A dry cell is eligible for forest handoff only at this domain's outer
+    * boundary or directly beside pre-planned natural ground. Interior gaps
+    * enclosed by the city's free/road/block fabric are not wilderness.
+    */
+   /**
+    * Preview the EXISTING post-zoning boundary policy on an uncommitted exact
+    * carve. This is intentionally a temporary plan view: it gives candidate
+    * streets the same block contexts and frontage protection that zoneBlocks()
+    * will apply, then asks PlanRegions whether any proposed 2x2 actually
+    * survives as four roads. It never publishes or repairs candidate geometry.
+    */
+   private String candidateMorphomosWindowFailure(Domain d, List<Rect> candidateBlocks,
+             boolean[][] streets, boolean[][] closed, List<int[]> windows) {
+      // The four cells of the proposed 2x2 must belong to this candidate.
+      // Its eight-neighbour context may extend into another domain; preview
+      // PlanRegions treats unknown cells as UNCLAIMED exterior, conservatively
+      // keeping boundary roads instead of guessing a foreign same-family owner.
+      for (int[] window : windows) {
+         int x=window[0], z=window[1];
+         if (x<d.minX || z<d.minZ || x+1>d.maxX || z+1>d.maxZ)
+            return "new 2x2 street window itself crosses a domain edge at "+x+","+z;
+         for(int nx=x;nx<=x+1;nx++)for(int nz=z;nz<=z+1;nz++) {
+            if(!d.owned[nx-d.minX][nz-d.minZ])
+               return "new 2x2 street window itself crosses foreign domain ownership at "+x+","+z;
+         }
+      }
+      byte[][] savedKind=new byte[d.kind.length][];
+      for(int x=0;x<d.kind.length;x++)savedKind[x]=d.kind[x].clone();
+      List<Rect> savedBlocks=new ArrayList<>(d.blocks);
+      java.util.IdentityHashMap<Rect,ContextType> savedContexts=
+              new java.util.IdentityHashMap<>(d.contexts);
+      java.util.Set<Long> savedUrban=new java.util.HashSet<>(d.urbanBoundaryRoads);
+      java.util.Set<Long> savedRural=new java.util.HashSet<>(d.ruralBoundaryRoads);
+      java.util.Set<Long> savedProvisional=
+              new java.util.HashSet<>(d.provisionalRecoveredFrameRoads);
+      java.util.Map<Long,Integer> savedCreekOutletRing=
+              new java.util.HashMap<>(d.creekOutletRing);
+      boolean[][] savedShoreRoad=cloneGrid(d.shoreRoad);
+      boolean[][] savedNoRing=cloneGrid(d.noRing);
+      int savedRingSkipped=d.ringSkipped;
+      try {
+         d.blocks.clear();
+         d.blocks.addAll(candidateBlocks);
+         // Fixed parks and movable landmarks were reserved before the exact
+         // carve and adopted before real zoning. Include them in this preview.
+         for(Rect landmark:d.landmarks.keySet())
+            if(!d.blocks.contains(landmark))d.blocks.add(landmark);
+         d.contexts.clear();
+         Zoner previewZoner=this.zoner;
+         if(previewZoner==null)
+            return "cannot preview a raw 2x2 without the configured zoning policy";
+         if(!d.blocks.isEmpty()) {
+            int n=d.blocks.size();
+            int[] bx=new int[n],bz=new int[n],sx=new int[n],sz=new int[n];
+            for(int i=0;i<n;i++) {
+               Rect r=d.blocks.get(i);
+               bx[i]=r.minX;bz[i]=r.minZ;sx[i]=r.width();sz[i]=r.depth();
+            }
+            ContextType[] out=previewZoner.zone(bx,bz,sx,sz,d.minX,d.minZ,d.maxX,d.maxZ);
+            if(out!=null)for(int i=0;i<n && i<out.length;i++)
+               if(out[i]!=null)d.contexts.put(d.blocks.get(i),out[i]);
+         }
+         for(java.util.Map.Entry<Rect,Landmark> e:d.landmarks.entrySet())
+            if(e.getValue().context!=null && d.blocks.contains(e.getKey()))
+               d.contexts.put(e.getKey(),e.getValue().context);
+
+         for(int x=0;x<streets.length;x++)for(int z=0;z<streets[x].length;z++) {
+            if(streets[x][z] && d.kind[x][z]!=LANE)d.kind[x][z]=STREET;
+            else if(closed[x][z] && d.kind[x][z]!=LANE && d.kind[x][z]!=STREET)
+               d.kind[x][z]=ZONE;
+         }
+         for(Rect r:candidateBlocks)
+            for(int x=r.minX;x<=r.maxX;x++)for(int z=r.minZ;z<=r.maxZ;z++)
+               d.kind[x-d.minX][z-d.minZ]=BLOCK;
+
+         // Reuse the full real policy sequence, including every reducer.
+         applyZoningRoadPolicies(d);
+
+         PlanRegions regions=new PlanRegions(this,d);
+         for(int[] window:windows) {
+            boolean allLive=true, hasStreet=false;
+            for(int x=window[0];x<=window[0]+1;x++)for(int z=window[1];z<=window[1]+1;z++) {
+               int kind=d.kindAt(x,z);
+               if(kind==LANE)continue;
+               if(kind!=STREET) { allLive=false; continue; }
+               hasStreet=true;
+               if(regions.dissolvedAt(x,z))allLive=false;
+            }
+            if(allLive && hasStreet)
+               return "post-Morphomos plan retains a 2x2 road window at "
+                       +window[0]+","+window[1];
+         }
+         return null;
+      } finally {
+         for(int x=0;x<d.kind.length;x++)
+            System.arraycopy(savedKind[x],0,d.kind[x],0,d.kind[x].length);
+         d.blocks.clear();d.blocks.addAll(savedBlocks);
+         d.contexts.clear();d.contexts.putAll(savedContexts);
+         d.urbanBoundaryRoads.clear();d.urbanBoundaryRoads.addAll(savedUrban);
+         d.ruralBoundaryRoads.clear();d.ruralBoundaryRoads.addAll(savedRural);
+         d.provisionalRecoveredFrameRoads.clear();
+         d.provisionalRecoveredFrameRoads.addAll(savedProvisional);
+         d.creekOutletRing.clear();d.creekOutletRing.putAll(savedCreekOutletRing);
+         d.shoreRoad=cloneGrid(savedShoreRoad);
+         d.noRing=cloneGrid(savedNoRing);
+         d.ringSkipped=savedRingSkipped;
+      }
+   }
+
+   private static boolean[][] cloneGrid(boolean[][] source) {
+      if(source==null)return null;
+      boolean[][] copy=new boolean[source.length][];
+      for(int x=0;x<source.length;x++)copy[x]=source[x].clone();
+      return copy;
+   }
+
+   /**
+    * A leftover may be forest-owned only on the actual outside of this
+    * domain's super-cell ownership mask. Domains are not always rectangular:
+    * a neighbouring super-cell may be deliberately owned by a different
+    * domain even when it lies inside this domain's bounding box.
+    */
+   static boolean dryOuterRemainderAt(Domain d, int x, int z) {
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return true;
+      int lx=x-d.minX, lz=z-d.minZ;
+      if (!d.owned[lx][lz]) return true;
+      final int[] dx={-1,1,0,0}, dz={0,0,-1,1};
+      for(int side=0;side<4;side++) {
+         int nx=lx+dx[side], nz=lz+dz[side];
+         // Crossing the bounding box or the exact super-cell ownership mask
+         // is a genuine exterior edge; no city cell lies beyond it.
+         if(nx<0||nz<0||nx>=d.owned.length||nz>=d.owned[0].length
+                 || !d.owned[nx][nz]) return true;
+      }
+      return false;
+   }
+
+   /**
+    * A forest remnant is legitimate only beyond the exact domain ownership
+    * mask, with no outstanding urban-frontage reservation and no cardinal
+    * adjacency to a developed rectangle. Shared by candidate acceptance and
+    * the final ownership handoff so an outer-edge label cannot bypass a road
+    * or block requirement.
+    */
+   static boolean legitimateOuterForestRemainder(Domain d,List<Rect> blocks,int x,int z) {
+      if(!dryOuterRemainderAt(d,x,z))return false;
+      if(x>=d.minX && x<=d.maxX && z>=d.minZ && z<=d.maxZ) {
+         int lx=x-d.minX,lz=z-d.minZ;
+         if(!d.owned[lx][lz])return false;
+         if((d.shoreRoad!=null && d.shoreRoad[lx][lz])
+                 || (d.noRing!=null && d.noRing[lx][lz])
+                 || (d.fixedRoadBeforeCarve!=null && d.fixedRoadBeforeCarve[lx][lz])
+                 || d.urbanBoundaryRoads.contains(key(x,z))
+                 || d.creekOutletRing.containsKey(key(x,z)))return false;
+      }
+      for(int i=0;i<4;i++) {
+         int nx=x+DX4[i],nz=z+DZ4[i];
+         if(d.kindAt(nx,nz)==BLOCK)return false;
+         for(Rect block:blocks)
+            if(nx>=block.minX && nx<=block.maxX && nz>=block.minZ && nz<=block.maxZ)
+               return false;
+      }
+      return true;
+   }
+
    private void solveOnce(Domain d, Map<Long, int[]> members) {
       final int W = d.maxX - d.minX + 1, H = d.maxZ - d.minZ + 1;
       HighwayNetwork.Snapshot snap = network.snapshot(d.minX, d.minZ, d.maxX, d.maxZ);
@@ -1711,7 +1984,7 @@ public final class WorldLayout {
             if (this.zone instanceof WaterField && ((WaterField)this.zone).plannedNaturalInterfluveAt(x,z)) {
                // A deliberate pre-subdivision NATURAL owner, not a ZONE
                // created to excuse a failed rectangular subdivision.
-               d.kind[x - d.minX][z - d.minZ] = NATURAL;
+               markNatural(d, x, z, NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE);
                continue;
             }
             if (this.zone != null && this.zone.at(x, z)) {
@@ -1754,6 +2027,21 @@ public final class WorldLayout {
          }
       }
       if (best.closed > 0) {
+         // Retry the initial greedy cut with the opposite frontier order.
+         // This is still a complete pre-publication carve; it does not move
+         // or repaint any cell after the candidate has been selected.
+         for (int attempt = 0; attempt < 2 && best.closed > 0; attempt++) {
+            d.attempts = ATTEMPTS + attempt + 1;
+            Peeler alternate = new Peeler(d, free,
+                    new Random(seed * 0x9E3779B97F4A7C15L
+                            + d.minX * 73856093L + d.minZ * 19349663L
+                            + (ATTEMPTS + attempt) * 83492791L
+                            + 0x51ED2705L), true);
+            alternate.run();
+            if (alternate.closed < best.closed) best = alternate;
+         }
+      }
+      if (best.closed > 0) {
          // The quick peel left pockets. The exact search carves the domain with no leftovers (or gives a stubborn pocket
          // up as ZONE, ground like the rest beside the water), so the peel's result is only kept if it finds nothing.
          searched++;
@@ -1763,35 +2051,43 @@ public final class WorldLayout {
          // A failed frame reservation retries a different exact carve rather
          // than falling back to an unwrapped, already-committed district.
          java.util.Map<Long,Boolean> frameCapacity = new java.util.HashMap<>();
-         LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
-            @Override public boolean at(int x,int z) {
+LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
+             @Override public boolean at(int x,int z) {
                return frameCapacity.computeIfAbsent(key(x,z), k -> {
                   if (existingRoadAt(x,z)) return true;
                   if (x<d.minX || x>d.maxX || z<d.minZ || z>d.maxZ) return false;
                   int lx=x-d.minX,lz=z-d.minZ;
-                  return (free[lx][lz] || d.kind[lx][lz]==ZONE)
+                  return d.owned[lx][lz]
+                          && (free[lx][lz] || d.kind[lx][lz]==ZONE)
                           && (zone==null || !zone.at(x,z));
                });
             }
             @Override public boolean existingRoadAt(int x,int z) {
-               return preexistingRoadAt(d,x-d.minX,z-d.minZ);
-            }
-         };
+                return preexistingRoadAt(d,x-d.minX,z-d.minZ);
+             }
+};
          long searchSeed = seed * 0x9E3779B97F4A7C15L
                  + d.minX * 73856093L + d.minZ * 19349663L + 7919L;
          java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
                  CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
-                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ));
+                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ),
+                         (x,z) -> dryOuterRemainderAt(d,x,z),
+                         (domain, blocks, streets, closed, windows) ->
+                                 candidateMorphomosWindowFailure(domain,blocks,streets,closed,windows));
          LayoutSearch.Result res;
+         // Both guided cut orders share ownership feedback: a dry interior
+         // cell rejected by final frame allocation must be owned in the next
+         // candidate, whichever guide mode finds it.
+         LayoutSearch.RequiredCells requiredDryCells = new LayoutSearch.RequiredCells();
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad, 1);
+                    searchSeed, 6, accept, canReserveRoad, 1, requiredDryCells);
             LayoutSearch.Result second = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad, 2);
+                    searchSeed, 6, accept, canReserveRoad, 2, requiredDryCells);
             res = chooseLargerAcceptedPlan(first, second);
          } else {
             res = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
-                    searchSeed, 6, accept, canReserveRoad);
+                    searchSeed, 6, accept, canReserveRoad, 0, requiredDryCells);
          }
          if (res == null && Boolean.getBoolean("metropolis.debugsearch"))
             System.err.println("EXACT SEARCH FAILED domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock+" reason="+LayoutSearch.lastFail);
@@ -1870,8 +2166,20 @@ public final class WorldLayout {
             maxBlock = savedMax;
          }
       }
-      // The exact search found nothing: keep the quick peel, and close its leftover pockets as ground (ZONE), exactly as
-      // the search closes the ones it gives up. There is no third kind of chunk: every chunk is lane, street, block or ground.
+      // Never publish an incomplete greedy carve as a city subdivision.
+      // Exact search has already had its normal and adaptive-depth passes;
+      // the only permitted Peeler remainder is actual shore or true outer
+      // domain exterior. An interior remainder is a failed candidate.
+      String fallbackFailure = peelerFallbackFailure(best);
+      if (fallbackFailure != null) {
+         // Reject only this exact initial-cut candidate. In relaxed mode the
+         // caller will retry the next configured block-size range; no partial
+         // rectangles or closed dry strips are committed to Domain.kind.
+         d.solved = false;
+         d.failNote = fallbackFailure;
+         failedDomains++;
+         return;
+      }
       d.blocks.clear();
       d.blocks.addAll(best.blocks);
       // Preserve admitted lots and their roads through the rest of the carve.
@@ -1884,8 +2192,15 @@ public final class WorldLayout {
             if (best.c[x][z] == Peeler.STREET) {
                d.kind[x][z] = STREET;
             } else if (best.c[x][z] == Peeler.CLOSEDC) {
-               d.kind[x][z] = ZONE;
-               shoreCells++;
+               int worldX = d.minX + x, worldZ = d.minZ + z;
+               if (PlannedShoreOwnership.shoreOwns(this.zone, worldX, worldZ)) {
+                  d.kind[x][z] = ZONE;
+                  shoreCells++;
+               } else {
+                  // Only the validated true outer remainder is eligible for
+                  // the later woodland handoff. It is not a fake shoreline.
+                  d.kind[x][z] = UNCLAIMED;
+               }
             }
          }
       }
@@ -1897,11 +2212,10 @@ public final class WorldLayout {
          }
       }
       trackZoneOrigin(d, 3);
-      d.solved = best.closed == 0;
-      d.failNote = d.solved ? "" : best.closed + " chunks closed as ground (the exact search found no carve)";
-      if (!d.solved) {
-         failedDomains++;
-      }
+      // A validated outer-only remainder is legitimate woodland, not a
+      // failed interior subdivision.
+      d.solved = true;
+      d.failNote = "";
       DEBUG_FRAMES(d,"pretrim-peeler");
       trimShoreRoad(d);
       DEBUG_FRAMES(d,"posttrim-peeler");
@@ -1984,6 +2298,46 @@ public final class WorldLayout {
     * next chunk of the road is looked at in turn. A chunk at the edge of the domain counts as joined (the road goes on in
     * the next domain).
     */
+   /**
+    * The Peeler is only a publishable fallback when every closed dry cell is
+    * genuinely outside this domain or already owned by the actual shore, and
+    * every admitted rectangle still has its complete road ring. In particular
+    * a dry interior cell may never be relabelled as ZONE merely because the
+    * greedy cut stranded it.
+    *
+    * @return null when the candidate is complete; otherwise a precise refusal reason.
+    */
+   private String peelerFallbackFailure(Peeler candidate) {
+      int closedCount = 0;
+      for (int x = 0; x < candidate.W; x++) {
+         for (int z = 0; z < candidate.H; z++) {
+            if (candidate.c[x][z] != Peeler.CLOSEDC) continue;
+            closedCount++;
+            int wx = candidate.d.minX + x, wz = candidate.d.minZ + z;
+            if (PlannedShoreOwnership.shoreOwns(this.zone, wx, wz)) continue;
+            // Use the same complete ownership rule as exact candidate
+            // acceptance and final forest handoff. A solver-edge cell that
+            // still needs a road or touches a district is not wilderness.
+            if (!legitimateOuterForestRemainder(candidate.d,candidate.blocks,wx,wz)) {
+               return "dry cell " + wx + "," + wz
+                       + " was stranded by the initial Peeler cut or still requires urban ownership";
+            }
+         }
+      }
+      if (closedCount != candidate.closed) {
+         return "Peeler closed-cell count mismatch: tracked=" + candidate.closed
+                 + " actual=" + closedCount;
+      }
+      for (Rect rect : candidate.blocks) {
+         int x0 = rect.minX - candidate.d.minX;
+         int z0 = rect.minZ - candidate.d.minZ;
+         if (!candidate.completeFrame(x0, z0, rect.width(), rect.depth())) {
+            return "Peeler rectangle lost its complete perimeter frame: " + rect;
+         }
+      }
+      return null;
+   }
+
    /** True for any of the four sides AND four turns of an accepted block's
     * one-chunk road ring. Do not use this to claim an absent road: acceptance
     * is responsible for reserving it before any ownership is committed. */
@@ -2048,10 +2402,17 @@ public final class WorldLayout {
          for (int x = 0; x < free.length; x++) {
             for (int z = 0; z < free[0].length; z++) {
                if (free[x][z] && !cov[x][z]) {
-                  free[x][z] = false;
-                  d.kind[x][z] = ZONE;
-                  shoreCells++;
-                  removed++;
+                  int wx = d.minX + x, wz = d.minZ + z;
+                  // Lack of a minBlock square is not proof of shoreline.
+                  // Only surrender a dry cell when the actual water/shore
+                  // ownership classifier claims it. Interior city leftovers
+                  // stay in the solver mask for exact road-framed recovery.
+                  if (PlannedShoreOwnership.shoreOwns(this.zone, wx, wz)) {
+                     free[x][z] = false;
+                     d.kind[x][z] = ZONE;
+                     shoreCells++;
+                     removed++;
+                  }
                }
             }
          }
@@ -2303,12 +2664,16 @@ public final class WorldLayout {
     * only used if every street chunk in it has a free chunk, a block or closed ground on both sides (no street beside a lane,
     * the water or another street), is no part of a 2x2 of road, and is no dead end; and a block never touches another.
     *
-    * Some pockets cannot be tiled by any means: a minBlock-wide square with one corner missing is too small to cut and
-    * not a rectangle. So a placement leaves behind every free chunk that no minBlock x minBlock square of free chunks
-    * can still reach, and those chunks are closed as ground (ZONE): one clean patch with no street through it. Of the blocks
-    * that would fit, the one that strands the fewest chunks is taken, and the first that strands none is taken at once.
-    * Blocks are therefore always minBlock..maxBlock, and nothing is ever left unclaimed.
+    * A greedy placement is provisional only when it preserves every still-free
+    * cell's minBlock coverage. It may not choose a "least-bad" rectangle that
+    * irreversibly strands dry ground. If no zero-stranding placement exists at
+    * the current anchor, the peel is abandoned and the exact LayoutSearch gets
+    * the untouched domain mask to choose an alternative first cut.
     */
+   static boolean mayCommitGreedyRectangle(int newlyUncoverableCells) {
+      return newlyUncoverableCells == 0;
+   }
+
    private final class Peeler {
       static final byte FREE = 0, BLOCKC = 1, STREET = 2, LANEC = 3, ZONEC = 4, BSTREET = 5, OUT = 6, CLOSEDC = 7, ROAD_CAPACITY = 8;
       final Domain d;
@@ -2320,10 +2685,17 @@ public final class WorldLayout {
       final java.util.Set<Long> admittedFrameRoads = new java.util.HashSet<>();
       int closed;
       private int rowPtr = 0;
+      private int columnPtr = 0;
+      private final boolean columnsFirst;
 
       Peeler(Domain d, boolean[][] free, Random r) {
+         this(d, free, r, false);
+      }
+
+      Peeler(Domain d, boolean[][] free, Random r, boolean columnsFirst) {
          this.d = d;
          this.r = r;
+         this.columnsFirst = columnsFirst;
          this.W = free.length;
          this.H = free[0].length;
          this.c = new byte[W][H];
@@ -2360,13 +2732,30 @@ public final class WorldLayout {
          strand(0, 0, W - 1, H - 1);
          while (true) {
             int fx = -1, fz = -1;
-            for (int z = rowPtr; z < H && fx < 0; z++) {
-               for (int x = 0; x < W; x++) {
-                  if (c[x][z] == FREE) {
-                     fx = x;
-                     fz = z;
-                     rowPtr = z;
-                     break;
+            if (columnsFirst) {
+               // The row-first peel can commit an early rectangle that
+               // strands the only viable rectangle at a stepped neck. A
+               // column-first deterministic order explores the transposed
+               // greedy frontier without changing any ownership rules.
+               for (int x = columnPtr; x < W && fx < 0; x++) {
+                  for (int z = 0; z < H; z++) {
+                     if (c[x][z] == FREE) {
+                        fx = x;
+                        fz = z;
+                        columnPtr = x;
+                        break;
+                     }
+                  }
+               }
+            } else {
+               for (int z = rowPtr; z < H && fx < 0; z++) {
+                  for (int x = 0; x < W; x++) {
+                     if (c[x][z] == FREE) {
+                        fx = x;
+                        fz = z;
+                        rowPtr = z;
+                        break;
+                     }
                   }
                }
             }
@@ -2526,16 +2915,17 @@ public final class WorldLayout {
             }
          }
          Collections.shuffle(cands, r);
-         int bestN = Integer.MAX_VALUE;
          int[] best = null;
          for (int[] wh : cands) {
-            int n = score(x0, z0, wh[0], wh[1]);
-            if (n >= 0 && n < bestN) {
-               bestN = n;
+            int stranded = score(x0, z0, wh[0], wh[1]);
+            // The initial carve may not spend even one dry free cell as a
+            // "least-bad" remnant. A nonzero score is an irreversible greedy
+            // cut: place() strands those cells before the next rectangle is
+            // chosen. Refuse that first cut and let LayoutSearch backtrack over
+            // the untouched domain mask instead of accepting a forest strip.
+            if (mayCommitGreedyRectangle(stranded)) {
                best = wh;
-               if (n == 0) {
-                  break;
-               }
+               break;
             }
          }
          if (best == null) {
@@ -2714,6 +3104,53 @@ public final class WorldLayout {
    /** What the layout puts at chunk (x, z): UNCLAIMED, LANE, STREET or BLOCK. */
    public synchronized int kindAt(int x, int z) {
       return domainAt(x, z).kindAt(x, z);
+   }
+
+   /** Stable label for why this cell was assigned NATURAL rather than a rectangular district. */
+   public synchronized String naturalOriginLabelAt(int x, int z) {
+      Domain d = domainAt(x, z);
+      return naturalOriginLabel(d, x, z);
+   }
+
+   /** Atomically assigns a legitimate non-block natural owner and its provenance. */
+   static void markNatural(Domain d, int x, int z, byte origin) {
+      if (origin < NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE || origin > NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE) {
+         throw new IllegalArgumentException("unknown natural ownership origin " + origin);
+      }
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) {
+         throw new IllegalArgumentException("natural owner outside domain at (" + x + "," + z + ")");
+      }
+      int ix = x - d.minX, iz = z - d.minZ;
+      d.kind[ix][iz] = NATURAL;
+      d.naturalOrigin[ix][iz] = origin;
+   }
+
+   /** Package-level fixture entry point shared by the runtime query and focused ownership probes. */
+   static String naturalOriginLabel(Domain d, int x, int z) {
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return "OUTSIDE_DOMAIN";
+      int kind = d.kindAt(x, z);
+      if (kind != NATURAL) return "NOT_NATURAL(kind=" + kind + ")";
+      byte origin = d.naturalOrigin[x - d.minX][z - d.minZ];
+      switch (origin) {
+         case NATURAL_ORIGIN_PRE_CARVE_INTERFLUVE: return "PRE_CARVE_INTERFLUVE";
+         case NATURAL_ORIGIN_OUTER_DRY_REMAINDER: return "OUTER_DRY_REMAINDER";
+         case NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE: return "HIGHWAY_BEND_FRINGE";
+         default: return "NATURAL_ORIGIN_UNKNOWN(code=" + origin + ")";
+      }
+   }
+
+   /** First stage at which a cell became ZONE, useful when auditing a forest parcel against its shore reservation. */
+   public synchronized String zoneOriginLabelAt(int x, int z) {
+      Domain d = domainAt(x, z);
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return "OUTSIDE_DOMAIN";
+      byte stage = d.diagnosticZoneOrigin[x - d.minX][z - d.minZ];
+      switch (stage) {
+         case 1: return "AFTER_FIXED_AND_LANDMARK_RESERVATIONS";
+         case 2: return "AFTER_CLOSE_FREE";
+         case 3: return "AFTER_ACCEPTED_SUBDIVISION";
+         case 4: return "AFTER_SHORE_ROAD_TRIM";
+         default: return "ZONE_ORIGIN_UNKNOWN(code=" + stage + ")";
+      }
    }
 
    /** Is chunk (x, z) a street between blocks (not a highway lane)? */

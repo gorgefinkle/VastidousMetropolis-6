@@ -23,7 +23,7 @@ public final class MorphomosBoundaryFamilyProbe {
                  MorphomosBoundaryFamily.of(right)), left + "/" + right + " must be same natural family");
       }
       check(MorphomosBoundaryFamily.compatible(farm, farm), "FARM/FARM");
-      check(!MorphomosBoundaryFamily.compatible(farm, natural), "FARM/natural must retain road");
+      check(!MorphomosBoundaryFamily.compatible(farm, natural), "FARM/natural");
       check(!MorphomosBoundaryFamily.compatible(natural, farm), "natural/FARM reciprocity");
       check(!MorphomosBoundaryFamily.compatible(natural, MorphomosBoundaryFamily.NONE), "unknown owner must not dissolve");
 

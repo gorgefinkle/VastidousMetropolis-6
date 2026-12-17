@@ -30,13 +30,80 @@ import java.util.Map;
  */
 public final class PlanRegions {
    private final WorldLayout layout;
+   private final WorldLayout.Domain previewDomain;
    private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
    private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
 
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
 
    public PlanRegions(WorldLayout layout) {
+      this(layout, null);
+   }
+
+   /** Candidate-only view: unknown/foreign cells are treated as UNCLAIMED
+    * boundaries, so preview can never dissolve a road based on a neighbour
+    * domain that has not yet been committed.
+    */
+   PlanRegions(WorldLayout layout, WorldLayout.Domain previewDomain) {
       this.layout = layout;
+      this.previewDomain = previewDomain;
+   }
+
+   private boolean insidePreview(int x,int z) {
+      return this.previewDomain!=null
+              && x>=this.previewDomain.minX && x<=this.previewDomain.maxX
+              && z>=this.previewDomain.minZ && z<=this.previewDomain.maxZ;
+   }
+
+   private int kindAt(int x,int z) {
+      if(this.previewDomain==null)return this.layout.kindAt(x,z);
+      if(!insidePreview(x,z))return WorldLayout.UNCLAIMED;
+      int lx=x-this.previewDomain.minX,lz=z-this.previewDomain.minZ;
+      if(!this.previewDomain.owned[lx][lz])return WorldLayout.UNCLAIMED;
+      return this.previewDomain.kindAt(x,z);
+   }
+
+   private WorldLayout.Rect blockAt(int x,int z) {
+      if(this.previewDomain==null)return this.layout.blockAt(x,z);
+      if(kindAt(x,z)!=WorldLayout.BLOCK)return null;
+      for(WorldLayout.Rect r:this.previewDomain.blocks)
+         if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)return r;
+      return null;
+   }
+
+   private ContextType contextOf(WorldLayout.Rect block) {
+      if(this.previewDomain==null)return this.layout.contextOf(block);
+      return this.previewDomain.contexts.get(block);
+   }
+
+   private WorldLayout.Domain domainOf(int x,int z) {
+      if(this.previewDomain==null)return this.layout.domainOf(x,z);
+      return insidePreview(x,z) && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
+              ? this.previewDomain : null;
+   }
+
+   private boolean ownedByDomain(WorldLayout.Domain domain,int x,int z) {
+      if(this.previewDomain==null)return this.layout.ownedByDomain(domain,x,z);
+      return domain==this.previewDomain && insidePreview(x,z)
+              && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ];
+   }
+
+   private boolean urbanBoundaryRoadAt(int x,int z) {
+      if(this.previewDomain==null)return this.layout.urbanBoundaryRoadAt(x,z);
+      if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
+      return this.previewDomain.urbanBoundaryRoads.contains(key(x,z));
+   }
+
+   private boolean ruralBoundaryRoadAt(int x,int z) {
+      if(this.previewDomain==null)return this.layout.ruralBoundaryRoadAt(x,z);
+      if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
+      return this.previewDomain.ruralBoundaryRoads.contains(key(x,z));
+   }
+
+   private boolean isWater(int x,int z) {
+      if(this.previewDomain==null)return this.layout.isWater(x,z);
+      if(kindAt(x,z)!=WorldLayout.ZONE)return false;
+      return this.layout.isWater(x,z);
    }
 
    private static long key(int a, int b) {
@@ -52,17 +119,17 @@ public final class PlanRegions {
    }
 
    private int boundaryFamilyAt(int x, int z) {
-      int kind = this.layout.kindAt(x, z);
+      int kind = this.kindAt(x, z);
       if (kind == WorldLayout.BLOCK) {
-         WorldLayout.Rect block = this.layout.blockAt(x, z);
-         return boundaryFamily(block == null ? null : this.layout.contextOf(block));
+         WorldLayout.Rect block = this.blockAt(x, z);
+         return boundaryFamily(block == null ? null : this.contextOf(block));
       }
       if (kind == WorldLayout.ZONE || kind == WorldLayout.NATURAL) return 2;
       return 0;
    }
 
    private boolean farmAt(int x, int z) {
-      return this.layout.kindAt(x, z) == WorldLayout.BLOCK
+      return this.kindAt(x, z) == WorldLayout.BLOCK
               && this.boundaryFamilyAt(x, z) == 1;
    }
 
@@ -70,7 +137,7 @@ public final class PlanRegions {
       boolean naturalBlock = false, naturalExterior = false;
       for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
          if (dx == 0 && dz == 0) continue;
-         int kind = this.layout.kindAt(x + dx, z + dz);
+         int kind = this.kindAt(x + dx, z + dz);
          if (kind == WorldLayout.BLOCK && this.boundaryFamilyAt(x + dx, z + dz) == 2)
             naturalBlock = true;
          else if (kind == WorldLayout.ZONE || kind == WorldLayout.NATURAL)
@@ -108,8 +175,8 @@ public final class PlanRegions {
       Long k = key(x, z);
       // An urban frontage road is mandatory even if its other neighbours
       // happen to be FARM/FARM: pruning it would sever the district perimeter.
-      if (this.layout.urbanBoundaryRoadAt(x,z)
-              || this.layout.ruralBoundaryRoadAt(x,z)
+      if (this.urbanBoundaryRoadAt(x,z)
+              || this.ruralBoundaryRoadAt(x,z)
               || this.protectedCountrysideWaterFace(x,z)
               || this.protectedCountrysideDryExteriorFace(x,z)
               || this.protectedTwoAnchorJoin(x,z)
@@ -123,7 +190,7 @@ public final class PlanRegions {
       int family = 0;
       for (int i = 0; i < 4; i++) {
          int nx = x + DX[i], nz = z + DZ[i];
-         int kind = this.layout.kindAt(nx, nz);
+         int kind = this.kindAt(nx, nz);
          if (kind == WorldLayout.STREET || kind == WorldLayout.LANE) continue;
          int neighbourFamily = this.boundaryFamilyAt(nx, nz);
          if (!MorphomosBoundaryFamily.compatible(family, neighbourFamily)) return false;
@@ -135,9 +202,18 @@ public final class PlanRegions {
       if (known != null) {
          return known;
       }
-      boolean result = this.layout.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
+      boolean result = this.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
       this.dissolved.put(k, result);
       return result;
+   }
+
+   /** Why the existing Morphomos policy kept or dissolved a STREET cell. */
+   public synchronized String dissolutionPolicyAt(int x, int z) {
+      if (this.kindAt(x, z) != WorldLayout.STREET) return "NOT_STREET";
+      if (!this.dissolvedAt(x, z)) return "RETAINED";
+      // A positive rule decision takes precedence; otherwise dissolvedAt()
+      // removed the cell because its continuation was a dead chain.
+      return this.ruleDissolves(x, z) ? "RULE_DISSOLVE" : "DEAD_CHAIN";
    }
 
    /** A public road between a FARM rectangle and real river/creek/ocean
@@ -148,7 +224,7 @@ public final class PlanRegions {
     * the only mandatory shoreline boundary road before it is completed.
     */
    private boolean protectedCountrysideWaterFace(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET) return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET) return false;
       return farmAt(x-1,z) && waterAt(x+1,z)
             || farmAt(x+1,z) && waterAt(x-1,z)
             || farmAt(x,z-1) && waterAt(x,z+1)
@@ -158,41 +234,41 @@ public final class PlanRegions {
    /** Keep required road frontage against explicitly unclaimed or dry-natural
     * countryside exterior; it is not an interior like-context seam. */
    private boolean protectedCountrysideDryExteriorFace(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET)return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET)return false;
       return farmAt(x-1,z)&&dryExteriorAt(x+1,z)
           || farmAt(x+1,z)&&dryExteriorAt(x-1,z)
           || farmAt(x,z-1)&&dryExteriorAt(x,z+1)
           || farmAt(x,z+1)&&dryExteriorAt(x,z-1);
    }
    private boolean dryExteriorAt(int x,int z) {
-      int kind=this.layout.kindAt(x,z);
-      return kind==WorldLayout.UNCLAIMED || kind==WorldLayout.NATURAL || kind==WorldLayout.ZONE && !this.layout.isWater(x,z);
+      int kind=this.kindAt(x,z);
+      return kind==WorldLayout.UNCLAIMED || kind==WorldLayout.NATURAL || kind==WorldLayout.ZONE && !this.isWater(x,z);
    }
 
    /** Retain the existing planned street junction of two separately protected
     * cardinal frontage edges. Never create a street or dissolve like seams. */
    private boolean protectedTwoAnchorJoin(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET || this.ruleDissolves(x,z))return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET || this.ruleDissolves(x,z))return false;
       int anchors=0;
       for(int i=0;i<4;i++) {
          int px=x+DX[i],pz=z+DZ[i];
-         if(this.layout.kindAt(px,pz)!=WorldLayout.STREET)continue;
-         if(this.layout.urbanBoundaryRoadAt(px,pz)
-             || this.layout.ruralBoundaryRoadAt(px,pz)
+         if(this.kindAt(px,pz)!=WorldLayout.STREET)continue;
+         if(this.urbanBoundaryRoadAt(px,pz)
+             || this.ruralBoundaryRoadAt(px,pz)
              || protectedCountrysideWaterFace(px,pz)
              || protectedCountrysideDryExteriorFace(px,pz)) anchors++;
       }
       return anchors>=2;
    }
    private boolean protectedUrbanCorner(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET)return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET)return false;
       for(int xi=0;xi<2;xi++)for(int zi=0;zi<2;zi++) {
          int dx=xi==0?-1:1,dz=zi==0?-1:1;
          int px=x+dx,pz=z+dz;
-         if(this.layout.kindAt(px,pz)!=WorldLayout.BLOCK)continue;
-         WorldLayout.Rect r=this.layout.blockAt(px,pz);
+         if(this.kindAt(px,pz)!=WorldLayout.BLOCK)continue;
+         WorldLayout.Rect r=this.blockAt(px,pz);
          if(r==null)continue;
-         ContextType c=this.layout.contextOf(r);
+         ContextType c=this.contextOf(r);
          if(c==null || boundaryFamily(c)!=0)continue;
          if((x==r.minX-1||x==r.maxX+1) && (z==r.minZ-1||z==r.maxZ+1)) return true;
       }
@@ -206,7 +282,7 @@ public final class PlanRegions {
    private boolean protectedShortPlannedBoundaryTurn(int x,int z) {
       // Never resurrect an interior same-context Morphomos seam merely
       // because two mandatory frontages exist somewhere beyond it.
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET || this.ruleDissolves(x,z))return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET || this.ruleDissolves(x,z))return false;
       if(requiredPlannedCorner(x,z))return true;
       // Protect the straight approach between a strong frontage and an
       // established right-angle corner. In particular this covers two-cell
@@ -226,7 +302,7 @@ public final class PlanRegions {
    }
 
    private boolean requiredPlannedCorner(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET)return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET)return false;
       for(int i=0;i<4;i++) {
          int j=(i+1)&3;
          for(int a=1;a<=2;a++) for(int b=1;b<=2;b++) {
@@ -241,9 +317,9 @@ public final class PlanRegions {
    }
 
    private boolean boundaryAnchor(int x,int z) {
-      return this.layout.kindAt(x,z)==WorldLayout.STREET && (
-           this.layout.urbanBoundaryRoadAt(x,z)
-           || this.layout.ruralBoundaryRoadAt(x,z)
+      return this.kindAt(x,z)==WorldLayout.STREET && (
+           this.urbanBoundaryRoadAt(x,z)
+           || this.ruralBoundaryRoadAt(x,z)
            || protectedCountrysideWaterFace(x,z)
            || protectedCountrysideDryExteriorFace(x,z));
    }
@@ -252,7 +328,7 @@ public final class PlanRegions {
       if(x!=xx && z!=zz)return false;
       int dx=Integer.compare(xx,x),dz=Integer.compare(zz,z);
       for(;;) {
-         if(this.layout.kindAt(x,z)!=WorldLayout.STREET)return false;
+         if(this.kindAt(x,z)!=WorldLayout.STREET)return false;
          if(x==xx&&z==zz)return true;
          x+=dx;z+=dz;
       }
@@ -266,7 +342,7 @@ public final class PlanRegions {
     * Only existing planned STREET cells are eligible. No road is minted.
     */
    private boolean protectedWaterfrontContinuation(int x,int z) {
-      if(this.layout.kindAt(x,z)!=WorldLayout.STREET)return false;
+      if(this.kindAt(x,z)!=WorldLayout.STREET)return false;
       // A shoreline street between natural land and water is not a road
       // frontage: both sides belong to the shared natural boundary family.
       if (naturalBlockAndExteriorNear(x,z)) return false;
@@ -291,31 +367,37 @@ public final class PlanRegions {
       // constructs a connection or searches across a non-street cell.
       for(int i=0;i<CHAIN;i++) {
          x+=advanceX;z+=advanceZ;
-         if(this.layout.kindAt(x,z)!=WorldLayout.STREET || !waterAt(x+bankX,z+bankZ))return false;
+         if(this.kindAt(x,z)!=WorldLayout.STREET || !waterAt(x+bankX,z+bankZ))return false;
          if(this.protectedCountrysideWaterFace(x,z))return true;
       }
       return false;
    }
 
    private boolean countrysideAt(int x, int z) {
-      return this.layout.kindAt(x,z)==WorldLayout.BLOCK && this.boundaryFamilyAt(x,z)!=0;
+      return this.kindAt(x,z)==WorldLayout.BLOCK && this.boundaryFamilyAt(x,z)!=0;
    }
 
    private boolean waterAt(int x,int z) {
-      return this.layout.kindAt(x,z)==WorldLayout.ZONE
-              && this.layout.isWater(x,z);
+      return this.kindAt(x,z)==WorldLayout.ZONE
+              && this.isWater(x,z);
    }
 
    private static boolean road(int kind) {
       return kind == WorldLayout.STREET || kind == WorldLayout.LANE;
    }
 
-   private static boolean completeStreetFrame(WorldLayout.Domain domain, WorldLayout.Rect block) {
+   private int domainKindAt(WorldLayout.Domain domain,int x,int z) {
+      return this.previewDomain==domain ? this.kindAt(x,z) : domain.kindAt(x,z);
+   }
+
+   private boolean completeStreetFrame(WorldLayout.Domain domain, WorldLayout.Rect block) {
       for (int x=block.minX-1;x<=block.maxX+1;x++) {
-         if (!road(domain.kindAt(x,block.minZ-1)) || !road(domain.kindAt(x,block.maxZ+1))) return false;
+         if (!road(domainKindAt(domain,x,block.minZ-1))
+                 || !road(domainKindAt(domain,x,block.maxZ+1))) return false;
       }
       for (int z=block.minZ;z<=block.maxZ;z++) {
-         if (!road(domain.kindAt(block.minX-1,z)) || !road(domain.kindAt(block.maxX+1,z))) return false;
+         if (!road(domainKindAt(domain,block.minX-1,z))
+                 || !road(domainKindAt(domain,block.maxX+1,z))) return false;
       }
       return true;
    }
@@ -323,7 +405,7 @@ public final class PlanRegions {
    /** Preserve a true FARM ring only when its complete established frame faces
     * planned countryside/shore, not every provisional road beside a farm. */
    private boolean structuralFarmExterior(int x, int z) {
-      WorldLayout.Domain domain=this.layout.domainOf(x,z);
+      WorldLayout.Domain domain=this.domainOf(x,z);
       if(domain==null)return false;
       Set<Long> frame=this.exteriorFarmFrameByDomain.get(domain.id);
       if(frame==null) {
@@ -332,12 +414,12 @@ public final class PlanRegions {
             if(domain.contexts.get(block)!=ContextType.FARM || !completeStreetFrame(domain,block)) continue;
             for(int bx=block.minX;bx<=block.maxX;bx++) {
                final int north=block.minZ-1,south=block.maxZ+1;
-               if(domain.kindAt(bx,north-1)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,bx,north-1)==WorldLayout.ZONE) {
                   frame.add(key(bx,north));
                   if(bx==block.minX)frame.add(key(block.minX-1,north));
                   if(bx==block.maxX)frame.add(key(block.maxX+1,north));
                }
-               if(domain.kindAt(bx,south+1)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,bx,south+1)==WorldLayout.ZONE) {
                   frame.add(key(bx,south));
                   if(bx==block.minX)frame.add(key(block.minX-1,south));
                   if(bx==block.maxX)frame.add(key(block.maxX+1,south));
@@ -345,12 +427,12 @@ public final class PlanRegions {
             }
             for(int bz=block.minZ;bz<=block.maxZ;bz++) {
                final int west=block.minX-1,east=block.maxX+1;
-               if(domain.kindAt(west-1,bz)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,west-1,bz)==WorldLayout.ZONE) {
                   frame.add(key(west,bz));
                   if(bz==block.minZ)frame.add(key(west,block.minZ-1));
                   if(bz==block.maxZ)frame.add(key(west,block.maxZ+1));
                }
-               if(domain.kindAt(east+1,bz)==WorldLayout.ZONE) {
+               if(domainKindAt(domain,east+1,bz)==WorldLayout.ZONE) {
                   frame.add(key(east,bz));
                   if(bz==block.minZ)frame.add(key(east,block.minZ-1));
                   if(bz==block.maxZ)frame.add(key(east,block.maxZ+1));
@@ -359,7 +441,7 @@ public final class PlanRegions {
          }
          this.exteriorFarmFrameByDomain.put(domain.id,frame);
       }
-      return domain.kindAt(x,z)==WorldLayout.STREET && frame.contains(key(x,z));
+      return domainKindAt(domain,x,z)==WorldLayout.STREET && frame.contains(key(x,z));
    }
 
    private boolean ruleDissolves(int x, int z) {
@@ -385,7 +467,7 @@ public final class PlanRegions {
          boolean different = false;
          for (int dx = -1; dx <= 1 && !different; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-               if (dx == 0 && dz == 0 || this.layout.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) continue;
+               if (dx == 0 && dz == 0 || this.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) continue;
                int family = this.boundaryFamilyAt(x + dx, z + dz);
                if (family == 0) continue;
                if (first == 0) first = family;
@@ -400,7 +482,7 @@ public final class PlanRegions {
 
    /** Is the chunk still a built street after `pass` rounds of removing dead chains? */
    private boolean kept(int x, int z, int pass) {
-      if (this.layout.kindAt(x, z) != WorldLayout.STREET) {
+      if (this.kindAt(x, z) != WorldLayout.STREET) {
          return false;
       }
       if (this.mixed(x, z) || (this.separatesKinds(x, z) && this.structuralFarmExterior(x,z))) {
@@ -435,7 +517,7 @@ public final class PlanRegions {
          for (int dz = -1; dz <= 1; dz++) {
             if (dx == 0 && dz == 0) continue;
             int nx = x + dx, nz = z + dz;
-            int kind = this.layout.kindAt(nx, nz);
+            int kind = this.kindAt(nx, nz);
             if (kind == WorldLayout.STREET || kind == WorldLayout.LANE) continue;
             int family = this.boundaryFamilyAt(nx, nz);
             if (family == 0) return true;
@@ -451,7 +533,7 @@ public final class PlanRegions {
       int n = 0;
       for (int i = 0; i < 4; i++) {
          int nx = x + DX[i], nz = z + DZ[i];
-         if (this.layout.kindAt(nx, nz) == WorldLayout.LANE || this.kept(nx, nz, pass)) {
+         if (this.kindAt(nx, nz) == WorldLayout.LANE || this.kept(nx, nz, pass)) {
             n++;
          }
       }
@@ -465,17 +547,17 @@ public final class PlanRegions {
             if (dx == 0 && dz == 0) {
                continue;
             }
-            int k = this.layout.kindAt(x + dx, z + dz);
+            int k = this.kindAt(x + dx, z + dz);
             // Existing waterfront landings and genuine external domain edges
             // may terminate a road. This is distinct from a dry ZONE pocket:
             // the dead-chain pass removes those meaningless spurs.
-            if ((dx == 0 || dz == 0) && ((k == WorldLayout.ZONE && this.layout.isWater(x + dx, z + dz)) || k == WorldLayout.UNCLAIMED)) {
+            if ((dx == 0 || dz == 0) && ((k == WorldLayout.ZONE && this.isWater(x + dx, z + dz)) || k == WorldLayout.UNCLAIMED)) {
                int oppositeX=x-dx,oppositeZ=z-dz;
-               if (this.layout.kindAt(oppositeX,oppositeZ)==WorldLayout.LANE || this.kept(oppositeX,oppositeZ,pass)) return true;
+               if (this.kindAt(oppositeX,oppositeZ)==WorldLayout.LANE || this.kept(oppositeX,oppositeZ,pass)) return true;
             }
             if (k == WorldLayout.BLOCK) {
-               WorldLayout.Rect r = this.layout.blockAt(x + dx, z + dz);
-               ContextType c = r == null ? null : this.layout.contextOf(r);
+               WorldLayout.Rect r = this.blockAt(x + dx, z + dz);
+               ContextType c = r == null ? null : this.contextOf(r);
                if (c == null || boundaryFamily(c) == 0) {
                   return true;
                }
@@ -504,7 +586,7 @@ public final class PlanRegions {
       }
       for (int start = 0; start < 4; start++) {
          int nx = x + DX[start], nz = z + DZ[start];
-         if (!(this.layout.kindAt(nx, nz) == WorldLayout.LANE || this.kept(nx, nz, pass))) {
+         if (!(this.kindAt(nx, nz) == WorldLayout.LANE || this.kept(nx, nz, pass))) {
             continue;
          }
          if (this.walkEndsDead(x, z, start, pass)) {
@@ -517,7 +599,7 @@ public final class PlanRegions {
    private boolean walkEndsDead(int x, int z, int dir, int pass) {
       int px = x, pz = z, cx = x + DX[dir], cz = z + DZ[dir];
       for (int step = 0; step < CHAIN; step++) {
-         if (this.layout.kindAt(cx, cz) == WorldLayout.LANE || (cx == x && cz == z) || this.protectedEnd(cx, cz, pass)) {
+         if (this.kindAt(cx, cz) == WorldLayout.LANE || (cx == x && cz == z) || this.protectedEnd(cx, cz, pass)) {
             return false;
          }
          int deg = this.degree(cx, cz, pass);
@@ -531,7 +613,7 @@ public final class PlanRegions {
          boolean foundNext = false;
          for (int i = 0; i < 4; i++) {
             int tx = cx + DX[i], tz = cz + DZ[i];
-            if ((tx == px && tz == pz) || !(this.layout.kindAt(tx, tz) == WorldLayout.LANE || this.kept(tx, tz, pass))) {
+            if ((tx == px && tz == pz) || !(this.kindAt(tx, tz) == WorldLayout.LANE || this.kept(tx, tz, pass))) {
                continue;
             }
             nx = tx;
@@ -551,7 +633,7 @@ public final class PlanRegions {
    }
 
    private boolean decide(int x, int z) {
-      if (this.layout.kindAt(x, z) != WorldLayout.STREET) return false;
+      if (this.kindAt(x, z) != WorldLayout.STREET) return false;
       List<WorldLayout.Rect> seen = new ArrayList<WorldLayout.Rect>(4);
       int family = 0;
       boolean naturalExterior = false;
@@ -559,11 +641,11 @@ public final class PlanRegions {
          for (int dz = -1; dz <= 1; dz++) {
             if (dx == 0 && dz == 0) continue;
             int nx = x + dx, nz = z + dz;
-            int kind = this.layout.kindAt(nx, nz);
+            int kind = this.kindAt(nx, nz);
             if (kind == WorldLayout.STREET || kind == WorldLayout.LANE) continue;
             if (kind == WorldLayout.BLOCK) {
-               WorldLayout.Rect block = this.layout.blockAt(nx, nz);
-               ContextType context = block == null ? null : this.layout.contextOf(block);
+               WorldLayout.Rect block = this.blockAt(nx, nz);
+               ContextType context = block == null ? null : this.contextOf(block);
                int neighbourFamily = boundaryFamily(context);
                if (neighbourFamily == 0 || (family != 0 && family != neighbourFamily)) return false;
                family = neighbourFamily;
@@ -592,14 +674,14 @@ public final class PlanRegions {
       if (root != null) {
          return new long[]{root.minX, root.minZ};
       }
-      return this.layout.kindAt(x, z) == WorldLayout.STREET && this.dissolvedAt(x, z) ? new long[]{x, z} : null;
+      return this.kindAt(x, z) == WorldLayout.STREET && this.dissolvedAt(x, z) ? new long[]{x, z} : null;
    }
 
    /** The first block of the region of (x, z) (its block with the smallest corner), or null if the chunk is in no region. */
    private WorldLayout.Rect rootAt(int x, int z) {
-      int k = this.layout.kindAt(x, z);
+      int k = this.kindAt(x, z);
       if (k != WorldLayout.BLOCK && !(k == WorldLayout.STREET && this.dissolvedAt(x, z))) return null;
-      WorldLayout.Domain d = this.layout.domainOf(x, z);
+      WorldLayout.Domain d = this.domainOf(x, z);
       return this.rootWithin(d, this.rootsOf(d), x, z, k);
    }
 
@@ -607,7 +689,7 @@ public final class PlanRegions {
    private WorldLayout.Rect rootWithin(WorldLayout.Domain d,
            Map<WorldLayout.Rect, WorldLayout.Rect> roots, int x, int z, int kind) {
       if (kind == WorldLayout.BLOCK) {
-         WorldLayout.Rect r = this.layout.blockAt(x, z);
+         WorldLayout.Rect r = this.blockAt(x, z);
          return r == null ? null : roots.get(r);
       }
       if (kind != WorldLayout.STREET) return null;
@@ -616,9 +698,9 @@ public final class PlanRegions {
          for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                if (d.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) continue;
-               WorldLayout.Rect r = this.layout.blockAt(x + dx, z + dz);
+               WorldLayout.Rect r = this.blockAt(x + dx, z + dz);
                if (r != null && roots.containsKey(r) &&
-                   (pass == 1 || this.layout.contextOf(r) == ContextType.FOREST)) {
+                   (pass == 1 || this.contextOf(r) == ContextType.FOREST)) {
                   return roots.get(r);
                }
             }
@@ -638,7 +720,7 @@ public final class PlanRegions {
       if (root == null) {
          return null;
       }
-      return this.regionsOf(this.layout.domainOf(x, z)).get(root);
+      return this.regionsOf(this.domainOf(x, z)).get(root);
    }
 
    
@@ -650,7 +732,7 @@ public final class PlanRegions {
     * rectangle-backed Forest region.
     */
    public synchronized ContextType dissolvedStreetFallbackContextAt(int x, int z) {
-      if (this.layout.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)) return null;
+      if (this.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)) return null;
       int family = 0;
       for (int dx = -1; dx <= 1; dx++) {
          for (int dz = -1; dz <= 1; dz++) {
@@ -676,7 +758,7 @@ public final class PlanRegions {
          WorldLayout.Rect root = e.getValue();
          MorphomosRegion region = out.get(root);
          if (region == null) {
-            region = new MorphomosRegion(root.minX * 31 + root.minZ, this.layout.contextOf(root));
+            region = new MorphomosRegion(root.minX * 31 + root.minZ, this.contextOf(root));
             out.put(root, region);
          }
          WorldLayout.Rect r = e.getKey();
@@ -686,7 +768,7 @@ public final class PlanRegions {
          for (int z = d.minZ; z <= d.maxZ; z++) {
             // Domain bounding boxes may contain super-cells owned by another
             // nonrectangular domain. Never mix their union-find roots.
-            if (!this.layout.ownedByDomain(d, x, z) ||
+            if (!this.ownedByDomain(d, x, z) ||
                 d.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)) {
                continue;
             }
@@ -712,7 +794,7 @@ public final class PlanRegions {
       }
       final Map<WorldLayout.Rect, WorldLayout.Rect> parent = new java.util.IdentityHashMap<WorldLayout.Rect, WorldLayout.Rect>();
       for (WorldLayout.Rect r : d.blocks()) {
-         ContextType c = this.layout.contextOf(r);
+         ContextType c = this.contextOf(r);
          if (c != null && c.isMorphomos()) {
             parent.put(r, r);
          }
@@ -728,13 +810,13 @@ public final class PlanRegions {
                   if (d.kindAt(x + dx, z + dz) != WorldLayout.BLOCK) {
                      continue;
                   }
-                  WorldLayout.Rect r = this.layout.blockAt(x + dx, z + dz);
+                  WorldLayout.Rect r = this.blockAt(x + dx, z + dz);
                   if (r == null || !parent.containsKey(r)) {
                      continue;
                   }
                   if (a == null) {
                      a = r;
-                  } else if (this.layout.contextOf(a) == this.layout.contextOf(r)) {
+                  } else if (this.contextOf(a) == this.contextOf(r)) {
                      this.union(parent, a, r);        // a dissolved dead chain can touch a forest and a farm: never one region
                   }
                }

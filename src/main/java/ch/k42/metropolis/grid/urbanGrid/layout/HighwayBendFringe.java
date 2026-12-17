@@ -51,8 +51,8 @@ final class HighwayBendFringe {
                 if(!safeEnvelope(domain,outside,water,x,z,dx,dz,ax,az,length,retired))continue;
                 for(int i=0;i<length;i++){
                     int px=x+dx*i,pz=z+dz*i;
-                    domain.kind[px-domain.minX][pz-domain.minZ]=5;
-                    domain.kind[px+ax-domain.minX][pz+az-domain.minZ]=5;
+                    WorldLayout.markNatural(domain,px,pz,WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE);
+                    WorldLayout.markNatural(domain,px+ax,pz+az,WorldLayout.NATURAL_ORIGIN_HIGHWAY_BEND_FRINGE);
                 }
                 changed+=length*2;
             }
@@ -67,8 +67,16 @@ final class HighwayBendFringe {
         if(water instanceof WaterField field &&
           (field.zoneKind(x,z)!=WaterField.Kind.NONE || field.zoneKind(x+dx,z+dz)!=WaterField.Kind.NONE))return false;
         long k=key(x,z);
-        if(domain.urbanBoundaryRoads.contains(k)||domain.creekOutletRing.containsKey(k))return false;
-        if(domain.shoreRoad!=null && domain.shoreRoad[x-domain.minX][z-domain.minZ])return false;
+        if(domain.urbanBoundaryRoads.contains(k) || domain.ruralBoundaryRoads.contains(k)
+                || domain.creekOutletRing.containsKey(k))return false;
+        int streetX=x-domain.minX, streetZ=z-domain.minZ;
+        int shoreX=x+dx-domain.minX, shoreZ=z+dz-domain.minZ;
+        // This release is only for a street created by subdivision beside a
+        // closed highway bend. Never naturalize a street that existed before
+        // the cut, nor either half of a reserved no-ring/shore segment.
+        if(domain.fixedRoadBeforeCarve!=null && domain.fixedRoadBeforeCarve[streetX][streetZ])return false;
+        if(domain.noRing!=null && (domain.noRing[streetX][streetZ] || domain.noRing[shoreX][shoreZ]))return false;
+        if(domain.shoreRoad!=null && (domain.shoreRoad[streetX][streetZ] || domain.shoreRoad[shoreX][shoreZ]))return false;
         return forest(domain,outside,x-dx,z-dz) && forest(domain,outside,x-2*dx,z-2*dz)
             && forest(domain,outside,x+2*dx,z+2*dz) && forest(domain,outside,x+3*dx,z+3*dz);
     }

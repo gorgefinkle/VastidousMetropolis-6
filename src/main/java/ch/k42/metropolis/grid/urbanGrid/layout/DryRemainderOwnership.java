@@ -23,13 +23,10 @@ final class DryRemainderOwnership {
                 if (!domain.owned[i][j]) continue;
                 if (domain.kind[i][j] != WorldLayout.ZONE && domain.kind[i][j] != WorldLayout.UNCLAIMED) continue;
                 int x = domain.minX + i, z = domain.minZ + j;
-                // Actual water and the renderer's own bank/shore remain ZONE.
-                // Only dry ZONE and in-domain UNCLAIMED remainders reach the forest handoff.
-                if (shore != null && shore.at(x,z)) {
-                    domain.kind[i][j] = WorldLayout.ZONE;
-                    result.shore++;
-                    continue;
-                }
+                // Use the prepared ownership classifier for both ordinary
+                // water masks and WaterField. WaterField.at() intentionally
+                // includes temporary dry creek-planning envelopes; those are
+                // reservations for CreekReclaim, not proof of real shoreline.
                 if (prepared.owns(x,z)) {
                     domain.kind[i][j] = WorldLayout.ZONE;
                     result.shore++;
@@ -49,15 +46,24 @@ final class DryRemainderOwnership {
                     if (domain.kindAt(xx,zz) == WorldLayout.BLOCK) { touchesCity = true; break; }
                 }
 
-                // Forest is the ultimate dry-ground owner. Do not leave a
-                // dry ZONE or an unpopulated cell simply because the planner
-                // failed to give it to a block/road. Keep that failure visible
-                // through Result.unresolved and auditCompletedCoverage(); the
-                // natural paint is a safe fallback, not a claim that the
-                // subdivision was geometrically correct.
-                domain.kind[i][j] = WorldLayout.NATURAL;
-                result.woodland++;
-                if (stillNeedsUrbanOwnership || touchesCity) result.unresolved++;
+                // Determine whether this is genuinely unused outer woodland
+                // BEFORE assigning a terrain owner. A dry interior remainder
+                // is evidence that the initial subdivision failed; painting it
+                // as NATURAL would hide the bad cut as a forest strip even
+                // though the domain was marked failed afterwards.
+                boolean legitimateOuter = WorldLayout.legitimateOuterForestRemainder(
+                        domain,domain.blocks,x,z);
+                if (stillNeedsUrbanOwnership || touchesCity || !legitimateOuter) {
+                    // Fail closed at the cell level too. UNCLAIMED is not
+                    // interpreted by UrbanGrid as forest or shoreline, so a
+                    // bad subdivision cannot become a visually plausible
+                    // woodland strip. The domain audit records the failure.
+                    domain.kind[i][j] = WorldLayout.UNCLAIMED;
+                    result.unresolved++;
+                } else {
+                    WorldLayout.markNatural(domain, x, z, WorldLayout.NATURAL_ORIGIN_OUTER_DRY_REMAINDER);
+                    result.woodland++;
+                }
             }
         }
         return result;

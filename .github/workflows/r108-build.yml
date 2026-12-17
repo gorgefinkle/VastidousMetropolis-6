@@ -82,6 +82,14 @@ jobs:
           test -s target/Metropolis_R108_Road_Network_Self_Audit.txt
           cat target/Metropolis_R108_Road_Network_Self_Audit.txt
 
+      - name: Run dry interior remainder ownership regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r109-qa
+          javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DryInteriorRemainderProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.DryInteriorRemainderProbe
+
       - name: Run R107 live-water recursion regression
         shell: bash
         run: |

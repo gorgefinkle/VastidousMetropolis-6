@@ -28,7 +28,9 @@ require("incomingTrafficDirections" in placer and "joiningStreetDestinationLabel
 require("cleanupLegacyHighwayIntersectionPosts" in highway and "cleanupLegacyHighwayIntersectionPosts" in municipal
         and "boardPrefix" in municipal and "LABEL_OWNER_VALUE" in municipal,
         "R108 must remove only plugin-owned stale municipal sign assemblies at highway T/X anchors")
-require("rightHalfCells()" not in placer and "approachLabel" not in placer,"obsolete street-only geometry is absent")
+require("rightHalfCells()" in placer and "rightHalfSignLateral()" in placer
+        and "joiningStreetApproach" in placer and "approachLabel" not in placer,
+        "joined T road approach must use the driver's-right half support and its single sign mount")
 process=municipal[municipal.index("private int processPendingHighwaySign(String key) {"):
                   municipal.index("private int processPendingHighwaySigns() {")]
 require("Block mount =" in process and "Block board =" in process,"quartz mount and model target must differ")

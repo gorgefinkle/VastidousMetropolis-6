@@ -97,15 +97,20 @@ public final class HighwayOverheadSignPlacer {
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
-            placeSupport(world, chunkX, chunkZ, incomingDirection);
-            List<String> labels = approachIndex == 0
-                    ? destinationLabels(world, grid.roadShapes(), mask,
-                            chunkX, chunkZ, incomingDirection, streetJoins)
-                    : joiningStreetDestinationLabels(world, mask,
-                            chunkX, chunkZ, incomingDirection);
-            if (labels.size() != 2) continue;
+            boolean joiningStreetApproach = approachIndex > 0;
+            List<HighwaySignpostLayout.Cell> supportCells = joiningStreetApproach
+                    ? HighwaySignpostLayout.rightHalfCells() : HighwaySignpostLayout.cells();
+            placeSupportCells(world, chunkX, chunkZ, incomingDirection, supportCells);
+            List<String> labels = joiningStreetApproach
+                    ? joiningStreetDestinationLabels(world, mask,
+                            chunkX, chunkZ, incomingDirection)
+                    : destinationLabels(world, grid.roadShapes(), mask,
+                            chunkX, chunkZ, incomingDirection, streetJoins);
+            if (labels.size() != (joiningStreetApproach ? 1 : 2)) continue;
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
-            int[] laterals = HighwaySignpostLayout.signLaterals();
+            int[] laterals = joiningStreetApproach
+                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}
+                    : HighwaySignpostLayout.signLaterals();
             for (int later = 0; later < laterals.length; later++) {
                 HighwaySignpostLayout.LocalPosition local =
                         HighwaySignpostLayout.map(incomingDirection, laterals[later]);
@@ -224,9 +229,7 @@ public final class HighwayOverheadSignPlacer {
         if (block.getType() == expected) block.setType(Material.AIR, false);
     }
 
-    private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
-        placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
-    }    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
+    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
                                           List<HighwaySignpostLayout.Cell> cells) {
         for (HighwaySignpostLayout.Cell cell : cells) {
             HighwaySignpostLayout.LocalPosition local =

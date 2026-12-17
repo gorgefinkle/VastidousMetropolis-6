@@ -2634,6 +2634,40 @@
         }
       },
       "shade": true
+    },
+    {
+      "name": "eastfaceindicator",
+      "from": [
+        10.5,
+        5,
+        3
+      ],
+      "to": [
+        11.5,
+        13.3,
+        13
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          10.5,
+          3,
+          6.1
+        ]
+      },
+      "faces": {
+        "east": {
+          "uv": [
+            5,
+            4,
+            9,
+            12.3
+          ],
+          "texture": "#face"
+        }
+      },
+      "shade": true
     }
   ]
 }

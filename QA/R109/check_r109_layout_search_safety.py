@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""R109 regression audit for bounded, stack-safe candidate-plan memoization."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R109 layout-search safety audit: " + message)
+
+
+source = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearch.java")
+require("private final Map<MemoKey, Sol> memo" in source,
+        "memoization must retain the external-owner context as a typed key")
+require("requiredExternalPlan == null ? 0L : requiredExternalPlan.identity" in source,
+        "the exact parent/sibling owner snapshot identity must distinguish memo entries")
+require("planFingerprint(" not in source,
+        "recursive whole-tree fingerprinting must not return to each memo-key construction")
+require("static final class MemoKey" in source and "externalPlanIdentity" in source,
+        "memo key must compare the owner snapshot separately from the carve hash")
+
+flatten_start = source.index("static void flatten(Sol s")
+flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
+flatten = source[flatten_start:flatten_end]
+require("ArrayDeque<Sol>" in flatten and "while(!pending.isEmpty())" in flatten,
+        "candidate flattening must be iterative")
+require("flatten(ch,blocks,roads)" not in flatten,
+        "candidate flattening must not recurse through child nodes")
+
+sol_start = source.index("static final class Sol")
+sol_end = source.index("static final class MemoKey", sol_start)
+sol = source[sol_start:sol_end]
+require("void apply(LayoutSearch c)" in sol
+        and "ArrayDeque<Sol>" in sol
+        and "ch.apply(c)" not in sol,
+        "applying a candidate tree must be iterative")
+
+for method, next_marker in (
+    ("boolean containsRejectedBlock(Sol solution", "boolean containsRejectedBlock(Result result"),
+    ("private static boolean roadInSol", "String firstUnowned"),
+    ("private static boolean potentialInSol", "private static final java.util.regex.Pattern"),
+):
+    start = source.index(method)
+    end = source.index(next_marker, start)
+    body = source[start:end]
+    require("ArrayDeque<Sol>" in body and "while(!pending.isEmpty())" in body,
+            method + " must traverse candidates iteratively")
+
+probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
+require("owner snapshots shared a memo entry" in probe
+        and "50000" in probe
+        and "LayoutSearch.flatten(root, blocks, roads)" in probe,
+        "runtime regression must test distinct memo owners and a 50,000-level tree")
+
+crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
+require("-7703867191914166154L" in crash_audit
+        and '"R109-watchdog-crash-seed"' in crash_audit,
+        "the exact world seed from the R109 watchdog crash must remain in the audit")
+require("PITCH = 99" in crash_audit
+        and "WorldLayouts.forSeed(test.seed)" in crash_audit
+        and "HighwayNetworks.forSeed(test.seed)" in crash_audit,
+        "the exact-seed case must use the production pitch/lattice, water and highway factories")
+require("new ContextProviderSimplex(test.seed, loadUploadedContextConfig())" in crash_audit
+        and "DistrictContextAssigner assigner = zoning.getDistrictAssigner()" in crash_audit
+        and "assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts" in crash_audit,
+        "the exact-seed case must use production DistrictContextAssigner with the uploaded context settings")
+context_fixture = read("QA/R109/contexts-provided.json")
+require('"scale": 1.0' in context_fixture
+        and '"scatterScale": 0.05' in context_fixture
+        and '"recurseScale": 5.0' in context_fixture
+        and '"contextType": "FOREST"' in context_fixture
+        and '"contextType": "FARM"' in context_fixture,
+        "crash-seed zoning fixture must retain the uploaded contexts(2).json weights/scales and forest/farm tier")
+require('Path.of("QA/R109/contexts-provided.json")' in crash_audit
+        and "new Gson().fromJson(Files.readString(path, StandardCharsets.UTF_8), ContextConfig.class)" in crash_audit,
+        "the crash-seed test must actually load the committed uploaded context fixture")
+require("PlanRegions morphomos = shapes.regions()" in crash_audit
+        and "morphomos.dissolvedAt(x, z)" in crash_audit
+        and "morphomos.regionFor(x, z)" in crash_audit,
+        "the exact-seed case must exercise UrbanGrid's Morphomos dissolve/region traversal")
+require("runWithTimeout(test, 180_000L)" in crash_audit
+        and "future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)" in crash_audit
+        and "worker.setDaemon(true)" in crash_audit,
+        "the exact crash-seed regression must have an enforceable 180-second deadline")
+require('"timingMs setup="' in crash_audit
+        and '" productionCritical="' in crash_audit
+        and "m.morphomosElapsedMs" in crash_audit
+        and "m.preflightMs" in crash_audit,
+        "the crash-seed report must retain phase timings for the production critical path")
+
+print("PASS R109 layout-search audit: exact owner-context memoization and bounded iterative candidate traversal.")
