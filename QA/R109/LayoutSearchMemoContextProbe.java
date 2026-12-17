@@ -35,11 +35,17 @@ public final class LayoutSearchMemoContextProbe {
         LayoutSearch.Sol root = new LayoutSearch.Sol();
         root.streets.add(new int[]{5, 6});
         LayoutSearch.Sol tail = root;
+        LayoutSearch.Sol quarter = null, halfway = null;
         for (int i = 0; i < depth; i++) {
             LayoutSearch.Sol child = new LayoutSearch.Sol();
             tail.children.add(child);
             tail = child;
+            if (i == depth / 4) quarter = child;
+            if (i == depth / 2) halfway = child;
         }
+        quarter.streets.add(new int[]{5, 7});
+        halfway.streets.add(new int[]{6, 6});
+        tail.streets.add(new int[]{6, 7});
         tail.streets.add(new int[]{7, 8});
         tail.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
 
@@ -51,6 +57,23 @@ public final class LayoutSearchMemoContextProbe {
         long lastRoad = ((long) 7 << 32) ^ 8L;
         if (blocks.size() != 1 || !roads.contains(firstRoad) || !roads.contains(lastRoad)) {
             throw new AssertionError("Deep candidate-tree traversal lost its block or road ownership");
+        }
+
+        // The other recursive ownership helpers must also survive the same
+        // depth: required dry-cell potential, rejected rectangle no-goods,
+        // and parent/sibling 2x2 road-window ownership.
+        LayoutSearch.RequiredCells requirements = new LayoutSearch.RequiredCells();
+        requirements.addLocal(7, 8);
+        requirements.addRejectedBlockLocal(10, 11, 12, 13);
+        requirements.addRejectedWindowLocal(5, 6);
+        if (requirements.firstMissingPotential(LayoutSearch.Sol.EMPTY, root, 0, 0) != null) {
+            throw new AssertionError("Deep candidate tree lost required-cell road potential");
+        }
+        if (!requirements.containsRejectedBlock(root, 0, 0)) {
+            throw new AssertionError("Deep candidate tree lost rejected-block ownership");
+        }
+        if (!requirements.hasRejectedRoadWindow(LayoutSearch.Sol.EMPTY, root, null, 0, 0)) {
+            throw new AssertionError("Deep candidate tree lost external 2x2 road-window ownership");
         }
 
         System.out.println("PASS LayoutSearchMemoContextProbe: exact owner-context memo keys and "
