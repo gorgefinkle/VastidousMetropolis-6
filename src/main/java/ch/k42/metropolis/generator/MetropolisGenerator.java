@@ -547,8 +547,13 @@ public class MetropolisGenerator extends ChunkGenerator {
          this.populateComplete(aWorld, random, chunk);
       }
 
-      /** Returns false only when the operation was durably deferred again. */
+      /** Returns false when durably deferred or skipped during plugin shutdown. */
       private boolean populateComplete(World aWorld, Random random, Chunk chunk) {
+          // Paper may finish a pending chunk callback while onDisable is
+          // draining its task queue (for example, during a generated-status
+          // query). Do not re-enter the grid provider or schedule new work
+          // after this plugin has been disabled.
+          if (!MetropolisGenerator.this.plugin.isEnabled()) return false;
          if (this.loggedLegacy.compareAndSet(false, true)) {
             Minions.i("Populate step reached through the LEGACY BlockPopulator hook (first chunk: [%d,%d])", chunk.getX(), chunk.getZ());
          }
