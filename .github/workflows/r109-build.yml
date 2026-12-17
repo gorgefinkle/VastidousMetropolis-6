@@ -70,7 +70,7 @@ jobs:
 
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
-
+\n      - name: Audit shutdown paths do not re-enter chunk generation\n        run: python3 QA/R109/check_r109_shutdown_safety.py\n
       - name: Compile and package R109
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
@@ -124,8 +124,11 @@ jobs:
           set -euo pipefail
           python3 QA/R107/check_r107_road_audit.py
           mkdir -p target/r109-qa
-          javac --release 25 -cp target/classes -d target/r109-qa QA/R107/RoadNetworkSelfAudit.java
-          java -Dmetropolis.debugsearch=true -Xmx3g -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R109_Road_Network_Self_Audit.txt
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/r109-qa/dependencies.txt
+          DEPS="$(cat target/r109-qa/dependencies.txt)"
+          CP="target/classes:target/r109-qa:$DEPS"
+          javac --release 25 -cp "$CP" -d target/r109-qa QA/R107/RoadNetworkSelfAudit.java
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R109_Road_Network_Self_Audit.txt
           test -s target/Metropolis_R109_Road_Network_Self_Audit.txt
           cat target/Metropolis_R109_Road_Network_Self_Audit.txt
 
