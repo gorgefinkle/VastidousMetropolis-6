@@ -41,6 +41,8 @@ public final class RoadNetworkSelfAudit {
     // Match src/main/resources/config.yml: blockSizeMin=7, blockSize=14,
     // blockSizeSlack=3. The audit must use the production relaxation policy.
     private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 99;
+    private static final int MIN_ALLOWED_BLOCK = Math.max(2, MIN_BLOCK - BLOCK_SLACK);
+    private static final int MAX_ALLOWED_BLOCK = MAX_BLOCK + BLOCK_SLACK;
     private static final int SPACING = 230, RADIUS = 68, LATTICE = MIN_BLOCK + 2;
     private static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
     private static final int[] SIDE = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
@@ -206,8 +208,9 @@ public final class RoadNetworkSelfAudit {
         }
         StringBuilder report = new StringBuilder();
         report.append("METROPOLIS ROAD NETWORK SELF-AUDIT R107\n")
-                .append("Block range=").append(MIN_BLOCK).append("..").append(MAX_BLOCK)
-                .append("; block slack=").append(BLOCK_SLACK)
+                .append("Block base range=").append(MIN_BLOCK).append("..").append(MAX_BLOCK)
+                .append("; configured slack=").append(BLOCK_SLACK)
+                .append("; permitted range=").append(MIN_ALLOWED_BLOCK).append("..").append(MAX_ALLOWED_BLOCK)
                 .append("; highway spacing=").append(SPACING).append("; pitch=").append(PITCH)
                 .append("; zoning hook enabled; raw plan and post-Morphomos graph checked.\n")
                 .append("Crash-seed water/highway/context providers are production-backed; ")
@@ -383,8 +386,8 @@ public final class RoadNetworkSelfAudit {
         List<WorldLayout.Rect> blocks = layout.blocksIn(x0, z0, x1, z1);
         int[][] covered = new int[size][size];
         for (WorldLayout.Rect block : blocks) {
-            if (block.width() < MIN_BLOCK || block.width() > MAX_BLOCK
-                    || block.depth() < MIN_BLOCK || block.depth() > MAX_BLOCK) {
+            if (block.width() < MIN_ALLOWED_BLOCK || block.width() > MAX_ALLOWED_BLOCK
+                    || block.depth() < MIN_ALLOWED_BLOCK || block.depth() > MAX_ALLOWED_BLOCK) {
                 m.badBlockSize++; m.example("block outside configured size " + block);
             }
             for (int x = Math.max(block.minX, x0); x <= Math.min(block.maxX, x1); x++)
