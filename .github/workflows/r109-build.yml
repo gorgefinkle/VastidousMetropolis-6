@@ -149,7 +149,7 @@ jobs:
       - name: Upload exact R109 crash-seed timing report
         uses: actions/upload-artifact@v4
         with:
-          name: Metropolis_R109_Crash_Seed_Timing_\${{ github.sha }}
+          name: Metropolis_R109_Crash_Seed_Timing_${{ github.sha }}
           path: target/Metropolis_R109_Crash_Seed_Audit.txt
           if-no-files-found: error
           retention-days: 30
