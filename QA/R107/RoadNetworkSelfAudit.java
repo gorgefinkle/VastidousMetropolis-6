@@ -413,9 +413,9 @@ public final class RoadNetworkSelfAudit {
             PlanRegions morphomos = shapes.regions();
             for (int z = z0; z <= z1; z++) {
                 for (int x = x0; x <= x1; x++) {
-                    int kind = layout.kindAt(x, z);
-                    boolean street = kind == WorldLayout.STREET && morphomos.dissolvedAt(x, z);
-                    if (kind != WorldLayout.BLOCK && !street) continue;
+                    int planKind = layout.kindAt(x, z);
+                    boolean street = planKind == WorldLayout.STREET && morphomos.dissolvedAt(x, z);
+                    if (planKind != WorldLayout.BLOCK && !street) continue;
                     m.morphomosVisitedCells++;
                     if (morphomos.regionFor(x, z) != null) m.morphomosRegionOwners++;
                 }
