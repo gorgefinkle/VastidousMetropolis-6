@@ -91,6 +91,7 @@ import java.util.Map;
 import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
 public class UrbanGrid extends Grid implements DistrictHost {
    private Parcel[][] parcels = new Parcel[64][64];
@@ -766,11 +767,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          this.auditFinalPlannedRoadOwnership();
          this.dumpAsciiMap();
       }
-      if (PluginConfig.isDebugEnabled() && !generator.isShuttingDown() && generator.getPlugin().isEnabled()) {
-         Bukkit.getScheduler()
-                 .runTaskAsynchronously(
-                         generator.getPlugin(),
-                         new Runnable() {
+      if (PluginConfig.isDebugEnabled()) {
+         this.scheduleDebugAsync(new Runnable() {
                             @Override
                             public void run() {
                                String filename = UrbanGrid.this.generator.getPlugin().getDataFolder().getAbsolutePath()
@@ -792,7 +790,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
                                }
                             }
                          }
-                 );
+                 });
+      }
+   }
+
+   /**
+    * Schedule a debug-file write without allowing a plugin-disable race to
+    * turn teardown into a new population failure. Only the expected scheduler
+    * rejection during disable is swallowed; unrelated failures still escape.
+    */
+   private void scheduleDebugAsync(Runnable task) {
+      MetropolisGenerator owner = this.generator;
+      if (owner.isShuttingDown() || !owner.getPlugin().isEnabled()) return;
+      try {
+         Bukkit.getScheduler().runTaskAsynchronously(owner.getPlugin(), task);
+      } catch (IllegalPluginAccessException rejectedDuringDisable) {
+         if (!owner.isShuttingDown() && owner.getPlugin().isEnabled()) {
+            throw rejectedDuringDisable;
+         }
       }
    }
 
@@ -5867,8 +5882,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
       }
-      if (this.generator.isShuttingDown() || !this.generator.getPlugin().isEnabled()) return;
-      Bukkit.getScheduler().runTaskAsynchronously(this.generator.getPlugin(), new Runnable() {
+      this.scheduleDebugAsync(new Runnable() {
          @Override
          public void run() {
             try {
