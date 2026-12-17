@@ -4,6 +4,12 @@ import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
 import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
+import ch.k42.metropolis.grid.urbanGrid.highway.OceanHighwaySafety;
+import ch.k42.metropolis.grid.urbanGrid.highway.RiverHighwaySafety;
+import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
+import ch.k42.metropolis.grid.urbanGrid.layout.WaterField;
+import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
+import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,14 +24,14 @@ import java.util.List;
  * that remains after Morphomos dissolution. It exercises the normal WorldLayout
  * zoning hook so the same frontage reducers used by Paper are included.
  *
- * Water cases use a deterministic lattice-snapped stand-in, not the live
- * WaterField. They stress the layout's water-zone path but do not replace a
- * fresh audit against the live river/ocean/creek providers.
+ * Broad water cases use a deterministic lattice-snapped stand-in. The first
+ * R109 watchdog case additionally uses the uploaded server's ocean/river
+ * settings and runs the actual PlanRegions Morphomos ownership pass.
  */
 public final class RoadNetworkSelfAudit {
     // Match src/main/resources/config.yml: blockSizeMin=7, blockSize=14,
     // blockSizeSlack=3. The audit must use the production relaxation policy.
-    private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 97;
+    private static final int MIN_BLOCK = 7, MAX_BLOCK = 14, BLOCK_SLACK = 3, PITCH = 99;
     private static final int SPACING = 230, RADIUS = 68, LATTICE = MIN_BLOCK + 2;
     private static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
     private static final int[] SIDE = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
@@ -97,6 +103,7 @@ public final class RoadNetworkSelfAudit {
     private static final class Metrics {
         int unclaimed, failedDomains, badBlockSize, uncoveredBlockCells, overlappingBlockCells;
         int rectanglesOverNonBlocks, incompleteFrameCells, blocksTouchingWater;
+        int morphomosVisitedCells, morphomosRegionOwners;
         int rawDoubleWindows, rawParallelBesideHighway, rawDeadEnds, rawIsolates;
         int missingSurvivingStreetShapes, missingHighwayLaneShapes, invalidShapeMasks;
         int nonReciprocalOpenEdges, isolatedSurvivingRoads, invalidDeadEndShapes;
@@ -157,6 +164,8 @@ public final class RoadNetworkSelfAudit {
                     .append(" size=").append(test.size).append(" water=").append(test.water)
                     .append(" elapsedMs=").append(elapsedMillis).append('\n');
             report.append("  roadFailures=").append(m.roadFailures())
+                    .append(" morphomosVisited=").append(m.morphomosVisitedCells)
+                    .append(" morphomosRegionOwners=").append(m.morphomosRegionOwners)
                     .append(" coverageWarnings=").append(m.coverageWarnings())
                     .append(" unclaimed=").append(m.unclaimed)
                     .append(" failedDomains=").append(m.failedDomains)
@@ -208,11 +217,57 @@ public final class RoadNetworkSelfAudit {
     }
 
     private static Metrics run(TestCase test) {
-        WorldLayout.Mask water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
-        HighwayNetwork highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
-                0.50, 1.0, 0.0, 20, null, LATTICE);
-        int offX = (int) Math.floorMod(mix(test.seed ^ 0x57A11E5L), (long) PITCH);
-        int offZ = (int) Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), (long) PITCH);
+        boolean crashSeed = "R109-watchdog-crash-seed".equals(test.name);
+        WorldLayout.Mask water;
+        HighwayNetwork highway;
+        if (crashSeed) {
+            // Recreate the water and highway settings from the uploaded server
+            // config: 3.3-tile ocean, 30-chunk center range, converged X/Z
+            // rivers, and the same river meander/width policy.
+            OceanConfig.setOceanEnabled(true);
+            OceanConfig.setOceanSizeTiles(3.3);
+            OceanConfig.setOceanMaxDistanceFromSpawn(30);
+            OceanConfig.setOceanBankMargin(3);
+            OceanConfig.setOceanEnvelopeMargin(2);
+            OceanConfig.setOceanDepth(1);
+            OceanConfig.setOceanStretch(5.0);
+            OceanConfig.setOceanWarpFraction(0.25);
+            OceanConfig.setOceanBayFraction(0.26);
+            OceanConfig.setOceanInletFraction(0.14);
+            OceanConfig.setOceanIslandFraction(0.42);
+            OceanConfig.setOceanEdgeNoiseAmplitudeFraction(0.15);
+            OceanConfig.setOceanEdgeNoiseFrequency(3.0);
+            OceanConfig.setOceanEdgeNoiseOctaves(4);
+            OceanConfig.setOceanCoastJitterBlocks(7.0);
+            OceanConfig.setOceanCoastJitterFrequency(0.02);
+            RiverConfig.setRiverEnabled(true);
+            RiverConfig.setRiverStraight(false);
+            RiverConfig.setRiverConvergeOnOcean(true);
+            RiverConfig.setRiverZBoundEnabled(true);
+            RiverConfig.setRiverBankMargin(2);
+            RiverConfig.setRiverWidthNarrow(2);
+            RiverConfig.setRiverWidthMedium(3);
+            RiverConfig.setRiverWidthWide(4);
+            RiverConfig.setRiverMeanderSlowFrequency(0.015);
+            RiverConfig.setRiverMeanderSlowAmplitude(34.0);
+            RiverConfig.setRiverMeanderFastFrequency(0.0135);
+            RiverConfig.setRiverMeanderFastAmplitude(7.0);
+            WaterField productionWater = WaterFields.forSeed(test.seed, LATTICE);
+            water = productionWater;
+            highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
+                    0.50, 1.0, 0.0, 20,
+                    new OceanHighwaySafety(productionWater.ocean()), LATTICE,
+                    new RiverHighwaySafety(productionWater.mainRiver(), productionWater.zBoundRiver()));
+        } else {
+            water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
+            highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
+                    0.50, 1.0, 0.0, 20, null, LATTICE);
+        }
+        // Match WorldLayouts.forSeed(): all lattice-aligned road, zone and
+        // super-cell offsets are multiples of blockSizeMin + 2 (9 chunks).
+        int latticeCells = PITCH / LATTICE;
+        int offX = Math.floorMod(mix(test.seed ^ 0x57A11E5L), latticeCells) * LATTICE;
+        int offZ = Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), latticeCells) * LATTICE;
         WorldLayout layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
                 PITCH, offX, offZ, water);
         layout.setBlockSlack(BLOCK_SLACK);
@@ -303,6 +358,22 @@ public final class RoadNetworkSelfAudit {
         m.rawParallelBesideHighway = countParallelStreetRuns(kind, size);
 
         RoadShapes shapes = new RoadShapes(layout, highway);
+        if (crashSeed) {
+            // Mirror UrbanGrid.dissolveMorphomosRoads() over the failed (0,0)
+            // 64x64 tile. This forces PlanRegions.dissolvedAt()/regionFor(),
+            // including waterfront protection and region-root traversal, not
+            // only the lower-level WorldLayout solve.
+            PlanRegions morphomos = shapes.regions();
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    int kind = layout.kindAt(x, z);
+                    boolean street = kind == WorldLayout.STREET && morphomos.dissolvedAt(x, z);
+                    if (kind != WorldLayout.BLOCK && !street) continue;
+                    m.morphomosVisitedCells++;
+                    if (morphomos.regionFor(x, z) != null) m.morphomosRegionOwners++;
+                }
+            }
+        }
         RoadType[][] pieces = new RoadType[size + 2][size + 2];
         for (int x = -1; x <= size; x++) for (int z = -1; z <= size; z++)
             pieces[x + 1][z + 1] = shapes.roadTypeAt(x0 + x, z0 + z);
