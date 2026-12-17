@@ -121,6 +121,17 @@ jobs:
           javac --release 25 -cp target/classes -d target/r109-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearchFrameAcceptanceProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchFrameAcceptanceProbe
 
+      - name: Audit R109 candidate-tree memoization safety
+        run: python3 QA/R109/check_r109_layout_search_safety.py
+
+      - name: Run R109 deep candidate-tree and memo-context regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r109-qa
+          javac --release 25 -cp target/classes -d target/r109-qa QA/R109/LayoutSearchMemoContextProbe.java
+          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchMemoContextProbe
+
       - name: Audit R107 full road network across seeds and final Morphomos graph
         shell: bash
         run: |
@@ -170,14 +181,6 @@ jobs:
           mkdir -p target/r109-qa
           javac --release 25 -cp target/classes -d target/r109-qa QA/R14_8/MorphomosBoundaryFamilyProbe.java
           java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.MorphomosBoundaryFamilyProbe
-
-      - name: Run R109 deep candidate-tree and memo-context regression
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/r109-qa
-          javac --release 25 -cp target/classes -d target/r109-qa QA/R109/LayoutSearchMemoContextProbe.java
-          java -cp target/classes:target/r109-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchMemoContextProbe
 
       - name: Run pure T/X sign-corner policy probe
         shell: bash
