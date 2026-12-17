@@ -61,6 +61,15 @@ crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
 require("-7703867191914166154L" in crash_audit
         and '"R109-watchdog-crash-seed"' in crash_audit,
         "the exact world seed from the R109 watchdog crash must remain in the audit")
+require("PITCH = 99" in crash_audit
+        and "WaterFields.forSeed(test.seed, LATTICE)" in crash_audit
+        and "new OceanHighwaySafety(productionWater.ocean())" in crash_audit
+        and "new RiverHighwaySafety(productionWater.mainRiver(), productionWater.zBoundRiver())" in crash_audit,
+        "the exact-seed case must use production pitch/lattice and real ocean/river water providers")
+require("PlanRegions morphomos = shapes.regions()" in crash_audit
+        and "morphomos.dissolvedAt(x, z)" in crash_audit
+        and "morphomos.regionFor(x, z)" in crash_audit,
+        "the exact-seed case must exercise UrbanGrid's Morphomos dissolve/region traversal")
 require("runWithTimeout(test, 180_000L)" in crash_audit
         and "future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)" in crash_audit
         and "worker.setDaemon(true)" in crash_audit,
