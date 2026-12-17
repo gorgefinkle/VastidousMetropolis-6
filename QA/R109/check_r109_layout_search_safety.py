@@ -65,10 +65,20 @@ require("PITCH = 99" in crash_audit
         and "WorldLayouts.forSeed(test.seed)" in crash_audit
         and "HighwayNetworks.forSeed(test.seed)" in crash_audit,
         "the exact-seed case must use the production pitch/lattice, water and highway factories")
-require("new ContextProviderSimplex(test.seed, new ContextConfig())" in crash_audit
+require("new ContextProviderSimplex(test.seed, loadUploadedContextConfig())" in crash_audit
         and "DistrictContextAssigner assigner = zoning.getDistrictAssigner()" in crash_audit
         and "assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, noPriorTile, null).contexts" in crash_audit,
-        "the exact-seed case must use production CityRingField/DistrictContextAssigner zoning")
+        "the exact-seed case must use production DistrictContextAssigner with the uploaded context settings")
+context_fixture = read("QA/R109/contexts-provided.json")
+require('"scale": 1.0' in context_fixture
+        and '"scatterScale": 0.05' in context_fixture
+        and '"recurseScale": 5.0' in context_fixture
+        and '"contextType": "FOREST"' in context_fixture
+        and '"contextType": "FARM"' in context_fixture,
+        "crash-seed zoning fixture must retain the uploaded contexts(2).json weights/scales and forest/farm tier")
+require('Path.of("QA/R109/contexts-provided.json")' in crash_audit
+        and "new Gson().fromJson(Files.readString(path, StandardCharsets.UTF_8), ContextConfig.class)" in crash_audit,
+        "the crash-seed test must actually load the committed uploaded context fixture")
 require("PlanRegions morphomos = shapes.regions()" in crash_audit
         and "morphomos.dissolvedAt(x, z)" in crash_audit
         and "morphomos.regionFor(x, z)" in crash_audit,
