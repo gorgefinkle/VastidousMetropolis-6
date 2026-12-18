@@ -591,6 +591,12 @@ static final class Sol {
          pending.push(root);
          while (!pending.isEmpty()) {
             Sol current = pending.pop();
+            PlanSignature cached = current.frozenExternalPlanSignature;
+            if (cached != null) {
+               for (long road : cached.roads) roadSet.add(road);
+               java.util.Collections.addAll(blockSet, cached.blocks);
+               continue;
+            }
             for (int[] road : current.streets) {
                roadSet.add(((long) road[0] << 32) ^ (road[1] & 0xffffffffL));
             }
@@ -873,7 +879,12 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       for (int x = x0; x <= x1; x++) {
          System.arraycopy(m[x], z0, c[x - x0 + 1], 1, z1 - z0 + 1);
       }
-      return solve(c, offX + x0 - 1, offZ + z0 - 1, root);
+      Sol solved = solve(c, offX + x0 - 1, offZ + z0 - 1, root);
+      // Once a subpiece returns, its candidate tree is immutable. Cache its
+      // exact ownership signature now so parent/sibling snapshots can compose
+      // it without walking the same completed subtree repeatedly.
+      if (solved != null) solved.freezeExternalPlan();
+      return solved;
     }
 
     /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
