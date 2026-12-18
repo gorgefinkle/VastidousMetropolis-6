@@ -137,6 +137,80 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Verify the single R110 test-candidate JAR and runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R110_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
+          unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R110'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Build the one-JAR R110 test install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-install
+          cp target/Metropolis_R110_DEV.jar target/r110-install/
+          (cd target/r110-install && zip -q ../Metropolis_R110_DEV_Install.zip Metropolis_R110_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R110_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R110_DEV_Install.zip
+
+      - name: Bundle the exact R110 source revision
+        run: |
+          git archive --format=zip --prefix=Metropolis_R110_Source/ HEAD -o target/Metropolis_R110_Source.zip
+          test -s target/Metropolis_R110_Source.zip
+          unzip -t target/Metropolis_R110_Source.zip
+
+      - name: Checksum the single R110 test candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum target/Metropolis_R110_DEV.jar target/Metropolis_R110_DEV_Install.zip target/Metropolis_R110_Source.zip > target/SHA256SUMS.txt
+          test -s target/SHA256SUMS.txt
+
+      - name: Upload the one R110 candidate after watchdog-seed acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R110_TestCandidate_${{ github.sha }}
+          path: |
+            target/Metropolis_R110_DEV.jar
+            target/Metropolis_R110_DEV_Install.zip
+            target/Metropolis_R110_Source.zip
+            target/SHA256SUMS.txt
+            target/Metropolis_R110_Crash_Seed_Audit.txt
+          if-no-files-found: error
+          retention-days: 30
+
+
       - name: Audit broader multi-seed road network after crash-seed acceptance
         shell: bash
         run: |
@@ -235,112 +309,3 @@ jobs:
           javac --release 25 -cp target/classes -d target/r110-qa QA/R81/BloomlandsTreeFootprintProbe.java
           java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
 
-      - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          JAR=target/Metropolis_R110_DEV.jar
-          test -s "$JAR"
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
-          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
-          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
-          unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
-          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
-          unzip -p "$JAR" plugin.yml | grep -q 'version: R110'
-          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
-          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
-            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
-            exit 1
-          fi
-
-      - name: Create one-JAR R110 install ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/r110-install
-          cp target/Metropolis_R110_DEV.jar target/r110-install/
-          (cd target/r110-install && zip -q ../Metropolis_R110_DEV_Install.zip Metropolis_R110_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R110_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R110_DEV_Install.zip
-
-      - name: Create complete R110 source ZIP
-        run: |
-          git archive --format=zip --prefix=Metropolis_R110_Source/ HEAD -o target/Metropolis_R110_Source.zip
-          test -s target/Metropolis_R110_Source.zip
-          unzip -t target/Metropolis_R110_Source.zip
-
-      - name: Create R110 release checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          sha256sum target/Metropolis_R110_DEV.jar target/Metropolis_R110_DEV_Install.zip target/Metropolis_R110_Source.zip > target/SHA256SUMS.txt
-          test -s target/SHA256SUMS.txt
-
-      - name: Upload verified R110 candidate artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: Metropolis_R110_Candidate_${{ github.sha }}
-          path: |
-            target/Metropolis_R110_DEV.jar
-            target/Metropolis_R110_DEV_Install.zip
-            target/Metropolis_R110_Source.zip
-            target/SHA256SUMS.txt
-            target/Metropolis_R110_Crash_Seed_Audit.txt
-            target/Metropolis_R110_Road_Network_Self_Audit.txt
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish R110 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r110-populate-watchdog' && false
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          CURRENT_REF_SHA="$(git ls-remote origin "$GITHUB_REF" | awk 'NR == 1 {print $1}')"
-          if [[ "$CURRENT_REF_SHA" != "$GITHUB_SHA" ]]; then
-            echo "Skipping stale R110 publish from $GITHUB_SHA; branch now points to $CURRENT_REF_SHA."
-            exit 0
-          fi
-          # Keep the release tag aligned with the exact source/JAR commit.
-          git tag -f R110-DEV "$GITHUB_SHA"
-          git push --force origin refs/tags/R110-DEV
-          NOTES="R110 removes the production WildField constructor\x27s 9,216-point final-picker diagnostic. That diagnostic called CityDistance for distant samples, which synchronously forced additional WorldLayout domain solves during chunk population and allowed Paper\x27s watchdog to stop the server. Normal per-column CityDistance keep-away remains active. R110 also carries forward the R109 dry-interior forest-sliver ownership, Morphomos street, STOP sign and highway T-approach fixes. Morphomos retains ordinary city streets against one-sided natural exterior and dead-chain pruning while preserving same-family natural block merges and rural behavior. STOP signage uses one source-derived model/face anchor across intersections and cutouts. Road-joined highway T lanes receive the corrected driver-right half-support and one joining-approach board; all four T orientations are probed. The release includes the complete source ZIP, one-JAR install ZIP and SHA-256 checksums. Automated probes do not replace live Minecraft visual inspection."
-          TITLE="Metropolis R110 DEV — Watchdog-Safe Wilderness Initialization"
-          if gh release view R110-DEV >/dev/null 2>&1; then
-            gh release edit R110-DEV --title "$TITLE" --notes "$NOTES" --prerelease
-            gh release upload R110-DEV \
-              target/Metropolis_R110_DEV.jar \
-              target/Metropolis_R110_DEV_Install.zip \
-              target/Metropolis_R110_Source.zip \
-              target/SHA256SUMS.txt \
-              --clobber
-          else
-            gh release create R110-DEV \
-              target/Metropolis_R110_DEV.jar \
-              target/Metropolis_R110_DEV_Install.zip \
-              target/Metropolis_R110_Source.zip \
-              target/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" \
-              --title "$TITLE" \
-              --notes "$NOTES" \
-              --prerelease
-          fi
