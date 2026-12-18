@@ -240,6 +240,9 @@ public final class WorldLayout {
    private final Map<Long, Domain> byCell = new HashMap<Long, Domain>();
    private final Map<Long, Boolean> conflicts = new HashMap<Long, Boolean>();
    private final Map<Integer, Domain> byId = new LinkedHashMap<Integer, Domain>();
+   // Monotonic revision for lazy domain commits and neighbour-aware finalization.
+   // Morphomos may cache decisions only while this value remains unchanged.
+   private long planRevision = 1L;
    private int nextId = 1;
    public int largestDomain = 0, failedDomains = 0, totalDomains = 0, retries = 0, shoreCells = 0, searched = 0;
 
@@ -254,8 +257,17 @@ public final class WorldLayout {
       return !byId.isEmpty();
    }
 
+   /** Current committed-layout generation; reading it never triggers domain solving. */
+   synchronized long planRevision() {
+      return this.planRevision;
+   }
+
    public synchronized void setBlockSlack(int slack) {
-      this.blockSlack = Math.max(0, slack);
+      int next = Math.max(0, slack);
+      if (this.blockSlack != next) {
+         this.blockSlack = next;
+         this.planRevision++;
+      }
    }
 
    /** Failed domains, for the checker and for logging. */
@@ -312,14 +324,18 @@ public final class WorldLayout {
    /** Zoning is a function of the domain, decided once when it is solved; set before the first query (first one wins). */
    /** Sets the landmark planner, once, before any domain is solved: a domain solved without it holds no landmarks. */
    public synchronized void setLandmarkPlanner(LandmarkPlanner planner) {
-      if (this.landmarkPlanner == null) {
+      if (this.landmarkPlanner == null && planner != null) {
          this.landmarkPlanner = planner;
+         this.planRevision++;
       }
    }
 
    /** Register fixed creek lots before solving any domains. */
    public synchronized void setFixedPlanner(FixedPlanner planner) {
-      if (this.fixedPlanner == null) this.fixedPlanner = planner;
+      if (this.fixedPlanner == null && planner != null) {
+         this.fixedPlanner = planner;
+         this.planRevision++;
+      }
    }
 
    /** Explicit plan-owned road crossing at a creek-origin park wall.
@@ -365,6 +381,9 @@ public final class WorldLayout {
                d.bendFringeFinalized = false;
             }
          }
+         // Context assignments and the zoning-time road policies can change
+         // Morphomos answers in every already-created neighbouring domain.
+         this.planRevision++;
       }
    }
 
@@ -707,6 +726,9 @@ public final class WorldLayout {
       largestDomain = Math.max(largestDomain, members.size());
       solve(d, members);
       d.planBuildComplete = true;
+      // The domain's blocks, roads, contexts, water reservations and natural
+      // remainder are now committed as one immutable layout generation.
+      this.planRevision++;
       return d;
    }
 
@@ -1123,6 +1145,9 @@ public final class WorldLayout {
       d.dryRemainderFallbackFailures = remainder.unresolved;
       auditCompletedCoverage(d, shore, remainder.unresolved);
       auditCommittedStreetFrames(d);
+      // Even a zero-release finalization changes which neighbour snapshots
+      // are considered complete; invalidate cross-domain Morphomos decisions.
+      this.planRevision++;
    }
 
    /** A read-only check after ALL planning-time zoning and shoreline ownership
