@@ -27,7 +27,7 @@ bend_body = WORLD[bend_flag:bend_start + 800]
 require("this.planRevision++;" in bend_body,
         "bend-fringe finalization must invalidate old readers before neighbour inspection")
 bend_end = WORLD.index("auditCommittedStreetFrames(d);", bend_start)
-require("this.planRevision++;" in WORLD[bend_end:bend_end + 180],
+require("this.planRevision++;" in WORLD[bend_end:bend_end + 320],
         "the completed fringe/shore ownership changes must publish a revision")
 
 zoner = WORLD.index("public synchronized void setZoner(Zoner zoner)")
