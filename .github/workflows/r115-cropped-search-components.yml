@@ -1,10 +1,10 @@
-name: R115 revision-safe Morphomos caching
+name: R115 cropped recursive search components
 # R115 CI/test-candidate workflow for Java 25 / Paper 26.2.
 
 on:
   push:
     branches:
-      - fix/r115-revision-safe-morphomos-cache
+      - fix/r115-cropped-search-components
   pull_request:
     branches:
       - main
@@ -14,7 +14,7 @@ on:
 # Only the newest R115 source revision should consume the validation runner or
 # be eligible to produce its single candidate artifact.
 concurrency:
-  group: r115-required-owner-projection
+  group: r115-cropped-search-components
   cancel-in-progress: true
 
 permissions:
