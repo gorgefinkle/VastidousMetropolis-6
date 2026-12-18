@@ -536,7 +536,21 @@ final class LayoutSearch {
       return null;
    }
 
-static final class Sol {
+   /** A connected child component cropped to its own bounds. Offsets are
+    * relative to the parent mask and preserve its exact world coordinates.
+    */
+   private static final class Piece {
+      final boolean[][] mask;
+      final int offsetX, offsetZ;
+
+      Piece(boolean[][] mask, int offsetX, int offsetZ) {
+         this.mask = mask;
+         this.offsetX = offsetX;
+         this.offsetZ = offsetZ;
+      }
+   }
+
+   static final class Sol {
       static final Sol EMPTY = emptyExternalPlan();
       static final Sol FAILED = new Sol();
       final List<int[]> streets = new ArrayList<int[]>();
@@ -763,14 +777,20 @@ static final class Sol {
        * RequiredSignature, including the world origin used for rectangle
        * envelope checks.
        */
-      private final java.util.Map<RequiredSignature, OwnerProjection> projectionCache =
-              new java.util.HashMap<>();
+      // Each immutable owner snapshot is normally queried repeatedly for
+      // one child constraint while that child searches. Retain only the most
+      // recent projection: a per-plan HashMap kept every historical child
+      // constraint alive and multiplied memory use in deep multi-cluster
+      // searches. A cache miss only recomputes an exact projection.
+      private RequiredSignature lastProjectionRequirement;
+      private OwnerProjection lastProjection;
 
       synchronized OwnerProjection projection(RequiredSignature required) {
-         OwnerProjection cached = projectionCache.get(required);
-         if (cached != null) return cached;
+         if (required.equals(lastProjectionRequirement) && lastProjection != null)
+            return lastProjection;
          OwnerProjection projected = OwnerProjection.from(this, required);
-         projectionCache.put(required, projected);
+         lastProjectionRequirement = required;
+         lastProjection = projected;
          return projected;
       }
 
@@ -1122,6 +1142,33 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       return combined;
    }
 
+   /**
+    * Convert the temporary full-parent flood mask into a compact connected
+    * piece. Recursive DFS frames retain their pending sibling components;
+    * storing each as W×H caused quadratic peak memory on large three-cluster
+    * domains. Cropping is exact and carries the origin back to the parent.
+    */
+   private static Piece cropComponent(boolean[][] component) {
+      int minX = component.length, maxX = -1;
+      int minZ = component[0].length, maxZ = -1;
+      for (int x = 0; x < component.length; x++) {
+         for (int z = 0; z < component[x].length; z++) {
+            if (!component[x][z]) continue;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+         }
+      }
+      if (maxX < 0) return new Piece(new boolean[0][0], 0, 0);
+      int width = maxX - minX + 1, height = maxZ - minZ + 1;
+      boolean[][] cropped = new boolean[width][height];
+      for (int x = 0; x < width; x++) {
+         System.arraycopy(component[minX + x], minZ, cropped[x], 0, height);
+      }
+      return new Piece(cropped, minX, minZ);
+   }
+
    private static void flood(boolean[][] src, boolean[][] dst, boolean[][] seen, int sx, int sz, int W, int H) {
       int[] st = new int[W * H];
       int sp = 0;
@@ -1457,7 +1504,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              continue;
           }
           cutsWithRoadCells++;
-          List<boolean[][]> parts = new ArrayList<boolean[][]>();
+          List<Piece> parts = new ArrayList<Piece>();
          boolean[][] seen = new boolean[W][H];
          boolean feasible = true;
          for (int x = 0; x < W && feasible; x++) {
@@ -1465,14 +1512,18 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                if (!cut[x][z] || seen[x][z]) {
                   continue;
                }
+               // The flood mask is temporary; only its compact bounding-box
+               // crop is retained while the child is solved recursively.
                boolean[][] part = new boolean[W][H];
                flood(cut, part, seen, x, z, W, H);
-               // A component may include narrow cells that will become its
-               // neighbour's street frame. Let the recursive carve try it;
-               // candidate-wide frame acceptance is the actual ownership test.
-               parts.add(part);
+               parts.add(cropComponent(part));
             }
          }
+         // These full-parent scratch grids are no longer needed. Drop them
+         // before descending, because parent DFS frames remain live until all
+         // child pieces have returned.
+         cut = null;
+         seen = null;
          if (!feasible || parts.size() < 2) {
              // A cut that does not disconnect the free component is not useful
              // here; do not recurse on the same region with an internal road.
@@ -1494,7 +1545,10 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             }
          }
          boolean all = true;
-          for (boolean[][] p : parts) {
+          for (Piece piece : parts) {
+             boolean[][] p = piece.mask;
+             int childOffX = offX + piece.offsetX;
+             int childOffZ = offZ + piece.offsetZ;
              // Required frontage cells are propagated into the child that
              // contains them. Parent cut streets and already-solved siblings
              // are supplied as external owners, so a child is constrained
@@ -1509,13 +1563,13 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                 childExternal.children.add(previousExternal);
              if (activeRequiredCells.needsExternalOwners()) childExternal.freezeExternalPlan();
              RequiredCells childRequired = activeRequiredCells.forComponent(
-                     p, childExternal, offX, offZ, originX, originZ);
+                     p, childExternal, childOffX, childOffZ, originX, originZ);
              RequiredCells previousRequired = activeRequiredCells;
              activeRequiredCells = childRequired;
              requiredExternalPlan = childExternal;
              Sol sub;
              try {
-                sub = solvePiece(p, offX, offZ, !childRequired.isEmpty());
+                sub = solvePiece(p, childOffX, childOffZ, !childRequired.isEmpty());
              } finally {
                 activeRequiredCells = previousRequired;
                 requiredExternalPlan = previousExternal;
