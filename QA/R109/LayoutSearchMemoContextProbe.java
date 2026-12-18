@@ -19,13 +19,23 @@ public final class LayoutSearchMemoContextProbe {
         // Sol tree and insertion order. These plans are interchangeable for
         // RequiredCells lookups and must share the exact memo context.
         LayoutSearch.Sol ownerB = new LayoutSearch.Sol();
-        LayoutSearch.Sol ownerBChild = new LayoutSearch.Sol();
-        ownerBChild.streets.add(new int[]{5, 6});
-        ownerBChild.streets.add(new int[]{5, 6}); // duplicate ownership is set-like
-        ownerBChild.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
-        ownerBChild.freezeExternalPlan();
-        ownerB.children.add(ownerBChild);
+        ownerB.streets.add(new int[]{5, 6});
+        ownerB.streets.add(new int[]{5, 6}); // duplicate ownership is set-like
+        ownerB.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerB.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
         ownerB.freezeExternalPlan();
+
+        // A different tree grouping is deliberately conservative: it cannot
+        // hit ownerA's memo entry even though it currently contributes the
+        // same set of world owners. Missing a hit is safe; reusing a result for
+        // structurally different parent/sibling contexts is not assumed.
+        LayoutSearch.Sol differentlyGrouped = new LayoutSearch.Sol();
+        LayoutSearch.Sol groupedChild = new LayoutSearch.Sol();
+        groupedChild.streets.add(new int[]{5, 6});
+        groupedChild.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        groupedChild.freezeExternalPlan();
+        differentlyGrouped.children.add(groupedChild);
+        differentlyGrouped.freezeExternalPlan();
 
         LayoutSearch.Sol ownerC = new LayoutSearch.Sol();
         ownerC.streets.add(new int[]{5, 7});
@@ -40,7 +50,12 @@ public final class LayoutSearchMemoContextProbe {
         memo.put(first, "owner-A");
 
         if (!"owner-A".equals(memo.get(sameOwners)) || !first.equals(sameOwners)) {
-            throw new AssertionError("Structurally equal external owners did not reuse their memo entry");
+            throw new AssertionError("Equivalent same-tree external owners did not reuse their memo entry");
+        }
+        LayoutSearch.MemoKey differentlyGroupedKey = new LayoutSearch.MemoKey(
+                carve, differentlyGrouped.externalPlanSignature());
+        if (memo.get(differentlyGroupedKey) != null || first.equals(differentlyGroupedKey)) {
+            throw new AssertionError("Different candidate-tree contexts were incorrectly conflated");
         }
         if (memo.get(differentOwners) != null || first.equals(differentOwners)) {
             throw new AssertionError("Different external road owners shared a memo entry");
@@ -77,6 +92,23 @@ public final class LayoutSearchMemoContextProbe {
         root.freezeExternalPlan();
         if (root.externalPlanSignature().equals(LayoutSearch.PlanSignature.EMPTY)) {
             throw new AssertionError("Deep external plan signature lost its roads/rectangle");
+        }
+
+        // A same-shaped 50,000-level clone must compare iteratively and exactly.
+        LayoutSearch.Sol cloneRoot = new LayoutSearch.Sol();
+        LayoutSearch.Sol cloneTail = cloneRoot;
+        for (int i = 0; i < depth; i++) {
+            LayoutSearch.Sol child = new LayoutSearch.Sol();
+            cloneTail.children.add(child);
+            cloneTail = child;
+        }
+        cloneTail.streets.add(new int[]{7, 8});
+        cloneTail.streets.add(new int[]{6, 7});
+        cloneTail.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        cloneTail.freezeExternalPlan();
+        cloneRoot.freezeExternalPlan();
+        if (!root.externalPlanSignature().equals(cloneRoot.externalPlanSignature())) {
+            throw new AssertionError("Deep structurally equal owner trees did not compare equal");
         }
 
         List<WorldLayout.Rect> blocks = new ArrayList<>();
