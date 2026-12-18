@@ -59,7 +59,7 @@ require("ArrayDeque<Sol>" in flatten and "while(!pending.isEmpty())" in flatten,
 require("flatten(ch,blocks,roads)" not in flatten,
         "candidate flattening must not recurse through child nodes")
 compat_start = source.index("static final class CompatibilityIndex")
-compat_end = source.index("private static void flood", compat_start)
+compat_end = source.index("static void flatten(Sol s", compat_start)
 compat = source[compat_start:compat_end]
 require("HashSet<Long> roads" in compat and "HashSet<Long> blocks" in compat
         and "boolean tryAdd(Sol candidate)" in compat
