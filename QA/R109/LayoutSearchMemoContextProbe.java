@@ -18,10 +18,11 @@ public final class LayoutSearchMemoContextProbe {
         parentMask[3][5] = true;
         parentMask[4][5] = true;
         LayoutSearch.Piece cropped = LayoutSearch.cropComponent(parentMask);
-        if (cropped.offsetX != 3 || cropped.offsetZ != 4
-                || cropped.mask.length != 2 || cropped.mask[0].length != 2
-                || !cropped.mask[0][0] || !cropped.mask[0][1]
-                || cropped.mask[1][0] || !cropped.mask[1][1]) {
+        if (cropped.offsetX != 2 || cropped.offsetZ != 3
+                || cropped.mask.length != 4 || cropped.mask[0].length != 4
+                || !cropped.mask[1][1] || !cropped.mask[1][2]
+                || cropped.mask[2][1] || !cropped.mask[2][2]
+                || cropped.mask[0][0] || cropped.mask[3][3]) {
             throw new AssertionError("Recursive component crop changed cell geometry or parent offsets");
         }
         LayoutSearch.Piece emptyCrop = LayoutSearch.cropComponent(new boolean[4][6]);
