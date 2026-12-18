@@ -1022,6 +1022,13 @@ final class LayoutSearch {
    private int smallestFailArea = -1;
    private String smallestFail = "", failNote = "";
    private int pieceCalls, memoHits, budgetExhaustions;
+   private int memoPeakSize;
+
+   private void remember(MemoKey key, Sol solution) {
+      this.memo.put(key, solution);
+      if (this.memo.size() > this.memoPeakSize) this.memoPeakSize = this.memo.size();
+   }
+   private int memoPeakSize;
    private int cutsTried, cutsWithRoadCells, cutsThatSplit;
    private int childFailures, compatibilityRejections;
    private int frameRingRejections, rectangularTilingRejections;
@@ -1045,6 +1052,8 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
    private String searchDiagnostics() {
       return "calls=" + pieceCalls
               + " memoHits=" + memoHits
+              + " memoSize=" + memo.size()
+              + " memoPeak=" + memoPeakSize
               + " budgetExhaustions=" + budgetExhaustions
               + " budgetRemaining=" + budget
               + " cutsTried=" + cutsTried
@@ -1298,7 +1307,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          Sol one = framedBlock(originX + offX + x0, originZ + offZ + z0,
                  originX + offX + x1, originZ + offZ + z1);
          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-            memo.put(memoKey, one);
+            remember(memoKey, one);
             return one;
          }
          // This shape fits a rectangle, but NOT a road frame.. It is not a
@@ -1320,7 +1329,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          // A narrow child may be claimed by a sibling's road frame; the
           // complete candidate allocator resolves this once all rings are known.
           if (!root || rootCandidateOwnsRequired(frameOnly)) {
-             memo.put(memoKey, frameOnly);
+             remember(memoKey, frameOnly);
              return frameOnly;
           }
           return null;
@@ -1332,7 +1341,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       if (rect) {
          Sol tiled = tileRectangularPiece(x0,z0,w,h,offX,offZ);
          if (tiled != null && (!root || rootCandidateOwnsRequired(tiled))) {
-              memo.put(memoKey,tiled);
+              remember(memoKey, tiled);
               return tiled;
            }
           rectangularTilingRejections++;
@@ -1342,7 +1351,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        if (allowAbsorb && w <= 2 * minBlock && h <= 2 * minBlock && !rect) {
           Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
           if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-               memo.put(memoKey, one);
+               remember(memoKey, one);
                return one;
             }
          }
@@ -1588,7 +1597,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              res.children.add(sub);
           }
           if (all && (!root || rootCandidateOwnsRequired(res))) {
-             memo.put(memoKey, res);
+             remember(memoKey, res);
              return res;
           }
 
@@ -1598,7 +1607,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       if (allowAbsorb && area <= 4 * maxBlock * maxBlock && budget >= 0) {
          Sol one = absorb(m, x0, z0, x1, z1, offX, offZ);
          if (one != null && (!root || rootCandidateOwnsRequired(one))) {
-             memo.put(memoKey, one);
+             remember(memoKey, one);
              return one;
           }
        }
@@ -1613,7 +1622,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          }
          smallestFail = sb.toString();
       }
-      memo.put(memoKey, Sol.FAILED);
+      remember(memoKey, Sol.FAILED);
       return null;
    }
 
