@@ -68,16 +68,48 @@ final class LayoutSearch {
       // not a ban on its cells: a different cut may own them as smaller blocks
       // or roads.
       private final java.util.Set<RejectedBlock> rejectedBlocks = new java.util.HashSet<>();
+      private transient RequiredSignature cachedSignature;
+      private transient int cachedOriginX, cachedOriginZ;
 
       boolean addLocal(int x, int z) {
-         return cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
+         boolean changed = cells.add((((long)x) << 32) ^ (z & 0xffffffffL));
+         if (changed) cachedSignature = null;
+         return changed;
       }
       boolean addRejectedWindowLocal(int x, int z) {
-         return rejectedRoadWindows.add((((long)x) << 32) ^ (z & 0xffffffffL));
+         boolean changed = rejectedRoadWindows.add((((long)x) << 32) ^ (z & 0xffffffffL));
+         if (changed) cachedSignature = null;
+         return changed;
       }
       boolean addRejectedBlockLocal(int minX,int minZ,int maxX,int maxZ) {
          if(maxX<minX || maxZ<minZ)return false;
-         return rejectedBlocks.add(new RejectedBlock(minX,minZ,maxX,maxZ));
+         boolean changed = rejectedBlocks.add(new RejectedBlock(minX,minZ,maxX,maxZ));
+         if (changed) cachedSignature = null;
+         return changed;
+      }
+
+      RequiredSignature signature(int originX, int originZ) {
+         if (cachedSignature != null && cachedOriginX == originX && cachedOriginZ == originZ)
+            return cachedSignature;
+         long[] dry = new long[cells.size()];
+         int dryIndex = 0;
+         for (long value : cells) dry[dryIndex++] = value;
+         java.util.Arrays.sort(dry);
+         long[] windows = new long[rejectedRoadWindows.size()];
+         int windowIndex = 0;
+         for (long value : rejectedRoadWindows) windows[windowIndex++] = value;
+         java.util.Arrays.sort(windows);
+         RectSignature[] blocks = new RectSignature[rejectedBlocks.size()];
+         int blockIndex = 0;
+         for (RejectedBlock block : rejectedBlocks) {
+            blocks[blockIndex++] = new RectSignature(
+                    block.minX, block.minZ, block.maxX, block.maxZ);
+         }
+         java.util.Arrays.sort(blocks);
+         cachedOriginX = originX;
+         cachedOriginZ = originZ;
+         cachedSignature = new RequiredSignature(originX, originZ, dry, windows, blocks);
+         return cachedSignature;
       }
       boolean isRejectedBlock(WorldLayout.Rect rect,int originX,int originZ) {
          return rejectedBlocks.contains(new RejectedBlock(
@@ -724,9 +756,168 @@ static final class Sol {
          return true;
       }
 
+      /**
+       * Project this immutable owner tree onto only the queries that can
+       * affect the current constrained carve. The cache is keyed by exact
+       * RequiredSignature, including the world origin used for rectangle
+       * envelope checks.
+       */
+      private final java.util.Map<RequiredSignature, OwnerProjection> projectionCache =
+              new java.util.HashMap<>();
+
+      synchronized OwnerProjection projection(RequiredSignature required) {
+         OwnerProjection cached = projectionCache.get(required);
+         if (cached != null) return cached;
+         OwnerProjection projected = OwnerProjection.from(this, required);
+         projectionCache.put(required, projected);
+         return projected;
+      }
+
       @Override public int hashCode() {
          return hash;
       }
+   }
+
+   /** Exact, immutable constraints that affect one recursive carve. */
+   static final class RequiredSignature {
+      static final RequiredSignature EMPTY =
+              new RequiredSignature(0, 0, new long[0], new long[0], new RectSignature[0]);
+      final int originX, originZ;
+      final long[] dryCells, roadWindows;
+      final RectSignature[] rejectedBlocks;
+      private final int hash;
+
+      RequiredSignature(int originX, int originZ, long[] dryCells,
+                        long[] roadWindows, RectSignature[] rejectedBlocks) {
+         this.originX = originX;
+         this.originZ = originZ;
+         this.dryCells = dryCells;
+         this.roadWindows = roadWindows;
+         this.rejectedBlocks = rejectedBlocks;
+         int h = 31 * Integer.hashCode(originX) + Integer.hashCode(originZ);
+         h = 31 * h + java.util.Arrays.hashCode(dryCells);
+         h = 31 * h + java.util.Arrays.hashCode(roadWindows);
+         h = 31 * h + java.util.Arrays.hashCode(rejectedBlocks);
+         this.hash = h;
+      }
+
+      @Override public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof RequiredSignature)) return false;
+         RequiredSignature that = (RequiredSignature) other;
+         return originX == that.originX && originZ == that.originZ
+                 && java.util.Arrays.equals(dryCells, that.dryCells)
+                 && java.util.Arrays.equals(roadWindows, that.roadWindows)
+                 && java.util.Arrays.equals(rejectedBlocks, that.rejectedBlocks);
+      }
+
+      @Override public int hashCode() { return hash; }
+   }
+
+   /**
+    * Exact projection of external owners onto RequiredCells' queries.
+    * dryPotential[i] is whether an external road or expanded block envelope
+    * could own dryCells[i]. roadWindowMasks[i] records the four external road
+    * bits for the corresponding rejected 2x2 window. No unrelated owner data
+    * is included, because it cannot affect this constrained solve.
+    */
+   static final class OwnerProjection {
+      static final OwnerProjection EMPTY = new OwnerProjection(new boolean[0], new int[0]);
+      final boolean[] dryPotential;
+      final int[] roadWindowMasks;
+      private final int hash;
+
+      OwnerProjection(boolean[] dryPotential, int[] roadWindowMasks) {
+         this.dryPotential = dryPotential;
+         this.roadWindowMasks = roadWindowMasks;
+         this.hash = 31 * java.util.Arrays.hashCode(dryPotential)
+                 + java.util.Arrays.hashCode(roadWindowMasks);
+      }
+
+      private static int indexFor(java.util.Map<Long, Integer> indices, long coordinate) {
+         Integer found = indices.get(coordinate);
+         if (found != null) return found;
+         int next = indices.size();
+         indices.put(coordinate, next);
+         return next;
+      }
+
+      static OwnerProjection from(PlanSignature external, RequiredSignature required) {
+         if (required.dryCells.length == 0 && required.roadWindows.length == 0) return EMPTY;
+
+         java.util.Map<Long, Integer> positionIndices = new java.util.HashMap<>();
+         int[] dryPositionIndices = new int[required.dryCells.length];
+         for (int i = 0; i < required.dryCells.length; i++) {
+            dryPositionIndices[i] = indexFor(positionIndices, required.dryCells[i]);
+         }
+         int[][] windowPositionIndices = new int[required.roadWindows.length][4];
+         for (int i = 0; i < required.roadWindows.length; i++) {
+            int x = (int)(required.roadWindows[i] >> 32);
+            int z = (int)required.roadWindows[i];
+            windowPositionIndices[i][0] = indexFor(positionIndices, packCoordinate(x, z));
+            windowPositionIndices[i][1] = indexFor(positionIndices, packCoordinate(x + 1, z));
+            windowPositionIndices[i][2] = indexFor(positionIndices, packCoordinate(x, z + 1));
+            windowPositionIndices[i][3] = indexFor(positionIndices, packCoordinate(x + 1, z + 1));
+         }
+
+         boolean[] roadOwned = new boolean[positionIndices.size()];
+         boolean[] blockPotential = new boolean[required.dryCells.length];
+         if (external != null && external != PlanSignature.EMPTY) {
+            java.util.ArrayDeque<PlanSignature> pending = new java.util.ArrayDeque<>();
+            pending.push(external);
+            while (!pending.isEmpty()) {
+               PlanSignature current = pending.pop();
+               for (long road : current.roads) {
+                  Integer index = positionIndices.get(road);
+                  if (index != null) roadOwned[index] = true;
+               }
+               if (required.dryCells.length != 0) {
+                  for (RectSignature block : current.blocks) {
+                     for (int i = 0; i < required.dryCells.length; i++) {
+                        int wx = required.originX + (int)(required.dryCells[i] >> 32);
+                        int wz = required.originZ + (int)required.dryCells[i];
+                        if (wx >= block.minX - 1 && wx <= block.maxX + 1
+                                && wz >= block.minZ - 1 && wz <= block.maxZ + 1) {
+                           // A rectangle envelope is another way to potentially own
+                           // a required dry cell; it does not contribute road bits.
+                           blockPotential[i] = true;
+                        }
+                     }
+                  }
+               }
+               for (int i = current.children.length - 1; i >= 0; i--) {
+                  PlanSignature child = current.children[i];
+                  if (child != PlanSignature.EMPTY) pending.push(child);
+               }
+            }
+         }
+
+         boolean[] dryPotential = new boolean[required.dryCells.length];
+         for (int i = 0; i < dryPotential.length; i++)
+            dryPotential[i] = roadOwned[dryPositionIndices[i]] || blockPotential[i];
+         int[] windowMasks = new int[required.roadWindows.length];
+         for (int i = 0; i < windowMasks.length; i++) {
+            int mask = 0;
+            for (int bit = 0; bit < 4; bit++)
+               if (roadOwned[windowPositionIndices[i][bit]]) mask |= (1 << bit);
+            windowMasks[i] = mask;
+         }
+         return new OwnerProjection(dryPotential, windowMasks);
+      }
+
+      @Override public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof OwnerProjection)) return false;
+         OwnerProjection that = (OwnerProjection) other;
+         return java.util.Arrays.equals(dryPotential, that.dryPotential)
+                 && java.util.Arrays.equals(roadWindowMasks, that.roadWindowMasks);
+      }
+
+      @Override public int hashCode() { return hash; }
+   }
+
+   private static long packCoordinate(int x, int z) {
+      return ((long)x << 32) ^ (z & 0xffffffffL);
    }
 
    private static final class RectSignature implements Comparable<RectSignature> {
@@ -764,25 +955,31 @@ static final class Sol {
       }
    }
 
-   /** Exact memo key; structurally equal owner contexts can safely share work. */
+   /** Exact memo key over the local carve, constraints and observed external owners. */
    static final class MemoKey {
       private final long carveKey;
-      private final PlanSignature externalPlan;
+      private final RequiredSignature required;
+      private final OwnerProjection externalOwners;
 
-      MemoKey(long carveKey, PlanSignature externalPlan) {
+      MemoKey(long carveKey, RequiredSignature required, OwnerProjection externalOwners) {
          this.carveKey = carveKey;
-         this.externalPlan = externalPlan == null ? PlanSignature.EMPTY : externalPlan;
+         this.required = required == null ? RequiredSignature.EMPTY : required;
+         this.externalOwners = externalOwners == null ? OwnerProjection.EMPTY : externalOwners;
       }
 
       @Override public boolean equals(Object other) {
          if (this == other) return true;
          if (!(other instanceof MemoKey)) return false;
          MemoKey that = (MemoKey) other;
-         return carveKey == that.carveKey && externalPlan.equals(that.externalPlan);
+         return carveKey == that.carveKey
+                 && required.equals(that.required)
+                 && externalOwners.equals(that.externalOwners);
       }
 
       @Override public int hashCode() {
-         return 31 * Long.hashCode(carveKey) + externalPlan.hashCode();
+         int h = Long.hashCode(carveKey);
+         h = 31 * h + required.hashCode();
+         return 31 * h + externalOwners.hashCode();
       }
    }
 
@@ -1029,14 +1226,16 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          }
          key = (key ^ row) * 0x100000001B3L + x;
       }
-      // Without required dry cells or rejected road windows, external
-      // parent/sibling ownership cannot change this subproblem's answer.
-      // Otherwise use the exact cached structural snapshot, not a fresh Sol
-      // identity that suppresses all useful memo hits.
-      PlanSignature externalContext = activeRequiredCells.needsExternalOwners()
-              ? requiredExternalPlan.externalPlanSignature()
-              : PlanSignature.EMPTY;
-      MemoKey memoKey = new MemoKey(key, externalContext);
+      // The external plan matters only at the coordinates actually queried
+      // by RequiredCells: dry-cell potential (road or expanded block) and the
+      // four road positions in each rejected 2x2 window. Exact projection
+      // equality therefore preserves semantics while allowing unrelated owner
+      // geometry to differ between memo-equivalent candidate contexts.
+      RequiredSignature requiredContext = activeRequiredCells.signature(originX, originZ);
+      OwnerProjection externalContext = activeRequiredCells.needsExternalOwners()
+              ? requiredExternalPlan.externalPlanSignature().projection(requiredContext)
+              : OwnerProjection.EMPTY;
+      MemoKey memoKey = new MemoKey(key, requiredContext, externalContext);
       Sol known = memo.get(memoKey);
        if (known != null) {
           memoHits++;
