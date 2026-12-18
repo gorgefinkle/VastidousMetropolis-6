@@ -202,7 +202,11 @@ public final class PlanRegions {
          // The revision guard prevents a result from surviving a lazy domain
          // commit or a neighbour-aware bend-fringe finalization.
          Boolean known = this.dissolved.get(k);
-         if (known != null) return known;
+         if (known != null) {
+            if (this.layout.planRevision() == revision) return known;
+            this.refreshPlanRevision();
+            continue;
+         }
 
          // An urban frontage road is mandatory even if its other neighbours
          // happen to be FARM/FARM: pruning it would sever the district perimeter.
