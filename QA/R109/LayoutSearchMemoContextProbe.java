@@ -23,6 +23,7 @@ public final class LayoutSearchMemoContextProbe {
         ownerBChild.streets.add(new int[]{5, 6});
         ownerBChild.streets.add(new int[]{5, 6}); // duplicate ownership is set-like
         ownerBChild.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerBChild.freezeExternalPlan();
         ownerB.children.add(ownerBChild);
         ownerB.freezeExternalPlan();
 
@@ -68,6 +69,11 @@ public final class LayoutSearchMemoContextProbe {
         tail.streets.add(new int[]{6, 7});
         tail.streets.add(new int[]{7, 8});
         tail.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        // Freeze from the leaf upward so each parent must compose a cached
+        // child signature instead of traversing the entire remaining tree.
+        tail.freezeExternalPlan();
+        halfway.freezeExternalPlan();
+        quarter.freezeExternalPlan();
         root.freezeExternalPlan();
         if (root.externalPlanSignature().equals(LayoutSearch.PlanSignature.EMPTY)) {
             throw new AssertionError("Deep external plan signature lost its roads/rectangle");
