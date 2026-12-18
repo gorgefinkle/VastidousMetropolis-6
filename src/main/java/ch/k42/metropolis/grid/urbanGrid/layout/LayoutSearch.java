@@ -1570,7 +1570,8 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          cut = null;
          seen = null;
          boolean all = true;
-         CompatibilityIndex acceptedOwners = new CompatibilityIndex(res, originX, originZ);
+         CompatibilityIndex acceptedOwners = new CompatibilityIndex(
+                 res, originX, originZ, this.free.length, this.free[0].length);
           for (Piece piece : parts) {
              boolean[][] p = piece.mask;
              int childOffX = offX + piece.offsetX;
@@ -1720,45 +1721,62 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     * Roads and block occupancy use identical origin-relative packed keys.
     */
    static final class CompatibilityIndex {
-      private final int originX, originZ;
-      private final java.util.Set<Long> roads = new java.util.HashSet<>();
-      private final java.util.Set<Long> blocks = new java.util.HashSet<>();
+      private final int originX, originZ, width, height;
+      // Two primitive bit grids cover the entire solved domain. This avoids
+      // boxing one Long per road/block cell and keeps peak memory predictable
+      // even when a recursive child accepts a very large sibling plan.
+      private final long[] roads;
+      private final long[] blocks;
 
-      CompatibilityIndex(Sol accepted, int originX, int originZ) {
+      CompatibilityIndex(Sol accepted, int originX, int originZ, int width, int height) {
          this.originX = originX;
          this.originZ = originZ;
+         this.width = width;
+         this.height = height;
+         int cells = Math.multiplyExact(width, height);
+         this.roads = new long[(cells + 63) >>> 6];
+         this.blocks = new long[(cells + 63) >>> 6];
          add(accepted);
       }
 
-      private static long cellKey(int x, int z) {
-         return ((long)x << 32) ^ (z & 0xffffffffL);
+      private boolean marked(long[] grid, int x, int z) {
+         if (x < 0 || z < 0 || x >= width || z >= height) return false;
+         int bit = x * height + z;
+         return (grid[bit >>> 6] & (1L << (bit & 63))) != 0L;
       }
 
-      private static void visit(Sol root, java.util.function.Consumer<Sol> visitor) {
-         if (root == null) return;
+      private void mark(long[] grid, int x, int z) {
+         if (x < 0 || z < 0 || x >= width || z >= height) return;
+         int bit = x * height + z;
+         grid[bit >>> 6] |= 1L << (bit & 63);
+      }
+
+      private static boolean visit(Sol root, java.util.function.Predicate<Sol> visitor) {
+         if (root == null) return true;
          java.util.ArrayDeque<Sol> pending = new java.util.ArrayDeque<>();
          pending.push(root);
          while (!pending.isEmpty()) {
             Sol current = pending.pop();
-            visitor.accept(current);
+            if (!visitor.test(current)) return false;
             for (int i = current.children.size() - 1; i >= 0; i--) {
                Sol child = current.children.get(i);
                if (child != null) pending.push(child);
             }
          }
+         return true;
       }
 
       private void add(Sol plan) {
          visit(plan, node -> {
-            for (int[] road : node.streets)
-               roads.add(cellKey(road[0], road[1]));
+            for (int[] road : node.streets) mark(roads, road[0], road[1]);
             for (WorldLayout.Rect rect : node.rects) {
                for (int x = rect.minX; x <= rect.maxX; x++) {
                   int lx = x - originX;
                   for (int z = rect.minZ; z <= rect.maxZ; z++)
-                     blocks.add(cellKey(lx, z - originZ));
+                     mark(blocks, lx, z - originZ);
                }
             }
+            return true;
          });
       }
 
@@ -1768,30 +1786,22 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        */
       boolean tryAdd(Sol candidate) {
          if (candidate == null) return true;
-         final boolean[] valid = {true};
-         visit(candidate, node -> {
-            if (!valid[0]) return;
+         boolean valid = visit(candidate, node -> {
             for (WorldLayout.Rect rect : node.rects) {
-               for (int x = rect.minX; x <= rect.maxX && valid[0]; x++) {
+               for (int x = rect.minX; x <= rect.maxX; x++) {
                   int lx = x - originX;
                   for (int z = rect.minZ; z <= rect.maxZ; z++) {
-                     long key = cellKey(lx, z - originZ);
-                     if (roads.contains(key) || blocks.contains(key)) {
-                        valid[0] = false;
-                        break;
-                     }
+                     int lz = z - originZ;
+                     if (marked(roads, lx, lz) || marked(blocks, lx, lz)) return false;
                   }
                }
             }
-            if (!valid[0]) return;
             for (int[] road : node.streets) {
-               if (blocks.contains(cellKey(road[0], road[1]))) {
-                  valid[0] = false;
-                  return;
-               }
+               if (marked(blocks, road[0], road[1])) return false;
             }
+            return true;
          });
-         if (!valid[0]) return false;
+         if (!valid) return false;
          add(candidate);
          return true;
       }
