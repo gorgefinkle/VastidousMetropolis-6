@@ -1028,7 +1028,6 @@ final class LayoutSearch {
       this.memo.put(key, solution);
       if (this.memo.size() > this.memoPeakSize) this.memoPeakSize = this.memo.size();
    }
-   private int memoPeakSize;
    private int cutsTried, cutsWithRoadCells, cutsThatSplit;
    private int childFailures, compatibilityRejections;
    private int frameRingRejections, rectangularTilingRejections;
