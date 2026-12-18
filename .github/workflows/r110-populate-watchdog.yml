@@ -276,9 +276,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r109-install
-          cp target/Metropolis_R110_DEV.jar target/r109-install/
-          (cd target/r109-install && zip -q ../Metropolis_R110_DEV_Install.zip Metropolis_R110_DEV.jar)
+          mkdir -p target/r110-install
+          cp target/Metropolis_R110_DEV.jar target/r110-install/
+          (cd target/r110-install && zip -q ../Metropolis_R110_DEV_Install.zip Metropolis_R110_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R110_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R110_DEV_Install.zip
 
@@ -323,8 +323,8 @@ jobs:
           # Keep the release tag aligned with the exact source/JAR commit.
           git tag -f R110-DEV "$GITHUB_SHA"
           git push --force origin refs/tags/R110-DEV
-          NOTES="R110 closes the dry-interior forest-sliver handoff: Peeler fallback remnants must be reclaimed into a complete block/road frame or retain an unresolved urban owner, and dry city gaps are never silently handed to the forest painter. Morphomos retains ordinary city streets against one-sided natural exterior and dead-chain pruning while preserving same-family natural block merges and rural behavior. STOP signage uses one source-derived model/face anchor across intersections and cutouts. Road-joined highway T lanes receive the corrected driver-right half-support and one joining-approach board; all four T orientations are probed. The release includes the complete source ZIP, one-JAR install ZIP and SHA-256 checksums. Automated probes do not replace live Minecraft visual inspection."
-          TITLE="Metropolis R110 DEV — City Sliver Ownership and Approach Signage"
+          NOTES="R110 removes the production WildField constructor\x27s 9,216-point final-picker diagnostic. That diagnostic called CityDistance for distant samples, which synchronously forced additional WorldLayout domain solves during chunk population and allowed Paper\x27s watchdog to stop the server. Normal per-column CityDistance keep-away remains active. R110 also carries forward the R109 dry-interior forest-sliver ownership, Morphomos street, STOP sign and highway T-approach fixes. Morphomos retains ordinary city streets against one-sided natural exterior and dead-chain pruning while preserving same-family natural block merges and rural behavior. STOP signage uses one source-derived model/face anchor across intersections and cutouts. Road-joined highway T lanes receive the corrected driver-right half-support and one joining-approach board; all four T orientations are probed. The release includes the complete source ZIP, one-JAR install ZIP and SHA-256 checksums. Automated probes do not replace live Minecraft visual inspection."
+          TITLE="Metropolis R110 DEV — Watchdog-Safe Wilderness Initialization"
           if gh release view R110-DEV >/dev/null 2>&1; then
             gh release edit R110-DEV --title "$TITLE" --notes "$NOTES" --prerelease
             gh release upload R110-DEV \
