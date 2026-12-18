@@ -105,7 +105,7 @@ jobs:
         run: python3 QA/R109/check_r109_layout_search_safety.py
 
       - name: Audit R111 populate-time wilderness initialization
-        run: python3 QA/R111/check_r110_populate_watchdog.py
+        run: python3 QA/R110/check_r110_populate_watchdog.py
 
       - name: Run R111 deep candidate-tree and memo-context regression
         shell: bash
