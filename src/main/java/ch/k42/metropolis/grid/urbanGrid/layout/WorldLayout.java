@@ -1837,6 +1837,53 @@ public final class WorldLayout {
     * will apply, then asks PlanRegions whether any proposed 2x2 actually
     * survives as four roads. It never publishes or repairs candidate geometry.
     */
+   private String morphomosWindowCellDiagnostic(Domain d, PlanRegions regions,
+             byte[][] originalKind, int x, int z) {
+      int lx=x-d.minX,lz=z-d.minZ;
+      int kind=d.kindAt(x,z);
+      String context="none";
+      if(kind==BLOCK) {
+         for(Rect rect:d.blocks) {
+            if(x>=rect.minX && x<=rect.maxX && z>=rect.minZ && z<=rect.maxZ) {
+               ContextType value=d.contexts.get(rect);
+               context=value==null ? "unassigned" : value.name();
+               break;
+            }
+         }
+      }
+      String policy=kind==STREET ? regions.dissolutionPolicyAt(x,z) : "-";
+      String original=originalKind[lx][lz]==BLOCK ? "BLOCK"
+              : originalKind[lx][lz]==STREET ? "STREET"
+              : originalKind[lx][lz]==LANE ? "LANE"
+              : originalKind[lx][lz]==ZONE ? "ZONE"
+              : originalKind[lx][lz]==NATURAL ? "NATURAL" : "OTHER";
+      return "(" + x + "," + z
+              + " kind=" + kindName(kind)
+              + " original=" + original
+              + " context=" + context
+              + " morphomos=" + policy
+              + " urban=" + d.urbanBoundaryRoads.contains(key(x,z))
+              + " rural=" + d.ruralBoundaryRoads.contains(key(x,z))
+              + " provisional=" + d.provisionalRecoveredFrameRoads.contains(key(x,z))
+              + " creekOutlet=" + d.creekOutletRing.containsKey(key(x,z))
+              + " fixed=" + (d.fixedRoadBeforeCarve!=null && d.fixedRoadBeforeCarve[lx][lz])
+              + " shore=" + (d.shoreRoad!=null && d.shoreRoad[lx][lz])
+              + " noRing=" + (d.noRing!=null && d.noRing[lx][lz])
+              + " water=" + (zone!=null && zone.at(x,z)) + ")";
+   }
+
+   private static String kindName(int kind) {
+      switch(kind) {
+         case BLOCK:return "BLOCK";
+         case STREET:return "STREET";
+         case LANE:return "LANE";
+         case ZONE:return "ZONE";
+         case NATURAL:return "NATURAL";
+         case UNCLAIMED:return "UNCLAIMED";
+         default:return "OTHER";
+      }
+   }
+
    private String candidateMorphomosWindowFailure(Domain d, List<Rect> candidateBlocks,
              boolean[][] streets, boolean[][] closed, List<int[]> windows) {
       // The four cells of the proposed 2x2 must belong to this candidate.
@@ -1914,9 +1961,20 @@ public final class WorldLayout {
                hasStreet=true;
                if(regions.dissolvedAt(x,z))allLive=false;
             }
-            if(allLive && hasStreet)
+            if(allLive && hasStreet) {
+               StringBuilder detail=new StringBuilder();
+               for(int nz=window[1]-1;nz<=window[1]+2;nz++) {
+                  if(detail.length()>0)detail.append(" ");
+                  detail.append("[");
+                  for(int nx=window[0]-1;nx<=window[0]+2;nx++) {
+                     if(nx>window[0]-1)detail.append(" ");
+                     detail.append(morphomosWindowCellDiagnostic(d,regions,savedKind,nx,nz));
+                  }
+                  detail.append("]");
+               }
                return "post-Morphomos plan retains a 2x2 road window at "
-                       +window[0]+","+window[1];
+                       +window[0]+","+window[1]+" neighborhood="+detail;
+            }
          }
          return null;
       } finally {
