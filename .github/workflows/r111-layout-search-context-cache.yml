@@ -276,9 +276,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r110-install
-          cp target/Metropolis_R111_DEV.jar target/r110-install/
-          (cd target/r110-install && zip -q ../Metropolis_R111_DEV_Install.zip Metropolis_R111_DEV.jar)
+          mkdir -p target/r111-install
+          cp target/Metropolis_R111_DEV.jar target/r111-install/
+          (cd target/r111-install && zip -q ../Metropolis_R111_DEV_Install.zip Metropolis_R111_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R111_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R111_DEV_Install.zip
 
