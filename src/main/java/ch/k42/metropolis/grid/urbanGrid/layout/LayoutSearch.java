@@ -1172,11 +1172,13 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       }
       if (maxX < 0) return new Piece(new boolean[0][0], 0, 0);
       int width = maxX - minX + 1, height = maxZ - minZ + 1;
-      boolean[][] cropped = new boolean[width][height];
+      // Store the one-cell false border required by LayoutSearch itself.
+      // The child can now enter solve() directly without a second copy.
+      boolean[][] padded = new boolean[width + 2][height + 2];
       for (int x = 0; x < width; x++) {
-         System.arraycopy(component[minX + x], minZ, cropped[x], 0, height);
+         System.arraycopy(component[minX + x], minZ, padded[x + 1], 1, height);
       }
-      return new Piece(cropped, minX, minZ);
+      return new Piece(padded, minX - 1, minZ - 1);
    }
 
    private static void flood(boolean[][] src, boolean[][] dst, boolean[][] seen, int sx, int sz, int W, int H) {
@@ -1241,18 +1243,13 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     }
 
    /**
-    * Solve a component already cropped to its exact non-empty bounding box.
-    * This avoids rescanning every cell immediately after cropComponent has
-    * already found the bounds. The padded solve receives the same origin as
-    * solvePiece would have assigned to a zero-margin crop.
+    * Solve a cropped component that already carries its required one-cell
+    * false border. Its offset is the source crop's top-left minus that border,
+    * so solve() observes the exact same world coordinates as solvePiece().
     */
-   private Sol solveCroppedPiece(boolean[][] component, int offX, int offZ, boolean root) {
-      if (component.length == 0 || component[0].length == 0) return Sol.EMPTY;
-      int width = component.length, height = component[0].length;
-      boolean[][] padded = new boolean[width + 2][height + 2];
-      for (int x = 0; x < width; x++)
-         System.arraycopy(component[x], 0, padded[x + 1], 1, height);
-      Sol solved = solve(padded, offX - 1, offZ - 1, root);
+   private Sol solveCroppedPiece(boolean[][] padded, int offX, int offZ, boolean root) {
+      if (padded.length < 3 || padded[0].length < 3) return Sol.EMPTY;
+      Sol solved = solve(padded, offX, offZ, root);
       if (solved != null) solved.freezeExternalPlan();
       return solved;
    }
