@@ -570,60 +570,158 @@ static final class Sol {
     * snapshot. Equality compares the complete canonical arrays, so hash
     * collisions cannot cause cross-context memo reuse.
     */
+   /**
+    * Cached persistent ownership-tree signature. Each Sol stores only its
+    * own road/rectangle records plus references to its already-frozen child
+    * signatures. A new parent/sibling context therefore composes in O(local
+    * records + child count), instead of copying every road and rectangle in
+    * the complete external plan at each recursive memo lookup.
+    *
+    * Equality is exact and iterative. The tree shape is intentionally part
+    * of the key: equivalent owners with a different grouping may miss a memo
+    * hit, but distinct owner contexts can never be conflated by a hash alone.
+    */
    static final class PlanSignature {
-      static final PlanSignature EMPTY = new PlanSignature(new long[0], new RectSignature[0]);
+      static final PlanSignature EMPTY =
+              new PlanSignature(new long[0], new RectSignature[0], new PlanSignature[0]);
       private final long[] roads;
       private final RectSignature[] blocks;
+      private final PlanSignature[] children;
       private final int hash;
 
-      private PlanSignature(long[] roads, RectSignature[] blocks) {
+      private PlanSignature(long[] roads, RectSignature[] blocks, PlanSignature[] children) {
          this.roads = roads;
          this.blocks = blocks;
-         this.hash = 31 * java.util.Arrays.hashCode(roads)
-                 + java.util.Arrays.hashCode(blocks);
+         this.children = children;
+         int h = 31 * java.util.Arrays.hashCode(roads) + java.util.Arrays.hashCode(blocks);
+         h = 31 * h + java.util.Arrays.hashCode(children);
+         this.hash = h;
+      }
+
+      private static final class Frame {
+         final Sol node;
+         final boolean expanded;
+         Frame(Sol node, boolean expanded) {
+            this.node = node;
+            this.expanded = expanded;
+         }
+      }
+
+      private static final class Pair {
+         final PlanSignature left, right;
+         Pair(PlanSignature left, PlanSignature right) {
+            this.left = left;
+            this.right = right;
+         }
       }
 
       static PlanSignature from(Sol root) {
          if (root == null) return EMPTY;
-         java.util.Set<Long> roadSet = new java.util.HashSet<>();
-         java.util.Set<RectSignature> blockSet = new java.util.HashSet<>();
-         java.util.ArrayDeque<Sol> pending = new java.util.ArrayDeque<>();
-         pending.push(root);
+         if (root.frozenExternalPlanSignature != null) return root.frozenExternalPlanSignature;
+
+         java.util.ArrayDeque<Frame> pending = new java.util.ArrayDeque<>();
+         java.util.IdentityHashMap<Sol, Boolean> scheduled = new java.util.IdentityHashMap<>();
+         pending.push(new Frame(root, false));
+         scheduled.put(root, Boolean.TRUE);
+
+         // Iterative post-order freeze. Completed child plans are immutable,
+         // so their signatures are reused by reference in every parent.
          while (!pending.isEmpty()) {
-            Sol current = pending.pop();
-            PlanSignature cached = current.frozenExternalPlanSignature;
-            if (cached != null) {
-               for (long road : cached.roads) roadSet.add(road);
-               java.util.Collections.addAll(blockSet, cached.blocks);
+            Frame frame = pending.pop();
+            Sol node = frame.node;
+            if (node.frozenExternalPlanSignature != null) continue;
+            if (!frame.expanded) {
+               pending.push(new Frame(node, true));
+               for (int i = node.children.size() - 1; i >= 0; i--) {
+                  Sol child = node.children.get(i);
+                  if (child != null && child.frozenExternalPlanSignature == null
+                          && !scheduled.containsKey(child)) {
+                     scheduled.put(child, Boolean.TRUE);
+                     pending.push(new Frame(child, false));
+                  }
+               }
                continue;
             }
-            for (int[] road : current.streets) {
-               roadSet.add(((long) road[0] << 32) ^ (road[1] & 0xffffffffL));
+
+            long[] roads = new long[node.streets.size()];
+            int roadCount = 0;
+            for (int[] road : node.streets) {
+               roads[roadCount++] = ((long) road[0] << 32) ^ (road[1] & 0xffffffffL);
             }
-            for (WorldLayout.Rect rect : current.rects) {
-               blockSet.add(new RectSignature(rect.minX, rect.minZ, rect.maxX, rect.maxZ));
+            java.util.Arrays.sort(roads);
+            roadCount = unique(roads, roadCount);
+            if (roadCount != roads.length) roads = java.util.Arrays.copyOf(roads, roadCount);
+
+            RectSignature[] blocks = new RectSignature[node.rects.size()];
+            for (int i = 0; i < node.rects.size(); i++) {
+               WorldLayout.Rect rect = node.rects.get(i);
+               blocks[i] = new RectSignature(rect.minX, rect.minZ, rect.maxX, rect.maxZ);
             }
-            for (int i = current.children.size() - 1; i >= 0; i--) {
-               Sol child = current.children.get(i);
-               if (child != null) pending.push(child);
+            java.util.Arrays.sort(blocks);
+            int blockCount = unique(blocks);
+            if (blockCount != blocks.length) blocks = java.util.Arrays.copyOf(blocks, blockCount);
+
+            PlanSignature[] children = new PlanSignature[node.children.size()];
+            int childCount = 0;
+            for (Sol child : node.children) {
+               if (child == null) continue;
+               PlanSignature signature = child.frozenExternalPlanSignature;
+               if (signature == null) {
+                  throw new IllegalStateException("Candidate child signature was not frozen before its parent");
+               }
+               children[childCount++] = signature;
             }
+            if (childCount != children.length) children = java.util.Arrays.copyOf(children, childCount);
+
+            // No ownership records and no owned descendants is the canonical empty plan.
+            boolean empty = roads.length == 0 && blocks.length == 0;
+            if (empty) {
+               for (PlanSignature child : children) {
+                  if (child != EMPTY) { empty = false; break; }
+               }
+            }
+            node.frozenExternalPlanSignature = empty
+                    ? EMPTY : new PlanSignature(roads, blocks, children);
          }
-         if (roadSet.isEmpty() && blockSet.isEmpty()) return EMPTY;
-         long[] roads = new long[roadSet.size()];
-         int roadIndex = 0;
-         for (long road : roadSet) roads[roadIndex++] = road;
-         java.util.Arrays.sort(roads);
-         RectSignature[] blocks = blockSet.toArray(new RectSignature[0]);
-         java.util.Arrays.sort(blocks);
-         return new PlanSignature(roads, blocks);
+         return root.frozenExternalPlanSignature;
+      }
+
+      private static int unique(long[] values, int length) {
+         if (length == 0) return 0;
+         int write = 1;
+         for (int read = 1; read < length; read++) {
+            if (values[read] != values[write - 1]) values[write++] = values[read];
+         }
+         return write;
+      }
+
+      private static int unique(RectSignature[] values) {
+         if (values.length == 0) return 0;
+         int write = 1;
+         for (int read = 1; read < values.length; read++) {
+            if (!values[read].equals(values[write - 1])) values[write++] = values[read];
+         }
+         return write;
       }
 
       @Override public boolean equals(Object other) {
          if (this == other) return true;
          if (!(other instanceof PlanSignature)) return false;
-         PlanSignature that = (PlanSignature) other;
-         return java.util.Arrays.equals(roads, that.roads)
-                 && java.util.Arrays.equals(blocks, that.blocks);
+         java.util.ArrayDeque<Pair> pending = new java.util.ArrayDeque<>();
+         pending.push(new Pair(this, (PlanSignature) other));
+         while (!pending.isEmpty()) {
+            Pair pair = pending.pop();
+            PlanSignature left = pair.left, right = pair.right;
+            if (left == right) continue;
+            if (left.hash != right.hash
+                    || !java.util.Arrays.equals(left.roads, right.roads)
+                    || !java.util.Arrays.equals(left.blocks, right.blocks)
+                    || left.children.length != right.children.length) return false;
+            for (int i = left.children.length - 1; i >= 0; i--) {
+               pending.push(new Pair(left.children[i], right.children[i]));
+            }
+         }
+         return true;
       }
 
       @Override public int hashCode() {
