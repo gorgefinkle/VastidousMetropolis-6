@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R111</version>
+    <version>R112</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R111 layout-search memo recovery)</name>
-    <description>R111 retains R110's constructor diagnostic removal and restores reusable exact memoization for structurally equivalent Morphomos road-owner contexts, while preserving full candidate ownership validation.</description>
+    <name>Metropolis for Paper 26.2 (R112 persistent layout-context memoization)</name>
+    <description>R112 retains R110's watchdog-safe wilderness initialization and uses persistent, collision-checked candidate-tree signatures to memoize exact Morphomos road-owner contexts without copying full external plans.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
