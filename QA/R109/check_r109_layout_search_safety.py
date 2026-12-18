@@ -87,7 +87,7 @@ require("runWithTimeout(test, 180_000L)" in crash_audit
         and "future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)" in crash_audit
         and "worker.setDaemon(true)" in crash_audit,
         "the exact crash-seed regression must have an enforceable 180-second deadline")
-require('"timingMs setup="' in crash_audit
+require('"  timingMs setup="' in crash_audit
         and '" productionCritical="' in crash_audit
         and "m.morphomosElapsedMs" in crash_audit
         and "m.preflightMs" in crash_audit,
