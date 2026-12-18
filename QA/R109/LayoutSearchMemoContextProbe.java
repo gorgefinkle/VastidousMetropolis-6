@@ -10,55 +10,83 @@ import java.util.Set;
 /** Regression probe for exact structural memo contexts and deep candidate-tree traversal. */
 public final class LayoutSearchMemoContextProbe {
     public static void main(String[] args) {
+        // The memo context records only exact external facts that affect
+        // RequiredCells: dry-cell road/block-envelope potential and the four
+        // road bits in each rejected 2x2 window.
+        LayoutSearch.RequiredCells requirements = new LayoutSearch.RequiredCells();
+        requirements.addLocal(5, 6);
+        requirements.addRejectedWindowLocal(7, 8);
+        requirements.addRejectedBlockLocal(2, 3, 4, 5);
+        LayoutSearch.RequiredSignature required = requirements.signature(100, 200);
+
         LayoutSearch.Sol ownerA = new LayoutSearch.Sol();
-        ownerA.streets.add(new int[]{5, 6});
-        ownerA.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerA.streets.add(new int[]{5, 6}); // required dry-cell owner
+        ownerA.streets.add(new int[]{7, 8}); // first road bit in the rejected window
+        ownerA.streets.add(new int[]{8, 8}); // second road bit
+        ownerA.streets.add(new int[]{900, 900}); // unrelated external owner
+        ownerA.rects.add(new WorldLayout.Rect(500, 500, 510, 510)); // unrelated block
         ownerA.freezeExternalPlan();
 
-        // Same effective road/block ownership, but arranged in a different
-        // Sol tree and insertion order. These plans are interchangeable for
-        // RequiredCells lookups and must share the exact memo context.
+        // A different candidate-tree grouping and different physical owner
+        // representation still has the exact same observable projection:
+        // the required dry cell is covered by the expanded block envelope,
+        // and the rejected window has the same two occupied road bits.
         LayoutSearch.Sol ownerB = new LayoutSearch.Sol();
-        ownerB.streets.add(new int[]{5, 6});
-        ownerB.streets.add(new int[]{5, 6}); // duplicate ownership is set-like
-        ownerB.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
-        ownerB.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        LayoutSearch.Sol ownerBChild = new LayoutSearch.Sol();
+        ownerBChild.streets.add(new int[]{7, 8});
+        ownerBChild.streets.add(new int[]{8, 8});
+        ownerBChild.streets.add(new int[]{-900, -900}); // also unrelated
+        ownerBChild.rects.add(new WorldLayout.Rect(106, 205, 107, 207));
+        ownerB.children.add(ownerBChild);
         ownerB.freezeExternalPlan();
 
-        // A different tree grouping is deliberately conservative: it cannot
-        // hit ownerA's memo entry even though it currently contributes the
-        // same set of world owners. Missing a hit is safe; reusing a result for
-        // structurally different parent/sibling contexts is not assumed.
-        LayoutSearch.Sol differentlyGrouped = new LayoutSearch.Sol();
-        LayoutSearch.Sol groupedChild = new LayoutSearch.Sol();
-        groupedChild.streets.add(new int[]{5, 6});
-        groupedChild.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
-        groupedChild.freezeExternalPlan();
-        differentlyGrouped.children.add(groupedChild);
-        differentlyGrouped.freezeExternalPlan();
-
         LayoutSearch.Sol ownerC = new LayoutSearch.Sol();
-        ownerC.streets.add(new int[]{5, 7});
-        ownerC.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerC.streets.add(new int[]{7, 8}); // one road bit; dry cell not owned
+        ownerC.streets.add(new int[]{900, 900});
         ownerC.freezeExternalPlan();
 
+        LayoutSearch.OwnerProjection projectionA =
+                ownerA.externalPlanSignature().projection(required);
+        LayoutSearch.OwnerProjection projectionB =
+                ownerB.externalPlanSignature().projection(required);
+        LayoutSearch.OwnerProjection projectionC =
+                ownerC.externalPlanSignature().projection(required);
+        if (!java.util.Arrays.equals(projectionA.dryPotential, new boolean[]{true})
+                || !java.util.Arrays.equals(projectionA.roadWindowMasks, new int[]{3})) {
+            throw new AssertionError("Required-owner projection did not encode dry ownership and 2x2 road bits");
+        }
+        if (!projectionA.equals(projectionB)) {
+            throw new AssertionError("Equivalent required-owner projections did not share memo eligibility");
+        }
+        if (projectionA.equals(projectionC)) {
+            throw new AssertionError("Different required-cell or road-window ownership was conflated");
+        }
+        if (ownerA.externalPlanSignature().projection(required) != projectionA) {
+            throw new AssertionError("Required-owner projection was not cached on its immutable plan");
+        }
+
         long carve = 0x123456789ABCDEFL;
-        LayoutSearch.MemoKey first = new LayoutSearch.MemoKey(carve, ownerA.externalPlanSignature());
-        LayoutSearch.MemoKey sameOwners = new LayoutSearch.MemoKey(carve, ownerB.externalPlanSignature());
-        LayoutSearch.MemoKey differentOwners = new LayoutSearch.MemoKey(carve, ownerC.externalPlanSignature());
+        LayoutSearch.MemoKey first = new LayoutSearch.MemoKey(carve, required, projectionA);
+        LayoutSearch.MemoKey sameObservedOwners = new LayoutSearch.MemoKey(carve, required, projectionB);
+        LayoutSearch.MemoKey differentOwners = new LayoutSearch.MemoKey(carve, required, projectionC);
         Map<LayoutSearch.MemoKey, String> memo = new HashMap<>();
         memo.put(first, "owner-A");
 
-        if (!"owner-A".equals(memo.get(sameOwners)) || !first.equals(sameOwners)) {
-            throw new AssertionError("Equivalent same-tree external owners did not reuse their memo entry");
-        }
-        LayoutSearch.MemoKey differentlyGroupedKey = new LayoutSearch.MemoKey(
-                carve, differentlyGrouped.externalPlanSignature());
-        if (memo.get(differentlyGroupedKey) != null || first.equals(differentlyGroupedKey)) {
-            throw new AssertionError("Different candidate-tree contexts were incorrectly conflated");
+        if (!"owner-A".equals(memo.get(sameObservedOwners)) || !first.equals(sameObservedOwners)) {
+            throw new AssertionError("Equivalent required-owner projections did not reuse their memo entry");
         }
         if (memo.get(differentOwners) != null || first.equals(differentOwners)) {
-            throw new AssertionError("Different external road owners shared a memo entry");
+            throw new AssertionError("Different required external owners shared a memo entry");
+        }
+        LayoutSearch.RequiredCells otherRequirements = new LayoutSearch.RequiredCells();
+        otherRequirements.addLocal(5, 6);
+        otherRequirements.addRejectedWindowLocal(7, 8);
+        otherRequirements.addRejectedBlockLocal(2, 3, 4, 6);
+        LayoutSearch.RequiredSignature otherRequired = otherRequirements.signature(100, 200);
+        LayoutSearch.MemoKey differentConstraints = new LayoutSearch.MemoKey(
+                carve, otherRequired, projectionA);
+        if (memo.get(differentConstraints) != null || first.equals(differentConstraints)) {
+            throw new AssertionError("Different exact required-cell constraints shared a memo entry");
         }
         if (!LayoutSearch.PlanSignature.EMPTY.equals(LayoutSearch.Sol.EMPTY.externalPlanSignature())) {
             throw new AssertionError("The empty owner plan was not canonicalized");
