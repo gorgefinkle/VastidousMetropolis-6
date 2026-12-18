@@ -81,7 +81,7 @@ jobs:
         run: python3 QA/R109/check_r109_shutdown_safety.py
 
       - name: Compile R111 without creating a distributable
-        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean compile
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean test-compile
 
       - name: Run dry interior remainder and road-frame recovery regressions
         shell: bash
