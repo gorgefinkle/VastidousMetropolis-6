@@ -61,7 +61,7 @@ require("flatten(ch,blocks,roads)" not in flatten,
 compat_start = source.index("static final class CompatibilityIndex")
 compat_end = source.index("static void flatten(Sol s", compat_start)
 compat = source[compat_start:compat_end]
-require("HashSet<Long> roads" in compat and "HashSet<Long> blocks" in compat
+require("Set<Long> roads" in compat and "Set<Long> blocks" in compat
         and "boolean tryAdd(Sol candidate)" in compat
         and "if (!valid[0]) return false;" in compat
         and "add(candidate);" in compat,
