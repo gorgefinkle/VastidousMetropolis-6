@@ -227,7 +227,6 @@ public final class ForestGenerator {
          // distribution is still reported above; normal per-column pick() retains the
          // real city/farm keep-away behavior when terrain is actually requested.
          this.waterSetbackReady = this.generatorRef != null;
-         this.waterSetbackReady = this.generatorRef != null;
       }
 
       /**
