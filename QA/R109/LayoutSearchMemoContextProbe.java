@@ -10,6 +10,25 @@ import java.util.Set;
 /** Regression probe for exact structural memo contexts and deep candidate-tree traversal. */
 public final class LayoutSearchMemoContextProbe {
     public static void main(String[] args) {
+        // Cropping a child component must preserve every cell and its parent
+        // origin, while discarding the full-size empty margins that used to
+        // remain live in recursive DFS frames.
+        boolean[][] parentMask = new boolean[16][12];
+        parentMask[3][4] = true;
+        parentMask[3][5] = true;
+        parentMask[4][5] = true;
+        LayoutSearch.Piece cropped = LayoutSearch.cropComponent(parentMask);
+        if (cropped.offsetX != 3 || cropped.offsetZ != 4
+                || cropped.mask.length != 2 || cropped.mask[0].length != 2
+                || !cropped.mask[0][0] || !cropped.mask[0][1]
+                || cropped.mask[1][0] || !cropped.mask[1][1]) {
+            throw new AssertionError("Recursive component crop changed cell geometry or parent offsets");
+        }
+        LayoutSearch.Piece emptyCrop = LayoutSearch.cropComponent(new boolean[4][6]);
+        if (emptyCrop.mask.length != 0 || emptyCrop.mask[0].length != 0) {
+            throw new AssertionError("Empty component crop should allocate no domain-sized mask");
+        }
+
         // The memo context records only exact external facts that affect
         // RequiredCells: dry-cell road/block-envelope potential and the four
         // road bits in each rejected 2x2 window.
