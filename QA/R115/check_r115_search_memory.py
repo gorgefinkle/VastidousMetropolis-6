@@ -37,6 +37,8 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
         "per-plan projection retention must stay bounded to sixteen exact LRU entries")
 require("static final class CompatibilityIndex" in LAYOUT
+        and "private final long[] roads" in LAYOUT
+        and "private final long[] blocks" in LAYOUT
         and "boolean tryAdd(Sol candidate)" in LAYOUT
         and "acceptedOwners.tryAdd(sub)" in LAYOUT
         and "flatten(accepted" not in LAYOUT
