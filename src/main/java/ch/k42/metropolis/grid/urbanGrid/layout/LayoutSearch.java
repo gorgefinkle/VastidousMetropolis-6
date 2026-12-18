@@ -609,9 +609,10 @@ static final class Sol {
     * records + child count), instead of copying every road and rectangle in
     * the complete external plan at each recursive memo lookup.
     *
-    * Equality is exact and iterative. The tree shape is intentionally part
-    * of the key: equivalent owners with a different grouping may miss a memo
-    * hit, but distinct owner contexts can never be conflated by a hash alone.
+    * Tree equality is exact and iterative for regression diagnostics. Memo
+    * keys use OwnerProjection below, which keeps only the exact owner answers
+    * observed by the current RequiredCells predicates and is independent of
+    * unrelated tree grouping.
     */
    static final class PlanSignature {
       static final PlanSignature EMPTY =
