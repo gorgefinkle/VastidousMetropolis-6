@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R110</version>
+    <version>R111</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R110 watchdog-safe wilderness initialization)</name>
-    <description>R110 removes the constructor-time world-wide wilderness picker diagnostic that recursively solved city-layout domains during synchronous chunk population; normal per-column city keep-away behavior is retained.</description>
+    <name>Metropolis for Paper 26.2 (R111 layout-search memo recovery)</name>
+    <description>R111 retains R110's constructor diagnostic removal and restores reusable exact memoization for structurally equivalent Morphomos road-owner contexts, while preserving full candidate ownership validation.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
