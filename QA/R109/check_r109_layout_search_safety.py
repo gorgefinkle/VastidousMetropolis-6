@@ -23,12 +23,13 @@ require("activeRequiredCells.needsExternalOwners()" in source
 require("planFingerprint(" not in source,
         "recursive whole-tree fingerprinting must not return to each memo-key construction")
 require("static final class MemoKey" in source and "PlanSignature externalPlan" in source
-        and "java.util.Arrays.equals(roads, that.roads)" in source
-        and "java.util.Arrays.equals(blocks, that.blocks)" in source,
-        "memo key must compare exact canonical road/block ownership, not only a hash")
-require("solved.freezeExternalPlan()" in source
-        and "PlanSignature cached = current.frozenExternalPlanSignature" in source,
-        "completed candidate subtrees must cache signatures for non-recursive parent composition")
+        and "PlanSignature[] children" in source
+        and "new Frame(node, true)" in source
+        and "child.frozenExternalPlanSignature" in source,
+        "memo key must compose exact persistent candidate-tree signatures from cached children")
+require("left.hash != right.hash" in source
+        and "new Pair(left.children[i], right.children[i])" in source,
+        "signature equality must verify the complete tree iteratively after hash comparison")
 
 flatten_start = source.index("static void flatten(Sol s")
 flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
@@ -58,11 +59,13 @@ for method, next_marker in (
             method + " must traverse candidates iteratively")
 
 probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
-require("Structurally equal external owners did not reuse their memo entry" in probe
+require("Equivalent same-tree external owners did not reuse their memo entry" in probe
+        and "Different candidate-tree contexts were incorrectly conflated" in probe
         and "Different external road owners shared a memo entry" in probe
+        and "Deep structurally equal owner trees did not compare equal" in probe
         and "50000" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
-        "runtime regression must test equivalent/different structural owner plans and a 50,000-level tree")
+        "runtime regression must test exact persistent context keys and 50,000-level iterative composition/equality")
 
 crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
 require("-7703867191914166154L" in crash_audit
