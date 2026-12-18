@@ -129,6 +129,9 @@ jobs:
           test -s target/Metropolis_R111_Crash_Seed_Audit.txt
           cat target/Metropolis_R111_Crash_Seed_Audit.txt
 
+      - name: Enforce R111 watchdog headroom on the exact crash seed
+        run: python3 QA/R111/check_r111_watchdog_timing.py target/Metropolis_R111_Crash_Seed_Audit.txt
+
       - name: Upload exact R111 crash-seed timing report
         uses: actions/upload-artifact@v4
         with:
