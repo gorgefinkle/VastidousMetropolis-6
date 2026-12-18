@@ -61,9 +61,10 @@ require("flatten(ch,blocks,roads)" not in flatten,
 compat_start = source.index("static final class CompatibilityIndex")
 compat_end = source.index("static void flatten(Sol s", compat_start)
 compat = source[compat_start:compat_end]
-require("Set<Long> roads" in compat and "Set<Long> blocks" in compat
+require("private final long[] roads" in compat and "private final long[] blocks" in compat
         and "boolean tryAdd(Sol candidate)" in compat
-        and "if (!valid[0]) return false;" in compat
+        and "int cells = Math.multiplyExact(width, height);" in compat
+        and "grid[bit >>> 6] |= 1L << (bit & 63)" in compat
         and "add(candidate);" in compat,
         "sibling compatibility must use a bounded incremental exact owner-cell index")
 require("flatten(accepted" not in source and "flatten(candidate" not in source
