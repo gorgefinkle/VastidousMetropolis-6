@@ -11,6 +11,12 @@ on:
       - fix/r108-highway-approach-sign-audit
   workflow_dispatch:
 
+# Only the newest R111 source revision should consume the validation runner or
+# be eligible to produce its single candidate artifact.
+concurrency:
+  group: r111-layout-search-context-cache
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
