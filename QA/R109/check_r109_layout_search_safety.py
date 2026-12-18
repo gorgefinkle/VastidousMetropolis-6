@@ -58,6 +58,17 @@ require("ArrayDeque<Sol>" in flatten and "while(!pending.isEmpty())" in flatten,
         "candidate flattening must be iterative")
 require("flatten(ch,blocks,roads)" not in flatten,
         "candidate flattening must not recurse through child nodes")
+compat_start = source.index("static final class CompatibilityIndex")
+compat_end = source.index("private void flood", compat_start)
+compat = source[compat_start:compat_end]
+require("HashSet<Long> roads" in compat and "HashSet<Long> blocks" in compat
+        and "boolean tryAdd(Sol candidate)" in compat
+        and "if (!valid[0]) return false;" in compat
+        and "add(candidate);" in compat,
+        "sibling compatibility must use a bounded incremental exact owner-cell index")
+require("flatten(accepted" not in source and "flatten(candidate" not in source
+        and "acceptedOwners.tryAdd(sub)" in source,
+        "recursive compatibility checks must not materialize whole Sol trees as Long sets")
 
 sol_start = source.index("static final class Sol")
 sol_end = source.index("static final class MemoKey", sol_start)
