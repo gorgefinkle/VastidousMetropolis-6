@@ -7,30 +7,51 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Regression probe for exact memo-owner identity and deep candidate-tree traversal. */
+/** Regression probe for exact structural memo contexts and deep candidate-tree traversal. */
 public final class LayoutSearchMemoContextProbe {
     public static void main(String[] args) {
         LayoutSearch.Sol ownerA = new LayoutSearch.Sol();
-        LayoutSearch.Sol ownerB = new LayoutSearch.Sol();
-        if (ownerA.identity == ownerB.identity) {
-            throw new AssertionError("Distinct external owner snapshots received the same identity");
-        }
+        ownerA.streets.add(new int[]{5, 6});
+        ownerA.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerA.freezeExternalPlan();
 
-        LayoutSearch.MemoKey first = new LayoutSearch.MemoKey(0x123456789ABCDEFL, ownerA.identity);
-        LayoutSearch.MemoKey sameOwner = new LayoutSearch.MemoKey(0x123456789ABCDEFL, ownerA.identity);
-        LayoutSearch.MemoKey differentOwner = new LayoutSearch.MemoKey(0x123456789ABCDEFL, ownerB.identity);
+        // Same effective road/block ownership, but arranged in a different
+        // Sol tree and insertion order. These plans are interchangeable for
+        // RequiredCells lookups and must share the exact memo context.
+        LayoutSearch.Sol ownerB = new LayoutSearch.Sol();
+        LayoutSearch.Sol ownerBChild = new LayoutSearch.Sol();
+        ownerBChild.streets.add(new int[]{5, 6});
+        ownerBChild.streets.add(new int[]{5, 6}); // duplicate ownership is set-like
+        ownerBChild.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerB.children.add(ownerBChild);
+        ownerB.freezeExternalPlan();
+
+        LayoutSearch.Sol ownerC = new LayoutSearch.Sol();
+        ownerC.streets.add(new int[]{5, 7});
+        ownerC.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        ownerC.freezeExternalPlan();
+
+        long carve = 0x123456789ABCDEFL;
+        LayoutSearch.MemoKey first = new LayoutSearch.MemoKey(carve, ownerA.externalPlanSignature());
+        LayoutSearch.MemoKey sameOwners = new LayoutSearch.MemoKey(carve, ownerB.externalPlanSignature());
+        LayoutSearch.MemoKey differentOwners = new LayoutSearch.MemoKey(carve, ownerC.externalPlanSignature());
         Map<LayoutSearch.MemoKey, String> memo = new HashMap<>();
         memo.put(first, "owner-A");
 
-        if (!"owner-A".equals(memo.get(sameOwner))) {
-            throw new AssertionError("The same owner snapshot did not reuse its memo entry");
+        if (!"owner-A".equals(memo.get(sameOwners)) || !first.equals(sameOwners)) {
+            throw new AssertionError("Structurally equal external owners did not reuse their memo entry");
         }
-        if (memo.get(differentOwner) != null || first.equals(differentOwner)) {
-            throw new AssertionError("Different parent/sibling owner snapshots shared a memo entry");
+        if (memo.get(differentOwners) != null || first.equals(differentOwners)) {
+            throw new AssertionError("Different external road owners shared a memo entry");
+        }
+        if (!LayoutSearch.PlanSignature.EMPTY.equals(
+                new LayoutSearch.MemoKey(carve, LayoutSearch.PlanSignature.EMPTY).externalPlanForProbe())) {
+            throw new AssertionError("Unconstrained memo context was not canonicalized");
         }
 
         // A pathological subdivision tree must not consume one Java stack
-        // frame per candidate node during compatibility/ownership traversal.
+        // frame per candidate node while building the frozen owner signature
+        // or performing ownership traversal.
         final int depth = 50000;
         LayoutSearch.Sol root = new LayoutSearch.Sol();
         root.streets.add(new int[]{5, 6});
@@ -48,6 +69,10 @@ public final class LayoutSearchMemoContextProbe {
         tail.streets.add(new int[]{6, 7});
         tail.streets.add(new int[]{7, 8});
         tail.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
+        root.freezeExternalPlan();
+        if (root.externalPlanSignature().equals(LayoutSearch.PlanSignature.EMPTY)) {
+            throw new AssertionError("Deep external plan signature lost its roads/rectangle");
+        }
 
         List<WorldLayout.Rect> blocks = new ArrayList<>();
         Set<Long> roads = new HashSet<>();
@@ -76,7 +101,7 @@ public final class LayoutSearchMemoContextProbe {
             throw new AssertionError("Deep candidate tree lost external 2x2 road-window ownership");
         }
 
-        System.out.println("PASS LayoutSearchMemoContextProbe: exact owner-context memo keys and "
+        System.out.println("PASS LayoutSearchMemoContextProbe: exact structural memo keys and "
                 + depth + "-level iterative candidate traversal.");
     }
 }
