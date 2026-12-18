@@ -9,6 +9,61 @@ import java.util.Set;
 
 /** Regression probe for exact structural memo contexts and deep candidate-tree traversal. */
 public final class LayoutSearchMemoContextProbe {
+    private static LayoutSearch.Sol combine(LayoutSearch.Sol first, LayoutSearch.Sol second) {
+        LayoutSearch.Sol combined = new LayoutSearch.Sol();
+        combined.children.add(first);
+        combined.children.add(second);
+        return combined;
+    }
+
+    private static boolean referenceCompatible(LayoutSearch.Sol accepted,
+                                                LayoutSearch.Sol candidate,
+                                                int originX, int originZ) {
+        List<WorldLayout.Rect> acceptedBlocks = new ArrayList<>();
+        List<WorldLayout.Rect> candidateBlocks = new ArrayList<>();
+        Set<Long> acceptedRoads = new HashSet<>();
+        Set<Long> candidateRoads = new HashSet<>();
+        LayoutSearch.flatten(accepted, acceptedBlocks, acceptedRoads);
+        LayoutSearch.flatten(candidate, candidateBlocks, candidateRoads);
+        for (WorldLayout.Rect block : candidateBlocks) {
+            for (long packed : acceptedRoads) {
+                int x = originX + (int)(packed >> 32);
+                int z = originZ + (int)packed;
+                if (x >= block.minX && x <= block.maxX
+                        && z >= block.minZ && z <= block.maxZ) return false;
+            }
+        }
+        for (WorldLayout.Rect block : acceptedBlocks) {
+            for (long packed : candidateRoads) {
+                int x = originX + (int)(packed >> 32);
+                int z = originZ + (int)packed;
+                if (x >= block.minX && x <= block.maxX
+                        && z >= block.minZ && z <= block.maxZ) return false;
+            }
+        }
+        for (WorldLayout.Rect a : acceptedBlocks) {
+            for (WorldLayout.Rect b : candidateBlocks) {
+                if (a.minX <= b.maxX && a.maxX >= b.minX
+                        && a.minZ <= b.maxZ && a.maxZ >= b.minZ) return false;
+            }
+        }
+        return true;
+    }
+
+    private static void verifyCompatibility(LayoutSearch.Sol accepted,
+                                            LayoutSearch.Sol candidate,
+                                            int originX, int originZ,
+                                            String label) {
+        boolean expected = referenceCompatible(accepted, candidate, originX, originZ);
+        LayoutSearch.CompatibilityIndex index =
+                new LayoutSearch.CompatibilityIndex(accepted, originX, originZ);
+        boolean actual = index.tryAdd(candidate);
+        if (actual != expected) {
+            throw new AssertionError("Incremental compatibility differs from flatten reference: " + label
+                    + " expected=" + expected + " actual=" + actual);
+        }
+    }
+
     public static void main(String[] args) {
         // Cropping a child component must preserve every cell and its parent
         // origin, while discarding the full-size empty margins that used to
@@ -28,6 +83,47 @@ public final class LayoutSearchMemoContextProbe {
         LayoutSearch.Piece emptyCrop = LayoutSearch.cropComponent(new boolean[4][6]);
         if (emptyCrop.mask.length != 0) {
             throw new AssertionError("Empty component crop should allocate no domain-sized mask");
+        }
+
+        // The incremental sibling-compatibility index must match the old
+        // exact flatten/reference predicate for each cross-owner conflict.
+        LayoutSearch.Sol compatibilityBase = new LayoutSearch.Sol();
+        compatibilityBase.streets.add(new int[]{6, 7}); // world (106,207)
+        compatibilityBase.rects.add(new WorldLayout.Rect(110, 210, 112, 212));
+        LayoutSearch.Sol compatibilityChild = new LayoutSearch.Sol();
+        compatibilityChild.streets.add(new int[]{40, 41});
+        compatibilityChild.rects.add(new WorldLayout.Rect(130, 230, 132, 232));
+        compatibilityBase.children.add(compatibilityChild);
+
+        LayoutSearch.Sol blockHitsRoad = LayoutSearch.Sol.block(
+                new WorldLayout.Rect(105, 206, 107, 208));
+        verifyCompatibility(compatibilityBase, blockHitsRoad, 100, 200, "candidate block hits accepted road");
+
+        LayoutSearch.Sol roadHitsBlock = new LayoutSearch.Sol();
+        roadHitsBlock.streets.add(new int[]{10, 10}); // world (110,210)
+        verifyCompatibility(compatibilityBase, roadHitsBlock, 100, 200, "candidate road hits accepted block");
+
+        LayoutSearch.Sol overlappingBlock = LayoutSearch.Sol.block(
+                new WorldLayout.Rect(111, 211, 113, 213));
+        verifyCompatibility(compatibilityBase, overlappingBlock, 100, 200, "block rectangles overlap");
+
+        LayoutSearch.Sol disjointPlan = new LayoutSearch.Sol();
+        disjointPlan.rects.add(new WorldLayout.Rect(150, 250, 153, 253));
+        disjointPlan.streets.add(new int[]{55, 55});
+        verifyCompatibility(compatibilityBase, disjointPlan, 100, 200, "disjoint candidate plan");
+
+        LayoutSearch.CompatibilityIndex incremental =
+                new LayoutSearch.CompatibilityIndex(compatibilityBase, 100, 200);
+        LayoutSearch.Sol firstSibling = LayoutSearch.Sol.block(
+                new WorldLayout.Rect(160, 260, 164, 264));
+        if (!incremental.tryAdd(firstSibling)) {
+            throw new AssertionError("Incremental index rejected a disjoint first sibling");
+        }
+        LayoutSearch.Sol secondSibling = new LayoutSearch.Sol();
+        secondSibling.streets.add(new int[]{60, 60});
+        if (incremental.tryAdd(secondSibling) != referenceCompatible(
+                combine(compatibilityBase, firstSibling), secondSibling, 100, 200)) {
+            throw new AssertionError("Incremental index changed after accepting a first sibling");
         }
 
         // The memo context records only exact external facts that affect
