@@ -218,37 +218,15 @@ public final class ForestGenerator {
          WorldLayout layout = cap > 0 ? WorldLayouts.forSeed(seed) : null;
          this.civil = layout != null ? new CityDistance(layout, cap) : null;
 
-         // Report the distribution after blur, habitat bias, keep-away,
-         // sharpening and the production picker. The old WildLayers
-         // calibration only measured an intermediate zoom level and could
-         // conceal a rare-biome collapse later in the actual field pipeline.
-         if (reportToServerLog) {
-            final int sampleSide = 96;
-            final int sampleStep = 128;
-            int[] picked = new int[WildBiome.ALL.length];
-            for (int sx = 0; sx < sampleSide; sx++) {
-               for (int sz = 0; sz < sampleSide; sz++) {
-                  int x = (sx - sampleSide / 2) * sampleStep;
-                  int z = (sz - sampleSide / 2) * sampleStep;
-                  // Match populateChunk exactly: ForestTerrain salts the world seed before hashing its per-column picker roll.
-                  double roll = ForestTerrain.unit(ForestTerrain.hash(seed ^ 0x464F52455354L, x, z, 41));
-                  picked[this.pick(x, z, roll).ordinal()]++;
-               }
-            }
-            StringBuilder finalField = new StringBuilder();
-            for (WildBiome biome : WildBiome.ALL) {
-               int count = picked[biome.ordinal()];
-               if (count == 0 && biome != WildBiome.BLOOMLANDS) continue;
-               finalField.append(finalField.length() == 0 ? "" : ", ")
-                       .append(biome.key()).append(' ')
-                       .append(String.format(java.util.Locale.ROOT, "%.2f%%", 100.0 * count / (sampleSide * sampleSide)));
-            }
-            Minions.i("Wilderness final picker sample (" + (sampleSide * sampleSide)
-                    + " points): " + finalField);
-         }
-         // Do not instantiate/query thousands of world-grid tiles during the
-         // constructor's diagnostic sample; enable the live water policy only
-         // after that report is complete.
+         // Do not run a world-wide final-picker sample while a chunk is being populated.
+         // The old 96 x 96 diagnostic called pick() for 9,216 distant points. Each
+         // pick queried CityDistance, whose cache misses called WorldLayout.blocksIn()
+         // and lazily solved additional layout domains synchronously on the server thread.
+         // This diagnostic-only traversal could monopolize the one root populate callback
+         // long enough for Paper's watchdog to stop the server. The calibrated biome
+         // distribution is still reported above; normal per-column pick() retains the
+         // real city/farm keep-away behavior when terrain is actually requested.
+         this.waterSetbackReady = this.generatorRef != null;
          this.waterSetbackReady = this.generatorRef != null;
       }
 
