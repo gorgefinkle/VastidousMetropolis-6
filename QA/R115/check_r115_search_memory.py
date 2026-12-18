@@ -56,8 +56,9 @@ require("post-Morphomos plan retains a 2x2 road window at " in WORLD
         and "Boolean.getBoolean(\"metropolis.debugmorphomoswindow\")" in WORLD
         and "+ \" neighborhood=\" + detail" in WORLD,
         "detailed rejected-window ownership evidence must be opt-in and absent from the normal timing path")
-require("rejectedWindowFrontageBlock(d,candidateBlocks,window)" in WORLD
+require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WORLD
         and "district rectangle overlaps another block or street at retained urban frontage [" in WORLD
+        and "originalKind[lx][lz]==STREET || originalKind[lx][lz]==LANE" in WORLD
         and "rememberRejectedBlock(required,rejection,originX,originZ)" in LAYOUT,
         "an un-dissolvable protected 2x2 must feed its responsible block rectangle back as an exact no-good")
 
