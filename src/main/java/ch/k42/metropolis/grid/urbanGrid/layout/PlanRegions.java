@@ -32,6 +32,7 @@ public final class PlanRegions {
    private final WorldLayout layout;
    private final WorldLayout.Domain previewDomain;
    private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
+   private long cachedPlanRevision = Long.MIN_VALUE;
    private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
 
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
@@ -110,6 +111,35 @@ public final class PlanRegions {
       return ((long) a << 32) ^ (b & 0xffffffffL);
    }
 
+   /**
+    * Lazy WorldLayout domains can change the neighbours seen by Morphomos.
+    * Every derived cache is discarded when a domain commits or a neighbour-
+    * aware fringe finalizes. Reading the revision never creates a domain.
+    */
+   private long refreshPlanRevision() {
+      long current = this.layout.planRevision();
+      if (current != this.cachedPlanRevision) {
+         this.dissolved.clear();
+         this.ruled.clear();
+         this.mixedCache.clear();
+         this.exteriorFarmFrameByDomain.clear();
+         for (Map<Long, Boolean> cache : this.keptCache) cache.clear();
+         this.rootsByDomain.clear();
+         this.regionsByDomain.clear();
+         this.cachedPlanRevision = current;
+      }
+      return current;
+   }
+
+   private boolean rememberDissolution(long coordinate, long revision, boolean result) {
+      if (this.layout.planRevision() == revision) {
+         this.dissolved.put(coordinate, result);
+      } else {
+         this.refreshPlanRevision();
+      }
+      return result;
+   }
+
    // Boundary families are broader than MorphomosRegion ownership. FARM is
    // its own family; FOREST/RIVER/OCEAN blocks plus ZONE (water/creek/coast)
    // and NATURAL (wilderness) are one natural family. Only FOREST/FARM still
@@ -173,6 +203,13 @@ public final class PlanRegions {
     */
    public synchronized boolean dissolvedAt(int x, int z) {
       Long k = key(x, z);
+      long revision = this.refreshPlanRevision();
+      // Consult the cache BEFORE protection and neighbour classification.
+      // A result is reusable only while every committed layout decision has
+      // the same revision; any lazy domain/fringe update invalidates it.
+      Boolean known = this.dissolved.get(k);
+      if (known != null) return known;
+
       // An urban frontage road is mandatory even if its other neighbours
       // happen to be FARM/FARM: pruning it would sever the district perimeter.
       if (this.urbanBoundaryRoadAt(x,z)
@@ -182,7 +219,9 @@ public final class PlanRegions {
               || this.protectedTwoAnchorJoin(x,z)
               || this.protectedShortPlannedBoundaryTurn(x,z)
               || this.protectedUrbanCorner(x,z)
-              || this.protectedWaterfrontContinuation(x,z)) return false;
+              || this.protectedWaterfrontContinuation(x,z)) {
+         return this.rememberDissolution(k, revision, false);
+      }
       // This is a boundary-family decision, not a region-owner decision.
       // Same-family natural faces (including FOREST/water/creek) dissolve;
       // FARM only dissolves against FARM. Roads between FARM and any natural
@@ -193,18 +232,16 @@ public final class PlanRegions {
          int kind = this.kindAt(nx, nz);
          if (kind == WorldLayout.STREET || kind == WorldLayout.LANE) continue;
          int neighbourFamily = this.boundaryFamilyAt(nx, nz);
-         if (!MorphomosBoundaryFamily.compatible(family, neighbourFamily)) return false;
+         if (!MorphomosBoundaryFamily.compatible(family, neighbourFamily)) {
+            return this.rememberDissolution(k, revision, false);
+         }
          family = neighbourFamily;
       }
       // A street can meet its natural blocks only diagonally at a planned
       // corner; ruleDissolves() still evaluates the full eight-cell frame.
-      Boolean known = this.dissolved.get(k);
-      if (known != null) {
-         return known;
-      }
-      boolean result = this.kindAt(x, z) == WorldLayout.STREET && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
-      this.dissolved.put(k, result);
-      return result;
+      boolean result = this.kindAt(x, z) == WorldLayout.STREET
+              && (this.ruleDissolves(x, z) || !this.kept(x, z, PASSES));
+      return this.rememberDissolution(k, revision, result);
    }
 
    /** Why the existing Morphomos policy kept or dissolved a STREET cell. */
