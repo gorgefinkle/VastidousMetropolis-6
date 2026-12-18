@@ -96,16 +96,24 @@ public final class LayoutSearchMemoContextProbe {
 
         // A same-shaped 50,000-level clone must compare iteratively and exactly.
         LayoutSearch.Sol cloneRoot = new LayoutSearch.Sol();
+        cloneRoot.streets.add(new int[]{5, 6});
         LayoutSearch.Sol cloneTail = cloneRoot;
+        LayoutSearch.Sol cloneQuarter = null, cloneHalfway = null;
         for (int i = 0; i < depth; i++) {
             LayoutSearch.Sol child = new LayoutSearch.Sol();
             cloneTail.children.add(child);
             cloneTail = child;
+            if (i == depth / 4) cloneQuarter = child;
+            if (i == depth / 2) cloneHalfway = child;
         }
+        cloneQuarter.streets.add(new int[]{5, 7});
+        cloneHalfway.streets.add(new int[]{6, 6});
         cloneTail.streets.add(new int[]{7, 8});
         cloneTail.streets.add(new int[]{6, 7});
         cloneTail.rects.add(new WorldLayout.Rect(10, 11, 12, 13));
         cloneTail.freezeExternalPlan();
+        cloneHalfway.freezeExternalPlan();
+        cloneQuarter.freezeExternalPlan();
         cloneRoot.freezeExternalPlan();
         if (!root.externalPlanSignature().equals(cloneRoot.externalPlanSignature())) {
             throw new AssertionError("Deep structurally equal owner trees did not compare equal");
