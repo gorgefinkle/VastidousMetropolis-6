@@ -26,6 +26,9 @@ require("static final class MemoKey" in source and "PlanSignature externalPlan" 
         and "java.util.Arrays.equals(roads, that.roads)" in source
         and "java.util.Arrays.equals(blocks, that.blocks)" in source,
         "memo key must compare exact canonical road/block ownership, not only a hash")
+require("solved.freezeExternalPlan()" in source
+        and "PlanSignature cached = current.frozenExternalPlanSignature" in source,
+        "completed candidate subtrees must cache signatures for non-recursive parent composition")
 
 flatten_start = source.index("static void flatten(Sol s")
 flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
