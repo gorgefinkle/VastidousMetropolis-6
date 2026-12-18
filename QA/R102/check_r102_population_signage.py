@@ -33,7 +33,7 @@ sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/
 version_match = re.search(r"<version>(R\d+)</version>", pom)
 require(version_match is not None, "Maven project version is missing")
 release_version = version_match.group(1)
-require(release_version in {"R105", "R106", "R107", "R108", "R109"}
+require(release_version in {"R105", "R106", "R107", "R108", "R109", "R110"}
         and f"<finalName>Metropolis_{release_version}_DEV</finalName>" in pom,
         "Maven project version and JAR name must agree")
 require(f"version: {release_version}" in plugin
@@ -114,7 +114,7 @@ elif release_version == "R106":
             and "placeStreetApproachHalf" not in highway_signs
             and "rightHalfCells()" not in highway_signs,
             "R106 highway T signs must be owned by the highway lane, not a street-side half-post")
-elif release_version == "R109":
+elif release_version in {"R109", "R110"}:
     require("placeStreetApproachHalf" not in road
             and "populateHighwayTIntersection" not in highway_parcel
             and "populateHighwayTIntersection" not in municipal
