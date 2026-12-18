@@ -108,6 +108,14 @@ final class LayoutSearch {
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
       int rejectedBlockCount() { return rejectedBlocks.size(); }
+
+      // External plans can affect a constrained solve only through road
+      // ownership of required dry cells/windows. Rejected-block no-goods are
+      // local to the candidate and do not depend on external owners.
+      boolean needsExternalOwners() {
+         return !cells.isEmpty() || !rejectedRoadWindows.isEmpty();
+      }
+
       long fingerprint() {
          // Order-independent 64-bit fingerprints; HashSet.hashCode() is only
          // 32-bit and can collide for different required coordinate sets.
@@ -493,14 +501,37 @@ final class LayoutSearch {
    }
 
 static final class Sol {
-      private static final java.util.concurrent.atomic.AtomicLong NEXT_ID =
-              new java.util.concurrent.atomic.AtomicLong(1L);
-      final long identity = NEXT_ID.getAndIncrement();
-      static final Sol EMPTY = new Sol(), FAILED = new Sol();
+      static final Sol EMPTY = emptyExternalPlan();
+      static final Sol FAILED = new Sol();
       final List<int[]> streets = new ArrayList<int[]>();
       final List<WorldLayout.Rect> rects = new ArrayList<WorldLayout.Rect>();
       final List<int[]> closed = new ArrayList<int[]>();
       final List<Sol> children = new ArrayList<Sol>();
+      private PlanSignature frozenExternalPlanSignature;
+
+      private static Sol emptyExternalPlan() {
+         Sol empty = new Sol();
+         empty.freezeExternalPlan();
+         return empty;
+      }
+
+      /**
+       * Freeze an owner snapshot once, after its streets and sibling plans are
+       * assembled. Memo lookups then compare a cached structural key instead
+       * of recursively traversing the same external plan on every node.
+       */
+      void freezeExternalPlan() {
+         if (frozenExternalPlanSignature == null) {
+            frozenExternalPlanSignature = PlanSignature.from(this);
+         }
+      }
+
+      PlanSignature externalPlanSignature() {
+         if (frozenExternalPlanSignature == null) {
+            throw new IllegalStateException("External owner snapshot must be frozen before memoization");
+         }
+         return frozenExternalPlanSignature;
+      }
 
       static Sol block(WorldLayout.Rect r) {
          Sol s = new Sol();
@@ -524,27 +555,126 @@ static final class Sol {
       }
    }
 
-   /** Exact memo context: identical owner snapshots may reuse results; distinct
-    * parent/sibling snapshots may never share a constrained carve. */
-   static final class MemoKey {
-      private final long carveKey;
-      private final long externalPlanIdentity;
+   /**
+    * Immutable, exact description of the external owners relevant to a
+    * constrained carve. Roads and rectangles are canonicalized as sets:
+    * RequiredCells queries only ask whether a road cell or a rectangle's
+    * one-cell envelope owns a coordinate. Closed cells and tree shape do not
+    * affect those queries.
+    *
+    * The signature is computed iteratively and cached on a frozen Sol
+    * snapshot. Equality compares the complete canonical arrays, so hash
+    * collisions cannot cause cross-context memo reuse.
+    */
+   static final class PlanSignature {
+      static final PlanSignature EMPTY = new PlanSignature(new long[0], new RectSignature[0]);
+      private final long[] roads;
+      private final RectSignature[] blocks;
+      private final int hash;
 
-      MemoKey(long carveKey,long externalPlanIdentity) {
-         this.carveKey=carveKey;
-         this.externalPlanIdentity=externalPlanIdentity;
+      private PlanSignature(long[] roads, RectSignature[] blocks) {
+         this.roads = roads;
+         this.blocks = blocks;
+         this.hash = 31 * java.util.Arrays.hashCode(roads)
+                 + java.util.Arrays.hashCode(blocks);
+      }
+
+      static PlanSignature from(Sol root) {
+         if (root == null) return EMPTY;
+         java.util.Set<Long> roadSet = new java.util.HashSet<>();
+         java.util.Set<RectSignature> blockSet = new java.util.HashSet<>();
+         java.util.ArrayDeque<Sol> pending = new java.util.ArrayDeque<>();
+         pending.push(root);
+         while (!pending.isEmpty()) {
+            Sol current = pending.pop();
+            for (int[] road : current.streets) {
+               roadSet.add(((long) road[0] << 32) ^ (road[1] & 0xffffffffL));
+            }
+            for (WorldLayout.Rect rect : current.rects) {
+               blockSet.add(new RectSignature(rect.minX, rect.minZ, rect.maxX, rect.maxZ));
+            }
+            for (int i = current.children.size() - 1; i >= 0; i--) {
+               Sol child = current.children.get(i);
+               if (child != null) pending.push(child);
+            }
+         }
+         if (roadSet.isEmpty() && blockSet.isEmpty()) return EMPTY;
+         long[] roads = new long[roadSet.size()];
+         int roadIndex = 0;
+         for (long road : roadSet) roads[roadIndex++] = road;
+         java.util.Arrays.sort(roads);
+         RectSignature[] blocks = blockSet.toArray(new RectSignature[0]);
+         java.util.Arrays.sort(blocks);
+         return new PlanSignature(roads, blocks);
       }
 
       @Override public boolean equals(Object other) {
-         if(this==other)return true;
-         if(!(other instanceof MemoKey))return false;
-         MemoKey that=(MemoKey)other;
-         return this.carveKey==that.carveKey
-                 && this.externalPlanIdentity==that.externalPlanIdentity;
+         if (this == other) return true;
+         if (!(other instanceof PlanSignature)) return false;
+         PlanSignature that = (PlanSignature) other;
+         return java.util.Arrays.equals(roads, that.roads)
+                 && java.util.Arrays.equals(blocks, that.blocks);
       }
 
       @Override public int hashCode() {
-         return 31*Long.hashCode(carveKey)+Long.hashCode(externalPlanIdentity);
+         return hash;
+      }
+   }
+
+   private static final class RectSignature implements Comparable<RectSignature> {
+      private final int minX, minZ, maxX, maxZ;
+
+      private RectSignature(int minX, int minZ, int maxX, int maxZ) {
+         this.minX = minX;
+         this.minZ = minZ;
+         this.maxX = maxX;
+         this.maxZ = maxZ;
+      }
+
+      @Override public int compareTo(RectSignature other) {
+         int c = Integer.compare(minX, other.minX);
+         if (c != 0) return c;
+         c = Integer.compare(minZ, other.minZ);
+         if (c != 0) return c;
+         c = Integer.compare(maxX, other.maxX);
+         return c != 0 ? c : Integer.compare(maxZ, other.maxZ);
+      }
+
+      @Override public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof RectSignature)) return false;
+         RectSignature that = (RectSignature) other;
+         return minX == that.minX && minZ == that.minZ
+                 && maxX == that.maxX && maxZ == that.maxZ;
+      }
+
+      @Override public int hashCode() {
+         int h = minX;
+         h = 31 * h + minZ;
+         h = 31 * h + maxX;
+         return 31 * h + maxZ;
+      }
+   }
+
+   /** Exact memo key; structurally equal owner contexts can safely share work. */
+   static final class MemoKey {
+      private final long carveKey;
+      private final PlanSignature externalPlan;
+
+      MemoKey(long carveKey, PlanSignature externalPlan) {
+         this.carveKey = carveKey;
+         this.externalPlan = externalPlan == null ? PlanSignature.EMPTY : externalPlan;
+      }
+
+      @Override public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof MemoKey)) return false;
+         MemoKey that = (MemoKey) other;
+         return carveKey == that.carveKey && externalPlan.equals(that.externalPlan);
+      }
+
+      @Override public int hashCode() {
+         return 31 * Long.hashCode(carveKey) + externalPlan.hashCode();
       }
    }
 
@@ -636,6 +766,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             Sol external=new Sol();
             for(int i=0;i<solutions.size();i++)
                if(i!=componentIndex)external.children.add(solutions.get(i));
+            external.freezeExternalPlan();
             RequiredCells local=requiredCells.forComponent(
                     components.get(componentIndex),external,0,0,originX,originZ);
             if(local.isEmpty())continue;
@@ -786,8 +917,14 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          }
          key = (key ^ row) * 0x100000001B3L + x;
       }
-      MemoKey memoKey = new MemoKey(key,
-              requiredExternalPlan == null ? 0L : requiredExternalPlan.identity);
+      // Without required dry cells or rejected road windows, external
+      // parent/sibling ownership cannot change this subproblem's answer.
+      // Otherwise use the exact cached structural snapshot, not a fresh Sol
+      // identity that suppresses all useful memo hits.
+      PlanSignature externalContext = activeRequiredCells.needsExternalOwners()
+              ? requiredExternalPlan.externalPlanSignature()
+              : PlanSignature.EMPTY;
+      MemoKey memoKey = new MemoKey(key, externalContext);
       Sol known = memo.get(memoKey);
        if (known != null) {
           memoHits++;
@@ -1058,6 +1195,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              // them may own the far side of a rejected road window or dry cell.
              if(previousExternal!=null && previousExternal!=Sol.EMPTY)
                 childExternal.children.add(previousExternal);
+             if (activeRequiredCells.needsExternalOwners()) childExternal.freezeExternalPlan();
              RequiredCells childRequired = activeRequiredCells.forComponent(
                      p, childExternal, offX, offZ, originX, originZ);
              RequiredCells previousRequired = activeRequiredCells;
