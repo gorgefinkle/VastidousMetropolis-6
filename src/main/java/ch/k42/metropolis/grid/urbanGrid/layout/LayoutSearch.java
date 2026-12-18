@@ -1570,6 +1570,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          cut = null;
          seen = null;
          boolean all = true;
+         CompatibilityIndex acceptedOwners = new CompatibilityIndex(res, originX, originZ);
           for (Piece piece : parts) {
              boolean[][] p = piece.mask;
              int childOffX = offX + piece.offsetX;
@@ -1604,7 +1605,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                 all = false;
                 break;
              }
-             if (!compatible(res,sub)) {
+             if (!acceptedOwners.tryAdd(sub)) {
                 compatibilityRejections++;
                 all = false;
                 break;
@@ -1705,27 +1706,95 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       return value ^ (value >>> 31);
    }
 
-   private boolean compatible(Sol accepted,Sol candidate) {
-      List<WorldLayout.Rect> ab=new ArrayList<>(),bb=new ArrayList<>();
-      java.util.Set<Long> ar=new java.util.HashSet<>(),br=new java.util.HashSet<>();
-      flatten(accepted,ab,ar);
-      flatten(candidate,bb,br);
-      for(WorldLayout.Rect b:bb) for(long road:ar) {
-         int x=originX+(int)(road>>32),z=originZ+(int)road;
-         if(x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ)return false;
-      }
-      for(WorldLayout.Rect b:ab) for(long road:br) {
-         int x=originX+(int)(road>>32),z=originZ+(int)road;
-         if(x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ)return false;
-      }
-      for(WorldLayout.Rect a:ab)for(WorldLayout.Rect b:bb) {
-         if(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ)return false;
+   /**
+    * Incremental, cell-indexed compatibility for one candidate cut's accepted
+    * siblings. The previous implementation flattened BOTH complete Sol trees
+    * into rectangle lists and Long road sets for every child comparison. Large
+    * external plans therefore allocated the same descendant records thousands
+    * of times during seed-13 backtracking, eventually exhausting the heap in
+    * Long.valueOf().
+    *
+    * This index is scoped to one parent cut. It is built once from the cut's
+    * own separator and then extended only when a child is accepted. Rectangles
+    * are at most maxBlock square, so testing their cells is bounded and exact.
+    * Roads and block occupancy use identical origin-relative packed keys.
+    */
+   static final class CompatibilityIndex {
+      private final int originX, originZ;
+      private final java.util.Set<Long> roads = new java.util.HashSet<>();
+      private final java.util.Set<Long> blocks = new java.util.HashSet<>();
+
+      CompatibilityIndex(Sol accepted, int originX, int originZ) {
+         this.originX = originX;
+         this.originZ = originZ;
+         add(accepted);
       }
 
-      // The final candidate validator applies the full zoning/Morphomos
-      // policy to all recursive cut streets and leaf frames together.
-      // Do not pre-reject raw 2x2s here: some can be retired by that policy.
-      return true;
+      private static long cellKey(int x, int z) {
+         return ((long)x << 32) ^ (z & 0xffffffffL);
+      }
+
+      private static void visit(Sol root, java.util.function.Consumer<Sol> visitor) {
+         if (root == null) return;
+         java.util.ArrayDeque<Sol> pending = new java.util.ArrayDeque<>();
+         pending.push(root);
+         while (!pending.isEmpty()) {
+            Sol current = pending.pop();
+            visitor.accept(current);
+            for (int i = current.children.size() - 1; i >= 0; i--) {
+               Sol child = current.children.get(i);
+               if (child != null) pending.push(child);
+            }
+         }
+      }
+
+      private void add(Sol plan) {
+         visit(plan, node -> {
+            for (int[] road : node.streets)
+               roads.add(cellKey(road[0], road[1]));
+            for (WorldLayout.Rect rect : node.rects) {
+               for (int x = rect.minX; x <= rect.maxX; x++) {
+                  int lx = x - originX;
+                  for (int z = rect.minZ; z <= rect.maxZ; z++)
+                     blocks.add(cellKey(lx, z - originZ));
+               }
+            }
+         });
+      }
+
+      /**
+       * Test a candidate against all accepted owners. On success it is added
+       * atomically to this index; on failure the index is unchanged.
+       */
+      boolean tryAdd(Sol candidate) {
+         if (candidate == null) return true;
+         final boolean[] valid = {true};
+         visit(candidate, node -> {
+            if (!valid[0]) return;
+            for (WorldLayout.Rect rect : node.rects) {
+               for (int x = rect.minX; x <= rect.maxX && valid[0]; x++) {
+                  int lx = x - originX;
+                  for (int z = rect.minZ; z <= rect.maxZ; z++) {
+                     long key = cellKey(lx, z - originZ);
+                     if (roads.contains(key) || blocks.contains(key)) {
+                        valid[0] = false;
+                        break;
+                     }
+                  }
+               }
+            }
+            if (!valid[0]) return;
+            for (int[] road : node.streets) {
+               if (blocks.contains(cellKey(road[0], road[1]))) {
+                  valid[0] = false;
+                  return;
+               }
+            }
+         });
+         if (!valid[0]) return false;
+         add(candidate);
+         return true;
+      }
    }
 
    static void flatten(Sol s,List<WorldLayout.Rect> blocks,java.util.Set<Long> roads) {
