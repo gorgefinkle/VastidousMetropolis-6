@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R114</version>
+    <version>R115</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R114 revision-safe Morphomos caching)</name>
-    <description>R114 retains R113's exact required-owner projection memoization and adds revision-safe Morphomos result caching: cached dissolution decisions are checked before protection scans and are invalidated whenever lazy domains, zoning, or neighbour-aware fringe ownership changes.</description>
+    <name>Metropolis for Paper 26.2 (R115 cropped recursive search components)</name>
+    <description>R115 retains R114's revision-safe Morphomos cache and exact required-owner projections, while storing recursive child components as exact bounding-box crops and releasing full-parent scratch masks before descending. This reduces peak search memory without removing any candidate cuts.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R114_DEV</finalName>
+        <finalName>Metropolis_R115_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
