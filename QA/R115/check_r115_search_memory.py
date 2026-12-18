@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""R115 memory-safety and diagnostic audit for the exact recursive layout solver."""
+from pathlib import Path
+
+LAYOUT = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearch.java").read_text(encoding="utf-8")
+WORLD = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java").read_text(encoding="utf-8")
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL R115 search-memory audit: " + message)
+
+require("static final class Piece" in LAYOUT
+        and "static Piece cropComponent(boolean[][] component)" in LAYOUT
+        and "return new Piece(cropped, minX, minZ)" in LAYOUT,
+        "connected components must retain an exact cropped mask and the source offsets")
+require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
+        and "parts.add(cropComponent(part))" in LAYOUT
+        and "int childOffX = offX + piece.offsetX" in LAYOUT
+        and "int childOffZ = offZ + piece.offsetZ" in LAYOUT,
+        "the DFS must store cropped children, not full-parent component masks")
+require("activeRequiredCells.forComponent(\n                      p, childExternal, childOffX, childOffZ" in LAYOUT
+        and "solvePiece(p, childOffX, childOffZ" in LAYOUT,
+        "required-cell projection and recursive solving must use identical adjusted child origins")
+require("cut = null;" in LAYOUT and "seen = null;" in LAYOUT
+        and LAYOUT.index("cut = null;") < LAYOUT.index("solvePiece(p, childOffX, childOffZ"),
+        "full-parent cut and flood scratch arrays must be released before recursive descent")
+require("memoPeak=" in LAYOUT and "memoSize=" in LAYOUT
+        and "this.memo.size() > this.memoPeakSize" in LAYOUT,
+        "the exact search must report peak memo retention for the large seed regression")
+require("private RequiredSignature lastProjectionRequirement" in LAYOUT
+        and "private OwnerProjection lastProjection" in LAYOUT
+        and "projectionCache = new java.util.HashMap" not in LAYOUT,
+        "per-plan projection retention must stay bounded to one exact cached projection")
+
+diagnostic_start = WORLD.index("private String morphomosWindowCellDiagnostic")
+diagnostic_end = WORLD.index("private void solveOnce", diagnostic_start)
+diagnostic = WORLD[diagnostic_start:diagnostic_end]
+for field in ("original=", "context=", "morphomos=", "urban=", "rural=",
+              "provisional=", "creekOutlet=", "fixed=", "shore=", "noRing=", "water="):
+    require(field in diagnostic, "2x2 rejection diagnostics must include " + field)
+require("window[0]-1" in diagnostic and "window[0]+2" in diagnostic
+        and "window[1]-1" in diagnostic and "window[1]+2" in diagnostic,
+        "2x2 diagnostics must include its complete 4x4 neighbourhood")
+require("post-Morphomos plan retains a 2x2 road window at " in WORLD
+        and "+\" neighborhood=\"+detail" in WORLD,
+        "the rejected 2x2 reason must include the cell-level ownership evidence")
+
+print("PASS R115 search-memory audit: cropped exact child masks, bounded projection retention, and detailed 2x2 diagnostics.")
