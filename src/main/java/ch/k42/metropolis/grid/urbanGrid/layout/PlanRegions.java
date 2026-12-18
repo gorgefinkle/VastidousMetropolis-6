@@ -246,11 +246,19 @@ public final class PlanRegions {
 
    /** Why the existing Morphomos policy kept or dissolved a STREET cell. */
    public synchronized String dissolutionPolicyAt(int x, int z) {
-      if (this.kindAt(x, z) != WorldLayout.STREET) return "NOT_STREET";
-      if (!this.dissolvedAt(x, z)) return "RETAINED";
-      // A positive rule decision takes precedence; otherwise dissolvedAt()
-      // removed the cell because its continuation was a dead chain.
-      return this.ruleDissolves(x, z) ? "RULE_DISSOLVE" : "DEAD_CHAIN";
+      while (true) {
+         long revision = this.refreshPlanRevision();
+         if (this.kindAt(x, z) != WorldLayout.STREET) {
+            if (this.layout.planRevision() != revision) continue;
+            return "NOT_STREET";
+         }
+         if (!this.dissolvedAt(x, z)) {
+            if (this.layout.planRevision() != revision) continue;
+            return "RETAINED";
+         }
+         String result = this.ruleDissolves(x, z) ? "RULE_DISSOLVE" : "DEAD_CHAIN";
+         if (this.layout.planRevision() == revision) return result;
+      }
    }
 
    /** A public road between a FARM rectangle and real river/creek/ocean
@@ -707,11 +715,14 @@ public final class PlanRegions {
     * first block, so the same whichever chunk asks) or null if the chunk is neither.
     */
    public synchronized long[] regionAt(int x, int z) {
-      WorldLayout.Rect root = this.rootAt(x, z);
-      if (root != null) {
-         return new long[]{root.minX, root.minZ};
+      while (true) {
+         long revision = this.refreshPlanRevision();
+         WorldLayout.Rect root = this.rootAt(x, z);
+         long[] result = root != null ? new long[]{root.minX, root.minZ}
+                 : this.kindAt(x, z) == WorldLayout.STREET && this.dissolvedAt(x, z)
+                         ? new long[]{x, z} : null;
+         if (this.layout.planRevision() == revision) return result;
       }
-      return this.kindAt(x, z) == WorldLayout.STREET && this.dissolvedAt(x, z) ? new long[]{x, z} : null;
    }
 
    /** The first block of the region of (x, z) (its block with the smallest corner), or null if the chunk is in no region. */
@@ -753,11 +764,13 @@ public final class PlanRegions {
     * the caller makes ground of it).
     */
    public synchronized MorphomosRegion regionFor(int x, int z) {
-      WorldLayout.Rect root = this.rootAt(x, z);
-      if (root == null) {
-         return null;
+      while (true) {
+         long revision = this.refreshPlanRevision();
+         WorldLayout.Rect root = this.rootAt(x, z);
+         MorphomosRegion result = root == null
+                 ? null : this.regionsOf(this.domainOf(x, z)).get(root);
+         if (this.layout.planRevision() == revision) return result;
       }
-      return this.regionsOf(this.domainOf(x, z)).get(root);
    }
 
    
@@ -769,22 +782,32 @@ public final class PlanRegions {
     * rectangle-backed Forest region.
     */
    public synchronized ContextType dissolvedStreetFallbackContextAt(int x, int z) {
-      if (this.kindAt(x, z) != WorldLayout.STREET || !this.dissolvedAt(x, z)) return null;
-      int family = 0;
-      for (int dx = -1; dx <= 1; dx++) {
-         for (int dz = -1; dz <= 1; dz++) {
-            if (dx == 0 && dz == 0) continue;
-            int neighbour = this.boundaryFamilyAt(x + dx, z + dz);
-            if (neighbour == 0) continue;
-            if (family == 0) family = neighbour;
-            else if (family != neighbour) return ContextType.FOREST;
+      while (true) {
+         long revision = this.refreshPlanRevision();
+         ContextType result = null;
+         if (this.kindAt(x, z) == WorldLayout.STREET && this.dissolvedAt(x, z)) {
+            int family = 0;
+            for (int dx = -1; dx <= 1; dx++) {
+               for (int dz = -1; dz <= 1; dz++) {
+                  if (dx == 0 && dz == 0) continue;
+                  int neighbour = this.boundaryFamilyAt(x + dx, z + dz);
+                  if (neighbour == 0) continue;
+                  if (family == 0) family = neighbour;
+                  else if (family != neighbour) { family = -1; break; }
+               }
+               if (family == -1) break;
+            }
+            result = family == -1 ? ContextType.FOREST
+                    : family == MorphomosBoundaryFamily.FARM ? ContextType.FARM : ContextType.FOREST;
          }
+         if (this.layout.planRevision() == revision) return result;
       }
-      return family == MorphomosBoundaryFamily.FARM ? ContextType.FARM : ContextType.FOREST;
    }
 
    /** The region objects of a domain, built once: blocks as rectangles, dissolved streets as bridge cells. */
    private Map<WorldLayout.Rect, MorphomosRegion> regionsOf(WorldLayout.Domain d) {
+      while (true) {
+      long revision = this.refreshPlanRevision();
       Map<WorldLayout.Rect, MorphomosRegion> done = this.regionsByDomain.get(d.id);
       if (done != null) {
          return done;
@@ -819,12 +842,19 @@ public final class PlanRegions {
             region.addBridgeCell(x, z);
          }
       }
+      if (this.layout.planRevision() != revision) {
+         this.refreshPlanRevision();
+         continue;
+      }
       this.regionsByDomain.put(d.id, out);
       return out;
+      }
    }
 
    /** The region of a countryside block of the domain, by union-find over the domain's blocks joined by dissolved streets. */
    private Map<WorldLayout.Rect, WorldLayout.Rect> rootsOf(WorldLayout.Domain d) {
+      while (true) {
+      long revision = this.refreshPlanRevision();
       Map<WorldLayout.Rect, WorldLayout.Rect> done = this.rootsByDomain.get(d.id);
       if (done != null) {
          return done;
@@ -873,8 +903,13 @@ public final class PlanRegions {
       for (WorldLayout.Rect r : parent.keySet()) {
          out.put(r, best.get(find(parent, r)));
       }
+      if (this.layout.planRevision() != revision) {
+         this.refreshPlanRevision();
+         continue;
+      }
       this.rootsByDomain.put(d.id, out);
       return out;
+      }
    }
 
    private static WorldLayout.Rect find(Map<WorldLayout.Rect, WorldLayout.Rect> parent, WorldLayout.Rect r) {
