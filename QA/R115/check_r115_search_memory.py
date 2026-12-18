@@ -20,18 +20,20 @@ require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
         "the DFS must store cropped children, not full-parent component masks")
 require("activeRequiredCells.forComponent(" in LAYOUT
         and "p, childExternal, childOffX, childOffZ" in LAYOUT
-        and "solvePiece(p, childOffX, childOffZ" in LAYOUT,
+        and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT,
         "required-cell projection and recursive solving must use identical adjusted child origins")
 require("cut = null;" in LAYOUT and "seen = null;" in LAYOUT
-        and LAYOUT.index("cut = null;") < LAYOUT.index("solvePiece(p, childOffX, childOffZ"),
+        and LAYOUT.index("cut = null;") < LAYOUT.index("solveCroppedPiece(p, childOffX, childOffZ"),
         "full-parent cut and flood scratch arrays must be released before recursive descent")
 require("memoPeak=" in LAYOUT and "memoSize=" in LAYOUT
         and "this.memo.size() > this.memoPeakSize" in LAYOUT,
         "the exact search must report peak memo retention for the large seed regression")
-require("private RequiredSignature lastProjectionRequirement" in LAYOUT
-        and "private OwnerProjection lastProjection" in LAYOUT
+require("private final Map<RequiredSignature, OwnerProjection> projectionCache" in LAYOUT
+        and "new java.util.LinkedHashMap<RequiredSignature, OwnerProjection>" in LAYOUT
+        and "removeEldestEntry" in LAYOUT
+        and "return size() > 16;" in LAYOUT
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
-        "per-plan projection retention must stay bounded to one exact cached projection")
+        "per-plan projection retention must stay bounded to sixteen exact LRU entries")
 
 diagnostic_start = WORLD.index("private String morphomosWindowCellDiagnostic")
 diagnostic_end = WORLD.index("private void solveOnce", diagnostic_start)
