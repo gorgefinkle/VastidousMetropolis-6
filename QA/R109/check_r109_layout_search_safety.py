@@ -29,10 +29,12 @@ require("static final class MemoKey" in source and "OwnerProjection externalOwne
         and "block.minX - 1" in source
         and "windowMasks[i] = mask" in source,
         "memo key must carry exact required constraints and projected dry-cell/2x2 owner facts")
-require("private RequiredSignature lastProjectionRequirement" in source
-        and "private OwnerProjection lastProjection" in source
+require("private final Map<RequiredSignature, OwnerProjection> projectionCache" in source
+        and "new java.util.LinkedHashMap<RequiredSignature, OwnerProjection>" in source
+        and "removeEldestEntry" in source
+        and "return size() > 16;" in source
         and "projectionCache = new java.util.HashMap" not in source,
-        "each immutable plan must not retain every historical projection for every child constraint")
+        "each immutable plan must retain only a bounded 16-entry LRU of exact child projections")
 require("private static final class Piece" not in source
         and "List<Piece> parts = new ArrayList<Piece>()" in source
         and "parts.add(cropComponent(part))" in source
@@ -126,4 +128,4 @@ require('"  timingMs setup="' in crash_audit
         and "m.preflightMs" in crash_audit,
         "the crash-seed report must retain phase timings for the production critical path")
 
-print("PASS R115 layout-search audit: exact required-owner projection, cropped child components and bounded iterative candidate traversal.")
+print("PASS R115 layout-search audit: exact required-owner projection, cropped child components with bounded LRU projections and bounded iterative candidate traversal.")
