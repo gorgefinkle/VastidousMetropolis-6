@@ -160,17 +160,17 @@ public final class LayoutSearchMemoContextProbe {
         // The other recursive ownership helpers must also survive the same
         // depth: required dry-cell potential, rejected rectangle no-goods,
         // and parent/sibling 2x2 road-window ownership.
-        LayoutSearch.RequiredCells requirements = new LayoutSearch.RequiredCells();
-        requirements.addLocal(7, 8);
-        requirements.addRejectedBlockLocal(10, 11, 12, 13);
-        requirements.addRejectedWindowLocal(5, 6);
-        if (requirements.firstMissingPotential(LayoutSearch.Sol.EMPTY, root, 0, 0) != null) {
+        LayoutSearch.RequiredCells deepRequirements = new LayoutSearch.RequiredCells();
+        deepRequirements.addLocal(7, 8);
+        deepRequirements.addRejectedBlockLocal(10, 11, 12, 13);
+        deepRequirements.addRejectedWindowLocal(5, 6);
+        if (deepRequirements.firstMissingPotential(LayoutSearch.Sol.EMPTY, root, 0, 0) != null) {
             throw new AssertionError("Deep candidate tree lost required-cell road potential");
         }
-        if (!requirements.containsRejectedBlock(root, 0, 0)) {
+        if (!deepRequirements.containsRejectedBlock(root, 0, 0)) {
             throw new AssertionError("Deep candidate tree lost rejected-block ownership");
         }
-        if (!requirements.hasRejectedRoadWindow(LayoutSearch.Sol.EMPTY, root, null, 0, 0)) {
+        if (!deepRequirements.hasRejectedRoadWindow(LayoutSearch.Sol.EMPTY, root, null, 0, 0)) {
             throw new AssertionError("Deep candidate tree lost external 2x2 road-window ownership");
         }
 
