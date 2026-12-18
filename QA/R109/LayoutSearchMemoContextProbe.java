@@ -25,7 +25,7 @@ public final class LayoutSearchMemoContextProbe {
             throw new AssertionError("Recursive component crop changed cell geometry or parent offsets");
         }
         LayoutSearch.Piece emptyCrop = LayoutSearch.cropComponent(new boolean[4][6]);
-        if (emptyCrop.mask.length != 0 || emptyCrop.mask[0].length != 0) {
+        if (emptyCrop.mask.length != 0) {
             throw new AssertionError("Empty component crop should allocate no domain-sized mask");
         }
 
