@@ -11,7 +11,8 @@ def require(condition: bool, message: str) -> None:
 
 require("static final class Piece" in LAYOUT
         and "static Piece cropComponent(boolean[][] component)" in LAYOUT
-        and "return new Piece(cropped, minX, minZ)" in LAYOUT,
+        and "return new Piece(padded, minX - 1, minZ - 1)" in LAYOUT
+        and "padded[x + 1], 1, height" in LAYOUT,
         "connected components must retain an exact cropped mask and the source offsets")
 require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
         and "parts.add(cropComponent(part))" in LAYOUT
@@ -20,7 +21,8 @@ require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
         "the DFS must store cropped children, not full-parent component masks")
 require("activeRequiredCells.forComponent(" in LAYOUT
         and "p, childExternal, childOffX, childOffZ" in LAYOUT
-        and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT,
+        and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT
+        and "Sol solved = solve(padded, offX, offZ, root);" in LAYOUT,
         "required-cell projection and recursive solving must use identical adjusted child origins")
 require("cut = null;" in LAYOUT and "seen = null;" in LAYOUT
         and LAYOUT.index("cut = null;") < LAYOUT.index("solveCroppedPiece(p, childOffX, childOffZ"),
