@@ -539,7 +539,7 @@ final class LayoutSearch {
    /** A connected child component cropped to its own bounds. Offsets are
     * relative to the parent mask and preserve its exact world coordinates.
     */
-   private static final class Piece {
+   static final class Piece {
       final boolean[][] mask;
       final int offsetX, offsetZ;
 
@@ -1156,7 +1156,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
     * storing each as W×H caused quadratic peak memory on large three-cluster
     * domains. Cropping is exact and carries the origin back to the parent.
     */
-   private static Piece cropComponent(boolean[][] component) {
+   static Piece cropComponent(boolean[][] component) {
       int minX = component.length, maxX = -1;
       int minZ = component[0].length, maxZ = -1;
       for (int x = 0; x < component.length; x++) {
