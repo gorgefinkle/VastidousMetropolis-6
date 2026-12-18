@@ -74,8 +74,8 @@ jobs:
       - name: Audit shutdown paths do not re-enter chunk generation
         run: python3 QA/R109/check_r109_shutdown_safety.py
 
-      - name: Compile and package R111
-        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+      - name: Compile R111 without creating a distributable
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean compile
 
       - name: Run dry interior remainder and road-frame recovery regressions
         shell: bash
@@ -237,6 +237,9 @@ jobs:
           mkdir -p target/r110-qa
           javac --release 25 -cp target/classes -d target/r110-qa QA/R81/BloomlandsTreeFootprintProbe.java
           java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+
+      - name: Package the single R111 JAR after all acceptance gates
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
 
       - name: Verify the single R111 test-candidate JAR and runtime dependencies
         shell: bash
