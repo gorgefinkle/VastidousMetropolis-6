@@ -60,8 +60,10 @@ require("while (true)" in dissolved
         and "this.dissolved.put(k, result)" in dissolved,
         "a decision must retry on lazy plan changes and cache only against a stable revision")
 
-for method in ("regionsOf", "rootsOf"):
-    start = REGIONS.index(f"private Map<WorldLayout.Rect,", REGIONS.index(method) - 80)
+for method, signature in (
+        ("regionsOf", "private Map<WorldLayout.Rect, MorphomosRegion> regionsOf"),
+        ("rootsOf", "private Map<WorldLayout.Rect, WorldLayout.Rect> rootsOf")):
+    start = REGIONS.index(signature)
     end = REGIONS.find("\n   private ", start + 30)
     section = REGIONS[start:end]
     require("while (true)" in section
