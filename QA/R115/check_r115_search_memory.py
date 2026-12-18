@@ -18,7 +18,8 @@ require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
         and "int childOffX = offX + piece.offsetX" in LAYOUT
         and "int childOffZ = offZ + piece.offsetZ" in LAYOUT,
         "the DFS must store cropped children, not full-parent component masks")
-require("activeRequiredCells.forComponent(\n                      p, childExternal, childOffX, childOffZ" in LAYOUT
+require("activeRequiredCells.forComponent(" in LAYOUT
+        and "p, childExternal, childOffX, childOffZ" in LAYOUT
         and "solvePiece(p, childOffX, childOffZ" in LAYOUT,
         "required-cell projection and recursive solving must use identical adjusted child origins")
 require("cut = null;" in LAYOUT and "seen = null;" in LAYOUT
