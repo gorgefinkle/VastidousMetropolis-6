@@ -18,18 +18,22 @@ source = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearc
 require("private final Map<MemoKey, Sol> memo" in source,
         "memoization must retain the external-owner context as a typed key")
 require("activeRequiredCells.needsExternalOwners()" in source
-        and "requiredExternalPlan.externalPlanSignature()" in source,
-        "constrained memo entries must use the exact cached parent/sibling ownership signature")
+        and "requiredExternalPlan.externalPlanSignature().projection(requiredContext)" in source,
+        "constrained memo entries must project only the exact external-owner facts queried by RequiredCells")
 require("planFingerprint(" not in source,
         "recursive whole-tree fingerprinting must not return to each memo-key construction")
-require("static final class MemoKey" in source and "PlanSignature externalPlan" in source
-        and "PlanSignature[] children" in source
-        and "new Frame(node, true)" in source
-        and "child.frozenExternalPlanSignature" in source,
-        "memo key must compose exact persistent candidate-tree signatures from cached children")
-require("left.hash != right.hash" in source
-        and "new Pair(left.children[i], right.children[i])" in source,
-        "signature equality must verify the complete tree iteratively after hash comparison")
+require("static final class MemoKey" in source and "OwnerProjection externalOwners" in source
+        and "RequiredSignature required" in source
+        and "static final class RequiredSignature" in source
+        and "static final class OwnerProjection" in source
+        and "block.minX - 1" in source
+        and "windowMasks[i] = mask" in source,
+        "memo key must carry exact required constraints and projected dry-cell/2x2 owner facts")
+require("java.util.Arrays.equals(dryPotential, that.dryPotential)" in source
+        and "java.util.Arrays.equals(roadWindowMasks, that.roadWindowMasks)" in source
+        and "java.util.Arrays.equals(dryCells, that.dryCells)" in source
+        and "java.util.Arrays.equals(rejectedBlocks, that.rejectedBlocks)" in source,
+        "memo projection and exact required constraints must compare all observed values, not hashes alone")
 
 flatten_start = source.index("static void flatten(Sol s")
 flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
@@ -59,13 +63,14 @@ for method, next_marker in (
             method + " must traverse candidates iteratively")
 
 probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
-require("Equivalent same-tree external owners did not reuse their memo entry" in probe
-        and "Different candidate-tree contexts were incorrectly conflated" in probe
-        and "Different external road owners shared a memo entry" in probe
+require("Equivalent required-owner projections did not share memo eligibility" in probe
+        and "Different required-cell or road-window ownership was conflated" in probe
+        and "Different exact required-cell constraints shared a memo entry" in probe
+        and "Required-owner projection was not cached" in probe
         and "Deep structurally equal owner trees did not compare equal" in probe
         and "50000" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
-        "runtime regression must test exact persistent context keys and 50,000-level iterative composition/equality")
+        "runtime regression must test exact projected owner equivalence, constraint differences and 50,000-level iterative signatures")
 
 crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
 require("-7703867191914166154L" in crash_audit
@@ -103,4 +108,4 @@ require('"  timingMs setup="' in crash_audit
         and "m.preflightMs" in crash_audit,
         "the crash-seed report must retain phase timings for the production critical path")
 
-print("PASS R109 layout-search audit: exact owner-context memoization and bounded iterative candidate traversal.")
+print("PASS R113 layout-search audit: exact required-owner projection memoization and bounded iterative candidate traversal.")
