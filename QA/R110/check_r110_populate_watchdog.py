@@ -27,8 +27,8 @@ require("this.biomes.realisedShares()" in constructor,
 require("new CityDistance(layout, cap)" in constructor,
         "normal city/farm keep-away must remain configured for real terrain requests")
 kept_start = forest.index("private double[] kept(int x, int z)")
-kept_end = forest.index("double[] sharp(int x, int z)", kept_start)
-require("this.civil.at(x,z)" in forest[kept_start:kept_end],
+kept_body = forest[kept_start:kept_start + 1200]
+require("this.civil.at(x,z)" in kept_body,
         "normal per-column biome selection must continue applying CityDistance")
 require("this.waterSetbackReady = this.generatorRef != null;" in constructor,
         "live Bloomlands water clearance must still be enabled after construction")
