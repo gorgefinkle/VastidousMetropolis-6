@@ -365,6 +365,9 @@ public final class WorldLayout {
    public synchronized void setZoner(Zoner zoner) {
       if (this.zoner == null && zoner != null) {
          this.zoner = zoner;
+         // Invalidate existing readers before retroactive context and road
+         // ownership updates begin; a second bump below publishes completion.
+         this.planRevision++;
          // Creek planning / coastline masks can ask for a domain before the
          // UrbanGrid constructor has registered this callback. Such domains
          // are already carved, so solve() won't run zoneBlocks() again.
@@ -722,6 +725,9 @@ public final class WorldLayout {
          }
       }
       byId.put(id, d);
+      // Publish that a new, still-incomplete domain now exists before any
+      // reentrant planning query can consult neighbour state.
+      this.planRevision++;
       totalDomains++;
       largestDomain = Math.max(largestDomain, members.size());
       solve(d, members);
@@ -1081,6 +1087,9 @@ public final class WorldLayout {
    private void finalizeBendFringe(Domain d) {
       if (!d.planBuildComplete || d.bendFringeFinalized) return;
       d.bendFringeFinalized = true;
+      // Invalidate prior Morphomos snapshots before inspecting or committing
+      // any neighbour-aware fringe ownership.
+      this.planRevision++;
       // Read neighbour domains *after* this domain has completed solving.
       // Calling domainAt() from inside solve() would see a partially built
       // neighbour and make the result depend on tile-query order.
