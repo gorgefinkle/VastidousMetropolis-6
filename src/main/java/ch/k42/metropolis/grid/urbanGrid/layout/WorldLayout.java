@@ -1965,6 +1965,15 @@ public final class WorldLayout {
                if(regions.dissolvedAt(x,z))allLive=false;
             }
             if(allLive && hasStreet) {
+               String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
+                       +window[0]+","+window[1];
+               // The cell-by-cell policy report is intentionally opt-in:
+               // candidate rejection can occur many times in production
+               // layout search, while constructing a 4x4 neighbourhood report
+               // performs additional region/policy lookups. The broad QA
+               // diagnostic enables this property for the historical seed.
+               if (!Boolean.getBoolean("metropolis.debugmorphomoswindow"))
+                  return baseFailure;
                StringBuilder detail=new StringBuilder();
                for(int nz=window[1]-1;nz<=window[1]+2;nz++) {
                   if(detail.length()>0)detail.append(" ");
@@ -1975,8 +1984,7 @@ public final class WorldLayout {
                   }
                   detail.append("]");
                }
-               return "post-Morphomos plan retains a 2x2 road window at "
-                       +window[0]+","+window[1]+" neighborhood="+detail;
+               return baseFailure + " neighborhood=" + detail;
             }
          }
          return null;
