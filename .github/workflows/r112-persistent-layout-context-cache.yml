@@ -1,0 +1,321 @@
+name: R112 persistent layout-context memoization
+# R112 CI/test-candidate workflow for Java 25 / Paper 26.2.
+
+on:
+  push:
+    branches:
+      - fix/r112-persistent-layout-context-cache
+  pull_request:
+    branches:
+      - main
+      - fix/r108-highway-approach-sign-audit
+  workflow_dispatch:
+
+# Only the newest R112 source revision should consume the validation runner or
+# be eligible to produce its single candidate artifact.
+concurrency:
+  group: r112-layout-search-context-cache
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out R112 candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Audit exact one-to-one STOP model and original textures
+        run: python3 QA/R96/check_r96_stop_sign_model.py
+
+      - name: Verify CraftEngine STOP model orientation and text-anchor repair
+        run: python3 QA/R102/check_r102_stop_model_direction.py
+
+      - name: Run retained population, cutout and route naming acceptance audit
+        run: python3 QA/R102/check_r102_population_signage.py
+
+      - name: Audit parcel population lifecycle and uploadable failure report
+        run: python3 QA/R102/check_r102_population_failure_log.py
+
+      - name: Audit portable highway sign blocks, model face and corrected support
+        run: python3 QA/R106/check_r106_roads_and_signs.py
+
+      - name: Audit R104 creek-origin adjacent-segment and double-road fixes
+        run: python3 QA/R104/check_r104_creek_double_road.py
+
+      - name: Audit retained R105 creek-origin recursion guard
+        run: python3 QA/R105/check_r105_creek_recursion_guard.py
+
+      - name: Audit R107 single-width road regressions
+        run: python3 QA/R106/check_r106_roads.py
+
+      - name: Run Windows deferred-queue compatibility audit
+        run: python3 QA/R65/check_windows_deferred_queue.py
+
+      - name: Audit centred PlotWorld selection markers
+        run: python3 QA/R82/check_r82_marker_center.py
+
+      - name: Audit creek bridge road ownership
+        run: python3 QA/R82/check_r82_creek_road_ownership.py
+
+      - name: Audit all-or-nothing Bloomlands trees
+        run: python3 QA/R81/check_r81_bloomlands_footprints.py
+
+      - name: Audit the user's exact R57 minimal missile-silo overlay
+        run: python3 QA/R81/check_r81_minimal_silo.py
+
+      - name: Run retained runtime-safety audit
+        run: python3 QA/R74/check_r74_runtime_safety.py
+
+      - name: Audit shutdown paths do not re-enter chunk generation
+        run: python3 QA/R109/check_r109_shutdown_safety.py
+
+      - name: Compile R112 without creating a distributable
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean test-compile
+
+      - name: Run dry interior remainder and road-frame recovery regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DryInteriorRemainderProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.DryInteriorRemainderProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/CreekReclaimOwnershipProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.CreekReclaimOwnershipProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/CandidateRoadFramesAcceptanceProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.CandidateRoadFramesAcceptanceProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayoutPublicationGateProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.WorldLayoutPublicationGateProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayBendFringeOwnershipProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.HighwayBendFringeOwnershipProbe
+
+      - name: Probe recursive carve ownership feedback and backtracking
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearchFrameAcceptanceProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchFrameAcceptanceProbe
+
+      - name: Audit R112 candidate-tree memoization safety
+        run: python3 QA/R109/check_r109_layout_search_safety.py
+
+      - name: Audit R112 populate-time wilderness initialization
+        run: python3 QA/R110/check_r110_populate_watchdog.py
+
+      - name: Run R112 deep candidate-tree and memo-context regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R109/LayoutSearchMemoContextProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchMemoContextProbe
+
+      - name: Audit exact R112 watchdog crash seed and Morphomos path
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 QA/R107/check_r107_road_audit.py
+          mkdir -p target/r110-qa
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/r110-qa/dependencies.txt
+          DEPS="$(cat target/r110-qa/dependencies.txt)"
+          CP="target/classes:target/r110-qa:$DEPS"
+          javac --release 25 -cp "$CP" -d target/r110-qa QA/R107/RoadNetworkSelfAudit.java
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R112_Crash_Seed_Audit.txt --crash-seed-only
+          test -s target/Metropolis_R112_Crash_Seed_Audit.txt
+          cat target/Metropolis_R112_Crash_Seed_Audit.txt
+
+      - name: Enforce R112 watchdog headroom on the exact crash seed
+        run: python3 QA/R112/check_r112_watchdog_timing.py target/Metropolis_R112_Crash_Seed_Audit.txt
+
+      - name: Upload exact R112 crash-seed timing report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R112_Crash_Seed_Timing_${{ github.sha }}
+          path: target/Metropolis_R112_Crash_Seed_Audit.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Audit broader multi-seed road network before any JAR publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEPS="$(cat target/r110-qa/dependencies.txt)"
+          CP="target/classes:target/r110-qa:$DEPS"
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R112_Road_Network_Self_Audit.txt --skip-crash-seed
+          test -s target/Metropolis_R112_Road_Network_Self_Audit.txt
+          cat target/Metropolis_R112_Road_Network_Self_Audit.txt
+
+      - name: Run R107 live-water recursion regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R105/BoundaryStreetNoCreekRecursionProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundaryStreetNoCreekRecursionProbe
+
+      - name: Run R107 single-width frontage and rural-boundary probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DoubleFrontageRoadsProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.DoubleFrontageRoadsProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayFrontageGapAbsorptionProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.HighwayFrontageGapAbsorptionProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinksProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.RuralBoundaryLinksProbe
+
+      - name: Run R104 creek-origin road-boundary regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R104/BoundedParkRingRoadsProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundedParkRingRoadsProbe
+
+      - name: Run R112 Morphomos city-interior ownership regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R14_8/MorphomosBoundaryFamilyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.MorphomosBoundaryFamilyProbe
+
+      - name: Run pure T/X sign-corner policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R94/StreetSignCornerPolicyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R97/CutoutStopSignLayoutProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R102/HighwaySignpostLayoutProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
+
+      - name: Run deterministic geometry, topology, route, cutout and permissions probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r110-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r110-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+
+      - name: Run all-or-nothing Bloomlands tree footprint probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+
+      - name: Package the single R112 JAR after all acceptance gates
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests package
+
+      - name: Verify the single R112 test-candidate JAR and runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R112_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/plotworld/PlotworldChunkGenerator.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldSelectionMarkerService.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/CommandMetroPlot.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/CutoutStopSignLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/HighwayRiverWallPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/OceanBlockEntityCleanup.class'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/road_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/stop_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_iron_bars.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/textures/block/stop_sign_red_concrete_powder.png'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
+          unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
+          jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R112'
+          unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Build the one-JAR R112 test install ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r112-install
+          cp target/Metropolis_R112_DEV.jar target/r112-install/
+          (cd target/r112-install && zip -q ../Metropolis_R112_DEV_Install.zip Metropolis_R112_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R112_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R112_DEV_Install.zip
+
+      - name: Bundle the exact R112 source revision
+        run: |
+          git archive --format=zip --prefix=Metropolis_R112_Source/ HEAD -o target/Metropolis_R112_Source.zip
+          test -s target/Metropolis_R112_Source.zip
+          unzip -t target/Metropolis_R112_Source.zip
+
+      - name: Checksum the single R112 test candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum target/Metropolis_R112_DEV.jar target/Metropolis_R112_DEV_Install.zip target/Metropolis_R112_Source.zip > target/SHA256SUMS.txt
+          test -s target/SHA256SUMS.txt
+
+      - name: Upload the one R112 candidate after every acceptance gate
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R112_TestCandidate_${{ github.sha }}
+          path: |
+            target/Metropolis_R112_DEV.jar
+            target/Metropolis_R112_DEV_Install.zip
+            target/Metropolis_R112_Source.zip
+            target/SHA256SUMS.txt
+            target/Metropolis_R112_Crash_Seed_Audit.txt
+          if-no-files-found: error
+          retention-days: 30
