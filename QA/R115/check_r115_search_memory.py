@@ -45,7 +45,8 @@ require("window[0]-1" in diagnostic and "window[0]+2" in diagnostic
         and "window[1]-1" in diagnostic and "window[1]+2" in diagnostic,
         "2x2 diagnostics must include its complete 4x4 neighbourhood")
 require("post-Morphomos plan retains a 2x2 road window at " in WORLD
-        and "+\" neighborhood=\"+detail" in WORLD,
-        "the rejected 2x2 reason must include the cell-level ownership evidence")
+        and "Boolean.getBoolean(\"metropolis.debugmorphomoswindow\")" in WORLD
+        and "+ \" neighborhood=\" + detail" in WORLD,
+        "detailed rejected-window ownership evidence must be opt-in and absent from the normal timing path")
 
 print("PASS R115 search-memory audit: cropped exact child masks, bounded projection retention, and detailed 2x2 diagnostics.")
