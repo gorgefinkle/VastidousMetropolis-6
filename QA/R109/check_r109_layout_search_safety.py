@@ -29,6 +29,20 @@ require("static final class MemoKey" in source and "OwnerProjection externalOwne
         and "block.minX - 1" in source
         and "windowMasks[i] = mask" in source,
         "memo key must carry exact required constraints and projected dry-cell/2x2 owner facts")
+require("private RequiredSignature lastProjectionRequirement" in source
+        and "private OwnerProjection lastProjection" in source
+        and "projectionCache = new java.util.HashMap" not in source,
+        "each immutable plan must not retain every historical projection for every child constraint")
+require("private static final class Piece" not in source
+        and "List<Piece> parts = new ArrayList<Piece>()" in source
+        and "parts.add(cropComponent(part))" in source
+        and "int childOffX = offX + piece.offsetX" in source
+        and "int childOffZ = offZ + piece.offsetZ" in source
+        and "solvePiece(p, childOffX, childOffZ" in source,
+        "recursive child components must be cropped and preserve their exact parent-coordinate offsets")
+require("cut = null;" in source and "seen = null;" in source
+        and "memoPeak=" in source and "memoSize=" in source,
+        "recursive search must release full-parent scratch grids and report memo retention")
 require("java.util.Arrays.equals(dryPotential, that.dryPotential)" in source
         and "java.util.Arrays.equals(roadWindowMasks, that.roadWindowMasks)" in source
         and "java.util.Arrays.equals(dryCells, that.dryCells)" in source
@@ -71,6 +85,10 @@ require("Equivalent required-owner projections did not share memo eligibility" i
         and "50000" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
         "runtime regression must test exact projected owner equivalence, constraint differences and 50,000-level iterative signatures")
+require("Recursive component crop changed cell geometry or parent offsets" in probe
+        and "Empty component crop should allocate no domain-sized mask" in probe
+        and "LayoutSearch.cropComponent(parentMask)" in probe,
+        "runtime regression must verify exact cropped-piece geometry/offset semantics and empty-mask handling")
 
 crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
 require("-7703867191914166154L" in crash_audit
@@ -108,4 +126,4 @@ require('"  timingMs setup="' in crash_audit
         and "m.preflightMs" in crash_audit,
         "the crash-seed report must retain phase timings for the production critical path")
 
-print("PASS R113 layout-search audit: exact required-owner projection memoization and bounded iterative candidate traversal.")
+print("PASS R115 layout-search audit: exact required-owner projection, cropped child components and bounded iterative candidate traversal.")
