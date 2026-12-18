@@ -40,7 +40,7 @@ require("private static final class Piece" not in source
         and "parts.add(cropComponent(part))" in source
         and "int childOffX = offX + piece.offsetX" in source
         and "int childOffZ = offZ + piece.offsetZ" in source
-        and "solvePiece(p, childOffX, childOffZ" in source,
+        and "solveCroppedPiece(p, childOffX, childOffZ" in source,
         "recursive child components must be cropped and preserve their exact parent-coordinate offsets")
 require("cut = null;" in source and "seen = null;" in source
         and "memoPeak=" in source and "memoSize=" in source,
