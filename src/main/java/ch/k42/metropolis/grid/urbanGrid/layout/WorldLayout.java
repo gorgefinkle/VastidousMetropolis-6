@@ -1887,6 +1887,43 @@ public final class WorldLayout {
       }
    }
 
+   private static boolean liesOnBlockFrame(Rect block,int x,int z) {
+      if(x>=block.minX && x<=block.maxX && z>=block.minZ && z<=block.maxZ)return false;
+      return x>=block.minX-1 && x<=block.maxX+1
+              && z>=block.minZ-1 && z<=block.maxZ+1;
+   }
+
+   /**
+    * Find one candidate block whose retained urban frontage contributes to a
+    * rejected 2x2 road window. Feeding this exact rectangle back as a no-good
+    * makes the recursive carve change the block geometry; merely remembering
+    * the road window can leave both frontage cells mandatory and repeat the
+    * same impossible arrangement at every block-size relaxation.
+    */
+   private static Rect rejectedWindowFrontageBlock(Domain d,List<Rect> blocks,int[] window) {
+      Rect best=null;
+      int bestScore=Integer.MAX_VALUE;
+      for(int x=window[0];x<=window[0]+1;x++) {
+         for(int z=window[1];z<=window[1]+1;z++) {
+            if(d.kindAt(x,z)!=STREET)continue;
+            for(Rect block:blocks) {
+               if(!liesOnBlockFrame(block,x,z))continue;
+               boolean side=(x==block.minX-1 || x==block.maxX+1)
+                       && z>=block.minZ && z<=block.maxZ
+                       || (z==block.minZ-1 || z==block.maxZ+1)
+                       && x>=block.minX && x<=block.maxX;
+               int score=side?0:1;
+               if(score<bestScore) {
+                  best=block;
+                  bestScore=score;
+                  if(score==0)return best;
+               }
+            }
+         }
+      }
+      return best;
+   }
+
    private String candidateMorphomosWindowFailure(Domain d, List<Rect> candidateBlocks,
              boolean[][] streets, boolean[][] closed, List<int[]> windows) {
       // The four cells of the proposed 2x2 must belong to this candidate.
@@ -1967,6 +2004,12 @@ public final class WorldLayout {
             if(allLive && hasStreet) {
                String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
                        +window[0]+","+window[1];
+               Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window);
+               if(frontageNoGood!=null) {
+                  baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
+                          +frontageNoGood.minX+".."+frontageNoGood.maxX+","
+                          +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]";
+               }
                // The cell-by-cell policy report is intentionally opt-in:
                // candidate rejection can occur many times in production
                // layout search, while constructing a 4x4 neighbourhood report
