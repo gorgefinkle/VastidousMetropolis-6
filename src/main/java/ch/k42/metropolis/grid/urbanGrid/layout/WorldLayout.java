@@ -1900,12 +1900,19 @@ public final class WorldLayout {
     * the road window can leave both frontage cells mandatory and repeat the
     * same impossible arrangement at every block-size relaxation.
     */
-   private static Rect rejectedWindowFrontageBlock(Domain d,List<Rect> blocks,int[] window) {
+   private static Rect rejectedWindowFrontageBlock(Domain d,List<Rect> blocks,
+                                                       int[] window,byte[][] originalKind) {
       Rect best=null;
       int bestScore=Integer.MAX_VALUE;
       for(int x=window[0];x<=window[0]+1;x++) {
          for(int z=window[1];z<=window[1]+1;z++) {
             if(d.kindAt(x,z)!=STREET)continue;
+            int lx=x-d.minX,lz=z-d.minZ;
+            // Only a newly proposed street can justify rejecting a candidate
+            // block. An immutable existing street in the same 2x2 is context,
+            // not a rectangle this carve is allowed to move.
+            if(lx<0 || lz<0 || lx>=originalKind.length || lz>=originalKind[0].length
+                    || originalKind[lx][lz]==STREET || originalKind[lx][lz]==LANE)continue;
             for(Rect block:blocks) {
                if(!liesOnBlockFrame(block,x,z))continue;
                boolean side=(x==block.minX-1 || x==block.maxX+1)
@@ -2004,7 +2011,7 @@ public final class WorldLayout {
             if(allLive && hasStreet) {
                String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
                        +window[0]+","+window[1];
-               Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window);
+               Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind);
                if(frontageNoGood!=null) {
                   baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
                           +frontageNoGood.minX+".."+frontageNoGood.maxX+","
