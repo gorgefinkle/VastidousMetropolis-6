@@ -452,11 +452,11 @@ final class LayoutSearch {
       final long domainCells = (long) free.length * (long) free[0].length;
       final int deepBudget = (int) Math.min(240000L, Math.max(90000L, domainCells * 3L));
       for (int deepAttempt = 0; deepAttempt < 2; deepAttempt++) {
-         // A final Morphomos 2x2 rejection is deterministic for the same
-         // candidate ownership window. Keep every learned no-good active in
-         // both exact passes; the second pass relaxes only the small-component
-         // absorption policy, not a known invalid road topology.
-         boolean avoidRejectedWindows = required.roadWindowCount() > 0;
+         // The second pass explores a fresh ownership context. A previously
+         // rejected raw window may dissolve under that candidate's final
+         // Morphomos zoning; CandidateRoadFrames remains the authoritative
+         // final acceptance check.
+         boolean avoidRejectedWindows = deepAttempt == 0 && required.roadWindowCount() > 0;
          LayoutSearch deep = new LayoutSearch(free, originX, originZ, minBlock, maxBlock,
                  new Random(seed ^ (0xD1B54A32D192ED03L + deepAttempt * 0x9E3779B97F4A7C15L)),
                  capacity, guideMode, required, avoidRejectedWindows);
