@@ -17,12 +17,15 @@ def require(condition: bool, message: str) -> None:
 source = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearch.java")
 require("private final Map<MemoKey, Sol> memo" in source,
         "memoization must retain the external-owner context as a typed key")
-require("requiredExternalPlan == null ? 0L : requiredExternalPlan.identity" in source,
-        "the exact parent/sibling owner snapshot identity must distinguish memo entries")
+require("activeRequiredCells.needsExternalOwners()" in source
+        and "requiredExternalPlan.externalPlanSignature()" in source,
+        "constrained memo entries must use the exact cached parent/sibling ownership signature")
 require("planFingerprint(" not in source,
         "recursive whole-tree fingerprinting must not return to each memo-key construction")
-require("static final class MemoKey" in source and "externalPlanIdentity" in source,
-        "memo key must compare the owner snapshot separately from the carve hash")
+require("static final class MemoKey" in source and "PlanSignature externalPlan" in source
+        and "java.util.Arrays.equals(roads, that.roads)" in source
+        and "java.util.Arrays.equals(blocks, that.blocks)" in source,
+        "memo key must compare exact canonical road/block ownership, not only a hash")
 
 flatten_start = source.index("static void flatten(Sol s")
 flatten_end = source.index("private boolean rootCandidateOwnsRequired", flatten_start)
@@ -52,10 +55,11 @@ for method, next_marker in (
             method + " must traverse candidates iteratively")
 
 probe = read("QA/R109/LayoutSearchMemoContextProbe.java")
-require("owner snapshots shared a memo entry" in probe
+require("Structurally equal external owners did not reuse their memo entry" in probe
+        and "Different external road owners shared a memo entry" in probe
         and "50000" in probe
         and "LayoutSearch.flatten(root, blocks, roads)" in probe,
-        "runtime regression must test distinct memo owners and a 50,000-level tree")
+        "runtime regression must test equivalent/different structural owner plans and a 50,000-level tree")
 
 crash_audit = read("QA/R107/RoadNetworkSelfAudit.java")
 require("-7703867191914166154L" in crash_audit
