@@ -56,7 +56,7 @@ public final class LayoutSearchMemoContextProbe {
                                             String label) {
         boolean expected = referenceCompatible(accepted, candidate, originX, originZ);
         LayoutSearch.CompatibilityIndex index =
-                new LayoutSearch.CompatibilityIndex(accepted, originX, originZ);
+                new LayoutSearch.CompatibilityIndex(accepted, originX, originZ, 256, 256);
         boolean actual = index.tryAdd(candidate);
         if (actual != expected) {
             throw new AssertionError("Incremental compatibility differs from flatten reference: " + label
@@ -113,7 +113,7 @@ public final class LayoutSearchMemoContextProbe {
         verifyCompatibility(compatibilityBase, disjointPlan, 100, 200, "disjoint candidate plan");
 
         LayoutSearch.CompatibilityIndex incremental =
-                new LayoutSearch.CompatibilityIndex(compatibilityBase, 100, 200);
+                new LayoutSearch.CompatibilityIndex(compatibilityBase, 100, 200, 256, 256);
         LayoutSearch.Sol firstSibling = LayoutSearch.Sol.block(
                 new WorldLayout.Rect(160, 260, 164, 264));
         if (!incremental.tryAdd(firstSibling)) {
