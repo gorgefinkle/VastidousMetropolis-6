@@ -909,9 +909,8 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        key = (key ^ activeRequiredCells.fingerprint()) * 0x100000001B3L;
        // External parent/sibling frame owners change which constrained
        // solutions are valid, even when the child shape and local requirements
-       // are identical. Keep their exact snapshot identity in the memo key;
-       // recursively flattening the entire owner tree here was expensive and
-       // could overflow the server thread on deep subdivision plans.
+       // are identical. Their cached structural signature is included below;
+       // it is exact without recursively walking the same tree per memo lookup.
        key = (key ^ (root ? 0x51ED2705L : 0L)) * 0x100000001B3L;
        key = (key ^ (allowAbsorb ? 0x2C9277B5L : 0L)) * 0x100000001B3L;
       for (int x = x0; x <= x1; x++) {
