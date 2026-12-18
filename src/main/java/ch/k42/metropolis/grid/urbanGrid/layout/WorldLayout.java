@@ -1840,6 +1840,7 @@ public final class WorldLayout {
    private String morphomosWindowCellDiagnostic(Domain d, PlanRegions regions,
              byte[][] originalKind, int x, int z) {
       int lx=x-d.minX,lz=z-d.minZ;
+      boolean inside=lx>=0 && lz>=0 && lx<d.kind.length && lz<d.kind[0].length;
       int kind=d.kindAt(x,z);
       String context="none";
       if(kind==BLOCK) {
@@ -1852,11 +1853,13 @@ public final class WorldLayout {
          }
       }
       String policy=kind==STREET ? regions.dissolutionPolicyAt(x,z) : "-";
-      String original=originalKind[lx][lz]==BLOCK ? "BLOCK"
-              : originalKind[lx][lz]==STREET ? "STREET"
-              : originalKind[lx][lz]==LANE ? "LANE"
-              : originalKind[lx][lz]==ZONE ? "ZONE"
-              : originalKind[lx][lz]==NATURAL ? "NATURAL" : "OTHER";
+      int originalKindValue=inside ? originalKind[lx][lz] : UNCLAIMED;
+      String original=originalKindValue==BLOCK ? "BLOCK"
+              : originalKindValue==STREET ? "STREET"
+              : originalKindValue==LANE ? "LANE"
+              : originalKindValue==ZONE ? "ZONE"
+              : originalKindValue==NATURAL ? "NATURAL"
+              : originalKindValue==UNCLAIMED ? "UNCLAIMED" : "OTHER";
       return "(" + x + "," + z
               + " kind=" + kindName(kind)
               + " original=" + original
@@ -1866,9 +1869,9 @@ public final class WorldLayout {
               + " rural=" + d.ruralBoundaryRoads.contains(key(x,z))
               + " provisional=" + d.provisionalRecoveredFrameRoads.contains(key(x,z))
               + " creekOutlet=" + d.creekOutletRing.containsKey(key(x,z))
-              + " fixed=" + (d.fixedRoadBeforeCarve!=null && d.fixedRoadBeforeCarve[lx][lz])
-              + " shore=" + (d.shoreRoad!=null && d.shoreRoad[lx][lz])
-              + " noRing=" + (d.noRing!=null && d.noRing[lx][lz])
+              + " fixed=" + (inside && d.fixedRoadBeforeCarve!=null && d.fixedRoadBeforeCarve[lx][lz])
+              + " shore=" + (inside && d.shoreRoad!=null && d.shoreRoad[lx][lz])
+              + " noRing=" + (inside && d.noRing!=null && d.noRing[lx][lz])
               + " water=" + (zone!=null && zone.at(x,z)) + ")";
    }
 
