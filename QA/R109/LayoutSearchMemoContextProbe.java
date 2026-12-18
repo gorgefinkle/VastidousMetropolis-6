@@ -44,9 +44,8 @@ public final class LayoutSearchMemoContextProbe {
         if (memo.get(differentOwners) != null || first.equals(differentOwners)) {
             throw new AssertionError("Different external road owners shared a memo entry");
         }
-        if (!LayoutSearch.PlanSignature.EMPTY.equals(
-                new LayoutSearch.MemoKey(carve, LayoutSearch.PlanSignature.EMPTY).externalPlanForProbe())) {
-            throw new AssertionError("Unconstrained memo context was not canonicalized");
+        if (!LayoutSearch.PlanSignature.EMPTY.equals(LayoutSearch.Sol.EMPTY.externalPlanSignature())) {
+            throw new AssertionError("The empty owner plan was not canonicalized");
         }
 
         // A pathological subdivision tree must not consume one Java stack
