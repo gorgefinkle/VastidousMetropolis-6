@@ -777,20 +777,22 @@ final class LayoutSearch {
        * RequiredSignature, including the world origin used for rectangle
        * envelope checks.
        */
-      // Each immutable owner snapshot is normally queried repeatedly for
-      // one child constraint while that child searches. Retain only the most
-      // recent projection: a per-plan HashMap kept every historical child
-      // constraint alive and multiplied memory use in deep multi-cluster
-      // searches. A cache miss only recomputes an exact projection.
-      private RequiredSignature lastProjectionRequirement;
-      private OwnerProjection lastProjection;
+      // Child searches can alternate among a handful of exact requirement
+      // projections. Keep a small access-ordered cache to preserve those hits,
+      // while bounding retained history independently of search depth.
+      private final Map<RequiredSignature, OwnerProjection> projectionCache =
+              new java.util.LinkedHashMap<RequiredSignature, OwnerProjection>(16, 0.75f, true) {
+                 @Override
+                 protected boolean removeEldestEntry(Map.Entry<RequiredSignature, OwnerProjection> eldest) {
+                    return size() > 16;
+                 }
+              };
 
       synchronized OwnerProjection projection(RequiredSignature required) {
-         if (required.equals(lastProjectionRequirement) && lastProjection != null)
-            return lastProjection;
+         OwnerProjection cached = projectionCache.get(required);
+         if (cached != null) return cached;
          OwnerProjection projected = OwnerProjection.from(this, required);
-         lastProjectionRequirement = required;
-         lastProjection = projected;
+         projectionCache.put(required, projected);
          return projected;
       }
 
@@ -1238,7 +1240,24 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       return solved;
     }
 
-    /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
+   /**
+    * Solve a component already cropped to its exact non-empty bounding box.
+    * This avoids rescanning every cell immediately after cropComponent has
+    * already found the bounds. The padded solve receives the same origin as
+    * solvePiece would have assigned to a zero-margin crop.
+    */
+   private Sol solveCroppedPiece(boolean[][] component, int offX, int offZ, boolean root) {
+      if (component.length == 0 || component[0].length == 0) return Sol.EMPTY;
+      int width = component.length, height = component[0].length;
+      boolean[][] padded = new boolean[width + 2][height + 2];
+      for (int x = 0; x < width; x++)
+         System.arraycopy(component[x], 0, padded[x + 1], 1, height);
+      Sol solved = solve(padded, offX - 1, offZ - 1, root);
+      if (solved != null) solved.freezeExternalPlan();
+      return solved;
+   }
+
+   /** Carve one connected set of free chunks (a mask over the domain's grid, offset by offX/offZ). */
     private Sol solve(boolean[][] m, int offX, int offZ) {
       return solve(m,offX,offZ,false);
    }
@@ -1578,7 +1597,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              requiredExternalPlan = childExternal;
              Sol sub;
              try {
-                sub = solvePiece(p, childOffX, childOffZ, !childRequired.isEmpty());
+                sub = solveCroppedPiece(p, childOffX, childOffZ, !childRequired.isEmpty());
              } finally {
                 activeRequiredCells = previousRequired;
                 requiredExternalPlan = previousExternal;
