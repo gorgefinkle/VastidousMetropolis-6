@@ -1519,10 +1519,8 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                parts.add(cropComponent(part));
             }
          }
-         // These full-parent scratch grids are no longer needed. Drop them
-         // before descending, because parent DFS frames remain live until all
-         // child pieces have returned.
-         cut = null;
+         // The full-size flood mask is no longer needed; only the cropped
+         // pieces remain live while this candidate is evaluated.
          seen = null;
          if (!feasible || parts.size() < 2) {
              // A cut that does not disconnect the free component is not useful
@@ -1544,6 +1542,9 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                }
             }
          }
+         // Cut and seen are no longer needed by the recursive branch.
+         cut = null;
+         seen = null;
          boolean all = true;
           for (Piece piece : parts) {
              boolean[][] p = piece.mask;
