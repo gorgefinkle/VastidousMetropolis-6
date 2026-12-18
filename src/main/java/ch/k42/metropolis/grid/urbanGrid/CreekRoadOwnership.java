@@ -23,4 +23,14 @@ public final class CreekRoadOwnership {
         return committedCreekRoad || cityRoad || plannedKind == WorldLayout.STREET
                 || plannedKind == WorldLayout.LANE;
     }
+
+    /** An isolated creek-adjacent road may be returned to its natural owner
+     * only when no immutable street, accepted connected creek road, or lot
+     * footprint still owns it. */
+    public static boolean mayReclaimIsolatedRoad(int plannedKind, boolean cityRoad,
+                                                 boolean acceptedConnectedCreekRoad,
+                                                 boolean insideLot, boolean creekNearby) {
+        return creekNearby && !insideLot
+                && !protectsFromPrune(plannedKind, cityRoad, acceptedConnectedCreekRoad);
+    }
 }

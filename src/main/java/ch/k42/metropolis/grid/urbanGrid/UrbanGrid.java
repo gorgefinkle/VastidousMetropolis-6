@@ -4556,7 +4556,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
          Parcel tip=this.peekParcel(x,z);
          if (!(tip instanceof RoadParcel) || visited.contains(cellKey(x,z))) continue;
          String problem=this.roadProblem(tip,x,z);
-         if (problem == null || !problem.startsWith("dead end")) continue;
+         // A null road shape is not only a failed branch: it can be an
+         // isolated orphan left behind when Morphomos dissolves a street.
+         // Those cells never enter the dead-end walker below, so they used
+         // to survive as RoadParcels whose populate() has nothing to paste.
+         boolean isolated = problem != null && problem.startsWith("isolated road cell");
+         if (problem == null || (!isolated && !problem.startsWith("dead end"))) continue;
          boolean creekNearby=false;
          for (int zz=-8;zz<=8 && !creekNearby;zz++) for (int xx=-8;xx<=8;xx++) {
             if (Math.abs(xx)+Math.abs(zz)>8) continue;
@@ -4565,6 +4570,63 @@ public class UrbanGrid extends Grid implements DistrictHost {
                     && ((RiverParcel) nearby).getCarrier().isRiver(x+xx,z+zz)) creekNearby=true;
          }
          if (!creekNearby) continue;
+         if (isolated) {
+            long key = cellKey(x,z);
+            RoadParcel orphan = (RoadParcel) tip;
+            boolean adjacentBuilding = false;
+            for (int d = 0; d < 4; d++) {
+               if (this.peekParcel(x + dx[d], z + dz[d]) instanceof ClipboardParcel) {
+                  adjacentBuilding = true;
+                  break;
+               }
+            }
+            if (adjacentBuilding) continue;
+            boolean acceptedAndConnected = this.isAcceptedCreekLocalRoad(x,z)
+                    && orphan.resolveRoadType() != null;
+            if (!CreekRoadOwnership.mayReclaimIsolatedRoad(
+                    committed == null ? WorldLayout.UNCLAIMED : committed.kindAt(x,z),
+                    committed != null && committed.isCityRoadCell(x,z),
+                    acceptedAndConnected, this.inLotFootprint(x,z), true)) continue;
+            // Keep the bounded-river final-owner guard authoritative. A
+            // dissolved Morphomos street is eligible; a committed city
+            // frontage cell is not.
+            BoundedRiverOwnershipPlan.Owner finalOwner = this.boundedCommittedDry.get(key);
+            if (finalOwner == BoundedRiverOwnershipPlan.Owner.CITY
+                    || finalOwner == BoundedRiverOwnershipPlan.Owner.CITY_ROAD
+                    || this.creekRequiredSides(x,z) != 0) continue;
+            // A stale approach marker is protection only while the parcel
+            // still resolves to a connected road piece.
+            this.creekApproachCells.remove(key);
+            this.creekPerimeterCells.remove(key);
+            RiverProvider creekOwner = null;
+            for (RiverProvider candidate : this.creekCarriers) {
+               if (creekOwner != null) break;
+               for (int lz = 0; lz < 16 && creekOwner == null; lz++) {
+                  for (int lx = 0; lx < 16; lx++) {
+                     if (this.creekBankAt((x << 4) + lx, (z << 4) + lz) == candidate) {
+                        creekOwner = candidate;
+                        break;
+                     }
+                  }
+               }
+            }
+            if (creekOwner != null) {
+               this.setParcel(x,z,new RiverParcel(this,new Cartesian2D(x,z),creekOwner));
+               Minions.dRiver("%s", "[METROPOLIS-CREEK-ISOLATED-ROAD-RECLAIM] chunk=("+x+","+z+") owner=CREEK");
+            } else {
+               if (this.creekNaturalGround == null) {
+                  this.creekNaturalGround=new MorphomosRegion(
+                          (this.root.X*31)^this.root.Y^0x6c37,ContextType.FOREST);
+               }
+               this.creekNaturalGround.addRect(x,z,x,z);
+               this.setParcel(x,z,new MorphomosParcel(new Cartesian2D(x,z),
+                       ContextType.FOREST,this,this.creekNaturalGround));
+               Minions.dRiver("%s", "[METROPOLIS-CREEK-ISOLATED-ROAD-RECLAIM] chunk=("+x+","+z+") owner=DRY_FOREST");
+            }
+            visited.add(key);
+            removed++;
+            continue;
+         }
          java.util.List<int[]> branch=new java.util.ArrayList<int[]>();
          int px=Integer.MIN_VALUE, pz=Integer.MIN_VALUE, cx=x, cz=z;
          boolean eligible=true, anchored=false;
