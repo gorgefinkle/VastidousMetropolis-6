@@ -60,6 +60,8 @@ final class LayoutSearch {
       }
 
       private final java.util.Set<Long> cells = new java.util.HashSet<>();
+      // Candidate-created roads in a rejected Morphomos 2x2 are geometry no-goods.
+      private final java.util.Set<Long> rejectedRoadCells = new java.util.HashSet<>();
       // A final Morphomos rejection is retry feedback, not a permanent ban:
       // a different zoning arrangement may dissolve that same raw window.
       private final java.util.Set<Long> rejectedRoadWindows = new java.util.HashSet<>();
@@ -81,6 +83,26 @@ final class LayoutSearch {
          if (changed) cachedSignature = null;
          return changed;
       }
+      boolean addRejectedRoadCellLocal(int x, int z) {
+         boolean changed = rejectedRoadCells.add((((long)x) << 32) ^ (z & 0xffffffffL));
+         if (changed) cachedSignature = null;
+         return changed;
+      }
+      boolean isRejectedRoadCellLocal(int x, int z) {
+         return rejectedRoadCells.contains((((long)x) << 32) ^ (z & 0xffffffffL));
+      }
+      boolean containsRejectedRoadCell(Sol solution) {
+         if (solution == null || rejectedRoadCells.isEmpty()) return false;
+         java.util.ArrayDeque<Sol> pending = new java.util.ArrayDeque<>();
+         pending.push(solution);
+         while (!pending.isEmpty()) {
+            Sol current = pending.pop();
+            for (int[] road : current.streets)
+               if (isRejectedRoadCellLocal(road[0], road[1])) return true;
+            for (Sol child : current.children) if (child != null) pending.push(child);
+         }
+         return false;
+      }
       boolean addRejectedBlockLocal(int minX,int minZ,int maxX,int maxZ) {
          if(maxX<minX || maxZ<minZ)return false;
          boolean changed = rejectedBlocks.add(new RejectedBlock(minX,minZ,maxX,maxZ));
@@ -95,6 +117,10 @@ final class LayoutSearch {
          int dryIndex = 0;
          for (long value : cells) dry[dryIndex++] = value;
          java.util.Arrays.sort(dry);
+         long[] roadCells = new long[rejectedRoadCells.size()];
+         int roadCellIndex = 0;
+         for (long value : rejectedRoadCells) roadCells[roadCellIndex++] = value;
+         java.util.Arrays.sort(roadCells);
          long[] windows = new long[rejectedRoadWindows.size()];
          int windowIndex = 0;
          for (long value : rejectedRoadWindows) windows[windowIndex++] = value;
@@ -108,7 +134,7 @@ final class LayoutSearch {
          java.util.Arrays.sort(blocks);
          cachedOriginX = originX;
          cachedOriginZ = originZ;
-         cachedSignature = new RequiredSignature(originX, originZ, dry, windows, blocks);
+         cachedSignature = new RequiredSignature(originX, originZ, dry, roadCells, windows, blocks);
          return cachedSignature;
       }
       boolean isRejectedBlock(WorldLayout.Rect rect,int originX,int originZ) {
@@ -135,8 +161,10 @@ final class LayoutSearch {
          return false;
       }
 
-      boolean isEmpty() { return cells.isEmpty() && rejectedRoadWindows.isEmpty() && rejectedBlocks.isEmpty(); }
-      int size() { return cells.size() + rejectedRoadWindows.size() + rejectedBlocks.size(); }
+      boolean isEmpty() { return cells.isEmpty() && rejectedRoadCells.isEmpty()
+               && rejectedRoadWindows.isEmpty() && rejectedBlocks.isEmpty(); }
+       int size() { return cells.size() + rejectedRoadCells.size()
+               + rejectedRoadWindows.size() + rejectedBlocks.size(); }
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
       int rejectedBlockCount() { return rejectedBlocks.size(); }
@@ -152,15 +180,17 @@ final class LayoutSearch {
          // Order-independent 64-bit fingerprints; HashSet.hashCode() is only
          // 32-bit and can collide for different required coordinate sets.
          long dry=0x243F6A8885A308D3L, windows=0x13198A2E03707344L;
-         long blocks=0x452821E638D01377L;
-         for(long value:cells)dry+=mixFingerprint(value ^ 0xA4093822299F31D0L);
-         for(long value:rejectedRoadWindows)windows+=mixFingerprint(value ^ 0x082EFA98EC4E6C89L);
-         for(RejectedBlock value:rejectedBlocks)blocks+=value.fingerprint();
-         return mixFingerprint(dry ^ Long.rotateLeft(windows,23)
-                 ^ Long.rotateLeft(blocks,41)
-                 ^ ((long)cells.size()<<42)
-                 ^ ((long)rejectedRoadWindows.size()<<21)
-                 ^ rejectedBlocks.size());
+         long roads=0xBE5466CF34E90C6CL, blocks=0x452821E638D01377L;
+          for(long value:cells)dry+=mixFingerprint(value ^ 0xA4093822299F31D0L);
+          for(long value:rejectedRoadCells)roads+=mixFingerprint(value ^ 0xC0AC29B7C97C50DDL);
+          for(long value:rejectedRoadWindows)windows+=mixFingerprint(value ^ 0x082EFA98EC4E6C89L);
+          for(RejectedBlock value:rejectedBlocks)blocks+=value.fingerprint();
+          return mixFingerprint(dry ^ Long.rotateLeft(roads,11) ^ Long.rotateLeft(windows,23)
+                  ^ Long.rotateLeft(blocks,41)
+                  ^ ((long)cells.size()<<42)
+                  ^ ((long)rejectedRoadCells.size()<<31)
+                  ^ ((long)rejectedRoadWindows.size()<<21)
+                  ^ rejectedBlocks.size());
       }
 
       boolean hasRejectedRoadWindow(Sol local, Sol external, RoadCapacity capacity,
@@ -241,9 +271,15 @@ final class LayoutSearch {
             int wx=originX+lx, wz=originZ+lz;
             if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
          }
-         for(long packed:rejectedRoadWindows) {
-            int x=(int)(packed >> 32), z=(int)packed;
-            boolean touches=false;
+         for(long packed:rejectedRoadCells) {
+             int x=(int)(packed >> 32), z=(int)packed;
+             int cx=x-componentOffX, cz=z-componentOffZ;
+             if(cx>=0 && cz>=0 && cx<component.length && cz<component[0].length
+                     && component[cx][cz]) subset.rejectedRoadCells.add(packed);
+          }
+          for(long packed:rejectedRoadWindows) {
+             int x=(int)(packed >> 32), z=(int)packed;
+             boolean touches=false;
             for(int dx=0;dx<=1 && !touches;dx++)for(int dz=0;dz<=1;dz++) {
                int cx=x+dx-componentOffX, cz=z+dz-componentOffZ;
                if(cx>=0 && cz>=0 && cx<component.length && cz<component[0].length
@@ -290,8 +326,10 @@ final class LayoutSearch {
                    "(?:post-Morphomos plan retains a 2x2 road window|"
                    + "new 2x2 street window itself crosses (?:a domain edge|foreign domain ownership)|"
                    + "new street reservation would create a forbidden 2x2 street window) at (-?\\d+),(-?\\d+)");
-   private static final java.util.regex.Pattern REJECTED_BLOCK_FAILURE =
-           java.util.regex.Pattern.compile(
+   private static final java.util.regex.Pattern REJECTED_ROAD_CELL_FAILURE =
+            java.util.regex.Pattern.compile("rejected new road cell at (-?\\d+),(-?\\d+)");
+    private static final java.util.regex.Pattern REJECTED_BLOCK_FAILURE =
+            java.util.regex.Pattern.compile(
                    "(?:district side has no frame, cannot pave/grow, and cannot shrink legally|"
                    + "district still lacks a full side frame after reservation|"
                    + "district still lacks one of its four road-frame corners|"
@@ -329,8 +367,23 @@ final class LayoutSearch {
       }
    }
 
-   static boolean rememberRejectedBlock(RequiredCells required,String failure,
-                                                  int originX,int originZ) {
+   private static boolean rememberRejectedRoadCells(RequiredCells required,String failure,
+                                                       int originX,int originZ) {
+       if (required == null || failure == null) return false;
+       java.util.regex.Matcher matcher = REJECTED_ROAD_CELL_FAILURE.matcher(failure);
+       boolean changed = false;
+       while (matcher.find()) {
+          try {
+             changed |= required.addRejectedRoadCellLocal(
+                     Integer.parseInt(matcher.group(1)) - originX,
+                     Integer.parseInt(matcher.group(2)) - originZ);
+          } catch (NumberFormatException ignored) { }
+       }
+       return changed;
+    }
+
+    static boolean rememberRejectedBlock(RequiredCells required,String failure,
+                                                   int originX,int originZ) {
       if(required==null || failure==null)return false;
       java.util.regex.Matcher matcher=REJECTED_BLOCK_FAILURE.matcher(failure);
       if(!matcher.find())return false;
@@ -420,7 +473,8 @@ final class LayoutSearch {
             rememberRejectedDryCell(required, rejection, originX, originZ);
             rememberRejectedRoadWindow(required, rejection, originX, originZ);
             rememberRejectedBlock(required,rejection,originX,originZ);
-            lastFail = "rectangular candidate rejected: " + rejection;
+             rememberRejectedRoadCells(required,rejection,originX,originZ);
+             lastFail = "rectangular candidate rejected: " + rejection;
          }
       }
       if (!required.isEmpty()) maxAttempts = Math.min(feedbackLimit, attempts + 2);
@@ -460,7 +514,8 @@ final class LayoutSearch {
             boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
             added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
             added |= rememberRejectedBlock(required,rejection,originX,originZ);
-            if (!required.isEmpty() && maxAttempts < feedbackLimit)
+             added |= rememberRejectedRoadCells(required,rejection,originX,originZ);
+             if (!required.isEmpty() && maxAttempts < feedbackLimit)
                maxAttempts = Math.min(feedbackLimit, maxAttempts + (added ? 2 : 1));
             lastFail = "candidate rejected: " + rejection
                     + " [requiredDryCells=" + required.dryCellCount()
@@ -524,7 +579,8 @@ final class LayoutSearch {
          boolean added = rememberRejectedDryCell(required, rejection, originX, originZ);
          added |= rememberRejectedRoadWindow(required, rejection, originX, originZ);
          added |= rememberRejectedBlock(required,rejection,originX,originZ);
-         lastFail = "adaptive exact candidate rejected: " + rejection
+          added |= rememberRejectedRoadCells(required,rejection,originX,originZ);
+          lastFail = "adaptive exact candidate rejected: " + rejection
                  + " [requiredDryCells=" + required.dryCellCount()
                  + " rejectedRoadWindows=" + required.roadWindowCount()
                  + " rejectedBlocks=" + required.rejectedBlockCount() + "]"
@@ -804,25 +860,27 @@ final class LayoutSearch {
    /** Exact, immutable constraints that affect one recursive carve. */
    static final class RequiredSignature {
       static final RequiredSignature EMPTY =
-              new RequiredSignature(0, 0, new long[0], new long[0], new RectSignature[0]);
-      final int originX, originZ;
-      final long[] dryCells, roadWindows;
-      final RectSignature[] rejectedBlocks;
-      private final int hash;
+               new RequiredSignature(0, 0, new long[0], new long[0], new long[0], new RectSignature[0]);
+       final int originX, originZ;
+       final long[] dryCells, rejectedRoadCells, roadWindows;
+       final RectSignature[] rejectedBlocks;
+       private final int hash;
 
-      RequiredSignature(int originX, int originZ, long[] dryCells,
-                        long[] roadWindows, RectSignature[] rejectedBlocks) {
-         this.originX = originX;
-         this.originZ = originZ;
-         this.dryCells = dryCells;
-         this.roadWindows = roadWindows;
-         this.rejectedBlocks = rejectedBlocks;
-         int h = 31 * Integer.hashCode(originX) + Integer.hashCode(originZ);
-         h = 31 * h + java.util.Arrays.hashCode(dryCells);
-         h = 31 * h + java.util.Arrays.hashCode(roadWindows);
-         h = 31 * h + java.util.Arrays.hashCode(rejectedBlocks);
-         this.hash = h;
-      }
+       RequiredSignature(int originX, int originZ, long[] dryCells, long[] rejectedRoadCells,
+                         long[] roadWindows, RectSignature[] rejectedBlocks) {
+          this.originX = originX;
+          this.originZ = originZ;
+          this.dryCells = dryCells;
+          this.rejectedRoadCells = rejectedRoadCells;
+          this.roadWindows = roadWindows;
+          this.rejectedBlocks = rejectedBlocks;
+          int h = 31 * Integer.hashCode(originX) + Integer.hashCode(originZ);
+          h = 31 * h + java.util.Arrays.hashCode(dryCells);
+          h = 31 * h + java.util.Arrays.hashCode(rejectedRoadCells);
+          h = 31 * h + java.util.Arrays.hashCode(roadWindows);
+          h = 31 * h + java.util.Arrays.hashCode(rejectedBlocks);
+          this.hash = h;
+       }
 
       @Override public boolean equals(Object other) {
          if (this == other) return true;
@@ -830,8 +888,9 @@ final class LayoutSearch {
          RequiredSignature that = (RequiredSignature) other;
          return originX == that.originX && originZ == that.originZ
                  && java.util.Arrays.equals(dryCells, that.dryCells)
-                 && java.util.Arrays.equals(roadWindows, that.roadWindows)
-                 && java.util.Arrays.equals(rejectedBlocks, that.rejectedBlocks);
+                  && java.util.Arrays.equals(rejectedRoadCells, that.rejectedRoadCells)
+                  && java.util.Arrays.equals(roadWindows, that.roadWindows)
+                  && java.util.Arrays.equals(rejectedBlocks, that.rejectedBlocks);
       }
 
       @Override public int hashCode() { return hash; }
@@ -1015,7 +1074,8 @@ final class LayoutSearch {
    private final int originX, originZ, minBlock, maxBlock;
    private final long salt;
    private final boolean[][] street;
-   private final List<WorldLayout.Rect> blocks = new ArrayList<WorldLayout.Rect>();
+    private final int[][] roadCoordinates;
+    private final List<WorldLayout.Rect> blocks = new ArrayList<WorldLayout.Rect>();
    private final List<int[]> extraClosed = new ArrayList<int[]>();
    private final Map<MemoKey, Sol> memo = new HashMap<MemoKey, Sol>();
    private int budget = 20000;
@@ -1042,13 +1102,25 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
       this.guideMode = guideMode;
       this.requiredCells = requiredCells;
       this.free = free;
-      this.originX = originX;
+       this.roadCoordinates = new int[Math.multiplyExact(free.length, free[0].length)][];
+       this.originX = originX;
       this.originZ = originZ;
       this.minBlock = minBlock;
       this.maxBlock = maxBlock;
       this.salt = r.nextLong();
       this.street = new boolean[free.length][free[0].length];
-   }
+    }
+
+    private int[] roadCoordinate(int x, int z) {
+       if (x < 0 || z < 0 || x >= free.length || z >= free[0].length) return new int[]{x, z};
+       int index = x * free[0].length + z;
+       int[] coordinate = roadCoordinates[index];
+       if (coordinate == null) {
+          coordinate = new int[]{x, z};
+          roadCoordinates[index] = coordinate;
+       }
+       return coordinate;
+    }
 
    private String searchDiagnostics() {
       return "calls=" + pieceCalls
@@ -1069,20 +1141,22 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
    private boolean run() {
       int W=free.length,H=free[0].length;
       boolean[][] seen=new boolean[W][H];
-      List<boolean[][]> components=new ArrayList<>();
+      List<Piece> components=new ArrayList<>();
       List<Sol> solutions=new ArrayList<>();
 
       for(int x=0;x<W;x++)for(int z=0;z<H;z++) {
          if(!free[x][z] || seen[x][z])continue;
          boolean[][] component=new boolean[W][H];
-         flood(free,component,seen,x,z,W,H);
-         Sol solution=solvePiece(component,0,0,false);
+          flood(free,component,seen,x,z,W,H);
+          Piece componentPiece = cropComponent(component);
+          Sol solution = solveCroppedPiece(
+                  componentPiece.mask, componentPiece.offsetX, componentPiece.offsetZ, false);
          if(solution==null) {
             failNote=(budget<0?"search budget exhausted":"no cut found")
                     +" in the piece at "+(originX+x)+","+(originZ+z);
             return false;
          }
-         components.add(component);
+         components.add(componentPiece);
          solutions.add(solution);
       }
 
@@ -1103,8 +1177,9 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             for(int i=0;i<solutions.size();i++)
                if(i!=componentIndex)external.children.add(solutions.get(i));
             external.freezeExternalPlan();
-            RequiredCells local=requiredCells.forComponent(
-                    components.get(componentIndex),external,0,0,originX,originZ);
+            Piece componentPiece = components.get(componentIndex);
+             RequiredCells local=requiredCells.forComponent(componentPiece.mask,external,
+                     componentPiece.offsetX,componentPiece.offsetZ,originX,originZ);
             if(local.isEmpty())continue;
             // If the current component already supplies every required frame,
             // it does not need to be re-solved.
@@ -1114,12 +1189,14 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                      originX,originZ)==null
                      && (!avoidRejectedRoadWindows || !local.hasRejectedRoadWindow(
                              solutions.get(componentIndex),external,capacity,originX,originZ))
-                     && !hasRejectedBlock)continue;
+                     && !hasRejectedBlock
+                      && !local.containsRejectedRoadCell(solutions.get(componentIndex)))continue;
 
-            activeRequiredCells=local;
-            requiredExternalPlan=external;
-            memo.clear();
-            Sol alternative=solvePiece(components.get(componentIndex),0,0,true);
+             activeRequiredCells=local;
+             requiredExternalPlan=external;
+             memo.clear();
+             Sol alternative=solveCroppedPiece(componentPiece.mask,
+                     componentPiece.offsetX,componentPiece.offsetZ,true);
             activeRequiredCells=new RequiredCells();
             requiredExternalPlan=Sol.EMPTY;
             if(alternative==null) {
@@ -1511,17 +1588,19 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          int cells = 0;
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
-               if (m[c][z] && m[c - 1][z] && m[c + 1][z]) {
-                  cut[c][z] = false;
-                  cells++;
-               }
+               if (m[c][z] && m[c - 1][z] && m[c + 1][z]
+                        && !activeRequiredCells.isRejectedRoadCellLocal(offX + c, offZ + z)) {
+                   cut[c][z] = false;
+                   cells++;
+                }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
-               if (m[x][c] && m[x][c - 1] && m[x][c + 1]) {
-                  cut[x][c] = false;
-                  cells++;
-               }
+               if (m[x][c] && m[x][c - 1] && m[x][c + 1]
+                        && !activeRequiredCells.isRejectedRoadCellLocal(offX + x, offZ + c)) {
+                   cut[x][c] = false;
+                   cells++;
+                }
             }
          }
          if (cells == 0) {
@@ -1556,13 +1635,13 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
                if (m[c][z] && !cut[c][z]) {
-                  res.streets.add(new int[]{offX + c, offZ + z});
+                  res.streets.add(roadCoordinate(offX + c, offZ + z));
                }
             }
          } else {
             for (int x = x0; x <= x1; x++) {
                if (m[x][c] && !cut[x][c]) {
-                  res.streets.add(new int[]{offX + x, offZ + c});
+                  res.streets.add(roadCoordinate(offX + x, offZ + c));
                }
             }
          }
@@ -1678,15 +1757,21 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             if (j + 1 < depths.length) {
                // The shared separator is the common side road for adjacent
                // blocks; both perimeter reservations may reuse it.
-               for (int x = x0; x < x0 + w; x++)
-                  combined.streets.add(new int[]{offX + x, offZ + cz});
+               for (int x = x0; x < x0 + w; x++) {
+                  int roadX = offX + x, roadZ = offZ + cz;
+                  if (activeRequiredCells.isRejectedRoadCellLocal(roadX, roadZ)) return null;
+                  combined.streets.add(roadCoordinate(roadX, roadZ));
+               }
                cz++;
             }
          }
          cx += widths[i];
          if (i + 1 < widths.length) {
-            for (int z = z0; z < z0 + h; z++)
-               combined.streets.add(new int[]{offX + cx, offZ + z});
+            for (int z = z0; z < z0 + h; z++) {
+               int roadX = offX + cx, roadZ = offZ + z;
+               if (activeRequiredCells.isRejectedRoadCellLocal(roadX, roadZ)) return null;
+               combined.streets.add(roadCoordinate(roadX, roadZ));
+            }
             cx++;
          }
       }
@@ -1832,6 +1917,7 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
        if(activeRequiredCells.firstMissingPotential(
                candidate,requiredExternalPlan,originX,originZ)!=null)return false;
        if(activeRequiredCells.containsRejectedBlock(candidate,originX,originZ))return false;
+       if(activeRequiredCells.containsRejectedRoadCell(candidate))return false;
        return !avoidRejectedRoadWindows || !activeRequiredCells.hasRejectedRoadWindow(
                candidate,requiredExternalPlan,capacity,originX,originZ);
     }
@@ -1858,8 +1944,10 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
              }
             if (capacity.existingRoadAt(x,z)) continue;
             int lx=x-originX,lz=z-originZ;
-            if (lx>=0 && lz>=0 && lx<free.length && lz<free[0].length)
-               candidate.streets.add(new int[]{lx,lz});
+            if (lx>=0 && lz>=0 && lx<free.length && lz<free[0].length) {
+               if (activeRequiredCells.isRejectedRoadCellLocal(lx, lz)) return null;
+               candidate.streets.add(roadCoordinate(lx, lz));
+            }
          }
       }
       // A provisional leaf ring is not judged as a final road graph here.
