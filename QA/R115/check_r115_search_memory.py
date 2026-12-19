@@ -70,6 +70,8 @@ require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WOR
         and "rejected new road cell at " in WORLD
         and "boolean roadNoGoodSelected=false" in WORLD
         and "roadNoGoodSelected=true" in WORLD
+        and WORLD.index("Rect frontageNoGood=rejectedWindowFrontageBlock") < WORLD.index("boolean roadNoGoodSelected=false")
+        and "liesOnBlockFrame(frontageNoGood,roadX,roadZ)" in WORLD
         and "rejectedRoadCells" in LAYOUT
         and "complete one-cell frame envelope" in LAYOUT
         and "rememberRejectedRoadCells(required,rejection,originX,originZ)" in LAYOUT
