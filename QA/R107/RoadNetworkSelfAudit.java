@@ -324,7 +324,7 @@ public final class RoadNetworkSelfAudit {
             return out;
         });
         long started = System.nanoTime();
-        WorldLayout.Domain d = layout.domainAt(x, z);
+        WorldLayout.Domain d = layout.domainForDiagnostic(x, z);
         long elapsed = (System.nanoTime() - started) / 1_000_000L;
         System.out.println("R115 R105 DOMAIN PROBE seed=" + test.seed
                 + " point=" + x + "," + z
