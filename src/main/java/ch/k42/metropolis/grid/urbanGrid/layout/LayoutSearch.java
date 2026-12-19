@@ -167,7 +167,8 @@ final class LayoutSearch {
                + rejectedRoadWindows.size() + rejectedBlocks.size(); }
       int dryCellCount() { return cells.size(); }
       int roadWindowCount() { return rejectedRoadWindows.size(); }
-      int rejectedBlockCount() { return rejectedBlocks.size(); }
+       int rejectedRoadCellCount() { return rejectedRoadCells.size(); }
+       int rejectedBlockCount() { return rejectedBlocks.size(); }
 
       // External plans can affect a constrained solve only through road
       // ownership of required dry cells/windows. Rejected-block no-goods are
@@ -274,8 +275,16 @@ final class LayoutSearch {
          for(long packed:rejectedRoadCells) {
              int x=(int)(packed >> 32), z=(int)packed;
              int cx=x-componentOffX, cz=z-componentOffZ;
-             if(cx>=0 && cz>=0 && cx<component.length && cz<component[0].length
-                     && component[cx][cz]) subset.rejectedRoadCells.add(packed);
+             // A candidate frame may place this road one cell beyond the
+             // connected free component, so propagate no-goods through its
+             // complete one-cell frame envelope, not only true mask cells.
+             boolean touches=false;
+             for(int dx=-1;dx<=1 && !touches;dx++)for(int dz=-1;dz<=1;dz++) {
+                int px=cx+dx,pz=cz+dz;
+                if(px>=0 && pz>=0 && px<component.length && pz<component[0].length
+                        && component[px][pz]) { touches=true; break; }
+             }
+             if(touches) subset.rejectedRoadCells.add(packed);
           }
           for(long packed:rejectedRoadWindows) {
              int x=(int)(packed >> 32), z=(int)packed;
@@ -1201,7 +1210,9 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
             requiredExternalPlan=Sol.EMPTY;
             if(alternative==null) {
                failNote="no alternate cut can frame rejected dry cells in component "
-                       +componentIndex+"; "+searchDiagnostics();
+                       +componentIndex+" [roadCellNoGoods="+local.rejectedRoadCellCount()
+                       +", roadWindowNoGoods="+local.roadWindowCount()
+                       +", rejectedBlocks="+local.rejectedBlockCount()+"]; "+searchDiagnostics();
                return false;
             }
             solutions.set(componentIndex,alternative);
