@@ -2053,6 +2053,16 @@ public final class WorldLayout {
                           && (fullFrameConflict || largePartialFrameConflict)
                           && selectedRoadX!=Integer.MIN_VALUE) {
                      baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
+                     if(Boolean.getBoolean("metropolis.debugroadcellnogood")) {
+                        System.err.println("R115 ROAD-CELL NO-GOOD superCells="+d.superCells
+                                +" domainSize="+d.kind.length+"x"+d.kind[0].length
+                                +" partial="+largePartialFrameConflict+" full="+fullFrameConflict
+                                +" window="+window[0]+","+window[1]
+                                +" cell="+selectedRoadX+","+selectedRoadZ
+                                +" frameStreets="+frontageStreetCells
+                                +" block=["+frontageNoGood.minX+".."+frontageNoGood.maxX+","
+                                +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]");
+                     }
                   }
                }
                // The cell-by-cell policy report is intentionally opt-in:
