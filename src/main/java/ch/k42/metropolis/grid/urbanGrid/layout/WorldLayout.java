@@ -640,6 +640,15 @@ public final class WorldLayout {
    }
 
    /**
+    * Isolated exact-domain lookup for focused QA diagnostics. Unlike
+    * domainAt(), this does not materialize neighbouring domains for
+    * bend-fringe finalization, so a single failed-domain probe stays local.
+    */
+   synchronized Domain domainForDiagnostic(int x, int z) {
+      return domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch));
+   }
+
+   /**
     * Preflight every world-layout super-cell touched by a tile before the
     * tile publishes any road, ground, or district parcel. The late ownership
     * audit can mark an otherwise carved domain unsolved when a dry interior
