@@ -2011,8 +2011,18 @@ public final class WorldLayout {
             if(allLive && hasStreet) {
                String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
                        +window[0]+","+window[1];
-               Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind);
-               if(frontageNoGood!=null) {
+               for (int roadX=window[0];roadX<=window[0]+1;roadX++) {
+                   for (int roadZ=window[1];roadZ<=window[1]+1;roadZ++) {
+                      int lx=roadX-d.minX,lz=roadZ-d.minZ;
+                      if (d.kindAt(roadX,roadZ)==STREET
+                              && lx>=0 && lz>=0 && lx<savedKind.length && lz<savedKind[0].length
+                              && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE) {
+                         baseFailure += "; rejected new road cell at "+roadX+","+roadZ;
+                      }
+                   }
+                }
+                Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind);
+                if(frontageNoGood!=null) {
                   baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
                           +frontageNoGood.minX+".."+frontageNoGood.maxX+","
                           +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]";
