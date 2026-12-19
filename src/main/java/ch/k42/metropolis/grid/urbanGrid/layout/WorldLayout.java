@@ -2016,10 +2016,13 @@ public final class WorldLayout {
                   baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
                           +frontageNoGood.minX+".."+frontageNoGood.maxX+","
                           +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]";
-                  // Only the confirmed highway/frontage geometry needs a permanent
-                  // cell-level no-good: two immutable lane cells opposite
-                  // two newly proposed streets, both on this block's frame.
-                  // Other 2x2 failures keep the ordinary window/block feedback.
+                  // A retained window that contains immutable highway lane(s) cannot be
+                  // dissolved by changing zoning. If any new street in that
+                  // window belongs to this offending block's one-cell frame,
+                  // forbid one such candidate road cell. The other cells and
+                  // every pre-existing lane/street remain available.
+                  // Windows without immutable lanes keep ordinary window/block
+                  // feedback because another zoning context may dissolve them.
                   int immutableLaneCells=0, newStreetCells=0, frontageStreetCells=0;
                   int selectedRoadX=Integer.MIN_VALUE, selectedRoadZ=Integer.MIN_VALUE;
                   for(int roadX=window[0];roadX<=window[0]+1;roadX++) {
@@ -2039,7 +2042,7 @@ public final class WorldLayout {
                         }
                      }
                   }
-                  if(immutableLaneCells==2 && newStreetCells==2 && frontageStreetCells==2
+                  if(immutableLaneCells>0 && newStreetCells>0 && frontageStreetCells>0
                           && selectedRoadX!=Integer.MIN_VALUE) {
                      baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
                   }
