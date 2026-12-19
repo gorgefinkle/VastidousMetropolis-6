@@ -2011,13 +2011,18 @@ public final class WorldLayout {
             if(allLive && hasStreet) {
                String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
                        +window[0]+","+window[1];
-               for (int roadX=window[0];roadX<=window[0]+1;roadX++) {
-                   for (int roadZ=window[1];roadZ<=window[1]+1;roadZ++) {
+               // One forbidden new road cell is enough to break this 2x2. Retaining
+                // every candidate-created street in the window overconstrains
+                // a later exact carve when one of the other streets is useful.
+                boolean roadNoGoodSelected=false;
+                for (int roadX=window[0];roadX<=window[0]+1 && !roadNoGoodSelected;roadX++) {
+                   for (int roadZ=window[1];roadZ<=window[1]+1 && !roadNoGoodSelected;roadZ++) {
                       int lx=roadX-d.minX,lz=roadZ-d.minZ;
                       if (d.kindAt(roadX,roadZ)==STREET
                               && lx>=0 && lz>=0 && lx<savedKind.length && lz<savedKind[0].length
                               && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE) {
                          baseFailure += "; rejected new road cell at "+roadX+","+roadZ;
+                         roadNoGoodSelected=true;
                       }
                    }
                 }
