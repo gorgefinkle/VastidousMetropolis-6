@@ -2016,22 +2016,32 @@ public final class WorldLayout {
                   baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
                           +frontageNoGood.minX+".."+frontageNoGood.maxX+","
                           +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]";
-                  // Only this fixed-frontage failure justifies a road-cell
-                  // no-good. Pick one newly proposed street on the responsible
-                  // block's frame; other 2x2 failures retain their existing
-                  // exact rejected-window/block feedback without extra bans.
-                  boolean roadNoGoodSelected=false;
-                  for (int roadX=window[0];roadX<=window[0]+1 && !roadNoGoodSelected;roadX++) {
-                     for (int roadZ=window[1];roadZ<=window[1]+1 && !roadNoGoodSelected;roadZ++) {
+                  // Only the confirmed highway/frontage geometry needs a permanent
+                  // cell-level no-good: two immutable lane cells opposite
+                  // two newly proposed streets, both on this block's frame.
+                  // Other 2x2 failures keep the ordinary window/block feedback.
+                  int immutableLaneCells=0, newStreetCells=0, frontageStreetCells=0;
+                  int selectedRoadX=Integer.MIN_VALUE, selectedRoadZ=Integer.MIN_VALUE;
+                  for(int roadX=window[0];roadX<=window[0]+1;roadX++) {
+                     for(int roadZ=window[1];roadZ<=window[1]+1;roadZ++) {
                         int lx=roadX-d.minX,lz=roadZ-d.minZ;
-                        if (d.kindAt(roadX,roadZ)==STREET
-                                && lx>=0 && lz>=0 && lx<savedKind.length && lz<savedKind[0].length
-                                && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE
-                                && liesOnBlockFrame(frontageNoGood,roadX,roadZ)) {
-                           baseFailure += "; rejected new road cell at "+roadX+","+roadZ;
-                           roadNoGoodSelected=true;
+                        if(lx<0 || lz<0 || lx>=savedKind.length || lz>=savedKind[0].length)continue;
+                        int kind=d.kindAt(roadX,roadZ);
+                        if(kind==LANE && savedKind[lx][lz]==LANE) immutableLaneCells++;
+                        if(kind==STREET && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE) {
+                           newStreetCells++;
+                           if(liesOnBlockFrame(frontageNoGood,roadX,roadZ)) {
+                              frontageStreetCells++;
+                              if(selectedRoadX==Integer.MIN_VALUE) {
+                                 selectedRoadX=roadX; selectedRoadZ=roadZ;
+                              }
+                           }
                         }
                      }
+                  }
+                  if(immutableLaneCells==2 && newStreetCells==2 && frontageStreetCells==2
+                          && selectedRoadX!=Integer.MIN_VALUE) {
+                     baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
                   }
                }
                // The cell-by-cell policy report is intentionally opt-in:
