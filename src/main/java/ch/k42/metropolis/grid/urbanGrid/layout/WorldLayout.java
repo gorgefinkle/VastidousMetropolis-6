@@ -2011,26 +2011,28 @@ public final class WorldLayout {
             if(allLive && hasStreet) {
                String baseFailure = "post-Morphomos plan retains a 2x2 road window at "
                        +window[0]+","+window[1];
-               // One forbidden new road cell is enough to break this 2x2. Retaining
-                // every candidate-created street in the window overconstrains
-                // a later exact carve when one of the other streets is useful.
-                boolean roadNoGoodSelected=false;
-                for (int roadX=window[0];roadX<=window[0]+1 && !roadNoGoodSelected;roadX++) {
-                   for (int roadZ=window[1];roadZ<=window[1]+1 && !roadNoGoodSelected;roadZ++) {
-                      int lx=roadX-d.minX,lz=roadZ-d.minZ;
-                      if (d.kindAt(roadX,roadZ)==STREET
-                              && lx>=0 && lz>=0 && lx<savedKind.length && lz<savedKind[0].length
-                              && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE) {
-                         baseFailure += "; rejected new road cell at "+roadX+","+roadZ;
-                         roadNoGoodSelected=true;
-                      }
-                   }
-                }
-                Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind);
+               Rect frontageNoGood=rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind);
                 if(frontageNoGood!=null) {
                   baseFailure += "; district rectangle overlaps another block or street at retained urban frontage ["
                           +frontageNoGood.minX+".."+frontageNoGood.maxX+","
                           +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]";
+                  // Only this fixed-frontage failure justifies a road-cell
+                  // no-good. Pick one newly proposed street on the responsible
+                  // block's frame; other 2x2 failures retain their existing
+                  // exact rejected-window/block feedback without extra bans.
+                  boolean roadNoGoodSelected=false;
+                  for (int roadX=window[0];roadX<=window[0]+1 && !roadNoGoodSelected;roadX++) {
+                     for (int roadZ=window[1];roadZ<=window[1]+1 && !roadNoGoodSelected;roadZ++) {
+                        int lx=roadX-d.minX,lz=roadZ-d.minZ;
+                        if (d.kindAt(roadX,roadZ)==STREET
+                                && lx>=0 && lz>=0 && lx<savedKind.length && lz<savedKind[0].length
+                                && savedKind[lx][lz]!=STREET && savedKind[lx][lz]!=LANE
+                                && liesOnBlockFrame(frontageNoGood,roadX,roadZ)) {
+                           baseFailure += "; rejected new road cell at "+roadX+","+roadZ;
+                           roadNoGoodSelected=true;
+                        }
+                     }
+                  }
                }
                // The cell-by-cell policy report is intentionally opt-in:
                // candidate rejection can occur many times in production
