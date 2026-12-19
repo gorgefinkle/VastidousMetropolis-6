@@ -645,7 +645,7 @@ public final class WorldLayout {
     * bend-fringe finalization, so a single failed-domain probe stays local.
     */
    synchronized Domain domainForDiagnostic(int x, int z) {
-      return domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch));
+      return domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch), false);
    }
 
    /**
@@ -688,9 +688,13 @@ public final class WorldLayout {
    }
 
    private Domain domainOfCell(int ca, int cb) {
-      Domain d = byCell.get(key(ca, cb));
-      if (d != null) {
-         return d;
+      return domainOfCell(ca, cb, true);
+   }
+
+   private Domain domainOfCell(int ca, int cb, boolean buildPlan) {
+      if (buildPlan) {
+         Domain cached = byCell.get(key(ca, cb));
+         if (cached != null) return cached;
       }
       // grow the set of super-cells across every boundary line that has no street (a highway runs beside it)
       Map<Long, int[]> members = new LinkedHashMap<Long, int[]>();
@@ -722,6 +726,9 @@ public final class WorldLayout {
          bmax = Math.max(bmax, m[1]);
       }
       d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
+      // Focused diagnostics need only the connected super-cell membership
+      // and exact bounds. Skip ownership allocation and domain planning.
+      if (!buildPlan) return d;
       for (boolean[] row : d.owned) java.util.Arrays.fill(row, false);
       for (int[] m : members.values()) {
          byCell.put(key(m[0], m[1]), d);
