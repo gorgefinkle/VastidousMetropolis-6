@@ -72,7 +72,7 @@ require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WOR
         and "liesOnBlockFrame(frontageNoGood,roadX,roadZ)" in WORLD
         and "immutableLaneCells==2 && newStreetCells==2" in WORLD
         and "frontageStreetCells==2" in WORLD
-        and "frontageStreetCells==1 && domainSpan>64" in WORLD
+        and "frontageStreetCells==1 && d.superCells>4" in WORLD
         and "selectedRoadX" in WORLD
         and "selectedRoadX" in WORLD
         and "rejectedRoadCells" in LAYOUT
