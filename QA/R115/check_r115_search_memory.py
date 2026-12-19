@@ -17,8 +17,11 @@ require("static final class Piece" in LAYOUT
 require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
         and "parts.add(cropComponent(part))" in LAYOUT
         and "int childOffX = offX + piece.offsetX" in LAYOUT
-        and "int childOffZ = offZ + piece.offsetZ" in LAYOUT,
-        "the DFS must store cropped children, not full-parent component masks")
+        and "int childOffZ = offZ + piece.offsetZ" in LAYOUT
+        and "List<Piece> components=new ArrayList<>()" in LAYOUT
+        and "Piece componentPiece = cropComponent(component)" in LAYOUT
+        and "solveCroppedPiece(componentPiece.mask" in LAYOUT,
+        "recursive and top-level components must retain only exact cropped masks")
 require("activeRequiredCells.forComponent(" in LAYOUT
         and "p, childExternal, childOffX, childOffZ" in LAYOUT
         and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT
@@ -36,7 +39,10 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         and "return size() > 16;" in LAYOUT
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
         "per-plan projection retention must stay bounded to sixteen exact LRU entries")
-require("static final class CompatibilityIndex" in LAYOUT
+require("private final int[][] roadCoordinates" in LAYOUT
+        and "roadCoordinates[index]" in LAYOUT
+        and "candidate.streets.add(roadCoordinate(lx, lz))" in LAYOUT
+        and "static final class CompatibilityIndex" in LAYOUT
         and "private final long[] roads" in LAYOUT
         and "private final long[] blocks" in LAYOUT
         and "boolean tryAdd(Sol candidate)" in LAYOUT
@@ -61,7 +67,10 @@ require("post-Morphomos plan retains a 2x2 road window at " in WORLD
 require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WORLD
         and "district rectangle overlaps another block or street at retained urban frontage [" in WORLD
         and "originalKind[lx][lz]==STREET || originalKind[lx][lz]==LANE" in WORLD
-        and "rememberRejectedBlock(required,rejection,originX,originZ)" in LAYOUT,
-        "an un-dissolvable protected 2x2 must feed its responsible block rectangle back as an exact no-good")
+        and "rejected new road cell at " in WORLD
+        and "rejectedRoadCells" in LAYOUT
+        and "rememberRejectedRoadCells(required,rejection,originX,originZ)" in LAYOUT
+        and "isRejectedRoadCellLocal(" in LAYOUT,
+        "a retained 2x2 must feed every new road cell back as a local no-road constraint")
 
-print("PASS R115 search-memory audit: cropped exact child masks, bounded projection retention, and detailed 2x2 diagnostics.")
+print("PASS R115 search-memory audit: cropped component retention, pooled road coordinates, bounded projection retention, and 2x2 geometry no-goods.")
