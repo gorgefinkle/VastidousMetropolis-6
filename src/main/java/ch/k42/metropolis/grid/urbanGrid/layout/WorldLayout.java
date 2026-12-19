@@ -2042,18 +2042,19 @@ public final class WorldLayout {
                         }
                      }
                   }
-                  if(immutableLaneCells==2 && newStreetCells==2 && frontageStreetCells>=1
+                  int domainSpan=Math.max(d.kind.length,d.kind[0].length);
+                  // Full-frame frontage conflicts are useful no-goods in every
+                  // domain. A partial-frame conflict is also useful in larger,
+                  // multi-cluster domains, but creates excessive backtracking
+                  // in the small production watchdog tile. Keep its feedback
+                  // disabled there; CandidateRoadFrames still validates every
+                  // final candidate in all domain sizes.
+                  boolean fullFrameConflict=frontageStreetCells==2;
+                  boolean largePartialFrameConflict=frontageStreetCells==1 && domainSpan>64;
+                  if(immutableLaneCells==2 && newStreetCells==2
+                          && (fullFrameConflict || largePartialFrameConflict)
                           && selectedRoadX!=Integer.MIN_VALUE) {
                      baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
-                     if(Boolean.getBoolean("metropolis.debugroadcellnogood")) {
-                        System.err.println("R115 ROAD-CELL NO-GOOD window="+window[0]+","+window[1]
-                                +" cell="+selectedRoadX+","+selectedRoadZ
-                                +" immutableLanes="+immutableLaneCells
-                                +" newStreets="+newStreetCells
-                                +" frameStreets="+frontageStreetCells
-                                +" block=["+frontageNoGood.minX+".."+frontageNoGood.maxX+","
-                                +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]");
-                     }
                   }
                }
                // The cell-by-cell policy report is intentionally opt-in:
