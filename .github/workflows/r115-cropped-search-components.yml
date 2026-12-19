@@ -137,7 +137,7 @@ jobs:
           DEPS="$(cat target/r110-qa/dependencies.txt)"
           CP="target/classes:target/r110-qa:$DEPS"
           javac --release 25 -cp "$CP" -d target/r110-qa QA/R107/RoadNetworkSelfAudit.java
-          java -Dmetropolis.debugsearch=true -Dmetropolis.debugroadcellnogood=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R115_Crash_Seed_Audit.txt --crash-seed-only
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R115_Crash_Seed_Audit.txt --crash-seed-only
           test -s target/Metropolis_R115_Crash_Seed_Audit.txt
           cat target/Metropolis_R115_Crash_Seed_Audit.txt
 
