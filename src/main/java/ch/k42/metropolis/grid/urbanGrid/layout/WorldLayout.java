@@ -2042,7 +2042,7 @@ public final class WorldLayout {
                         }
                      }
                   }
-                  if(immutableLaneCells>0 && newStreetCells>0 && frontageStreetCells>0
+                  if(immutableLaneCells==2 && newStreetCells==2 && frontageStreetCells>=1
                           && selectedRoadX!=Integer.MIN_VALUE) {
                      baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
                   }
