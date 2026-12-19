@@ -2042,15 +2042,13 @@ public final class WorldLayout {
                         }
                      }
                   }
-                  int domainSpan=Math.max(d.kind.length,d.kind[0].length);
                   // Full-frame frontage conflicts are useful no-goods in every
-                  // domain. A partial-frame conflict is also useful in larger,
-                  // multi-cluster domains, but creates excessive backtracking
-                  // in the small production watchdog tile. Keep its feedback
-                  // disabled there; CandidateRoadFrames still validates every
-                  // final candidate in all domain sizes.
+                  // domain. A partial-frame conflict is only fed back once the
+                  // connected domain spans more than four world-layout
+                  // super-cells; smaller domains retain the fast strict path.
+                  // Final CandidateRoadFrames validation remains authoritative.
                   boolean fullFrameConflict=frontageStreetCells==2;
-                  boolean largePartialFrameConflict=frontageStreetCells==1 && domainSpan>64;
+                  boolean largePartialFrameConflict=frontageStreetCells==1 && d.superCells>4;
                   if(immutableLaneCells==2 && newStreetCells==2
                           && (fullFrameConflict || largePartialFrameConflict)
                           && selectedRoadX!=Integer.MIN_VALUE) {
