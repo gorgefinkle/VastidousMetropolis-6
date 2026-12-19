@@ -68,7 +68,10 @@ require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WOR
         and "district rectangle overlaps another block or street at retained urban frontage [" in WORLD
         and "originalKind[lx][lz]==STREET || originalKind[lx][lz]==LANE" in WORLD
         and "rejected new road cell at " in WORLD
+        and "boolean roadNoGoodSelected=false" in WORLD
+        and "roadNoGoodSelected=true" in WORLD
         and "rejectedRoadCells" in LAYOUT
+        and "complete one-cell frame envelope" in LAYOUT
         and "rememberRejectedRoadCells(required,rejection,originX,originZ)" in LAYOUT
         and "isRejectedRoadCellLocal(" in LAYOUT,
         "a retained 2x2 must feed every new road cell back as a local no-road constraint")
