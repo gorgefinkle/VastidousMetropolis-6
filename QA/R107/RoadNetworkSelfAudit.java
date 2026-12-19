@@ -331,11 +331,7 @@ public final class RoadNetworkSelfAudit {
                 + " bounds=[" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ + "]"
                 + " superCells=" + d.superCells
                 + " dimensions=" + d.kind.length + "x" + d.kind[0].length
-                + " solved=" + d.solved
-                + " failedDomains=" + layout.failedDomains
-                + " blocks=" + d.blocks.size()
-                + " elapsedMs=" + elapsed
-                + " failNote=" + d.failNote);
+                + " elapsedMs=" + elapsed);
     }
 
     private static Metrics run(TestCase test) {
