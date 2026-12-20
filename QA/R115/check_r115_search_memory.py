@@ -29,6 +29,14 @@ require("activeRequiredCells.forComponent(" in LAYOUT
         and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT
         and "Sol solved = solve(padded, offX, offZ, root);" in LAYOUT,
         "required-cell projection and recursive solving must use identical adjusted child origins")
+component_projection_start = LAYOUT.index("RequiredCells forComponent(boolean[][] component, Sol external")
+component_projection_end = LAYOUT.index("private static boolean roadInSol", component_projection_start)
+component_projection = LAYOUT[component_projection_start:component_projection_end]
+require("externalPlanSignature().projection(dryOwnerContext)" in component_projection
+        and "Arrays.binarySearch(dryOwnerContext.dryCells, packed)" in component_projection
+        and "externalPotential.dryPotential[ownerIndex]" in component_projection
+        and "potentialInSol(external" not in component_projection,
+        "large recursive component projection must reuse one exact cached owner projection, not rescan the external tree once per required cell")
 require("cut = null;" in LAYOUT and "seen = null;" in LAYOUT
         and LAYOUT.index("cut = null;") < LAYOUT.index("solveCroppedPiece(p, childOffX, childOffZ"),
         "full-parent cut and flood scratch arrays must be released before recursive descent")
