@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.IdentityHashMap;
 
 /**
  * Which street chunks dissolve into the farm or forest around them, and which blocks form one farm or forest region,
@@ -33,8 +34,22 @@ public final class PlanRegions {
    private final WorldLayout.Domain previewDomain;
    private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
    private long cachedPlanRevision = Long.MIN_VALUE;
-   private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
+   private static final Object NO_BLOCK = new Object();
+   private static final Object NO_DOMAIN = new Object();
 
+   // The rule and region walkers revisit overlapping 3x3 neighbourhoods.
+   // Resolve each immutable plan answer once per plan revision instead of
+   // re-entering synchronized WorldLayout lookups and rescanning its blocks.
+   private final Map<Long, Byte> kindAtCache = new HashMap<Long, Byte>();
+   private final Map<Long, Object> blockAtCache = new HashMap<Long, Object>();
+   private final Map<Long, Object> domainAtCache = new HashMap<Long, Object>();
+   private final Map<WorldLayout.Rect, ContextType> contextCache =
+           new IdentityHashMap<WorldLayout.Rect, ContextType>();
+   private final Map<Long, Boolean> urbanBoundaryCache = new HashMap<Long, Boolean>();
+   private final Map<Long, Boolean> ruralBoundaryCache = new HashMap<Long, Boolean>();
+   private final Map<Long, Boolean> waterCache = new HashMap<Long, Boolean>();
+
+   private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
 
    public PlanRegions(WorldLayout layout) {
@@ -56,55 +71,130 @@ public final class PlanRegions {
               && z>=this.previewDomain.minZ && z<=this.previewDomain.maxZ;
    }
 
+   private boolean cacheRevisionStable(long revision) {
+      return revision == this.cachedPlanRevision && this.layout.planRevision() == revision;
+   }
+
    private int kindAt(int x,int z) {
-      if(this.previewDomain==null)return this.layout.kindAt(x,z);
-      if(!insidePreview(x,z))return WorldLayout.UNCLAIMED;
-      int lx=x-this.previewDomain.minX,lz=z-this.previewDomain.minZ;
-      if(!this.previewDomain.owned[lx][lz])return WorldLayout.UNCLAIMED;
-      return this.previewDomain.kindAt(x,z);
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Byte known = this.kindAtCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision) return known;
+      int result;
+      if(this.previewDomain==null) {
+         result = this.layout.kindAt(x,z);
+      } else if(!insidePreview(x,z)) {
+         result = WorldLayout.UNCLAIMED;
+      } else {
+         int lx=x-this.previewDomain.minX,lz=z-this.previewDomain.minZ;
+         result = this.previewDomain.owned[lx][lz]
+                 ? this.previewDomain.kindAt(x,z) : WorldLayout.UNCLAIMED;
+      }
+      if (cacheRevisionStable(revision)) this.kindAtCache.put(coordinate, (byte)result);
+      return result;
    }
 
    private WorldLayout.Rect blockAt(int x,int z) {
-      if(this.previewDomain==null)return this.layout.blockAt(x,z);
-      if(kindAt(x,z)!=WorldLayout.BLOCK)return null;
-      for(WorldLayout.Rect r:this.previewDomain.blocks)
-         if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ)return r;
-      return null;
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Object known = this.blockAtCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision)
+         return known == NO_BLOCK ? null : (WorldLayout.Rect)known;
+      WorldLayout.Rect result = null;
+      if(this.previewDomain==null) {
+         result = this.layout.blockAt(x,z);
+      } else if(kindAt(x,z)==WorldLayout.BLOCK) {
+         for(WorldLayout.Rect r:this.previewDomain.blocks) {
+            if(x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ) {
+               result = r;
+               break;
+            }
+         }
+      }
+      if (cacheRevisionStable(revision))
+         this.blockAtCache.put(coordinate, result == null ? NO_BLOCK : result);
+      return result;
    }
 
    private ContextType contextOf(WorldLayout.Rect block) {
-      if(this.previewDomain==null)return this.layout.contextOf(block);
-      return this.previewDomain.contexts.get(block);
+      long revision = this.layout.planRevision();
+      if (revision == this.cachedPlanRevision && this.contextCache.containsKey(block))
+         return this.contextCache.get(block);
+      ContextType result = this.previewDomain==null
+              ? this.layout.contextOf(block) : this.previewDomain.contexts.get(block);
+      if (cacheRevisionStable(revision)) this.contextCache.put(block, result);
+      return result;
    }
 
    private WorldLayout.Domain domainOf(int x,int z) {
-      if(this.previewDomain==null)return this.layout.domainOf(x,z);
-      return insidePreview(x,z) && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
-              ? this.previewDomain : null;
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Object known = this.domainAtCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision)
+         return known == NO_DOMAIN ? null : (WorldLayout.Domain)known;
+      WorldLayout.Domain result = this.previewDomain==null
+              ? this.layout.domainOf(x,z)
+              : (insidePreview(x,z) && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
+                  ? this.previewDomain : null);
+      if (cacheRevisionStable(revision))
+         this.domainAtCache.put(coordinate, result == null ? NO_DOMAIN : result);
+      return result;
    }
 
    private boolean ownedByDomain(WorldLayout.Domain domain,int x,int z) {
-      if(this.previewDomain==null)return this.layout.ownedByDomain(domain,x,z);
-      return domain==this.previewDomain && insidePreview(x,z)
-              && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ];
+      if (x < domain.minX || x > domain.maxX || z < domain.minZ || z > domain.maxZ) return false;
+      // Domain.owned is the exact super-cell membership mask; unlike its
+      // bounding rectangle it excludes cells belonging to another domain.
+      return domain.owned[x-domain.minX][z-domain.minZ];
    }
 
    private boolean urbanBoundaryRoadAt(int x,int z) {
-      if(this.previewDomain==null)return this.layout.urbanBoundaryRoadAt(x,z);
-      if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
-      return this.previewDomain.urbanBoundaryRoads.contains(key(x,z));
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Boolean known = this.urbanBoundaryCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision) return known;
+      boolean result;
+      if(this.previewDomain==null) {
+         result = this.layout.urbanBoundaryRoadAt(x,z);
+      } else {
+         result = insidePreview(x,z)
+                 && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
+                 && this.previewDomain.urbanBoundaryRoads.contains(coordinate);
+      }
+      if (cacheRevisionStable(revision)) this.urbanBoundaryCache.put(coordinate, result);
+      return result;
    }
 
    private boolean ruralBoundaryRoadAt(int x,int z) {
-      if(this.previewDomain==null)return this.layout.ruralBoundaryRoadAt(x,z);
-      if(!insidePreview(x,z) || !this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ])return false;
-      return this.previewDomain.ruralBoundaryRoads.contains(key(x,z));
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Boolean known = this.ruralBoundaryCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision) return known;
+      boolean result;
+      if(this.previewDomain==null) {
+         result = this.layout.ruralBoundaryRoadAt(x,z);
+      } else {
+         result = insidePreview(x,z)
+                 && this.previewDomain.owned[x-this.previewDomain.minX][z-this.previewDomain.minZ]
+                 && this.previewDomain.ruralBoundaryRoads.contains(coordinate);
+      }
+      if (cacheRevisionStable(revision)) this.ruralBoundaryCache.put(coordinate, result);
+      return result;
    }
 
    private boolean isWater(int x,int z) {
-      if(this.previewDomain==null)return this.layout.isWater(x,z);
-      if(kindAt(x,z)!=WorldLayout.ZONE)return false;
-      return this.layout.isWater(x,z);
+      long coordinate = key(x,z);
+      long revision = this.layout.planRevision();
+      Boolean known = this.waterCache.get(coordinate);
+      if (known != null && revision == this.cachedPlanRevision) return known;
+      boolean result;
+      if(this.previewDomain==null) {
+         result = this.layout.isWater(x,z);
+      } else {
+         result = kindAt(x,z)==WorldLayout.ZONE && this.layout.isWater(x,z);
+      }
+      if (cacheRevisionStable(revision)) this.waterCache.put(coordinate, result);
+      return result;
    }
 
    private static long key(int a, int b) {
@@ -120,6 +210,13 @@ public final class PlanRegions {
       long current = this.layout.planRevision();
       if (current != this.cachedPlanRevision) {
          this.dissolved.clear();
+         this.kindAtCache.clear();
+         this.blockAtCache.clear();
+         this.domainAtCache.clear();
+         this.contextCache.clear();
+         this.urbanBoundaryCache.clear();
+         this.ruralBoundaryCache.clear();
+         this.waterCache.clear();
          this.ruled.clear();
          this.mixedCache.clear();
          this.exteriorFarmFrameByDomain.clear();
