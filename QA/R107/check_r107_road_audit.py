@@ -65,7 +65,8 @@ require("runWithTimeout(test, caseTimeoutMillis)" in audit
         and '"R109-watchdog-crash-seed".equals(test.name)' in audit
         and "? 180_000L : 720_000L" in audit
         and '"Road-network audit case " + test.name + " exceeded "' in audit
-        and "workerThread.get().getStackTrace()" in audit
+        and "Thread worker = workerThread.get()" in audit
+        and "worker.getStackTrace()" in audit
         and "AUDIT WORKER STACK BEGIN" in audit
         and "AUDIT WORKER STACK END" in audit,
         "every broad stress seed must have a named deadline and a captured worker stack on timeout")
