@@ -30,7 +30,7 @@ require("activeRequiredCells.forComponent(" in LAYOUT
         and "Sol solved = solve(padded, offX, offZ, root);" in LAYOUT,
         "required-cell projection and recursive solving must use identical adjusted child origins")
 component_projection_start = LAYOUT.index("RequiredCells forComponent(boolean[][] component, Sol external")
-component_projection_end = LAYOUT.index("private static boolean roadInSol", component_projection_start)
+component_projection_end = LAYOUT.index("private static boolean potentialInSol", component_projection_start)
 component_projection = LAYOUT[component_projection_start:component_projection_end]
 require("externalPlanSignature().projection(dryOwnerContext)" in component_projection
         and "Arrays.binarySearch(dryOwnerContext.dryCells, packed)" in component_projection
