@@ -62,9 +62,9 @@ for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack",
     require(re.search(rf"(?m)^\s*{key}:\s*{expected}(?:\s|$)", config) is not None,
             f"production config {key} must remain {expected} for this audit")
 require("runWithTimeout(test, caseTimeoutMillis)" in audit
-        and "R109-watchdog-crash-seed".equals(test.name)" in audit
+        and '"R109-watchdog-crash-seed".equals(test.name)' in audit
         and "? 180_000L : 720_000L" in audit
-        and "Road-network audit case " + test.name + " exceeded " in audit,
+        and '"Road-network audit case " + test.name + " exceeded "' in audit,
         "every broad stress seed must have a named wall-clock deadline and fail with its case name")
 require("RoadNetworkSelfAudit.java" in workflow
         and "Metropolis_R109_Crash_Seed_Audit.txt" in workflow
