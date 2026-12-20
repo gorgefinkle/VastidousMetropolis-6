@@ -158,7 +158,7 @@ jobs:
           set -euo pipefail
           DEPS="$(cat target/r110-qa/dependencies.txt)"
           CP="target/classes:target/r110-qa:$DEPS"
-          java -Dmetropolis.debugsearch=true -Dmetropolis.debugmorphomoswindow=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R115_Road_Network_Self_Audit.txt --skip-crash-seed
+          java -Dmetropolis.debugsearch=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R115_Road_Network_Self_Audit.txt --skip-crash-seed
           test -s target/Metropolis_R115_Road_Network_Self_Audit.txt
           cat target/Metropolis_R115_Road_Network_Self_Audit.txt
 
