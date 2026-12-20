@@ -72,7 +72,10 @@ public final class PlanRegions {
    }
 
    private boolean cacheRevisionStable(long revision) {
-      return revision == this.cachedPlanRevision && this.layout.planRevision() == revision;
+      // The caller already captured the live plan revision before looking up
+      // or calculating this value. The next lookup will reject an old entry
+      // immediately if a lazy neighbour commit occurs during this calculation.
+      return revision == this.cachedPlanRevision;
    }
 
    private int kindAt(int x,int z) {
