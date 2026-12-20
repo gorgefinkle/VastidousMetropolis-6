@@ -4,6 +4,8 @@ from pathlib import Path
 
 LAYOUT = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearch.java").read_text(encoding="utf-8")
 WORLD = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java").read_text(encoding="utf-8")
+REGIONS = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/PlanRegions.java").read_text(encoding="utf-8")
+SHAPES = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/RoadShapes.java").read_text(encoding="utf-8")
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -39,6 +41,25 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         and "return size() > 16;" in LAYOUT
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
         "per-plan projection retention must stay bounded to sixteen exact LRU entries")
+require("boundedCellCache(final int limit)" in REGIONS
+        and "removeEldestEntry" in REGIONS
+        and "kindAtCache = boundedCellCache(16384)" in REGIONS
+        and "blockAtCache = boundedCellCache(8192)" in REGIONS
+        and "domainAtCache = boundedCellCache(4096)" in REGIONS
+        and "this.kindAtCache.clear()" in REGIONS
+        and "this.blockAtCache.clear()" in REGIONS
+        and "this.domainAtCache.clear()" in REGIONS
+        and "this.waterCache.clear()" in REGIONS,
+        "Morphomos local owner lookups must be bounded and invalidated at each plan revision")
+require("lanePieceCache" in SHAPES
+        and "roadPieceCache" in SHAPES
+        and "PIECE_CACHE_LIMIT = 8192" in SHAPES
+        and "LANE_CACHE_LIMIT = 4096" in SHAPES
+        and "pieceCacheRevision" in SHAPES
+        and "lanePieceCache.clear()" in SHAPES
+        and "around.at(bx, bz) ? HighwayNetwork.pieceOrFallback(around, bx, bz) : null" in SHAPES
+        and "network.snapshot(bx - 3" not in SHAPES,
+        "road-piece reuse must stay bounded, revision-safe, and avoid duplicate partner-lane snapshots")
 require("private final int[][] roadCoordinates" in LAYOUT
         and "roadCoordinates[index]" in LAYOUT
         and "candidate.streets.add(roadCoordinate(lx, lz))" in LAYOUT
