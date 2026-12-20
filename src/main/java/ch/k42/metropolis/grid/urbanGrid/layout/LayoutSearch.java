@@ -272,7 +272,7 @@ final class LayoutSearch {
          PlanSignature externalOwners = external == null
                  ? null : external.frozenExternalPlanSignature;
          boolean indexedExternal = externalOwners != null
-                 && externalOwners.ownerRecordCount >= 256;
+                 && externalOwners.ownerRecordCount >= 32;
          for(long packed:cells) {
             int lx=(int)(packed >> 32), lz=(int)packed;
             int cx=lx-componentOffX, cz=lz-componentOffZ;
