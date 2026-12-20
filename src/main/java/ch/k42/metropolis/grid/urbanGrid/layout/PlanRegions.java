@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
-import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 
 /**
  * Which street chunks dissolve into the farm or forest around them, and which blocks form one farm or forest region,
@@ -37,17 +37,25 @@ public final class PlanRegions {
    private static final Object NO_BLOCK = new Object();
    private static final Object NO_DOMAIN = new Object();
 
+   private static <V> Map<Long, V> boundedCellCache(final int limit) {
+      return new LinkedHashMap<Long, V>(256, 0.75f, true) {
+         @Override protected boolean removeEldestEntry(Map.Entry<Long, V> eldest) {
+            return size() > limit;
+         }
+      };
+   }
+
    // The rule and region walkers revisit overlapping 3x3 neighbourhoods.
    // Resolve each immutable plan answer once per plan revision instead of
    // re-entering synchronized WorldLayout lookups and rescanning its blocks.
-   private final Map<Long, Byte> kindAtCache = new HashMap<Long, Byte>();
-   private final Map<Long, Object> blockAtCache = new HashMap<Long, Object>();
-   private final Map<Long, Object> domainAtCache = new HashMap<Long, Object>();
-   private final Map<WorldLayout.Rect, ContextType> contextCache =
-           new IdentityHashMap<WorldLayout.Rect, ContextType>();
-   private final Map<Long, Boolean> urbanBoundaryCache = new HashMap<Long, Boolean>();
-   private final Map<Long, Boolean> ruralBoundaryCache = new HashMap<Long, Boolean>();
-   private final Map<Long, Boolean> waterCache = new HashMap<Long, Boolean>();
+   // Every coordinate cache is bounded so roaming world queries cannot retain
+   // an ever-growing second copy of the full plan.
+   private final Map<Long, Byte> kindAtCache = boundedCellCache(16384);
+   private final Map<Long, Object> blockAtCache = boundedCellCache(8192);
+   private final Map<Long, Object> domainAtCache = boundedCellCache(4096);
+   private final Map<Long, Boolean> urbanBoundaryCache = boundedCellCache(8192);
+   private final Map<Long, Boolean> ruralBoundaryCache = boundedCellCache(8192);
+   private final Map<Long, Boolean> waterCache = boundedCellCache(8192);
 
    private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
    private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
@@ -120,13 +128,8 @@ public final class PlanRegions {
    }
 
    private ContextType contextOf(WorldLayout.Rect block) {
-      long revision = this.layout.planRevision();
-      if (revision == this.cachedPlanRevision && this.contextCache.containsKey(block))
-         return this.contextCache.get(block);
-      ContextType result = this.previewDomain==null
+      return this.previewDomain==null
               ? this.layout.contextOf(block) : this.previewDomain.contexts.get(block);
-      if (cacheRevisionStable(revision)) this.contextCache.put(block, result);
-      return result;
    }
 
    private WorldLayout.Domain domainOf(int x,int z) {
@@ -216,7 +219,6 @@ public final class PlanRegions {
          this.kindAtCache.clear();
          this.blockAtCache.clear();
          this.domainAtCache.clear();
-         this.contextCache.clear();
          this.urbanBoundaryCache.clear();
          this.ruralBoundaryCache.clear();
          this.waterCache.clear();
