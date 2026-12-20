@@ -130,10 +130,14 @@ require("PlanRegions morphomos = shapes.regions()" in crash_audit
         and "morphomos.dissolvedAt(x, z)" in crash_audit
         and "morphomos.regionFor(x, z)" in crash_audit,
         "the exact-seed case must exercise UrbanGrid's Morphomos dissolve/region traversal")
-require("runWithTimeout(test, 180_000L)" in crash_audit
+require("long caseTimeoutMillis =" in crash_audit
+        and '"R109-watchdog-crash-seed".equals(test.name)' in crash_audit
+        and "? 180_000L : 720_000L" in crash_audit
+        and "runWithTimeout(test, caseTimeoutMillis)" in crash_audit
         and "future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)" in crash_audit
-        and "worker.setDaemon(true)" in crash_audit,
-        "the exact crash-seed regression must have an enforceable 180-second deadline")
+        and "worker.setDaemon(true)" in crash_audit
+        and ' " + test.name + " exceeded "' in crash_audit,
+        "the exact crash seed must retain its strict 180-second deadline and every broad case must have a named bounded deadline")
 require('"  timingMs setup="' in crash_audit
         and '" productionCritical="' in crash_audit
         and "m.morphomosElapsedMs" in crash_audit
