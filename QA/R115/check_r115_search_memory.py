@@ -41,7 +41,7 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         and "return size() > 16;" in LAYOUT
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
         "per-plan projection retention must stay bounded to sixteen exact LRU entries")
-require("ownerRecordCount >= 256" in LAYOUT
+require("ownerRecordCount >= 32" in LAYOUT
         and "potentiallyOwns(lx,lz,wx,wz,originX,originZ)" in LAYOUT
         and "size() > 128" in LAYOUT
         and "OwnerQuery" in LAYOUT
