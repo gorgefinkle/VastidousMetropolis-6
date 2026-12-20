@@ -222,6 +222,61 @@ public final class LayoutSearchMemoContextProbe {
             throw new AssertionError("The empty owner plan was not canonicalized");
         }
 
+        // Large immutable owner trees use exact persistent point-query caching.
+        // Road coordinates remain local; block envelopes use world coordinates
+        // and therefore the cache key must also include the layout origin.
+        LayoutSearch.Sol indexedOwner = new LayoutSearch.Sol();
+        indexedOwner.streets.add(new int[]{5, 6});
+        for (int i = 0; i < 300; i++) indexedOwner.streets.add(new int[]{1000 + i, 1000});
+        LayoutSearch.Sol indexedBlockChild = new LayoutSearch.Sol();
+        indexedBlockChild.rects.add(new WorldLayout.Rect(106, 205, 107, 207));
+        indexedOwner.children.add(indexedBlockChild);
+        indexedOwner.freezeExternalPlan();
+        LayoutSearch.PlanSignature indexedSignature = indexedOwner.externalPlanSignature();
+        if (indexedSignature.ownerRecordCount < 256) {
+            throw new AssertionError("Large external owner tree was not classified for indexed lookup");
+        }
+        if (!indexedSignature.potentiallyOwns(5, 6, 105, 206, 100, 200)) {
+            throw new AssertionError("Indexed external-owner lookup missed an exact road cell");
+        }
+        if (!indexedSignature.potentiallyOwns(8, 7, 108, 207, 100, 200)) {
+            throw new AssertionError("Indexed external-owner lookup missed a one-cell block envelope");
+        }
+        if (indexedSignature.potentiallyOwns(20, 20, 120, 220, 100, 200)) {
+            throw new AssertionError("Indexed external-owner lookup claimed an unrelated coordinate");
+        }
+        if (indexedSignature.potentiallyOwns(8, 7, 208, 407, 200, 400)) {
+            throw new AssertionError("Indexed owner cache conflated two different world origins");
+        }
+        for (int i = 0; i < 180; i++) {
+            indexedSignature.potentiallyOwns(2000 + i, 2000, 2100 + i, 2200, 100, 200);
+        }
+        if (indexedSignature.potentialCacheSize() > 128) {
+            throw new AssertionError("Persistent external-owner query cache exceeded its 128-entry bound");
+        }
+
+        // A new parent signature must reuse the previous immutable subtree's
+        // cached negative answer instead of rescanning all of its descendants.
+        LayoutSearch.Sol reusableSubtree = new LayoutSearch.Sol();
+        for (int i = 0; i < 16; i++) reusableSubtree.streets.add(new int[]{3000 + i, 3000});
+        reusableSubtree.freezeExternalPlan();
+        LayoutSearch.Sol firstWrapper = new LayoutSearch.Sol();
+        firstWrapper.children.add(reusableSubtree);
+        firstWrapper.freezeExternalPlan();
+        LayoutSearch.PlanSignature firstWrapperSignature = firstWrapper.externalPlanSignature();
+        if (firstWrapperSignature.potentiallyOwns(9, 9, 109, 209, 100, 200)) {
+            throw new AssertionError("A negative external-owner point query returned true");
+        }
+        LayoutSearch.Sol secondWrapper = new LayoutSearch.Sol();
+        secondWrapper.children.add(firstWrapper);
+        secondWrapper.freezeExternalPlan();
+        if (secondWrapper.externalPlanSignature().potentiallyOwns(9, 9, 109, 209, 100, 200)) {
+            throw new AssertionError("A wrapped subtree changed its cached negative owner result");
+        }
+        if (firstWrapperSignature.potentialCacheHits() == 0) {
+            throw new AssertionError("A new parent did not reuse its immutable child's cached owner answer");
+        }
+
         // A pathological subdivision tree must not consume one Java stack
         // frame per candidate node while building the frozen owner signature
         // or performing ownership traversal.
