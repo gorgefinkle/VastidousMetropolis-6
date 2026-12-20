@@ -64,8 +64,11 @@ for key, expected in (("blockSize", 14), ("blockSizeMin", 7), ("blockSizeSlack",
 require("runWithTimeout(test, caseTimeoutMillis)" in audit
         and '"R109-watchdog-crash-seed".equals(test.name)' in audit
         and "? 180_000L : 720_000L" in audit
-        and '"Road-network audit case " + test.name + " exceeded "' in audit,
-        "every broad stress seed must have a named wall-clock deadline and fail with its case name")
+        and '"Road-network audit case " + test.name + " exceeded "' in audit
+        and "workerThread.get().getStackTrace()" in audit
+        and "AUDIT WORKER STACK BEGIN" in audit
+        and "AUDIT WORKER STACK END" in audit,
+        "every broad stress seed must have a named deadline and a captured worker stack on timeout")
 require("RoadNetworkSelfAudit.java" in workflow
         and "Metropolis_R109_Crash_Seed_Audit.txt" in workflow
         and "Metropolis_R109_Road_Network_Self_Audit.txt" in workflow,
