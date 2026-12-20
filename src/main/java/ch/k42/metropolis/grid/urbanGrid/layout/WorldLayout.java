@@ -725,7 +725,7 @@ public final class WorldLayout {
          bmin = Math.min(bmin, m[1]);
          bmax = Math.max(bmax, m[1]);
       }
-      d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
+      Domain d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
       // Focused diagnostics need only the connected super-cell membership
       // and exact bounds. Skip ownership allocation and domain planning.
       if (!buildPlan) return d;
