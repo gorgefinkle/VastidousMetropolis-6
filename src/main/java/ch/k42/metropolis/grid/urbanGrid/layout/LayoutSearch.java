@@ -264,13 +264,25 @@ final class LayoutSearch {
                                  int componentOffX,int componentOffZ,
                                  int originX, int originZ) {
          RequiredCells subset=new RequiredCells();
+         // A large immutable sibling/parent plan can be deeply nested. Re-walking
+         // that whole tree once per required cell at every recursive component
+         // level is quadratic in the number of reused owner nodes. Small plans
+         // keep the allocation-free linear path; large plans use a bounded,
+         // exact point-query cache on their persistent signatures.
+         PlanSignature externalOwners = external == null
+                 ? null : external.frozenExternalPlanSignature;
+         boolean indexedExternal = externalOwners != null
+                 && externalOwners.ownerRecordCount >= 256;
          for(long packed:cells) {
             int lx=(int)(packed >> 32), lz=(int)packed;
             int cx=lx-componentOffX, cz=lz-componentOffZ;
             if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
                     || !component[cx][cz]) continue;
             int wx=originX+lx, wz=originZ+lz;
-            if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
+            boolean externalOwns = indexedExternal
+                    ? externalOwners.potentiallyOwns(lx,lz,wx,wz,originX,originZ)
+                    : potentialInSol(external,lx,lz,wx,wz);
+            if(!externalOwns) subset.addLocal(lx,lz);
          }
          for(long packed:rejectedRoadCells) {
              int x=(int)(packed >> 32), z=(int)packed;
@@ -670,6 +682,32 @@ final class LayoutSearch {
       }
    }
 
+   /** Exact key for one external-owner point query, including its world origin. */
+   static final class OwnerQuery {
+      final long localCoordinate;
+      final int originX, originZ;
+
+      OwnerQuery(long localCoordinate, int originX, int originZ) {
+         this.localCoordinate = localCoordinate;
+         this.originX = originX;
+         this.originZ = originZ;
+      }
+
+      @Override public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof OwnerQuery)) return false;
+         OwnerQuery that = (OwnerQuery) other;
+         return localCoordinate == that.localCoordinate
+                 && originX == that.originX && originZ == that.originZ;
+      }
+
+      @Override public int hashCode() {
+         int hash = Long.hashCode(localCoordinate);
+         hash = 31 * hash + originX;
+         return 31 * hash + originZ;
+      }
+   }
+
    /**
     * Immutable, exact description of the external owners relevant to a
     * constrained carve. Roads and rectangles are canonicalized as sets:
@@ -700,15 +738,115 @@ final class LayoutSearch {
       private final RectSignature[] blocks;
       private final PlanSignature[] children;
       private final int hash;
+      final int ownerRecordCount;
+      private final boolean cachePotentialQueries;
+      private transient Map<OwnerQuery, Boolean> potentialCache;
+      private transient int potentialCacheHits;
 
       private PlanSignature(long[] roads, RectSignature[] blocks, PlanSignature[] children) {
          this.roads = roads;
          this.blocks = blocks;
          this.children = children;
+         long ownerCount = (long)roads.length + blocks.length;
+         for (PlanSignature child : children) ownerCount += child.ownerRecordCount;
+         this.ownerRecordCount = ownerCount >= Integer.MAX_VALUE
+                 ? Integer.MAX_VALUE : (int)ownerCount;
+         this.cachePotentialQueries = children.length != 0
+                 || roads.length + blocks.length >= 16;
          int h = 31 * java.util.Arrays.hashCode(roads) + java.util.Arrays.hashCode(blocks);
          h = 31 * h + java.util.Arrays.hashCode(children);
          this.hash = h;
       }
+
+      private static final class PotentialFrame {
+         final PlanSignature node;
+         final PotentialFrame parent;
+         int nextChild;
+         boolean checkedOwn;
+
+         PotentialFrame(PlanSignature node, PotentialFrame parent) {
+            this.node = node;
+            this.parent = parent;
+         }
+      }
+
+      private synchronized Boolean cachedPotential(OwnerQuery query) {
+         if (this.potentialCache == null) return null;
+         Boolean value = this.potentialCache.get(query);
+         if (value != null) this.potentialCacheHits++;
+         return value;
+      }
+
+      private synchronized void rememberPotential(OwnerQuery query, boolean value) {
+         if (!this.cachePotentialQueries) return;
+         if (this.potentialCache == null) {
+            this.potentialCache =
+                    new java.util.LinkedHashMap<OwnerQuery, Boolean>(16, 0.75f, true) {
+                       @Override protected boolean removeEldestEntry(
+                               Map.Entry<OwnerQuery, Boolean> eldest) {
+                          return size() > 128;
+                       }
+                    };
+         }
+         this.potentialCache.put(query, value);
+      }
+
+      private boolean directlyOwns(long localCoordinate, int worldX, int worldZ) {
+         if (java.util.Arrays.binarySearch(this.roads, localCoordinate) >= 0) return true;
+         for (RectSignature block : this.blocks) {
+            if (worldX >= block.minX - 1 && worldX <= block.maxX + 1
+                    && worldZ >= block.minZ - 1 && worldZ <= block.maxZ + 1) return true;
+         }
+         return false;
+      }
+
+      /**
+       * Test the exact road-cell / expanded-block-envelope ownership predicate.
+       * Results are cached on immutable plan subtrees, so a new parent/sibling
+       * signature can reuse the previous external root's answer instead of
+       * rescanning all descendants.
+       */
+      boolean potentiallyOwns(int localX, int localZ, int worldX, int worldZ,
+                               int originX, int originZ) {
+         OwnerQuery query = new OwnerQuery(packCoordinate(localX, localZ), originX, originZ);
+         java.util.ArrayDeque<PotentialFrame> pending = new java.util.ArrayDeque<>();
+         pending.push(new PotentialFrame(this, null));
+         while (!pending.isEmpty()) {
+            PotentialFrame frame = pending.peek();
+            Boolean cached = frame.node.cachedPotential(query);
+            if (cached != null) {
+               pending.pop();
+               if (cached) {
+                  for (PotentialFrame parent = frame.parent; parent != null; parent = parent.parent)
+                     parent.node.rememberPotential(query, true);
+                  return true;
+               }
+               continue;
+            }
+            if (!frame.checkedOwn) {
+               frame.checkedOwn = true;
+               if (frame.node.directlyOwns(query.localCoordinate, worldX, worldZ)) {
+                  for (PotentialFrame parent = frame; parent != null; parent = parent.parent)
+                     parent.node.rememberPotential(query, true);
+                  return true;
+               }
+            }
+            if (frame.nextChild < frame.node.children.length) {
+               PlanSignature child = frame.node.children[frame.nextChild++];
+               if (child != EMPTY) pending.push(new PotentialFrame(child, frame));
+            } else {
+               frame.node.rememberPotential(query, false);
+               pending.pop();
+            }
+         }
+         return false;
+      }
+
+      int potentialCacheSize() {
+         return this.potentialCache == null ? 0 : this.potentialCache.size();
+      }
+
+      int potentialCacheHits() { return this.potentialCacheHits; }
 
       private static final class Frame {
          final Sol node;
