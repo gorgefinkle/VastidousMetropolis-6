@@ -60,6 +60,17 @@ require("lanePieceCache" in SHAPES
         and "around.at(bx, bz) ? HighwayNetwork.pieceOrFallback(around, bx, bz) : null" in SHAPES
         and "network.snapshot(bx - 3" not in SHAPES,
         "road-piece reuse must stay bounded, revision-safe, and avoid duplicate partner-lane snapshots")
+require("kindAtCache = boundedCellCache(16384)" in REGIONS
+        and "blockAtCache = boundedCellCache(8192)" in REGIONS
+        and "domainAtCache = boundedCellCache(4096)" in REGIONS
+        and "removeEldestEntry" in REGIONS
+        and "long revision = this.cachedPlanRevision" in REGIONS
+        and "long revision = this.refreshPlanRevision()" in REGIONS
+        and "this.kindAtCache.clear()" in REGIONS
+        and "this.blockAtCache.clear()" in REGIONS
+        and "this.domainAtCache.clear()" in REGIONS
+        and "this.waterCache.clear()" in REGIONS,
+        "Morphomos query caches must be bounded, use the active operation revision, and clear before retrying a changed plan")
 require("private final int[][] roadCoordinates" in LAYOUT
         and "roadCoordinates[index]" in LAYOUT
         and "candidate.streets.add(roadCoordinate(lx, lz))" in LAYOUT
