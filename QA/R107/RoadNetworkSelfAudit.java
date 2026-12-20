@@ -202,10 +202,7 @@ public final class RoadNetworkSelfAudit {
                 new TestCase(1L, 0, 0, 400, true, "lattice-water-mask"),
                 new TestCase(3924616395535647661L, 0, 0, 400, true, "creek-origin-seed-water-mask")
         );
-        if (args.length > 1 && "--r105-domain-probe".equals(args[1])) {
-            probeR105Domain(cases.get(1), -135, 505);
-            return;
-        } else if (args.length > 1 && "--crash-seed-only".equals(args[1])) {
+        if (args.length > 1 && "--crash-seed-only".equals(args[1])) {
             cases = List.of(cases.get(0));
         } else if (args.length > 1 && "--skip-crash-seed".equals(args[1])) {
             cases = List.copyOf(cases.subList(1, cases.size()));
@@ -300,38 +297,6 @@ public final class RoadNetworkSelfAudit {
         }
         if (totalFailures != 0) throw new IllegalStateException(
                 "Road-network self-audit found " + totalFailures + " violations");
-    }
-
-    /**
-     * Focused diagnostic for the first failed R105 three-cluster domain.
-     * It uses the exact R105 seed, lattice, highway and zoning policy, but
-     * materializes only the domain that failed in the full 768x768 audit.
-     */
-    private static void probeR105Domain(TestCase test, int x, int z) {
-        System.setProperty("metropolis.debugroadcellnogood", "true");
-        WorldLayout.Mask water = test.water ? new WaterRibbon(test.seed, LATTICE) : null;
-        HighwayNetwork highway = new HighwayNetwork(test.seed, SPACING, RADIUS,
-                0.50, 1.0, 0.0, 20, null, LATTICE);
-        int offX = (int) Math.floorMod(mix(test.seed ^ 0x57A11E5L), (long) PITCH);
-        int offZ = (int) Math.floorMod(mix(test.seed ^ 0x2B1D0F3L), (long) PITCH);
-        WorldLayout layout = new WorldLayout(highway, test.seed, MIN_BLOCK, MAX_BLOCK,
-                PITCH, offX, offZ, water);
-        layout.setBlockSlack(BLOCK_SLACK);
-        layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
-            ContextType[] out = new ContextType[bx.length];
-            for (int i = 0; i < bx.length; i++)
-                out[i] = contextFor(bx[i] + sx[i] / 2, bz[i] + sz[i] / 2);
-            return out;
-        });
-        long started = System.nanoTime();
-        WorldLayout.Domain d = layout.domainForDiagnostic(x, z);
-        long elapsed = (System.nanoTime() - started) / 1_000_000L;
-        System.out.println("R115 R105 DOMAIN PROBE seed=" + test.seed
-                + " point=" + x + "," + z
-                + " bounds=[" + d.minX + ".." + d.maxX + "," + d.minZ + ".." + d.maxZ + "]"
-                + " superCells=" + d.superCells
-                + " dimensions=" + d.kind.length + "x" + d.kind[0].length
-                + " elapsedMs=" + elapsed);
     }
 
     private static Metrics run(TestCase test) {
