@@ -41,6 +41,14 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         and "return size() > 16;" in LAYOUT
         and "projectionCache = new java.util.HashMap" not in LAYOUT,
         "per-plan projection retention must stay bounded to sixteen exact LRU entries")
+require("ownerRecordCount >= 256" in LAYOUT
+        and "potentiallyOwns(lx,lz,wx,wz,originX,originZ)" in LAYOUT
+        and "size() > 128" in LAYOUT
+        and "OwnerQuery" in LAYOUT
+        and "PlanSignature child" in LAYOUT
+        and "potentialInSol(external,lx,lz,wx,wz)" in LAYOUT,
+        "large recursive owner queries must use exact origin-aware cached subtree lookups with a bounded 128-entry LRU and retain the small-plan fallback")
+
 require("boundedCellCache(final int limit)" in REGIONS
         and "removeEldestEntry" in REGIONS
         and "kindAtCache = boundedCellCache(16384)" in REGIONS
