@@ -264,13 +264,27 @@ final class LayoutSearch {
                                  int componentOffX,int componentOffZ,
                                  int originX, int originZ) {
          RequiredCells subset=new RequiredCells();
+         // Project the external candidate tree once for this exact requirement
+         // set. Walking the full nested Sol tree once per required cell made
+         // large multi-cluster domains repeatedly scan the same parent/sibling
+         // road frames at every recursive component level.
+         RequiredSignature dryOwnerContext = cells.isEmpty() ? null : signature(originX, originZ);
+         OwnerProjection externalPotential = OwnerProjection.EMPTY;
+         if (dryOwnerContext != null) {
+            Sol owners = external == null ? Sol.EMPTY : external;
+            owners.freezeExternalPlan();
+            externalPotential = owners.externalPlanSignature().projection(dryOwnerContext);
+         }
          for(long packed:cells) {
             int lx=(int)(packed >> 32), lz=(int)packed;
             int cx=lx-componentOffX, cz=lz-componentOffZ;
             if(cx<0 || cz<0 || cx>=component.length || cz>=component[0].length
                     || !component[cx][cz]) continue;
-            int wx=originX+lx, wz=originZ+lz;
-            if(!potentialInSol(external,lx,lz,wx,wz)) subset.addLocal(lx,lz);
+            int ownerIndex = java.util.Arrays.binarySearch(dryOwnerContext.dryCells, packed);
+            if (ownerIndex < 0) {
+               throw new IllegalStateException("Required dry cell disappeared from its exact owner projection");
+            }
+            if (!externalPotential.dryPotential[ownerIndex]) subset.addLocal(lx,lz);
          }
          for(long packed:rejectedRoadCells) {
              int x=(int)(packed >> 32), z=(int)packed;
