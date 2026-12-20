@@ -181,6 +181,20 @@ public final class LayoutSearchMemoContextProbe {
             throw new AssertionError("Required-owner projection was not cached on its immutable plan");
         }
 
+        // Component constraint projection must reuse the exact cached owner
+        // answers above rather than traverse each external Sol tree per cell.
+        boolean[][] requiredComponent = new boolean[12][12];
+        requiredComponent[5][6] = true;
+        if (requirements.forComponent(requiredComponent, ownerA, 0, 0, 100, 200).dryCellCount() != 0) {
+            throw new AssertionError("An external road owner was not reused by cropped-component projection");
+        }
+        if (requirements.forComponent(requiredComponent, ownerB, 0, 0, 100, 200).dryCellCount() != 0) {
+            throw new AssertionError("An external block frame was not reused by cropped-component projection");
+        }
+        if (requirements.forComponent(requiredComponent, ownerC, 0, 0, 100, 200).dryCellCount() != 1) {
+            throw new AssertionError("A required dry cell without an external owner was incorrectly removed");
+        }
+
         long carve = 0x123456789ABCDEFL;
         LayoutSearch.MemoKey first = new LayoutSearch.MemoKey(carve, required, projectionA);
         LayoutSearch.MemoKey sameObservedOwners = new LayoutSearch.MemoKey(carve, required, projectionB);
