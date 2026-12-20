@@ -99,11 +99,11 @@ public final class RoadNetworkSelfAudit {
         setPluginConfig("forestGenerate", true);
     }
 
-    /** Run the historical watchdog seed on a daemon worker with a real wall-clock deadline. */
+    /** Run one deterministic audit case on a daemon worker with a real wall-clock deadline. */
     private static Metrics runWithTimeout(TestCase test, long timeoutMillis) {
         java.util.concurrent.ExecutorService executor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
-                    Thread worker = new Thread(task, "Metropolis-R109-crash-seed-audit");
+                    Thread worker = new Thread(task, "Metropolis-road-network-audit-" + test.name);
                     worker.setDaemon(true);
                     return worker;
                 });
@@ -112,16 +112,16 @@ public final class RoadNetworkSelfAudit {
             return future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.TimeoutException timeout) {
             future.cancel(true);
-            throw new IllegalStateException("R109 watchdog regression seed exceeded "
-                    + timeoutMillis + " ms; candidate layout search did not return.", timeout);
+            throw new IllegalStateException("Road-network audit case " + test.name + " exceeded "
+                    + timeoutMillis + " ms; the case did not return.", timeout);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("R109 watchdog regression seed audit was interrupted.", interrupted);
+            throw new IllegalStateException("Road-network audit case " + test.name + " was interrupted.", interrupted);
         } catch (java.util.concurrent.ExecutionException failure) {
             Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException) throw (RuntimeException) cause;
             if (cause instanceof Error) throw (Error) cause;
-            throw new IllegalStateException("R109 watchdog regression seed audit failed.", cause);
+            throw new IllegalStateException("Road-network audit case " + test.name + " failed.", cause);
         } finally {
             executor.shutdownNow();
         }
@@ -223,8 +223,13 @@ public final class RoadNetworkSelfAudit {
                     + " centre=" + test.centreX + "," + test.centreZ + " size=" + test.size
                     + " water=" + test.water);
             long startedNanos = System.nanoTime();
-            Metrics m = "R109-watchdog-crash-seed".equals(test.name)
-                    ? runWithTimeout(test, 180_000L) : run(test);
+            // Keep the exact watchdog fixture on its stricter 180-second
+            // regression deadline. Every broad stress case gets a generous
+            // 12-minute bound so one pathological seed cannot occupy the CI
+            // runner indefinitely without identifying which case is stuck.
+            long caseTimeoutMillis = "R109-watchdog-crash-seed".equals(test.name)
+                    ? 180_000L : 720_000L;
+            Metrics m = runWithTimeout(test, caseTimeoutMillis);
             long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
             System.out.println("DONE ROAD AUDIT " + test.name + " elapsedMs=" + elapsedMillis
                     + " setupMs=" + m.setupMs + " preflightMs=" + m.preflightMs
