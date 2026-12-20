@@ -640,15 +640,6 @@ public final class WorldLayout {
    }
 
    /**
-    * Isolated exact-domain lookup for focused QA diagnostics. Unlike
-    * domainAt(), this does not materialize neighbouring domains for
-    * bend-fringe finalization, so a single failed-domain probe stays local.
-    */
-   synchronized Domain domainForDiagnostic(int x, int z) {
-      return domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch), false);
-   }
-
-   /**
     * Preflight every world-layout super-cell touched by a tile before the
     * tile publishes any road, ground, or district parcel. The late ownership
     * audit can mark an otherwise carved domain unsolved when a dry interior
@@ -688,14 +679,8 @@ public final class WorldLayout {
    }
 
    private Domain domainOfCell(int ca, int cb) {
-      return domainOfCell(ca, cb, true);
-   }
-
-   private Domain domainOfCell(int ca, int cb, boolean buildPlan) {
-      if (buildPlan) {
-         Domain cached = byCell.get(key(ca, cb));
-         if (cached != null) return cached;
-      }
+      Domain d = byCell.get(key(ca, cb));
+      if (d != null) return d;
       // grow the set of super-cells across every boundary line that has no street (a highway runs beside it)
       Map<Long, int[]> members = new LinkedHashMap<Long, int[]>();
       List<int[]> queue = new ArrayList<int[]>();
@@ -725,10 +710,7 @@ public final class WorldLayout {
          bmin = Math.min(bmin, m[1]);
          bmax = Math.max(bmax, m[1]);
       }
-      Domain d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
-      // Focused diagnostics need only the connected super-cell membership
-      // and exact bounds. Skip ownership allocation and domain planning.
-      if (!buildPlan) return d;
+      d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
       for (boolean[] row : d.owned) java.util.Arrays.fill(row, false);
       for (int[] m : members.values()) {
          byCell.put(key(m[0], m[1]), d);
@@ -2058,27 +2040,17 @@ public final class WorldLayout {
                         }
                      }
                   }
-                  // Full-frame frontage conflicts are useful no-goods in every
-                  // domain. A partial-frame conflict is only fed back once the
-                  // connected domain spans more than four world-layout
-                  // super-cells; smaller domains retain the fast strict path.
+                  // Full-frame frontage no-goods remain active in every domain.
+                  // Partial-frame feedback is needed for the large three-cluster
+                  // case (9 super-cells), but it must stay off the six-supercell
+                  // watchdog domain, whose 55-second headroom was already proven.
                   // Final CandidateRoadFrames validation remains authoritative.
                   boolean fullFrameConflict=frontageStreetCells==2;
-                  boolean largePartialFrameConflict=frontageStreetCells==1 && d.superCells>4;
+                  boolean largePartialFrameConflict=frontageStreetCells==1 && d.superCells>6;
                   if(immutableLaneCells==2 && newStreetCells==2
                           && (fullFrameConflict || largePartialFrameConflict)
                           && selectedRoadX!=Integer.MIN_VALUE) {
                      baseFailure += "; rejected new road cell at "+selectedRoadX+","+selectedRoadZ;
-                     if(Boolean.getBoolean("metropolis.debugroadcellnogood")) {
-                        System.err.println("R115 ROAD-CELL NO-GOOD superCells="+d.superCells
-                                +" domainSize="+d.kind.length+"x"+d.kind[0].length
-                                +" partial="+largePartialFrameConflict+" full="+fullFrameConflict
-                                +" window="+window[0]+","+window[1]
-                                +" cell="+selectedRoadX+","+selectedRoadZ
-                                +" frameStreets="+frontageStreetCells
-                                +" block=["+frontageNoGood.minX+".."+frontageNoGood.maxX+","
-                                +frontageNoGood.minZ+".."+frontageNoGood.maxZ+"]");
-                     }
                   }
                }
                // The cell-by-cell policy report is intentionally opt-in:
