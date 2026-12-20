@@ -88,7 +88,7 @@ public final class PlanRegions {
 
    private int kindAt(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Byte known = this.kindAtCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision) return known;
       int result;
@@ -107,7 +107,7 @@ public final class PlanRegions {
 
    private WorldLayout.Rect blockAt(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Object known = this.blockAtCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision)
          return known == NO_BLOCK ? null : (WorldLayout.Rect)known;
@@ -134,7 +134,7 @@ public final class PlanRegions {
 
    private WorldLayout.Domain domainOf(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Object known = this.domainAtCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision)
          return known == NO_DOMAIN ? null : (WorldLayout.Domain)known;
@@ -156,7 +156,7 @@ public final class PlanRegions {
 
    private boolean urbanBoundaryRoadAt(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Boolean known = this.urbanBoundaryCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision) return known;
       boolean result;
@@ -173,7 +173,7 @@ public final class PlanRegions {
 
    private boolean ruralBoundaryRoadAt(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Boolean known = this.ruralBoundaryCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision) return known;
       boolean result;
@@ -190,7 +190,7 @@ public final class PlanRegions {
 
    private boolean isWater(int x,int z) {
       long coordinate = key(x,z);
-      long revision = this.layout.planRevision();
+      long revision = this.cachedPlanRevision;
       Boolean known = this.waterCache.get(coordinate);
       if (known != null && revision == this.cachedPlanRevision) return known;
       boolean result;
