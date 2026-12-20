@@ -5,6 +5,9 @@ import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayPieces;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * The piece (straight, T, X, corner, dead end, highway side, ...) of every road and highway chunk, worked out from the
  * world layout and the highway network alone. No parcel, no tile, no generation order: the answer for a chunk is the
@@ -21,6 +24,43 @@ public final class RoadShapes {
    private final WorldLayout layout;
    private final HighwayNetwork network;
    private final PlanRegions regions;
+
+   // Road pieces are pure for one committed layout revision. Cache only the
+   // most recently-used coordinates: a tile repeatedly asks about the same
+   // lane while its neighbouring streets are resolved, but RoadShapes can be
+   // long-lived and must not grow an unbounded world-coordinate map.
+   private static final int PIECE_CACHE_LIMIT = 8192;
+   private static final int LANE_CACHE_LIMIT = 4096;
+   private final Object pieceCacheLock = new Object();
+   private long pieceCacheRevision = Long.MIN_VALUE;
+   private final Map<Long, RoadType> roadPieceCache =
+           new LinkedHashMap<Long, RoadType>(1024, 0.75f, true) {
+              @Override protected boolean removeEldestEntry(Map.Entry<Long, RoadType> eldest) {
+                 return size() > PIECE_CACHE_LIMIT;
+              }
+           };
+   private final Map<Long, RoadType> lanePieceCache =
+           new LinkedHashMap<Long, RoadType>(512, 0.75f, true) {
+              @Override protected boolean removeEldestEntry(Map.Entry<Long, RoadType> eldest) {
+                 return size() > LANE_CACHE_LIMIT;
+              }
+           };
+
+   private static long coordinateKey(int x, int z) {
+      return ((long)x << 32) ^ (z & 0xffffffffL);
+   }
+
+   private long refreshPieceCaches() {
+      long revision = this.layout.planRevision();
+      synchronized (pieceCacheLock) {
+         if (pieceCacheRevision != revision) {
+            roadPieceCache.clear();
+            lanePieceCache.clear();
+            pieceCacheRevision = revision;
+         }
+      }
+      return revision;
+   }
 
    public RoadShapes(WorldLayout layout, HighwayNetwork network) {
       this.layout = layout;
@@ -45,14 +85,31 @@ public final class RoadShapes {
 
    /** The piece of the street or lane at (x, z); null for a chunk that is no road, and for a street with no road beside it. */
    public RoadType roadTypeAt(int x, int z) {
-      int k = layout.kindAt(x, z);
-      if (k == WorldLayout.STREET) {
-         return this.regions.dissolvedAt(x, z) ? null : streetType(x, z);
+      long key = coordinateKey(x, z);
+      for (;;) {
+         long revision = refreshPieceCaches();
+         synchronized (pieceCacheLock) {
+            if (roadPieceCache.containsKey(key)) return roadPieceCache.get(key);
+         }
+
+         int kind = layout.kindAt(x, z);
+         RoadType result;
+         if (kind == WorldLayout.STREET) {
+            result = this.regions.dissolvedAt(x, z) ? null : streetType(x, z);
+         } else if (kind == WorldLayout.LANE) {
+            result = laneType(x, z);
+         } else {
+            result = null;
+         }
+
+         // A lazy neighbouring-domain commit invalidates Morphomos ownership
+         // and all derived road pieces. Never cache a mixed-revision result.
+         if (layout.planRevision() != revision) continue;
+         synchronized (pieceCacheLock) {
+            if (pieceCacheRevision == revision) roadPieceCache.put(key, result);
+         }
+         return result;
       }
-      if (k == WorldLayout.LANE) {
-         return laneType(x, z);
-      }
-      return null;
    }
 
    /** Is chunk (x, z) a street or lane of the layout? Only then does the layout decide its piece. */
@@ -112,24 +169,41 @@ public final class RoadShapes {
    // ------------------------------------------------------------------- highway lanes
 
    private RoadType laneType(final int x, final int z) {
-      final HighwayNetwork.Snapshot around = network.snapshot(x - 3, z - 3, x + 3, z + 3);
-      if (!around.at(x, z)) {
-         return null;
-      }
-      RoadType base = HighwayNetwork.pieceOrFallback(around, x, z);
-      int[] bend = HighwayNetwork.bendInfo(around, x, z);
-      return HighwayPieces.resolve(new HighwayPieces.Surroundings() {
-         @Override
-         public RoadType baseAt(int bx, int bz) {
-            HighwayNetwork.Snapshot s = network.snapshot(bx - 3, bz - 3, bx + 3, bz + 3);
-            return s.at(bx, bz) ? HighwayNetwork.pieceOrFallback(s, bx, bz) : null;
+      long key = coordinateKey(x, z);
+      for (;;) {
+         long revision = refreshPieceCaches();
+         synchronized (pieceCacheLock) {
+            if (lanePieceCache.containsKey(key)) return lanePieceCache.get(key);
          }
 
-         @Override
-         public boolean streetJoins(int bx, int bz, int dir) {
-            return streetJoinsAt(bx, bz, DX[dir], DZ[dir]);
+         final HighwayNetwork.Snapshot around = network.snapshot(x - 3, z - 3, x + 3, z + 3);
+         RoadType result = null;
+         if (around.at(x, z)) {
+            RoadType base = HighwayNetwork.pieceOrFallback(around, x, z);
+            int[] bend = HighwayNetwork.bendInfo(around, x, z);
+            result = HighwayPieces.resolve(new HighwayPieces.Surroundings() {
+               @Override
+               public RoadType baseAt(int bx, int bz) {
+                  // HighwayPieces only asks for the straight lane's adjacent
+                  // partner. The current snapshot covers x/z +/- 5 (the
+                  // snapshot API expands both sides), so that neighbour and
+                  // its full 3x3 surroundings are already present.
+                  return around.at(bx, bz) ? HighwayNetwork.pieceOrFallback(around, bx, bz) : null;
+               }
+
+               @Override
+               public boolean streetJoins(int bx, int bz, int dir) {
+                  return streetJoinsAt(bx, bz, DX[dir], DZ[dir]);
+               }
+            }, x, z, base, bend);
          }
-      }, x, z, base, bend);
+
+         if (layout.planRevision() != revision) continue;
+         synchronized (pieceCacheLock) {
+            if (pieceCacheRevision == revision) lanePieceCache.put(key, result);
+         }
+         return result;
+      }
    }
 
    /**
