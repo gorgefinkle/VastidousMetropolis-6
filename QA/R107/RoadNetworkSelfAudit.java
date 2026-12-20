@@ -101,16 +101,28 @@ public final class RoadNetworkSelfAudit {
 
     /** Run one deterministic audit case on a daemon worker with a real wall-clock deadline. */
     private static Metrics runWithTimeout(TestCase test, long timeoutMillis) {
+        java.util.concurrent.atomic.AtomicReference<Thread> workerThread =
+                new java.util.concurrent.atomic.AtomicReference<Thread>();
         java.util.concurrent.ExecutorService executor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
                     Thread worker = new Thread(task, "Metropolis-road-network-audit-" + test.name);
                     worker.setDaemon(true);
+                    workerThread.set(worker);
                     return worker;
                 });
         java.util.concurrent.Future<Metrics> future = executor.submit(() -> run(test));
         try {
             return future.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.TimeoutException timeout) {
+            Thread worker = workerThread.get();
+            System.err.println("AUDIT WORKER STACK BEGIN case=" + test.name
+                    + " state=" + (worker == null ? "unavailable" : worker.getState()));
+            if (worker != null) {
+                for (StackTraceElement frame : worker.getStackTrace()) {
+                    System.err.println("  at " + frame);
+                }
+            }
+            System.err.println("AUDIT WORKER STACK END case=" + test.name);
             future.cancel(true);
             throw new IllegalStateException("Road-network audit case " + test.name + " exceeded "
                     + timeoutMillis + " ms; the case did not return.", timeout);
