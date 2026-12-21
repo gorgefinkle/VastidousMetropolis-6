@@ -14,6 +14,16 @@ public final class HighwayOverheadSignPolicyProbe {
         HighwayNetwork.Mask mask = (a, b) ->
                 a < 0 || b < 0 || a >= 9 || b >= 9 ? false : cells[b][a];
 
+        // A straight highway plus its parallel buddy and a joining city road
+        // remains on the established T-sign path, not the bend path.
+        boolean[][] straightCells = new boolean[9][9];
+        straightCells[4][3] = straightCells[4][5] = true; // north/south continuation
+        straightCells[3][4] = straightCells[5][4] = true; // parallel-lane neighbours
+        HighwayNetwork.Mask straightMask = (a,b) ->
+                a < 0 || b < 0 || a >= 9 || b >= 9 ? false : straightCells[b][a];
+        require(HighwayNetwork.bendInfo(straightMask,4,4)==null,
+                "ordinary straight-through highway T must not be reclassified as a bend");
+
         // Full X: each C quadrant has one, and only one, incoming lane.
         RoadType[] quadrants = {
             RoadType.HIGHWAY_C_NW, RoadType.HIGHWAY_C_NE,
