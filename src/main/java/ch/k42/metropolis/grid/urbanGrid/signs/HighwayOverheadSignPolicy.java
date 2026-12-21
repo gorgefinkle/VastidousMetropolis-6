@@ -9,19 +9,78 @@ import java.util.List;
 final class HighwayOverheadSignPolicy {
     enum Axis { NORTH_SOUTH, EAST_WEST }
 
+    private static final int[] DX = {0, 1, 0, -1};
+    private static final int[] DZ = {-1, 0, 1, 0};
+
     private HighwayOverheadSignPolicy() { }
+
+    /** One traffic approach owned by a bend lane; streetApproach selects its label source. */
+    record Approach(int incomingDirection, boolean streetApproach) { }
 
     static boolean isCandidate(RoadType piece, boolean streetJoins, HighwayNetwork.Shape shape) {
         if (piece == null) return false;
         String name = piece.name();
-        // Exactly one directional highway lane owns each signpost. At a T,
-        // this is the incoming HIGHWAY_T_* lane, not its outgoing TIN partner.
+        // Preserve the proven straight-through T rule exactly: the incoming
+        // HIGHWAY_T_* lane owns the through gantry and an adjoining road adds
+        // its separate approach in incomingTrafficDirections().
         if (name.startsWith("HIGHWAY_T_")) return true;
-        if (name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")) {
-            return streetJoins && shape == HighwayNetwork.Shape.BEND;
-        }
-        // All four C quadrants own one approach sign at a full X.
+        // The four C quadrants retain their existing one-approach-per-quadrant
+        // rule at a real four-way X. TIN pieces are no longer used to infer a
+        // bend or street connection; bend ownership comes from bendInfo().
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
+    }
+
+    /**
+     * Derive the gantries owned by one cell of a four-cell highway bend.
+     * BEND_STRAIGHT owns the highway approach that enters the turn, plus any
+     * actual side-street approaches. BEND_OUTER owns only streets joining its
+     * two outward faces. BEND_INNER owns no approach sign.
+     *
+     * streetJoinMask uses one bit per N/E/S/W side (1 << direction).
+     */
+    static List<Approach> bendApproaches(int[] bend, int x, int z, int streetJoinMask) {
+        if (bend == null || bend.length < 5) return List.of();
+        int role = bend[0];
+        int outerX = bend[1];
+        int outerZ = bend[2];
+        int a = bend[3];
+        int b = bend[4];
+        List<Approach> result = new ArrayList<>(3);
+
+        if (role == HighwayNetwork.BEND_STRAIGHT) {
+            // The straight cell sits one chunk out along one of the two arms.
+            // Vehicles enter the bend heading back toward the outer turn.
+            for (int arm : new int[]{a, b}) {
+                if (x == outerX + DX[arm] && z == outerZ + DZ[arm]) {
+                    addApproach(result, (arm + 2) & 3, false);
+                    break;
+                }
+            }
+            for (int side = 0; side < 4; side++) {
+                if ((streetJoinMask & (1 << side)) != 0) {
+                    addApproach(result, (side + 2) & 3, true);
+                }
+            }
+        } else if (role == HighwayNetwork.BEND_OUTER) {
+            // A street can join the bend only on the two sides away from
+            // the highway arms; the connected arms themselves are not entries.
+            int outwardA = (a + 2) & 3;
+            int outwardB = (b + 2) & 3;
+            if ((streetJoinMask & (1 << outwardA)) != 0) {
+                addApproach(result, (outwardA + 2) & 3, true);
+            }
+            if ((streetJoinMask & (1 << outwardB)) != 0) {
+                addApproach(result, (outwardB + 2) & 3, true);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void addApproach(List<Approach> approaches, int incoming, boolean street) {
+        for (Approach existing : approaches) {
+            if (existing.incomingDirection() == incoming) return;
+        }
+        approaches.add(new Approach(incoming, street));
     }
 
     static Axis axis(HighwayNetwork.Mask mask, int x, int z,
