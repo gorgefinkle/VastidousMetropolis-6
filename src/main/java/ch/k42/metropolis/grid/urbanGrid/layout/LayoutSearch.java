@@ -1752,37 +1752,50 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          // This is common at stepped city necks and falsely makes those
          // irregular components impossible to cut.
          boolean[][] cut = m;
-         int[] removedPositions = new int[vertical ? H : W];
-         int removedCount = 0;
+         // Count the separator before changing the shared parent mask, so
+         // every required scratch allocation completes before the mutation.
          int cells = 0;
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
                if (m[c][z] && m[c - 1][z] && m[c + 1][z]
-                        && !activeRequiredCells.isRejectedRoadCellLocal(offX + c, offZ + z)) {
-                   cut[c][z] = false;
-                    removedPositions[removedCount++] = z;
-                    cells++;
-                }
+                       && !activeRequiredCells.isRejectedRoadCellLocal(offX + c, offZ + z)) cells++;
             }
          } else {
             for (int x = x0; x <= x1; x++) {
                if (m[x][c] && m[x][c - 1] && m[x][c + 1]
-                        && !activeRequiredCells.isRejectedRoadCellLocal(offX + x, offZ + c)) {
-                   cut[x][c] = false;
-                    removedPositions[removedCount++] = x;
-                    cells++;
-                }
+                       && !activeRequiredCells.isRejectedRoadCellLocal(offX + x, offZ + c)) cells++;
             }
          }
-         if (cells == 0) {
-             continue;
-          }
-          cutsWithRoadCells++;
-          List<Piece> parts = new ArrayList<Piece>();
-           boolean[][] seen = new boolean[W][H];
-           int[] floodQueue = new int[Math.multiplyExact(W, H)];
-           boolean feasible = true;
-           try {
+         if (cells == 0) continue;
+
+         int[] removedPositions = new int[vertical ? H : W];
+         List<Piece> parts = new ArrayList<Piece>();
+         boolean[][] seen = new boolean[W][H];
+         int[] floodQueue = new int[Math.multiplyExact(W, H)];
+         boolean feasible = true;
+         int removedCount = 0;
+
+         // Temporarily mark only the exact legal separator cells as closed.
+         if (vertical) {
+            for (int z = z0; z <= z1; z++) {
+               if (m[c][z] && m[c - 1][z] && m[c + 1][z]
+                       && !activeRequiredCells.isRejectedRoadCellLocal(offX + c, offZ + z)) {
+                  cut[c][z] = false;
+                  removedPositions[removedCount++] = z;
+               }
+            }
+         } else {
+            for (int x = x0; x <= x1; x++) {
+               if (m[x][c] && m[x][c - 1] && m[x][c + 1]
+                       && !activeRequiredCells.isRejectedRoadCellLocal(offX + x, offZ + c)) {
+                  cut[x][c] = false;
+                  removedPositions[removedCount++] = x;
+               }
+            }
+         }
+         if (removedCount != cells)
+            throw new IllegalStateException("Candidate separator changed while being materialized");
+         try {
               for (int x = 0; x < W && feasible; x++) {
                  for (int z = 0; z < H && feasible; z++) {
                     if (!cut[x][z] || seen[x][z]) continue;
