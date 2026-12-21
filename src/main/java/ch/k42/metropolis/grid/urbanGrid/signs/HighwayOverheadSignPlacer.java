@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
+import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
@@ -71,7 +72,42 @@ public final class HighwayOverheadSignPlacer {
         HighwayNetwork.Snapshot mask = HighwayNetworks.forSeed(world.getSeed())
                 .snapshot(chunkX - 3, chunkZ - 3, chunkX + 3, chunkZ + 3);
         HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask, chunkX, chunkZ);
-        if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
+
+        // A bend is one four-cell junction. Classify its straight arms and
+        // outer turn from the lane mask, then ask RoadShapes for actual
+        // non-parallel street joins. A resolved TIN/TURNOUT schematic alone
+        // is not evidence of an intersection.
+        int[] bendInfo = HighwayNetwork.bendInfo(mask, chunkX, chunkZ);
+        boolean bendCell = bendInfo != null;
+        int streetJoinMask = 0;
+        RoadShapes roadShapes = grid.roadShapes();
+        if (bendCell && roadShapes != null) {
+            for (int direction = 0; direction < 4; direction++) {
+                if (PieceOpenness.opens(piece, 1 << direction)
+                        && roadShapes.isStreetJoinAt(chunkX, chunkZ, direction)) {
+                    streetJoinMask |= 1 << direction;
+                }
+            }
+        }
+
+        List<HighwayOverheadSignPolicy.Approach> approaches;
+        if (bendCell) {
+            approaches = HighwayOverheadSignPolicy.bendApproaches(
+                    bendInfo, chunkX, chunkZ, streetJoinMask);
+            if (approaches.isEmpty()) return 0;
+        } else {
+            // Keep the existing straight-T and full-X ownership path intact.
+            if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) return 0;
+            HighwayOverheadSignPolicy.Axis axis =
+                    HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
+            List<Integer> existingApproaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
+                    piece, axis, streetJoins);
+            List<HighwayOverheadSignPolicy.Approach> unchanged = new ArrayList<>(existingApproaches.size());
+            for (int i = 0; i < existingApproaches.size(); i++) {
+                unchanged.add(new HighwayOverheadSignPolicy.Approach(existingApproaches.get(i), i > 0));
+            }
+            approaches = List.copyOf(unchanged);
+        }
 
         if (!(plugin instanceof MetropolisPlugin)) {
             warnOnce(plugin, "missing-metropolis-plugin",
@@ -85,24 +121,24 @@ public final class HighwayOverheadSignPlacer {
             return 0;
         }
 
-        // Each incoming approach owns a separate entry-edge sign gantry.
-        // A joined T gets the through-highway sign and a second one facing the road.
-        HighwayOverheadSignPolicy.Axis axis =
-                HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-        List<Integer> approaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
-                piece, axis, streetJoins);
+        // Each traffic approach owns a separate entry-edge sign gantry.
+        // For bends this is one sign per highway arm, plus only physically
+        // connected street approaches. The straight-T branch above still
+        // feeds exactly the same ordered directions as before.
         int placed = 0;
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
-            int incomingDirection = approaches.get(approachIndex);
+            HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
+            int incomingDirection = approach.incomingDirection();
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
             placeSupport(world, chunkX, chunkZ, incomingDirection);
-            List<String> labels = approachIndex == 0
-                    ? destinationLabels(world, grid.roadShapes(), mask,
-                            chunkX, chunkZ, incomingDirection, streetJoins)
-                    : joiningStreetDestinationLabels(world, mask,
-                            chunkX, chunkZ, incomingDirection);
+            List<String> labels = approach.streetApproach()
+                    ? joiningStreetDestinationLabels(world, mask,
+                            chunkX, chunkZ, incomingDirection)
+                    : destinationLabels(world, roadShapes, mask,
+                            chunkX, chunkZ, incomingDirection,
+                            bendCell ? streetJoinMask != 0 : streetJoins);
             if (labels.size() != 2) continue;
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
             int[] laterals = HighwaySignpostLayout.signLaterals();
