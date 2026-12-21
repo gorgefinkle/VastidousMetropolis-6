@@ -285,6 +285,79 @@ public class DistrictContextAssigner {
       return conflicts;
    }
 
+   private static void addHorizontalCandidates(List<Integer> output, List<Integer> candidates, int i,
+                                               int[] bx, int[] bz, int[] sx, int[] sz) {
+      if (candidates == null) return;
+      int iEndZ = bz[i] + sz[i];
+      for (int j : candidates) {
+         if (j <= i) continue;
+         int overlapZ = Math.min(iEndZ, bz[j] + sz[j]) - Math.max(bz[i], bz[j]);
+         if (overlapZ >= 1) output.add(j);
+      }
+   }
+
+   private static void addVerticalCandidates(List<Integer> output, List<Integer> candidates, int i,
+                                             int[] bx, int[] bz, int[] sx, int[] sz) {
+      if (candidates == null) return;
+      int iEndX = bx[i] + sx[i];
+      for (int j : candidates) {
+         if (j <= i) continue;
+         int overlapX = Math.min(iEndX, bx[j] + sx[j]) - Math.max(bx[i], bx[j]);
+         if (overlapX >= 1) output.add(j);
+      }
+   }
+
+   /**
+    * Build the exact neighbour pairs for district zoning.
+    *
+    * The original all-pairs scan was quadratic in the number of blocks and is
+    * repeatedly invoked for candidate Morphomos previews. Index each rectangle
+    * by its leading/trailing X and Z faces, then inspect only face coordinates
+    * within the configured road gap. The overlap test is the same half-open
+    * rectangle test used by the old gx/gz/ox/oz predicate. Sorting each small
+    * candidate list preserves the original deterministic (i,j) pair order.
+    */
+   static List<int[]> buildNeighborPairs(int[] bx, int[] bz, int[] sx, int[] sz, int roadGap) {
+      final int n = bx.length;
+      if (bz.length != n || sx.length != n || sz.length != n)
+         throw new IllegalArgumentException("District rectangle arrays must have equal lengths");
+      Map<Integer, List<Integer>> byMinX = new java.util.HashMap<>();
+      Map<Integer, List<Integer>> byMaxX = new java.util.HashMap<>();
+      Map<Integer, List<Integer>> byMinZ = new java.util.HashMap<>();
+      Map<Integer, List<Integer>> byMaxZ = new java.util.HashMap<>();
+      for (int i = 0; i < n; i++) {
+         byMinX.computeIfAbsent(bx[i], ignored -> new ArrayList<Integer>()).add(i);
+         byMaxX.computeIfAbsent(bx[i] + sx[i], ignored -> new ArrayList<Integer>()).add(i);
+         byMinZ.computeIfAbsent(bz[i], ignored -> new ArrayList<Integer>()).add(i);
+         byMaxZ.computeIfAbsent(bz[i] + sz[i], ignored -> new ArrayList<Integer>()).add(i);
+      }
+
+      final int maxGap = Math.max(0, roadGap);
+      List<int[]> pairs = new ArrayList<>();
+      List<Integer> neighbours = new ArrayList<>();
+      for (int i = 0; i < n; i++) {
+         neighbours.clear();
+         int endX = bx[i] + sx[i], endZ = bz[i] + sz[i];
+         for (int gap = 0; gap <= maxGap; gap++) {
+            // j is immediately to the right of i, or i immediately to the
+            // right of j. A positive Z overlap is required in either case.
+            addHorizontalCandidates(neighbours, byMinX.get(endX + gap), i, bx, bz, sx, sz);
+            addHorizontalCandidates(neighbours, byMaxX.get(bx[i] - gap), i, bx, bz, sx, sz);
+            // The corresponding north/south cases require a positive X overlap.
+            addVerticalCandidates(neighbours, byMinZ.get(endZ + gap), i, bx, bz, sx, sz);
+            addVerticalCandidates(neighbours, byMaxZ.get(bz[i] - gap), i, bx, bz, sx, sz);
+         }
+         Collections.sort(neighbours);
+         int previous = -1;
+         for (int j : neighbours) {
+            if (j == previous) continue;
+            previous = j;
+            pairs.add(new int[]{i, j});
+         }
+      }
+      return pairs;
+   }
+
    /**
     * @param bx,bz,sx,sz  every district's base and size in chunks (index = district)
     * @param tileMin/Max  the tile's inner chunk range (districts never extend outside it)
@@ -319,21 +392,11 @@ public class DistrictContextAssigner {
       for (int i = 0; i < n; i++) {
          adj.add(new ArrayList<Integer>());
       }
-      List<int[]> pairs = new ArrayList<int[]>();
-      for (int i = 0; i < n; i++) {
-         for (int j = i + 1; j < n; j++) {
-            int gx = Math.max(bx[j] - (bx[i] + sx[i]), bx[i] - (bx[j] + sx[j]));
-            int gz = Math.max(bz[j] - (bz[i] + sz[i]), bz[i] - (bz[j] + sz[j]));
-            int ox = Math.min(bx[i] + sx[i], bx[j] + sx[j]) - Math.max(bx[i], bx[j]);
-            int oz = Math.min(bz[i] + sz[i], bz[j] + sz[j]) - Math.max(bz[i], bz[j]);
-            boolean touch = (gx >= 0 && gx <= this.roadGap && oz >= 1)
-                    || (gz >= 0 && gz <= this.roadGap && ox >= 1);
-            if (touch) {
-               adj.get(i).add(j);
-               adj.get(j).add(i);
-               pairs.add(new int[]{i, j});
-            }
-         }
+      List<int[]> pairs = buildNeighborPairs(bx, bz, sx, sz, this.roadGap);
+      for (int[] pair : pairs) {
+         int i = pair[0], j = pair[1];
+         adj.get(i).add(j);
+         adj.get(j).add(i);
       }
 
       final int[] pref = new int[n];
