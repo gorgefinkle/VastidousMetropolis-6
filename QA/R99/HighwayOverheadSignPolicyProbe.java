@@ -1,5 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
+import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 
@@ -52,8 +53,42 @@ public final class HighwayOverheadSignPolicyProbe {
                 HighwayNetwork.Shape.STRAIGHT), "incoming T lane owns its highway sign");
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, false,
                 HighwayNetwork.Shape.T), "parallel TIN lane must not receive a duplicate T gantry");
-        require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
-                HighwayNetwork.Shape.BEND), "road-joined outer highway bend remains supported");
+        require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
+                HighwayNetwork.Shape.BEND), "bend TIN schematic alone must not own a phantom sign");
+
+        // A bend straight arm gets its highway approach independent of its
+        // resolved TIN schematic, and only an actual physical street join adds
+        // the extra approach. This is deliberately separate from straight-T.
+        java.util.List<HighwayOverheadSignPolicy.Approach> bendStraight =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
+                        10, 9, 1 << 1);
+        require(bendStraight.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false),
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST, true))),
+                "bend arm must own one highway approach and its real side-street approach");
+
+        java.util.List<HighwayOverheadSignPolicy.Approach> bendWithoutStreet =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
+                        10, 9, 0);
+        require(bendWithoutStreet.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false))),
+                "ordinary bend arm must not invent a street approach");
+
+        java.util.List<HighwayOverheadSignPolicy.Approach> outerTurn =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
+                        10, 10, (1 << 2) | (1 << 3));
+        require(outerTurn.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true),
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.EAST, true))),
+                "outer bend must own only its two actual outward street approaches");
+
+        require(HighwayOverheadSignPolicy.bendApproaches(
+                new int[]{HighwayNetwork.BEND_INNER, 10, 10, 0, 1},
+                11, 11, PieceOpenness.ALL).isEmpty(),
+                "inner bend must not add duplicate overhead gantries");
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
                 == HighwaySignpostLayout.NORTH, "east-side T lane is northbound");
