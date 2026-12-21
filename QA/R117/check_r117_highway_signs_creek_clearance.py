@@ -34,7 +34,7 @@ require("HighwayNetwork.bendInfo(mask, chunkX, chunkZ)" in placer
         "placer must resolve a bend as a four-cell junction")
 require("roadShapes.highwayBendStreetJoinMaskAt(" in placer,
         "bend approaches must obtain the same supported side-road joins as the schematic")
-require("public boolean highwayBendStreetJoinMaskAt(int x, int z, int[] bend)" in road_shapes
+require("public int highwayBendStreetJoinMaskAt(int x, int z, int[] bend)" in road_shapes
         and "streetJoinsAt(x, z, DX[side], DZ[side])" in road_shapes
         and "outwardA" in road_shapes and "outwardB" in road_shapes,
         "RoadShapes must limit bend street joins to the exact outward sides used by HighwayPieces.resolveBend")
