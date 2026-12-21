@@ -6,6 +6,8 @@ LAYOUT = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/LayoutSearc
 WORLD = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java").read_text(encoding="utf-8")
 REGIONS = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/PlanRegions.java").read_text(encoding="utf-8")
 SHAPES = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/RoadShapes.java").read_text(encoding="utf-8")
+ASSIGNER = Path("src/main/java/ch/k42/metropolis/grid/urbanGrid/context/DistrictContextAssigner.java").read_text(encoding="utf-8")
+CONTEXT_PROBE = Path("QA/R115/DistrictContextAssignerSpatialProbe.java").read_text(encoding="utf-8")
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -127,5 +129,21 @@ require("rejectedWindowFrontageBlock(d,candidateBlocks,window,savedKind)" in WOR
         and "rememberRejectedRoadCells(required,rejection,originX,originZ)" in LAYOUT
         and "isRejectedRoadCellLocal(" in LAYOUT,
         "only the exact two-lane/two-frontage-street 2x2 may add one local no-road constraint")
+
+require("static List<int[]> buildNeighborPairs(" in ASSIGNER
+        and "byMinX" in ASSIGNER and "byMaxX" in ASSIGNER
+        and "byMinZ" in ASSIGNER and "byMaxZ" in ASSIGNER
+        and "addHorizontalCandidates" in ASSIGNER
+        and "addVerticalCandidates" in ASSIGNER
+        and "Collections.sort(neighbours)" in ASSIGNER
+        and "buildNeighborPairs(bx, bz, sx, sz, this.roadGap)" in ASSIGNER
+        and "for (int j = i + 1; j < n; j++)" not in ASSIGNER,
+        "district zoning must use deterministic spatial edge buckets, not an all-pairs rectangle scan")
+require("private static List<int[]> reference(" in CONTEXT_PROBE
+        and "DistrictContextAssigner.buildNeighborPairs" in CONTEXT_PROBE
+        and "randomCases=" in CONTEXT_PROBE
+        and "largeRectangles=" in CONTEXT_PROBE
+        and "expectedEdges = 2 * side * (side - 1)" in CONTEXT_PROBE,
+        "spatial zoning must retain exact all-pairs equivalence on randomized rectangles and large-grid edge counts")
 
 print("PASS R115 search-memory audit: cropped component retention, pooled road coordinates, bounded projection retention, and 2x2 geometry no-goods.")
