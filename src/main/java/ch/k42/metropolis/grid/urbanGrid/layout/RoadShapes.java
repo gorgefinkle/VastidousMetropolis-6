@@ -159,4 +159,45 @@ public final class RoadShapes {
       }
       return streetJoinsAt(x, z, DX[direction], DZ[direction]);
    }
+
+   /**
+    * Physical city-street joins allowed by the same bend rules used to resolve
+    * the highway schematic. A bend straight admits a street only on its base
+    * HIGHWAY_SIDE_* outward side; the outer turn admits streets only on the
+    * two sides opposite its highway arms. This keeps sign ownership identical
+    * to HighwayPieces.resolveBend(), rather than treating every open side as
+    * another intersection approach.
+    */
+   public int highwayBendStreetJoinMaskAt(int x, int z, int[] bend) {
+      if (bend == null || bend.length < 5) return 0;
+      HighwayNetwork.Snapshot around = network.snapshot(x - 3, z - 3, x + 3, z + 3);
+      if (!around.at(x, z)) return 0;
+
+      int role = bend[0];
+      int mask = 0;
+      if (role == HighwayNetwork.BEND_STRAIGHT) {
+         RoadType base = HighwayNetwork.pieceOrFallback(around, x, z);
+         int side = outwardSide(base);
+         if (side >= 0 && streetJoinsAt(x, z, DX[side], DZ[side])) {
+            mask |= 1 << side;
+         }
+      } else if (role == HighwayNetwork.BEND_OUTER) {
+         int outwardA = (bend[3] + 2) & 3;
+         int outwardB = (bend[4] + 2) & 3;
+         if (streetJoinsAt(x, z, DX[outwardA], DZ[outwardA])) mask |= 1 << outwardA;
+         if (streetJoinsAt(x, z, DX[outwardB], DZ[outwardB])) mask |= 1 << outwardB;
+      }
+      return mask;
+   }
+
+   private static int outwardSide(RoadType type) {
+      if (type == null) return -1;
+      return switch (type) {
+         case HIGHWAY_SIDE_N -> 0;
+         case HIGHWAY_SIDE_E -> 1;
+         case HIGHWAY_SIDE_S -> 2;
+         case HIGHWAY_SIDE_W -> 3;
+         default -> -1;
+      };
+   }
 }
