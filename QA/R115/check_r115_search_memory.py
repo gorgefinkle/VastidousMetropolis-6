@@ -152,7 +152,8 @@ require("private static List<int[]> reference(" in CONTEXT_PROBE
         and "expectedEdges = 2 * side * (side - 1)" in CONTEXT_PROBE,
         "spatial zoning must retain exact all-pairs equivalence on randomized rectangles and large-grid edge counts")
 
-require("LayoutSearchFloodCropProbe.java" in read(".github/workflows/r115-cropped-search-components.yml")
-        and "LayoutSearchFloodCropProbe" in read(".github/workflows/r115-cropped-search-components.yml"),
+workflow = Path(".github/workflows/r115-cropped-search-components.yml").read_text(encoding="utf-8")
+require("LayoutSearchFloodCropProbe.java" in workflow
+        and "LayoutSearchFloodCropProbe" in workflow,
         "the exact cropped flood must run its randomized component equivalence probe")
 print("PASS R115 search-memory audit: reusable-queue cropped components, pooled road coordinates, bounded projection retention, and 2x2 geometry no-goods.")
