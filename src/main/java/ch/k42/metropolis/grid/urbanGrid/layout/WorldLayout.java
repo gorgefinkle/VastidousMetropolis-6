@@ -1944,6 +1944,10 @@ public final class WorldLayout {
                return "new 2x2 street window itself crosses foreign domain ownership at "+x+","+z;
          }
       }
+      final boolean tracePreview = Boolean.getBoolean("metropolis.debugsearch");
+      final long previewStartedNanos = System.nanoTime();
+      long previewZoneNanos = 0L, previewPolicyNanos = 0L, previewMorphNanos = 0L;
+      int previewDissolveQueries = 0;
       byte[][] savedKind=new byte[d.kind.length][];
       for(int x=0;x<d.kind.length;x++)savedKind[x]=d.kind[x].clone();
       List<Rect> savedBlocks=new ArrayList<>(d.blocks);
@@ -1976,7 +1980,9 @@ public final class WorldLayout {
                Rect r=d.blocks.get(i);
                bx[i]=r.minX;bz[i]=r.minZ;sx[i]=r.width();sz[i]=r.depth();
             }
+            long zoneStartedNanos = System.nanoTime();
             ContextType[] out=previewZoner.zone(bx,bz,sx,sz,d.minX,d.minZ,d.maxX,d.maxZ);
+            previewZoneNanos += System.nanoTime() - zoneStartedNanos;
             if(out!=null)for(int i=0;i<n && i<out.length;i++)
                if(out[i]!=null)d.contexts.put(d.blocks.get(i),out[i]);
          }
@@ -1994,9 +2000,12 @@ public final class WorldLayout {
                d.kind[x-d.minX][z-d.minZ]=BLOCK;
 
          // Reuse the full real policy sequence, including every reducer.
+         long policyStartedNanos = System.nanoTime();
          applyZoningRoadPolicies(d);
+         previewPolicyNanos += System.nanoTime() - policyStartedNanos;
 
          PlanRegions regions=new PlanRegions(this,d);
+         long morphStartedNanos = System.nanoTime();
          for(int[] window:windows) {
             boolean allLive=true, hasStreet=false;
             for(int x=window[0];x<=window[0]+1;x++)for(int z=window[1];z<=window[1]+1;z++) {
@@ -2004,6 +2013,7 @@ public final class WorldLayout {
                if(kind==LANE)continue;
                if(kind!=STREET) { allLive=false; continue; }
                hasStreet=true;
+               previewDissolveQueries++;
                if(regions.dissolvedAt(x,z))allLive=false;
             }
             if(allLive && hasStreet) {
@@ -2073,8 +2083,19 @@ public final class WorldLayout {
                return baseFailure + " neighborhood=" + detail;
             }
          }
+         previewMorphNanos += System.nanoTime() - (previewMorphNanos == 0L ? previewStartedNanos : morphStartedNanos);
          return null;
       } finally {
+         if(tracePreview) {
+            long totalMillis = (System.nanoTime() - previewStartedNanos) / 1_000_000L;
+            System.err.println("R115 MORPH PREVIEW domain="+d.minX+","+d.minZ
+                    +" blocks="+candidateBlocks.size()+" windows="+windows.size()
+                    +" dissolvedQueries="+previewDissolveQueries
+                    +" zoneMs="+(previewZoneNanos/1_000_000L)
+                    +" zoningPolicyMs="+(previewPolicyNanos/1_000_000L)
+                    +" morphQueryMs="+(previewMorphNanos/1_000_000L)
+                    +" totalMs="+totalMillis);
+         }
          for(int x=0;x<d.kind.length;x++)
             System.arraycopy(savedKind[x],0,d.kind[x],0,d.kind[x].length);
          d.blocks.clear();d.blocks.addAll(savedBlocks);
