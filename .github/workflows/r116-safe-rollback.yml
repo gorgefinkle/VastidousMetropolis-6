@@ -1,14 +1,15 @@
-name: R116 highway intersection approach signage
-# R116 CI/release workflow for Java 25 / Paper 26.2.
+name: R117 highway corner/intersection signage and creek-origin clearance
+# R117 CI/release workflow for Java 25 / Paper 26.2.
 
 on:
   push:
     branches:
+      - fix/r117-highway-signs-creek-clearance
       - fix/r116-stable-r108-rollback
   workflow_dispatch:
 
 concurrency:
-  group: r116-stable-rollback
+  group: r117-highway-creek-fixes
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out R116 candidate
+      - name: Check out R117 candidate
         uses: actions/checkout@v4
 
       - name: Set up Java 25
@@ -41,6 +42,9 @@ jobs:
 
       - name: Audit parcel population lifecycle and uploadable failure report
         run: python3 QA/R102/check_r102_population_failure_log.py
+
+      - name: Audit R117 highway bend sign ownership, facing repair and creek clearance
+        run: python3 QA/R117/check_r117_highway_signs_creek_clearance.py
 
       - name: Audit portable highway sign blocks, model face and corrected support
         run: python3 QA/R106/check_r106_roads_and_signs.py
@@ -72,7 +76,7 @@ jobs:
       - name: Run retained runtime-safety audit
         run: python3 QA/R74/check_r74_runtime_safety.py
 
-      - name: Compile and package R116
+      - name: Compile and package R117
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
       - name: Audit R107 full road network across seeds and final Morphomos graph
@@ -80,97 +84,99 @@ jobs:
         run: |
           set -euo pipefail
           python3 QA/R107/check_r107_road_audit.py
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R107/RoadNetworkSelfAudit.java
-          java -Xmx3g -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R116_Road_Network_Self_Audit.txt
-          test -s target/Metropolis_R116_Road_Network_Self_Audit.txt
-          cat target/Metropolis_R116_Road_Network_Self_Audit.txt
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R107/RoadNetworkSelfAudit.java
+          java -Xmx3g -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R117_Road_Network_Self_Audit.txt
+          test -s target/Metropolis_R117_Road_Network_Self_Audit.txt
+          cat target/Metropolis_R117_Road_Network_Self_Audit.txt
 
       - name: Run R107 live-water recursion regression
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R105/BoundaryStreetNoCreekRecursionProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundaryStreetNoCreekRecursionProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R105/BoundaryStreetNoCreekRecursionProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundaryStreetNoCreekRecursionProbe
 
       - name: Run R107 single-width frontage and rural-boundary probes
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DoubleFrontageRoadsProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.DoubleFrontageRoadsProbe
-          javac --release 25 -cp target/classes -d target/r116-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayFrontageGapAbsorptionProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.HighwayFrontageGapAbsorptionProbe
-          javac --release 25 -cp target/classes -d target/r116-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinksProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.RuralBoundaryLinksProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/DoubleFrontageRoadsProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.DoubleFrontageRoadsProbe
+          javac --release 25 -cp target/classes -d target/r117-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/HighwayFrontageGapAbsorptionProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.HighwayFrontageGapAbsorptionProbe
+          javac --release 25 -cp target/classes -d target/r117-qa src/test/java/ch/k42/metropolis/grid/urbanGrid/layout/RuralBoundaryLinksProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.RuralBoundaryLinksProbe
 
       - name: Run R104 creek-origin road-boundary regression
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R104/BoundedParkRingRoadsProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundedParkRingRoadsProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R104/BoundedParkRingRoadsProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.layout.BoundedParkRingRoadsProbe
 
       - name: Run pure T/X sign-corner policy probe
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R94/StreetSignCornerPolicyProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R97/CutoutStopSignLayoutProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R99/HighwayRiverWallPolicyProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R99/HighwayOverheadSignPolicyProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R102/HighwaySignpostLayoutProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R94/StreetSignCornerPolicyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.signs.StreetSignCornerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R97/CutoutStopSignLayoutProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.parcel.CutoutStopSignLayoutProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R99/HighwayRiverWallPolicyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.parcel.HighwayRiverWallPolicyProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R117/CreekHighwayClearancePolicyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R102/HighwaySignpostLayoutProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
 
       - name: Run deterministic geometry, topology, route, cutout and permissions probes
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
-          javac --release 25 -cp target/classes -d target/r116-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R60/PlotworldContextPriorityProbe.java
-          java -cp target/classes:target/r116-qa PlotworldContextPriorityProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R68/CutoutMarkerLayoutProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R69/CutoutBorderMarkerProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R71/PlotWorldEditRulesProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R74/PlotworldStoneDepthProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R74/SpawnerMarkerPolicyProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R76/OceanBlockEntityCleanupProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa src/test/java/ch/k42/metropolis/commands/SchematicPlotLayoutProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.SchematicPlotLayoutProbe
+          javac --release 25 -cp target/classes -d target/r117-qa src/test/java/ch/k42/metropolis/commands/PlotworldTerrainMaskProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.PlotworldTerrainMaskProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R60/PlotworldContextPriorityProbe.java
+          java -cp target/classes:target/r117-qa PlotworldContextPriorityProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R65/DeferredQueueWindowsCompatibilityProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.generator.DeferredQueueWindowsCompatibilityProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R68/CutoutMarkerLayoutProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.CutoutMarkerLayoutProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R69/CutoutBorderMarkerProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.CutoutBorderMarkerProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R71/PlotWorldEditRulesProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.PlotWorldEditRulesProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R74/PlotworldStoneDepthProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.commands.PlotworldStoneDepthProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R74/SpawnerMarkerPolicyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.clipboard.SpawnerMarkerPolicyProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R76/OceanBlockEntityCleanupProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.parcel.OceanBlockEntityCleanupProbe
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R76/BoundedRiverSitesCacheKeyProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSitesCacheKeyProbe
 
       - name: Run all-or-nothing Bloomlands tree footprint probe
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-qa
-          javac --release 25 -cp target/classes -d target/r116-qa QA/R81/BloomlandsTreeFootprintProbe.java
-          java -cp target/classes:target/r116-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
+          mkdir -p target/r117-qa
+          javac --release 25 -cp target/classes -d target/r117-qa QA/R81/BloomlandsTreeFootprintProbe.java
+          java -cp target/classes:target/r117-qa ch.k42.metropolis.grid.urbanGrid.forest.BloomlandsTreeFootprintProbe
 
       - name: Verify the versioned JAR, signage models and unbundled runtime dependencies
         shell: bash
         run: |
           set -euo pipefail
-          JAR=target/Metropolis_R116_DEV.jar
+          JAR=target/Metropolis_R117_DEV.jar
           test -s "$JAR"
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/SchematicPlotLayout.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/commands/PlotworldTerrainMask.class'
@@ -184,6 +190,7 @@ jobs:
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/river/CreekHighwayClearancePolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.class'
           jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/SpawnerMarkerPolicy.class'
@@ -196,30 +203,42 @@ jobs:
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml'
           unzip -p "$JAR" craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml | grep -q 'metropolis:highway_sign_block'
           jar tf "$JAR" | grep -q 'craftengine/metropolis_signs/configuration/templates/municipal_sign_loot.yml'
-          unzip -p "$JAR" plugin.yml | grep -q 'version: R116'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R117'
           unzip -p "$JAR" plugin.yml | grep -Fq 'depend: [CraftEngine, PlotSquared, WorldEdit]'
           if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
             echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
             exit 1
           fi
 
-      - name: Create one-JAR R116 install ZIP
+      - name: Create one-JAR R117 install ZIP
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r116-install
-          cp target/Metropolis_R116_DEV.jar target/r116-install/
-          (cd target/r116-install && zip -q ../Metropolis_R116_DEV_Install.zip Metropolis_R116_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R116_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R116_DEV_Install.zip
+          mkdir -p target/r117-install
+          cp target/Metropolis_R117_DEV.jar target/r117-install/
+          (cd target/r117-install && zip -q ../Metropolis_R117_DEV_Install.zip Metropolis_R117_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R117_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R117_DEV_Install.zip
 
-      - name: Create complete R116 source ZIP
+      - name: Create complete R117 source ZIP
         run: |
-          git archive --format=zip --prefix=Metropolis_R116_Source/ HEAD -o target/Metropolis_R116_Source.zip
-          test -s target/Metropolis_R116_Source.zip
-          unzip -t target/Metropolis_R116_Source.zip
+          git archive --format=zip --prefix=Metropolis_R117_Source/ HEAD -o target/Metropolis_R117_Source.zip
+          test -s target/Metropolis_R117_Source.zip
+          unzip -t target/Metropolis_R117_Source.zip
 
-      - name: Publish R116 DEV release assets
+      - name: Upload R117 validation artifacts from the feature branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r117-highway-signs-creek-clearance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R117_Validation
+          path: |
+            target/Metropolis_R117_DEV.jar
+            target/Metropolis_R117_DEV_Install.zip
+            target/Metropolis_R117_Source.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish R117 DEV release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r116-stable-r108-rollback'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -227,26 +246,26 @@ jobs:
           set -euo pipefail
           CURRENT_REF_SHA="$(git ls-remote origin "$GITHUB_REF" | awk 'NR == 1 {print $1}')"
           if [[ "$CURRENT_REF_SHA" != "$GITHUB_SHA" ]]; then
-            echo "Skipping stale R116 publish from $GITHUB_SHA; branch now points to $CURRENT_REF_SHA."
+            echo "Skipping stale R117 publish from $GITHUB_SHA; branch now points to $CURRENT_REF_SHA."
             exit 0
           fi
           # Keep the release tag aligned with the exact source/JAR commit.
-          git tag -f R116-DEV "$GITHUB_SHA"
-          git push --force origin refs/tags/R116-DEV
-          NOTES="R116 is a conservative rollback to the last pre-R109 stable solver baseline (R108). It retains R108 highway signage, PlotWorld and world-generation features, and deliberately excludes the R109+ dry-interior/Morphomos solver changes that introduced the later layout-search hang. This is a safety-first recovery build; R109+ features are not included. Automated probes do not replace live server validation."
-          TITLE="Metropolis R116 DEV — Conservative Stable Solver Rollback"
-          if gh release view R116-DEV >/dev/null 2>&1; then
-            gh release edit R116-DEV --title "$TITLE" --notes "$NOTES" --prerelease
-            gh release upload R116-DEV \
-              target/Metropolis_R116_DEV.jar \
-              target/Metropolis_R116_DEV_Install.zip \
-              target/Metropolis_R116_Source.zip \
+          git tag -f R117-DEV "$GITHUB_SHA"
+          git push --force origin refs/tags/R117-DEV
+          NOTES="R117 is based on the R116 stable rollback baseline. It fixes highway corner/bend approach ownership and direction, refreshes existing CraftEngine highway sign facing before placing its front text, and prefers creek-origin parks with a wider gap from nearby highways while retaining the best otherwise-valid candidate when necessary. The proven straight-through highway T placement path is retained. Automated probes do not replace live server validation."
+          TITLE="Metropolis R117 DEV — Highway Corners, Sign Facing & Creek Clearance"
+          if gh release view R117-DEV >/dev/null 2>&1; then
+            gh release edit R117-DEV --title "$TITLE" --notes "$NOTES" --prerelease
+            gh release upload R117-DEV \
+              target/Metropolis_R117_DEV.jar \
+              target/Metropolis_R117_DEV_Install.zip \
+              target/Metropolis_R117_Source.zip \
               --clobber
           else
-            gh release create R116-DEV \
-              target/Metropolis_R116_DEV.jar \
-              target/Metropolis_R116_DEV_Install.zip \
-              target/Metropolis_R116_Source.zip \
+            gh release create R117-DEV \
+              target/Metropolis_R117_DEV.jar \
+              target/Metropolis_R117_DEV_Install.zip \
+              target/Metropolis_R117_Source.zip \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
               --notes "$NOTES" \
