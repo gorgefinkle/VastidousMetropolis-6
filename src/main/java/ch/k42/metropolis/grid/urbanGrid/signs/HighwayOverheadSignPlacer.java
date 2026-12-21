@@ -1,7 +1,6 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
-import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetwork;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
@@ -82,12 +81,10 @@ public final class HighwayOverheadSignPlacer {
         int streetJoinMask = 0;
         RoadShapes roadShapes = grid.roadShapes();
         if (bendCell && roadShapes != null) {
-            for (int direction = 0; direction < 4; direction++) {
-                if (PieceOpenness.opens(piece, 1 << direction)
-                        && roadShapes.isStreetJoinAt(chunkX, chunkZ, direction)) {
-                    streetJoinMask |= 1 << direction;
-                }
-            }
+            // Mirror HighwayPieces.resolveBend exactly: one supported outward
+            // join on a straight arm, or either/both outward joins on the turn.
+            streetJoinMask = roadShapes.highwayBendStreetJoinMaskAt(
+                    chunkX, chunkZ, bendInfo);
         }
 
         List<HighwayOverheadSignPolicy.Approach> approaches;
