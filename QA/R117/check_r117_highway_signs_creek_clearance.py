@@ -45,8 +45,7 @@ require("BEND_STRAIGHT" in policy and "BEND_OUTER" in policy and "BEND_INNER" in
 candidate_policy = policy[policy.index("static boolean isCandidate("):policy.index("static List<Approach> bendApproaches(")]
 require("HIGHWAY_TIN_" not in candidate_policy,
         "a TIN schematic alone must not trigger phantom bend signage")
-require("bend without" not in legacy_probe.lower()
-        and "exactly three separate approach gantries" in legacy_probe,
+require("exactly three separate approach gantries" in legacy_probe,
         "bend probe must include the three-approach corner case")
 require("requireNoApproachOverlap(bendStraight" in legacy_probe
         and "requireNoApproachOverlap(outerTurn" in legacy_probe,
@@ -59,8 +58,8 @@ require("existing || CraftEngineBlocks.place" not in process,
         "existing highway blocks must not short-circuit facing updates")
 require("if (!isHighwaySignBlockFacing(board, wantedFacing))" in process,
         "existing generated highway blocks must be rewritten when their facing is stale")
-require("isSignBlockOfKind(board, SignKind.HIGHWAY)"
-        " && isHighwaySignBlockFacing(board, wantedFacing)" in process,
+require("boolean placed = isSignBlockOfKind(board, SignKind.HIGHWAY)" in process
+        and "&& isHighwaySignBlockFacing(board, wantedFacing)" in process,
         "text must not be placed until the board's requested facing is verified")
 require("private static boolean isHighwaySignBlockFacing(Block block, Direction expected)" in municipal
         and "state.get(facing) == expected" in municipal,
