@@ -37,11 +37,16 @@ require("private final Map<RequiredSignature, OwnerProjection> projectionCache" 
         "each immutable plan must retain only a bounded 16-entry LRU of exact child projections")
 require("private static final class Piece" not in source
         and "List<Piece> parts = new ArrayList<Piece>()" in source
-        and "parts.add(cropComponent(part))" in source
+        and "static Piece floodCrop(boolean[][] src, boolean[][] seen" in source
+        and "int[] floodQueue = new int[Math.multiplyExact(W, H)]" in source
+        and "parts.add(floodCrop(cut, seen, x, z, W, H, floodQueue))" in source
+        and "int[] componentQueue = new int[Math.multiplyExact(W, H)]" in source
+        and "Piece componentPiece = floodCrop(free, seen, x, z, W, H, componentQueue)" in source
         and "int childOffX = offX + piece.offsetX" in source
         and "int childOffZ = offZ + piece.offsetZ" in source
-        and "solveCroppedPiece(p, childOffX, childOffZ" in source,
-        "recursive child components must be cropped and preserve their exact parent-coordinate offsets")
+        and "solveCroppedPiece(p, childOffX, childOffZ" in source
+        and "boolean[][] part = new boolean[W][H]" not in source,
+        "recursive child components must use reusable-queue exact crops and preserve their parent-coordinate offsets")
 require("cut = null;" in source and "seen = null;" in source
         and "memoPeak=" in source and "memoSize=" in source,
         "recursive search must release full-parent scratch grids and report memo retention")
