@@ -144,4 +144,19 @@ public final class RoadShapes {
       boolean after = isRoadCell(x + dx - dz, z + dz - dx);
       return !(before && after);
    }
+
+   /**
+    * Whether an actual, non-parallel city street joins this highway lane from
+    * the requested cardinal side (0 north, 1 east, 2 south, 3 west).
+    *
+    * This deliberately reports the street connection, not whether resolving
+    * the highway schematic changed its RoadType: bend lanes can change type
+    * solely to describe the bend and must not create phantom road approaches.
+    */
+   public boolean isStreetJoinAt(int x, int z, int direction) {
+      if (direction < 0 || direction >= DX.length) {
+         throw new IllegalArgumentException("direction must be 0 north, 1 east, 2 south or 3 west");
+      }
+      return streetJoinsAt(x, z, DX[direction], DZ[direction]);
+   }
 }
