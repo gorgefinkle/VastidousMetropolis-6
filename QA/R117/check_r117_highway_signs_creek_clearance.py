@@ -39,7 +39,8 @@ require("public boolean isStreetJoinAt(int x, int z, int direction)" in road_sha
         "RoadShapes physical street-join query is missing")
 require("BEND_STRAIGHT" in policy and "BEND_OUTER" in policy and "BEND_INNER" in policy,
         "all bend roles must have explicit sign ownership")
-require("name.startsWith(\"HIGHWAY_TIN_\")" not in policy,
+candidate_policy = policy[policy.index("static boolean isCandidate("):policy.index("static List<Approach> bendApproaches(")]
+require("HIGHWAY_TIN_" not in candidate_policy,
         "a TIN schematic alone must not trigger phantom bend signage")
 require("bend without" not in legacy_probe.lower()
         and "exactly three separate approach gantries" in legacy_probe,
