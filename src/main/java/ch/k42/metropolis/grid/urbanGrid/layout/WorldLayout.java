@@ -1944,7 +1944,7 @@ public final class WorldLayout {
                return "new 2x2 street window itself crosses foreign domain ownership at "+x+","+z;
          }
       }
-      final boolean tracePreview = Boolean.getBoolean("metropolis.debugsearch");
+      final boolean tracePreview = Boolean.getBoolean("metropolis.debugr115preview");
       final long previewStartedNanos = System.nanoTime();
       long previewZoneNanos = 0L, previewPolicyNanos = 0L, previewMorphNanos = 0L;
       long previewMorphStartedNanos = 0L;
