@@ -18,7 +18,11 @@ public final class HighwayOverheadSignPolicyProbe {
         // remains on the established T-sign path, not the bend path.
         boolean[][] straightCells = new boolean[9][9];
         straightCells[4][3] = straightCells[4][5] = true; // north/south continuation
-        straightCells[3][4] = straightCells[5][4] = true; // parallel-lane neighbours
+        straightCells[5][4] = true;                       // adjacent parallel lane
+        // Keep the neighbouring lane cells straight too, so the centre is
+        // part of a real two-lane highway rather than a malformed 4-way blob.
+        straightCells[4][2] = straightCells[4][6] = true;
+        straightCells[5][3] = straightCells[5][5] = true;
         HighwayNetwork.Mask straightMask = (a,b) ->
                 a < 0 || b < 0 || a >= 9 || b >= 9 ? false : straightCells[b][a];
         require(HighwayNetwork.bendInfo(straightMask,4,4)==null,
