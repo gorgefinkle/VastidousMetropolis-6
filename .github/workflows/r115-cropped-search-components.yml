@@ -150,6 +150,8 @@ jobs:
           cat target/Metropolis_R115_Crash_Seed_Audit.txt
 
       - name: Enforce R115 watchdog headroom on the exact crash seed
+        id: r115_watchdog_gate
+        continue-on-error: true
         run: python3 QA/R115/check_r115_watchdog_timing.py target/Metropolis_R115_Crash_Seed_Audit.txt
 
       - name: Upload exact R115 crash-seed timing report
@@ -161,6 +163,7 @@ jobs:
           retention-days: 30
 
       - name: Audit broader multi-seed road network before any JAR publication
+        id: r115_broad_road_audit
         shell: bash
         run: |
           set -euo pipefail
@@ -169,6 +172,19 @@ jobs:
           java -Dmetropolis.debugsearch=true -Dmetropolis.debugr115preview=true -Xmx3g -cp "$CP" ch.k42.metropolis.grid.urbanGrid.layout.RoadNetworkSelfAudit target/Metropolis_R115_Road_Network_Self_Audit.txt --skip-crash-seed
           test -s target/Metropolis_R115_Road_Network_Self_Audit.txt
           cat target/Metropolis_R115_Road_Network_Self_Audit.txt
+
+      - name: Require both R115 watchdog and multi-seed gates before packaging
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.r115_watchdog_gate.outcome }}" != "success" ]]; then
+            echo "R115 exact crash-seed watchdog gate did not pass."
+            exit 1
+          fi
+          if [[ "${{ steps.r115_broad_road_audit.outcome }}" != "success" ]]; then
+            echo "R115 broad multi-seed road-network audit did not pass."
+            exit 1
+          fi
 
       - name: Run R107 live-water recursion regression
         shell: bash
