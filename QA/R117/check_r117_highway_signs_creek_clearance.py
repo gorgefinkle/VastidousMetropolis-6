@@ -32,9 +32,12 @@ require("incomingTrafficDirections(" in policy and "streetJoins &&" in policy,
 require("HighwayNetwork.bendInfo(mask, chunkX, chunkZ)" in placer
         and "bendApproaches(" in placer,
         "placer must resolve a bend as a four-cell junction")
-require("roadShapes.isStreetJoinAt(chunkX, chunkZ, direction)" in placer
-        and "PieceOpenness.opens(piece, 1 << direction)" in placer,
-        "bend approaches must use real open-side street connections")
+require("roadShapes.highwayBendStreetJoinMaskAt(" in placer,
+        "bend approaches must obtain the same supported side-road joins as the schematic")
+require("public boolean highwayBendStreetJoinMaskAt(int x, int z, int[] bend)" in road_shapes
+        and "streetJoinsAt(x, z, DX[side], DZ[side])" in road_shapes
+        and "outwardA" in road_shapes and "outwardB" in road_shapes,
+        "RoadShapes must limit bend street joins to the exact outward sides used by HighwayPieces.resolveBend")
 require("public boolean isStreetJoinAt(int x, int z, int direction)" in road_shapes,
         "RoadShapes physical street-join query is missing")
 require("BEND_STRAIGHT" in policy and "BEND_OUTER" in policy and "BEND_INNER" in policy,
