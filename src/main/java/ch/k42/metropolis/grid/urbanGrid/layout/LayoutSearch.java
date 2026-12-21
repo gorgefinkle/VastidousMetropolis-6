@@ -1751,17 +1751,17 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
          // elsewhere on it belonged only to one side of the component.
          // This is common at stepped city necks and falsely makes those
          // irregular components impossible to cut.
-         boolean[][] cut = new boolean[W][H];
-         for (int x = 0; x < W; x++) {
-            System.arraycopy(m[x], 0, cut[x], 0, H);
-         }
+         boolean[][] cut = m;
+         int[] removedPositions = new int[vertical ? H : W];
+         int removedCount = 0;
          int cells = 0;
          if (vertical) {
             for (int z = z0; z <= z1; z++) {
                if (m[c][z] && m[c - 1][z] && m[c + 1][z]
                         && !activeRequiredCells.isRejectedRoadCellLocal(offX + c, offZ + z)) {
                    cut[c][z] = false;
-                   cells++;
+                    removedPositions[removedCount++] = z;
+                    cells++;
                 }
             }
          } else {
@@ -1769,7 +1769,8 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
                if (m[x][c] && m[x][c - 1] && m[x][c + 1]
                         && !activeRequiredCells.isRejectedRoadCellLocal(offX + x, offZ + c)) {
                    cut[x][c] = false;
-                   cells++;
+                    removedPositions[removedCount++] = x;
+                    cells++;
                 }
             }
          }
@@ -1778,44 +1779,51 @@ private LayoutSearch(boolean[][] free, int originX, int originZ, int minBlock, i
           }
           cutsWithRoadCells++;
           List<Piece> parts = new ArrayList<Piece>();
-          boolean[][] seen = new boolean[W][H];
-          int[] floodQueue = new int[Math.multiplyExact(W, H)];
-          boolean feasible = true;
-          for (int x = 0; x < W && feasible; x++) {
-             for (int z = 0; z < H && feasible; z++) {
-                if (!cut[x][z] || seen[x][z]) continue;
-                // Reuse one flat queue for every child of this cut; retain
-                // only each child's exact padded bounding box for recursion.
-                parts.add(floodCrop(cut, seen, x, z, W, H, floodQueue));
-             }
-          }
-          // The full-size flood mask is no longer needed; only the cropped
-         // pieces remain live while this candidate is evaluated.
-         seen = null;
-         if (!feasible || parts.size() < 2) {
-             // A cut that does not disconnect the free component is not useful
-             // here; do not recurse on the same region with an internal road.
-             continue;
-          }
-          cutsThatSplit++;
-          Sol res = new Sol();
-         if (vertical) {
-            for (int z = z0; z <= z1; z++) {
-               if (m[c][z] && !cut[c][z]) {
-                  res.streets.add(roadCoordinate(offX + c, offZ + z));
-               }
-            }
-         } else {
-            for (int x = x0; x <= x1; x++) {
-               if (m[x][c] && !cut[x][c]) {
-                  res.streets.add(roadCoordinate(offX + x, offZ + c));
-               }
-            }
-         }
-         // Cut and seen are no longer needed by the recursive branch.
-         cut = null;
-         seen = null;
-         boolean all = true;
+           boolean[][] seen = new boolean[W][H];
+           int[] floodQueue = new int[Math.multiplyExact(W, H)];
+           boolean feasible = true;
+           try {
+              for (int x = 0; x < W && feasible; x++) {
+                 for (int z = 0; z < H && feasible; z++) {
+                    if (!cut[x][z] || seen[x][z]) continue;
+                    // Reuse one flat queue for every child of this cut; retain
+                    // only each child's exact padded bounding box for recursion.
+                    parts.add(floodCrop(cut, seen, x, z, W, H, floodQueue));
+                 }
+              }
+           } finally {
+              // The parent mask is shared with the recursive search. Restore
+              // the separator immediately after the child components are copied.
+              for (int i = 0; i < removedCount; i++) {
+                 int position = removedPositions[i];
+                 if (vertical) cut[c][position] = true;
+                 else cut[position][c] = true;
+              }
+           }
+           seen = null;
+           if (!feasible || parts.size() < 2) {
+              cut = null;
+              floodQueue = null;
+              removedPositions = null;
+              // A cut that does not disconnect the free component is not useful
+              // here; do not recurse on the same region with an internal road.
+              continue;
+           }
+           cutsThatSplit++;
+           Sol res = new Sol();
+           for (int i = 0; i < removedCount; i++) {
+              int position = removedPositions[i];
+              if (vertical)
+                 res.streets.add(roadCoordinate(offX + c, offZ + position));
+              else
+                 res.streets.add(roadCoordinate(offX + position, offZ + c));
+           }
+           // No full-domain cut copy is retained while descendants are solved.
+           cut = null;
+           seen = null;
+           floodQueue = null;
+           removedPositions = null;
+           boolean all = true;
          CompatibilityIndex acceptedOwners = new CompatibilityIndex(
                  res, originX, originZ, this.free.length, this.free[0].length);
           for (Piece piece : parts) {
