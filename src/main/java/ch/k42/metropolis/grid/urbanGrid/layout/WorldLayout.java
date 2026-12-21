@@ -1947,6 +1947,7 @@ public final class WorldLayout {
       final boolean tracePreview = Boolean.getBoolean("metropolis.debugsearch");
       final long previewStartedNanos = System.nanoTime();
       long previewZoneNanos = 0L, previewPolicyNanos = 0L, previewMorphNanos = 0L;
+      long previewMorphStartedNanos = 0L;
       int previewDissolveQueries = 0;
       byte[][] savedKind=new byte[d.kind.length][];
       for(int x=0;x<d.kind.length;x++)savedKind[x]=d.kind[x].clone();
@@ -2005,7 +2006,7 @@ public final class WorldLayout {
          previewPolicyNanos += System.nanoTime() - policyStartedNanos;
 
          PlanRegions regions=new PlanRegions(this,d);
-         long morphStartedNanos = System.nanoTime();
+         previewMorphStartedNanos = System.nanoTime();
          for(int[] window:windows) {
             boolean allLive=true, hasStreet=false;
             for(int x=window[0];x<=window[0]+1;x++)for(int z=window[1];z<=window[1]+1;z++) {
@@ -2083,9 +2084,10 @@ public final class WorldLayout {
                return baseFailure + " neighborhood=" + detail;
             }
          }
-         previewMorphNanos += System.nanoTime() - (previewMorphNanos == 0L ? previewStartedNanos : morphStartedNanos);
          return null;
       } finally {
+         if(previewMorphStartedNanos != 0L)
+            previewMorphNanos = System.nanoTime() - previewMorphStartedNanos;
          if(tracePreview) {
             long totalMillis = (System.nanoTime() - previewStartedNanos) / 1_000_000L;
             System.err.println("R115 MORPH PREVIEW domain="+d.minX+","+d.minZ
@@ -2278,26 +2280,52 @@ LayoutSearch.RoadCapacity canReserveRoad = new LayoutSearch.RoadCapacity() {
 };
          long searchSeed = seed * 0x9E3779B97F4A7C15L
                  + d.minX * 73856093L + d.minZ * 19349663L + 7919L;
-         java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate ->
-                 CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
-                         (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ),
-                         (x,z) -> dryOuterRemainderAt(d,x,z),
-                         (domain, blocks, streets, closed, windows) ->
-                                 candidateMorphomosWindowFailure(domain,blocks,streets,closed,windows));
+         java.util.function.UnaryOperator<LayoutSearch.Result> accept = candidate -> {
+            long validationStartedNanos = System.nanoTime();
+            LayoutSearch.Result accepted = CandidateRoadFrames.reserve(d, candidate, this.zone, minBlock, maxBlock,
+                    (x,z) -> preexistingRoadAt(d,x-d.minX,z-d.minZ),
+                    (x,z) -> dryOuterRemainderAt(d,x,z),
+                    (domain, blocks, streets, closed, windows) ->
+                            candidateMorphomosWindowFailure(domain,blocks,streets,closed,windows));
+            long validationNanos = System.nanoTime() - validationStartedNanos;
+            if (Boolean.getBoolean("metropolis.debugsearch") && validationNanos >= 100_000_000L) {
+               System.err.println("R115 ROAD CANDIDATE domain="+d.minX+","+d.minZ
+                       +" blocks="+candidate.blocks.size()
+                       +" validationMs="+(validationNanos/1_000_000L)
+                       +" accepted="+(accepted!=null)
+                       +" reason="+(accepted!=null ? "ACCEPTED" : CandidateRoadFrames.lastFailure()));
+            }
+            return accepted;
+         };
          LayoutSearch.Result res;
          // Both guided cut orders share ownership feedback: a dry interior
          // cell rejected by final frame allocation must be owned in the next
          // candidate, whichever guide mode finds it.
          LayoutSearch.RequiredCells requiredDryCells = new LayoutSearch.RequiredCells();
          if (!Boolean.getBoolean("metropolis.disableGuidedPair")) {
+            long firstSearchStartedNanos = System.nanoTime();
             LayoutSearch.Result first = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
                     searchSeed, 6, accept, canReserveRoad, 1, requiredDryCells);
+            if (Boolean.getBoolean("metropolis.debugsearch"))
+               System.err.println("R115 DOMAIN SEARCH domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock
+                       +" guide=1 elapsedMs="+((System.nanoTime()-firstSearchStartedNanos)/1_000_000L)
+                       +" accepted="+(first!=null));
+            long secondSearchStartedNanos = System.nanoTime();
             LayoutSearch.Result second = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
                     searchSeed, 6, accept, canReserveRoad, 2, requiredDryCells);
+            if (Boolean.getBoolean("metropolis.debugsearch"))
+               System.err.println("R115 DOMAIN SEARCH domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock
+                       +" guide=2 elapsedMs="+((System.nanoTime()-secondSearchStartedNanos)/1_000_000L)
+                       +" accepted="+(second!=null));
             res = chooseLargerAcceptedPlan(first, second);
          } else {
+            long searchStartedNanos = System.nanoTime();
             res = LayoutSearch.solve(free, d.minX, d.minZ, minBlock, maxBlock,
                     searchSeed, 6, accept, canReserveRoad, 0, requiredDryCells);
+            if (Boolean.getBoolean("metropolis.debugsearch"))
+               System.err.println("R115 DOMAIN SEARCH domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock
+                       +" guide=0 elapsedMs="+((System.nanoTime()-searchStartedNanos)/1_000_000L)
+                       +" accepted="+(res!=null));
          }
          if (res == null && Boolean.getBoolean("metropolis.debugsearch"))
             System.err.println("EXACT SEARCH FAILED domain="+d.minX+","+d.minZ+" min="+minBlock+" max="+maxBlock+" reason="+LayoutSearch.lastFail);
