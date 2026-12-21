@@ -18,14 +18,20 @@ require("static final class Piece" in LAYOUT
         and "return new Piece(padded, minX - 1, minZ - 1)" in LAYOUT
         and "padded[x + 1], 1, height" in LAYOUT,
         "connected components must retain an exact cropped mask and the source offsets")
-require("List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
-        and "parts.add(cropComponent(part))" in LAYOUT
+require("static Piece floodCrop(boolean[][] src, boolean[][] seen" in LAYOUT
+        and "queue[tail++] = sx * height + sz" in LAYOUT
+        and "padded[x - minX + 1][z - minZ + 1] = true" in LAYOUT
+        and "int[] componentQueue = new int[Math.multiplyExact(W, H)]" in LAYOUT
+        and "Piece componentPiece = floodCrop(free, seen, x, z, W, H, componentQueue)" in LAYOUT
+        and "List<Piece> parts = new ArrayList<Piece>()" in LAYOUT
+        and "int[] floodQueue = new int[Math.multiplyExact(W, H)]" in LAYOUT
+        and "parts.add(floodCrop(cut, seen, x, z, W, H, floodQueue))" in LAYOUT
+        and "boolean[][] part = new boolean[W][H]" not in LAYOUT
+        and "flood(cut, part, seen" not in LAYOUT
         and "int childOffX = offX + piece.offsetX" in LAYOUT
         and "int childOffZ = offZ + piece.offsetZ" in LAYOUT
-        and "List<Piece> components=new ArrayList<>()" in LAYOUT
-        and "Piece componentPiece = cropComponent(component)" in LAYOUT
         and "solveCroppedPiece(componentPiece.mask" in LAYOUT,
-        "recursive and top-level components must retain only exact cropped masks")
+        "top-level and recursive floods must directly create exact cropped pieces using reusable queues, without per-component W×H masks")
 require("activeRequiredCells.forComponent(" in LAYOUT
         and "p, childExternal, childOffX, childOffZ" in LAYOUT
         and "solveCroppedPiece(p, childOffX, childOffZ" in LAYOUT
@@ -146,4 +152,7 @@ require("private static List<int[]> reference(" in CONTEXT_PROBE
         and "expectedEdges = 2 * side * (side - 1)" in CONTEXT_PROBE,
         "spatial zoning must retain exact all-pairs equivalence on randomized rectangles and large-grid edge counts")
 
-print("PASS R115 search-memory audit: cropped component retention, pooled road coordinates, bounded projection retention, and 2x2 geometry no-goods.")
+require("LayoutSearchFloodCropProbe.java" in read(".github/workflows/r115-cropped-search-components.yml")
+        and "LayoutSearchFloodCropProbe" in read(".github/workflows/r115-cropped-search-components.yml"),
+        "the exact cropped flood must run its randomized component equivalence probe")
+print("PASS R115 search-memory audit: reusable-queue cropped components, pooled road coordinates, bounded projection retention, and 2x2 geometry no-goods.")
