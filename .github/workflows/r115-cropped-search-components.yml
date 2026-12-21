@@ -89,6 +89,14 @@ jobs:
       - name: Compile R115 without creating a distributable
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean test-compile
 
+      - name: Run R115 district-context spatial-neighbor equivalence and scale probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R115/DistrictContextAssignerSpatialProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.context.DistrictContextAssignerSpatialProbe
+
       - name: Run dry interior remainder and road-frame recovery regressions
         shell: bash
         run: |
