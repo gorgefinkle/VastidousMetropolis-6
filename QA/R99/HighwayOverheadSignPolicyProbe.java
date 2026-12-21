@@ -89,6 +89,25 @@ public final class HighwayOverheadSignPolicyProbe {
                 new int[]{HighwayNetwork.BEND_INNER, 10, 10, 0, 1},
                 11, 11, PieceOpenness.ALL).isEmpty(),
                 "inner bend must not add duplicate overhead gantries");
+
+        java.util.List<HighwayOverheadSignPolicy.Approach> otherBendArm =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
+                        11, 10, 0);
+        java.util.List<HighwayOverheadSignPolicy.Approach> singleOuterStreet =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
+                        10, 10, 1 << 2);
+        require(bendWithoutStreet.size() + otherBendArm.size() + singleOuterStreet.size() == 3,
+                "a bend with one adjoining road must own exactly three separate approach gantries");
+        require(otherBendArm.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST, false))),
+                "the second bend arm must face its incoming traffic");
+        require(singleOuterStreet.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true))),
+                "the outer bend street approach must face back toward its road");
+        requireNoApproachOverlap(bendStraight, "bend straight arm");
+        requireNoApproachOverlap(outerTurn, "outer turn");
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
                 == HighwaySignpostLayout.NORTH, "east-side T lane is northbound");
@@ -163,6 +182,32 @@ public final class HighwayOverheadSignPolicyProbe {
                 "SE X signpost must occupy its incoming edge");
 
         System.out.println("PASS HighwayOverheadSignPolicy: independent NW/NE/SW/SE incoming approaches, T-lane ownership and signpost edges.");
+    }
+
+    private static void requireNoApproachOverlap(
+            java.util.List<HighwayOverheadSignPolicy.Approach> approaches, String label) {
+        java.util.Set<String> occupied = new java.util.HashSet<>();
+        for (HighwayOverheadSignPolicy.Approach approach : approaches) {
+            int incoming = approach.incomingDirection();
+            for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
+                HighwaySignpostLayout.LocalPosition local =
+                        HighwaySignpostLayout.map(incoming, cell.lateral());
+                require(occupied.add(local.x() + ":" + cell.row() + ":" + local.z()),
+                        label + " approach supports overlap");
+            }
+            int face = HighwayOverheadSignPolicy.facingDirection(incoming);
+            int dx = face == HighwaySignpostLayout.EAST ? 1
+                    : face == HighwaySignpostLayout.WEST ? -1 : 0;
+            int dz = face == HighwaySignpostLayout.SOUTH ? 1
+                    : face == HighwaySignpostLayout.NORTH ? -1 : 0;
+            for (int lateral : HighwaySignpostLayout.signLaterals()) {
+                HighwaySignpostLayout.LocalPosition mount =
+                        HighwaySignpostLayout.map(incoming, lateral);
+                require(occupied.add((mount.x() + dx) + ":" + HighwaySignpostLayout.SIGN_ROW
+                                + ":" + (mount.z() + dz)),
+                        label + " sign targets overlap another approach support or board");
+            }
+        }
     }
 
     private static void require(boolean ok, String message) {
