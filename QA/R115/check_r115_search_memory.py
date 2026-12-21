@@ -106,7 +106,7 @@ require("post-Morphomos plan retains a 2x2 road window at " in WORLD
         and "Boolean.getBoolean(\"metropolis.debugmorphomoswindow\")" in WORLD
         and "+ \" neighborhood=\" + detail" in WORLD,
         "detailed rejected-window ownership evidence must be opt-in and absent from the normal timing path")
-require("final boolean tracePreview = Boolean.getBoolean(\"metropolis.debugsearch\")" in WORLD
+require("final boolean tracePreview = Boolean.getBoolean(\"metropolis.debugr115preview\")" in WORLD
         and "R115 MORPH PREVIEW domain=" in WORLD
         and "zoneMs=" in WORLD and "zoningPolicyMs=" in WORLD and "morphQueryMs=" in WORLD
         and "R115 ROAD CANDIDATE domain=" in WORLD
