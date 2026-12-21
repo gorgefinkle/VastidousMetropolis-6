@@ -17,6 +17,7 @@ public final class HighwayOverheadSignPolicyProbe {
         // A straight highway plus its parallel buddy and a joining city road
         // remains on the established T-sign path, not the bend path.
         boolean[][] straightCells = new boolean[9][9];
+        straightCells[4][4] = true; // current lane cell
         straightCells[4][3] = straightCells[4][5] = true; // north/south continuation
         straightCells[5][4] = true;                       // adjacent parallel lane
         // Keep the neighbouring lane cells straight too, so the centre is
