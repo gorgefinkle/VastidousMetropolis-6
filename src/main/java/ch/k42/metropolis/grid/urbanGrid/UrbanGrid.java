@@ -3820,6 +3820,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
             @Override public boolean eastWestHighwayAt(int x,int z) {
                return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.EAST_WEST)!=0;
             }
+             @Override public int highwayClearanceChunks(int minX,int minZ,int width,int depth) {
+                int preferred=RiverConfig.getCreekOriginHighwayClearanceChunks();
+                if(preferred<=0)return Integer.MAX_VALUE;
+                int radius=preferred-1;
+                HighwayNetwork.Snapshot nearby=highway.snapshot(minX-radius,minZ-radius,
+                        minX+width-1+radius,minZ+depth-1+radius);
+                return ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicy
+                        .nearestClearanceChunks(minX,minZ,width,depth,nearby,radius);
+             }
             @Override public boolean bridgeableHighwayCrossingAt(int x,int z,BoundedRiverSegment river) {
                return BoundedHighwayAxis.completeCrossing(highway,river,x,z);
             }

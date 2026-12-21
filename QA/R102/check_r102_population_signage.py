@@ -33,7 +33,7 @@ sign_yaml = read("src/main/resources/craftengine/metropolis_signs/configuration/
 version_match = re.search(r"<version>(R\d+)</version>", pom)
 require(version_match is not None, "Maven project version is missing")
 release_version = version_match.group(1)
-require(release_version in {"R105", "R106", "R107", "R108", "R116"}
+require(release_version in {"R105", "R106", "R107", "R108", "R116", "R117"}
         and f"<finalName>Metropolis_{release_version}_DEV</finalName>" in pom,
         "Maven project version and JAR name must agree")
 require(f"version: {release_version}" in plugin

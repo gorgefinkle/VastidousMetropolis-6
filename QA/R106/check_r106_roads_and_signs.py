@@ -36,6 +36,13 @@ require("boardX = request.worldX() + dx" in process and "boardZ = request.worldZ
 require("mount.getType() != Material.SMOOTH_QUARTZ" in process,"quartz mount remains")
 require("!existing && !board.getType().isAir()" in process and "refusing to overwrite it" in process,"occupied target must not be overwritten")
 require("CraftEngineBlocks.place(board.getLocation(), state, false, false)" in process,"model block goes to offset target")
+require("existing || CraftEngineBlocks.place" not in process,"existing highway block must not short-circuit a facing correction")
+require("if (!isHighwaySignBlockFacing(board, wantedFacing))" in process
+        and "isHighwaySignBlockFacing(board, wantedFacing)" in process,
+        "generated highway block must be corrected and verified against the requested face direction")
+require("private static boolean isHighwaySignBlockFacing(Block block, Direction expected)" in municipal
+        and 'state.get(facing) == expected' in municipal,
+        "CraftEngine custom block facing must be read back before the text anchor is accepted")
 require("mount.setType(Material.SMOOTH_QUARTZ, false)" in process,"legacy quartz mount is restored")
 require("spawnHighwayLabelDisplays(board, request.faceDirection()," in process and "request.text(), assembly" in process,"generated board receives its aligned front text face")
 labels=municipal[municipal.index("private int spawnHighwayLabelDisplays(Block block, int faceDirection,"):

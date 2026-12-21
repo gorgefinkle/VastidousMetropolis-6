@@ -39,6 +39,8 @@ public final class BoundedRiverSites {
         boolean existingWaterAt(int x,int z);
         boolean unrelatedWaterAt(int x,int z);
         default boolean unrelatedWaterAt(int x,int z,RiverProvider receiver) { return unrelatedWaterAt(x,z); }
+        /** Nearest highway distance from the supplied park-plus-perimeter-road rectangle. */
+        default int highwayClearanceChunks(int minX,int minZ,int width,int depth) { return Integer.MAX_VALUE; }
         /** Highway city containing the origin park centre, or null outside all present city boxes. */
         default CityBounds cityAt(int chunkX,int chunkZ) { return null; }
     }
@@ -175,6 +177,9 @@ public final class BoundedRiverSites {
         int left=tx*64,top=tz*64;
         Random rng=new Random(siteRank(tx,tz)^18667844570074444L);
         int attempts=Math.max(1,RiverConfig.getCreekSiteAttempts());
+        int preferredClearance=RiverConfig.getCreekOriginHighwayClearanceChunks();
+        Site bestSite=null;
+        int bestClearance=-1;
         for(int attempt=0;attempt<attempts;attempt++){
             Variant variant=pool.get(rng.nextInt(pool.size()));
             Clipboard clipboard=variant.clipboard;
@@ -225,11 +230,27 @@ public final class BoundedRiverSites {
                 dry=ownership.count(BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE);
             }catch(IllegalArgumentException ex){continue;}
             if(!ownership.audit().isEmpty())continue;
-            if(rng.nextInt(100)>=RiverConfig.getCreekSiteChancePercent())return null;
+
+            // Treat clearance as a preference, not another way to discard a
+            // valid creek. The perimeter road is included in the measured
+            // rectangle, so a one-chunk forest strip between that road and a
+            // highway does not count as adequate separation.
+            int clearance=preferredClearance<=0?Integer.MAX_VALUE
+                    :rules.highwayClearanceChunks(bx-1,bz-1,w+2,h+2);
             CityBounds city=rules.cityAt(bx+w/2,bz+h/2);
-            return new Site(seed,riverSeed,tx,tz,bx,bz,w,h,clipboard,variant.rotation,origin,river,ownership,dry,exit,city);
+            Site candidate=new Site(seed,riverSeed,tx,tz,bx,bz,w,h,clipboard,variant.rotation,
+                    origin,river,ownership,dry,exit,city);
+            if(clearance>=preferredClearance){
+                if(rng.nextInt(100)>=RiverConfig.getCreekSiteChancePercent())return null;
+                return candidate;
+            }
+            if(clearance>bestClearance){
+                bestSite=candidate;
+                bestClearance=clearance;
+            }
         }
-        return null;
+        if(bestSite==null||rng.nextInt(100)>=RiverConfig.getCreekSiteChancePercent())return null;
+        return bestSite;
     }
     private static BoundedRiverReservation.Exit exitOf(Direction d){
         return switch(d){

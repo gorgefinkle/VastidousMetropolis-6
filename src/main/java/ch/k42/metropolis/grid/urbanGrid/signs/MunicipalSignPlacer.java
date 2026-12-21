@@ -665,11 +665,20 @@ public final class MunicipalSignPlacer implements Listener {
             if (facingProperty == null) {
                 throw new IllegalStateException("CraftEngine highway sign block is missing its facing property");
             }
-            state = state.with(facingProperty, highwayModelFacing(request.faceDirection()));
-            boolean placed = existing || CraftEngineBlocks.place(board.getLocation(), state, false, false);
-            if (!placed || !isSignBlockOfKind(board, SignKind.HIGHWAY)) {
+            Direction wantedFacing = highwayModelFacing(request.faceDirection());
+            state = state.with(facingProperty, wantedFacing);
+            // An existing custom block is not necessarily correct: an older
+            // generation pass can leave its facing opposite to the newly
+            // planned approach. Reapply the exact state instead of short-
+            // circuiting merely because a highway sign block already exists.
+            if (!isHighwaySignBlockFacing(board, wantedFacing)) {
+                CraftEngineBlocks.place(board.getLocation(), state, false, false);
+            }
+            boolean placed = isSignBlockOfKind(board, SignKind.HIGHWAY)
+                    && isHighwaySignBlockFacing(board, wantedFacing);
+            if (!placed) {
                 warnPlacementOnce("generated-highway-place:" + key,
-                        "CraftEngine refused the offset highway sign at " + locationString(board)
+                        "CraftEngine refused the correctly-facing offset highway sign at " + locationString(board)
                         + "; the exact request remains queued.");
                 return 0;
             }
@@ -1742,6 +1751,14 @@ public final class MunicipalSignPlacer implements Listener {
     private static boolean isSignBlockOfKind(Block block, SignKind kind) {
         var state = CraftEngineBlocks.getCustomBlockState(block);
         return state != null && kind.blockId.equals(state.owner().value().id().toString());
+    }
+    private static boolean isHighwaySignBlockFacing(Block block, Direction expected) {
+        ImmutableBlockState state = CraftEngineBlocks.getCustomBlockState(block);
+        if (state == null || !HIGHWAY_BLOCK_ID.equals(state.owner().value().id().toString())) {
+            return false;
+        }
+        Property<Direction> facing = state.getProperty("facing");
+        return facing != null && state.get(facing) == expected;
     }
 
     private enum SignKind {

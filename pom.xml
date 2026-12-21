@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R116</version>
+    <version>R117</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R116 conservative stable rollback)</name>
-    <description>R116 restores the stable R108 world-generation solver baseline while keeping the R108 signage and PlotWorld features.</description>
+    <name>Metropolis for Paper 26.2 (R117 highway and creek placement fixes)</name>
+    <description>R117 retains the R116 stable rollback baseline and corrects highway bend/intersection sign placement, sign-block facing, and creek-origin highway clearance.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R116_DEV</finalName>
+        <finalName>Metropolis_R117_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
