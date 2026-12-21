@@ -220,7 +220,7 @@ jobs:
           unzip -t target/Metropolis_R116_Source.zip
 
       - name: Publish R116 DEV release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r116-highway-approach-sign-audit'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/r116-stable-r108-rollback'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -234,7 +234,7 @@ jobs:
           git tag -f R116-DEV "$GITHUB_SHA"
           git push --force origin refs/tags/R116-DEV
           NOTES="R116 is a conservative rollback to the last pre-R109 stable solver baseline (R108). It retains R108 highway signage, PlotWorld and world-generation features, and deliberately excludes the R109+ dry-interior/Morphomos solver changes that introduced the later layout-search hang. This is a safety-first recovery build; R109+ features are not included. Automated probes do not replace live server validation."
-          TITLE="Metropolis R116 DEV — Highway Intersection Approach Signage"
+          TITLE="Metropolis R116 DEV — Conservative Stable Solver Rollback"
           if gh release view R116-DEV >/dev/null 2>&1; then
             gh release edit R116-DEV --title "$TITLE" --notes "$NOTES" --prerelease
             gh release upload R116-DEV \
