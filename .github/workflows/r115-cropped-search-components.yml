@@ -135,6 +135,14 @@ jobs:
           javac --release 25 -cp target/classes -d target/r110-qa QA/R109/LayoutSearchMemoContextProbe.java
           java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchMemoContextProbe
 
+      - name: Run R115 reusable-queue component-crop equivalence probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r110-qa
+          javac --release 25 -cp target/classes -d target/r110-qa QA/R115/LayoutSearchFloodCropProbe.java
+          java -cp target/classes:target/r110-qa ch.k42.metropolis.grid.urbanGrid.layout.LayoutSearchFloodCropProbe
+
       - name: Audit exact R115 watchdog crash seed and Morphomos path
         shell: bash
         run: |
