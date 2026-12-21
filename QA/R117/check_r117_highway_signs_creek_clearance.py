@@ -91,7 +91,7 @@ require("creekOriginSpacingChunks: 120" in config,
 require("Chebyshev chunk distance" in clearance
         and "return radius + 1;" in clearance,
         "clearance geometry must handle diagonal and no-nearby-highway cases")
-require("park-plus-perimeter-road rectangle" in clearance,
+require("perimeter-road rectangle" in clearance,
         "clearance must include the origin park's perimeter road")
 
 print("PASS R117 highway bend ownership, straight-T preservation, board-facing text anchor and creek-origin highway clearance.")
