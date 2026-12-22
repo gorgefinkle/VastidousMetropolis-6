@@ -1777,7 +1777,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
             Parcel existing=this.peekParcel(x,z);
             if(owner==BoundedRiverOwnershipPlan.Owner.CITY) {
                city++;
-               if(!(existing instanceof ClipboardParcel))missingCity++;
+               boolean cityTerrainFallback = existing instanceof TerrainFallbackParcel
+                       && existing.getContextType() != null && !existing.getContextType().isMorphomos();
+               if(!(existing instanceof ClipboardParcel) && !cityTerrainFallback)missingCity++;
             } else if(owner==BoundedRiverOwnershipPlan.Owner.CITY_ROAD) {
                road++;
                if(!(existing instanceof StreetParcel))missingRoad++;
