@@ -10,6 +10,7 @@ import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.minions.Cartesian3D;
 import ch.k42.metropolis.minions.Minions;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -327,12 +328,16 @@ public final class SchematicOverflowDrain {
 
             if (!placed) {
                 World world = scope.world;
+                long targetKey = PlacementWorkQueue.chunkKey(key.x, key.z);
                 if (!world.isChunkLoaded(key.x, key.z)) {
                     if (scope.requestLoad(this)) {
-                        return PlacementWorkQueue.Result.waitingFor(
-                                Set.of(PlacementWorkQueue.chunkKey(key.x, key.z)));
+                        return PlacementWorkQueue.Result.waitingFor(Set.of(targetKey));
                     }
-                    return PlacementWorkQueue.Result.retryAfter(2L);
+                    return PlacementWorkQueue.Result.retryAfter(20L);
+                }
+                if (!ChunkPopulationFlags.isComplete(world, key.x, key.z,
+                        ChunkPopulationFlags.key(scope.generator.getPlugin()))) {
+                    return PlacementWorkQueue.Result.waitingFor(Set.of(targetKey));
                 }
 
                 try {
