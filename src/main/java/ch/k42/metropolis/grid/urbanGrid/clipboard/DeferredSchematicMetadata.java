@@ -57,13 +57,13 @@ public final class DeferredSchematicMetadata {
         scope.generator=generator;
         try{scope.store(placement);}
         catch(IOException e){throw new IllegalStateException("Cannot durably spool tile metadata: "+placement.source(),e);}
-        scope.ensureTicker();
+        scope.ensureScanner();
     }
     public static void resume(Plugin plugin){
         for(World world:Bukkit.getWorlds()){
             if(Files.isDirectory(root(plugin,world))){
                 Scope scope=scopes.computeIfAbsent(world.getUID(),u->new Scope(world,plugin));
-                scope.findGenerator();scope.ensureTicker();
+                scope.findGenerator();scope.ensureScanner();
             }
         }
     }
