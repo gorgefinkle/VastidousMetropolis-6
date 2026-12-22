@@ -5,58 +5,56 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * Opportunistic, prioritized drain for deferred branch-growth builds.
+ * Two-state branch-growth scheduler.
  *
- * Branch growth never requests a chunk load and never holds a chunk ticket.
- * It runs only when every exact dependency chunk is already loaded and has
- * completed the full Metropolis population lifecycle. Population-completion
- * events wake only the builds that depend on that chunk.
+ * Every pending build is in exactly one queue:
+ *  - ACTIVE: its known prerequisites are satisfied and the bounded drain may run it.
+ *  - WAITING: it has an unfulfilled chunk/cutout/retry dependency.
  *
- * Newly eligible work is prioritized, but ordinary retries retain a reserved
- * share of each tick so a stream of fresh events cannot starve older work.
- * All world access remains on the server thread and the drain has a separate,
- * bounded per-tick work budget.
+ * Chunk completion and cutout completion move the same Job back to ACTIVE.
+ * Jobs are removed only after the owning provider confirms completion.
  */
 public final class BranchGrowthDrain implements Runnable {
     private static final int BUILDS_PER_TICK = BranchGrowthQueuePolicy.BUILDS_PER_TICK;
-    private static final int MAX_PRIORITY_BUILDS_PER_TICK =
-            BranchGrowthQueuePolicy.MAX_PRIORITY_BUILDS_PER_TICK;
     private static final int SCANS_PER_TICK = 256;
+    private static final int WAITING_RECHECKS_PER_TICK = 256;
     private static final long SOFT_WORK_BUDGET_NS = 12_000_000L;
     private static final long RETRY_TICKS = 20L;
     private static BranchGrowthDrain instance;
+
+    private enum QueueState { ACTIVE, WAITING, COMPLETE }
 
     private final Plugin plugin;
     private BukkitTask ticker;
     private volatile boolean closed;
     private long tick;
-    /** Just-enqueued or event-woken work; drained before the ordinary retry queue. */
-    private final ArrayDeque<Job> priorityQueue = new ArrayDeque<>();
-    /** Failed flushes and incomplete-ready retries; never allowed to starve. */
-    private final ArrayDeque<Job> rotation = new ArrayDeque<>();
+
+    /** Exactly one active queue; FIFO rotation prevents fresh work starving retries. */
+    private final ArrayDeque<Job> activeQueue = new ArrayDeque<>();
+    /** Exactly one waiting queue; dependency index is only a wake-up index, not another queue. */
+    private final ArrayDeque<Job> waitingQueue = new ArrayDeque<>();
     private final IdentityHashMap<Object, IdentityHashMap<Object, Job>> jobs = new IdentityHashMap<>();
-    /** Reverse index: a completed chunk wakes only builds that actually depend on it. */
     private final Map<UUID, BranchGrowthWaitIndex<Job>> populationWaiters = new HashMap<>();
-    /** Notifications may originate off-thread; queue mutations happen in run(). */
-    private final ConcurrentLinkedQueue<Job> completedPopulationSignals = new ConcurrentLinkedQueue<>();
     private int pendingJobs;
 
     private Method flushMethod;
     private Field pendingField;
     private Field waitingField;
     private Field worldField;
+    private Field growthReadyField;
+    private Field cutoutsReadyField;
 
     private BranchGrowthDrain(Plugin plugin) { this.plugin = plugin; }
 
@@ -66,42 +64,89 @@ public final class BranchGrowthDrain implements Runnable {
     }
 
     public static void enqueue(Object owner, Object build, Object acc) {
-        if (owner == null || build == null || acc == null) return;
+        BranchGrowthDrain current = getOrCreate();
+        if (current == null || owner == null || build == null || acc == null) return;
+        Job job = current.findOrCreate(owner, build, acc);
+        current.moveToActive(job);
+        current.ensureTicker();
+    }
+
+    /** Retain a build before it is drainable (for example, while its source or cutouts are pending). */
+    public static void enqueueWaiting(Object owner, Object build, Object acc) {
+        BranchGrowthDrain current = getOrCreate();
+        if (current == null || owner == null || build == null || acc == null) return;
+        Job job = current.findOrCreate(owner, build, acc);
+        if (job.state != QueueState.ACTIVE) current.moveToWaiting(job, current.tick + RETRY_TICKS,
+                job.world, Set.of());
+        current.ensureTicker();
+    }
+
+    /** Explicit prerequisite completion (such as reciprocal cutout completion). */
+    public static void wake(Object owner, Object build) {
+        BranchGrowthDrain current = instance;
+        if (current == null || current.closed || owner == null || build == null) return;
+        IdentityHashMap<Object, Job> ownerJobs = current.jobs.get(owner);
+        Job job = ownerJobs == null ? null : ownerJobs.get(build);
+        if (job != null) current.moveToActive(job);
+    }
+
+    /** Current ACTIVE count for one provider; used by the Chunky queue accounting. */
+    public static int activeCount(Object owner) {
+        BranchGrowthDrain current = instance;
+        return current == null ? 0 : current.countFor(current.activeQueue, owner);
+    }
+
+    /** Current WAITING count for one provider; retained but does not hold Chunky. */
+    public static int waitingCount(Object owner) {
+        BranchGrowthDrain current = instance;
+        return current == null ? 0 : current.countFor(current.waitingQueue, owner);
+    }
+
+    private static BranchGrowthDrain getOrCreate() {
         BranchGrowthDrain current = instance;
         if (current != null && (current.closed || !current.plugin.isEnabled())) {
             current.shutdown();
-            return;
+            current = null;
         }
         if (current == null) {
             Plugin plugin = Bukkit.getPluginManager().getPlugin("Metropolis");
-            if (plugin == null || !plugin.isEnabled()) return;
+            if (plugin == null || !plugin.isEnabled()) return null;
             current = new BranchGrowthDrain(plugin);
             instance = current;
         }
+        return current;
+    }
 
+    private Job findOrCreate(Object owner, Object build, Object acc) {
         IdentityHashMap<Object, Job> ownerJobs =
-                current.jobs.computeIfAbsent(owner, ignored -> new IdentityHashMap<>());
+                jobs.computeIfAbsent(owner, ignored -> new IdentityHashMap<>());
         Job existing = ownerJobs.get(build);
         if (existing != null) {
-            existing.retryAt = Math.min(existing.retryAt, current.tick);
-            current.queueReady(existing, true);
-            return;
+            existing.retryAt = Math.min(existing.retryAt, tick);
+            return existing;
         }
-
         Job job = new Job(owner, build, acc);
         ownerJobs.put(build, job);
-        current.pendingJobs++;
-        current.queueReady(job, true);
-        if (current.ticker == null) {
-            try {
-                current.ticker = Bukkit.getScheduler().runTaskTimer(current.plugin, current, 1L, 1L);
-            } catch (RuntimeException rejectedDuringDisable) {
-                if (current.closed || !current.plugin.isEnabled()) {
-                    current.shutdown();
-                    return;
-                }
-                throw rejectedDuringDisable;
+        pendingJobs++;
+        try {
+            reflect(job);
+            job.world = (World) worldField.get(job.acc);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // The job remains retained in WAITING; process() will retry reflection.
+        }
+        return job;
+    }
+
+    private void ensureTicker() {
+        if (ticker != null || closed || !plugin.isEnabled()) return;
+        try {
+            ticker = Bukkit.getScheduler().runTaskTimer(plugin, this, 1L, 1L);
+        } catch (RuntimeException rejectedDuringDisable) {
+            if (closed || !plugin.isEnabled()) {
+                shutdown();
+                return;
             }
+            throw rejectedDuringDisable;
         }
     }
 
@@ -120,6 +165,10 @@ public final class BranchGrowthDrain implements Runnable {
         waitingField.setAccessible(true);
         worldField = accumulatorClass.getDeclaredField("world");
         worldField.setAccessible(true);
+        growthReadyField = accumulatorClass.getDeclaredField("growthReady");
+        growthReadyField.setAccessible(true);
+        cutoutsReadyField = accumulatorClass.getDeclaredField("cutoutsReady");
+        cutoutsReadyField.setAccessible(true);
     }
 
     private boolean stillPending(Job job) throws ReflectiveOperationException {
@@ -138,39 +187,50 @@ public final class BranchGrowthDrain implements Runnable {
         return job.world;
     }
 
-    private void removeFromQueue(Job job) {
-        if (!job.queued) return;
-        if (job.priorityQueued) priorityQueue.remove(job);
-        else rotation.remove(job);
-        job.queued = false;
-        job.priorityQueued = false;
+    private boolean prerequisitesReady(Job job) throws ReflectiveOperationException {
+        return Boolean.TRUE.equals(growthReadyField.get(job.acc))
+                && Boolean.TRUE.equals(cutoutsReadyField.get(job.acc));
     }
 
-    private void queueReady(Job job, boolean priority) {
-        clearPopulationWait(job);
-        if (job.queued) {
-            if (priority && !job.priorityQueued) {
-                rotation.remove(job);
-                priorityQueue.addLast(job);
-                job.priorityQueued = true;
-            }
-            job.parked = false;
-            return;
+    private int countFor(ArrayDeque<Job> queue, Object owner) {
+        int count = 0;
+        for (Job job : queue) if (job.owner == owner && job.state != QueueState.COMPLETE) count++;
+        return count;
+    }
+
+    private void reportOwner(Object owner) {
+        if (owner instanceof DecayProviderNormal normal) normal.reportQueueState();
+    }
+
+    private void moveToActive(Job job) {
+        if (closed || !isCurrentJob(job) || job.state == QueueState.COMPLETE) return;
+        if (job.state == QueueState.ACTIVE) return;
+        if (job.state == QueueState.WAITING) {
+            waitingQueue.remove(job);
+            clearPopulationWait(job);
         }
-        job.queued = true;
-        job.parked = false;
-        job.priorityQueued = priority;
-        (priority ? priorityQueue : rotation).addLast(job);
+        job.state = QueueState.ACTIVE;
+        job.retryAt = 0L;
+        job.waitingChunks.clear();
+        activeQueue.addLast(job);
+        reportOwner(job.owner);
     }
 
-    private void park(Job job, World world, Set<Long> waiting) {
-        removeFromQueue(job);
-        job.parked = true;
+    private void moveToWaiting(Job job, long retryAt, World world, Set<Long> dependencies) {
+        if (closed || !isCurrentJob(job) || job.state == QueueState.COMPLETE) return;
+        if (job.state == QueueState.ACTIVE) activeQueue.remove(job);
+        else if (job.state == QueueState.WAITING) waitingQueue.remove(job);
         clearPopulationWait(job);
-        if (world != null && waiting != null && !waiting.isEmpty()) {
+        job.state = QueueState.WAITING;
+        job.retryAt = retryAt;
+        job.waitingChunks.clear();
+        if (dependencies != null) job.waitingChunks.addAll(dependencies);
+        waitingQueue.addLast(job);
+        if (world != null && !job.waitingChunks.isEmpty()) {
             populationWaiters.computeIfAbsent(world.getUID(),
-                    ignored -> new BranchGrowthWaitIndex<>()).register(job, waiting);
+                    ignored -> new BranchGrowthWaitIndex<>()).register(job, job.waitingChunks);
         }
+        reportOwner(job.owner);
     }
 
     private void clearPopulationWait(Job job) {
@@ -184,20 +244,16 @@ public final class BranchGrowthDrain implements Runnable {
     }
 
     /**
-     * A normal chunk load or completed Metropolis population pass wakes only
-     * dependent jobs. No chunk is loaded, generated, ticketed, or retained here.
+     * A completed chunk wakes only builds that registered that exact dependency.
+     * Off-thread notifications are marshalled to the main thread; the waiting
+     * job remains present until that transition actually happens.
      */
     public static void notifyChunkPopulationComplete(World world, int chunkX, int chunkZ) {
         BranchGrowthDrain current = instance;
         if (current == null || current.closed || world == null || !current.plugin.isEnabled()) return;
         Runnable publish = () -> {
             if (instance != current || current.closed || !current.plugin.isEnabled()) return;
-            BranchGrowthWaitIndex<Job> index = current.populationWaiters.get(world.getUID());
-            if (index == null) return;
-            long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
-            for (Job job : index.waitingForCell(key)) {
-                if (current.isCurrentJob(job)) current.completedPopulationSignals.add(job);
-            }
+            current.wakeCompletedChunk(world, chunkX, chunkZ);
         };
         if (Bukkit.isPrimaryThread()) {
             publish.run();
@@ -205,14 +261,27 @@ public final class BranchGrowthDrain implements Runnable {
             try {
                 current.plugin.getServer().getScheduler().runTask(current.plugin, publish);
             } catch (RuntimeException rejectedDuringDisable) {
-                // A completion callback may race with onDisable(). The
-                // notification is disposable once the drain is closing.
                 if (!current.closed && current.plugin.isEnabled()) throw rejectedDuringDisable;
             }
         }
     }
 
+    private void wakeCompletedChunk(World world, int chunkX, int chunkZ) {
+        BranchGrowthWaitIndex<Job> index = populationWaiters.get(world.getUID());
+        if (index == null) return;
+        long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
+        for (Job job : index.waitingForCell(key)) {
+            if (job.state != QueueState.WAITING || !isCurrentJob(job)) continue;
+            try {
+                if (allWaitingChunksReady(world, job.waitingChunks)) moveToActive(job);
+            } catch (RuntimeException | LinkageError error) {
+                // Leave it in WAITING; the bounded fallback scan retries.
+            }
+        }
+    }
+
     private boolean allWaitingChunksReady(World world, Set<Long> waiting) {
+        if (waiting == null || waiting.isEmpty()) return true;
         for (long key : waiting) {
             int chunkX = (int) (key >> 32);
             int chunkZ = (int) key;
@@ -231,29 +300,43 @@ public final class BranchGrowthDrain implements Runnable {
         return ownerJobs != null && ownerJobs.get(job.build) == job;
     }
 
-    private void wakeCompletedPopulationSignals() {
-        int processed = 0;
-        while (processed < 512) {
-            Job job = completedPopulationSignals.poll();
+    private void promoteWaiting() {
+        int scans = Math.min(waitingQueue.size(), WAITING_RECHECKS_PER_TICK);
+        for (int i = 0; i < scans; i++) {
+            Job job = waitingQueue.pollFirst();
             if (job == null) break;
-            processed++;
-            if (!isCurrentJob(job)) continue;
-            job.retryAt = Math.min(job.retryAt, tick);
-            if (job.parked) queueReady(job, true);
-            else if (job.queued && !job.priorityQueued) queueReady(job, true);
+            if (job.state != QueueState.WAITING || !isCurrentJob(job)) continue;
+            boolean due = job.retryAt > 0L && tick >= job.retryAt;
+            boolean dependenciesReady = false;
+            if (!due && !job.waitingChunks.isEmpty()) {
+                try {
+                    World world = world(job);
+                    dependenciesReady = world != null && allWaitingChunksReady(world, job.waitingChunks);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Recheck after the next bounded waiting-queue rotation.
+                }
+            }
+            if (due || dependenciesReady) {
+                moveToActive(job);
+            } else {
+                waitingQueue.addLast(job);
+            }
         }
     }
 
     private void complete(Job job) {
+        if (job.state == QueueState.ACTIVE) activeQueue.remove(job);
+        else if (job.state == QueueState.WAITING) waitingQueue.remove(job);
         clearPopulationWait(job);
-        removeFromQueue(job);
         IdentityHashMap<Object, Job> ownerJobs = jobs.get(job.owner);
         if (ownerJobs != null) {
             ownerJobs.remove(job.build);
             if (ownerJobs.isEmpty()) jobs.remove(job.owner);
         }
-        job.parked = false;
+        job.state = QueueState.COMPLETE;
+        job.waitingChunks.clear();
         pendingJobs = Math.max(0, pendingJobs - 1);
+        reportOwner(job.owner);
     }
 
     private void logError(String detail, Throwable error) {
@@ -268,27 +351,23 @@ public final class BranchGrowthDrain implements Runnable {
                 complete(job);
                 return;
             }
-            if (tick < job.retryAt) {
-                queueReady(job, false);
-                return;
-            }
 
             World world = world(job);
+            if (!prerequisitesReady(job)) {
+                moveToWaiting(job, tick + RETRY_TICKS, world, Set.of());
+                return;
+            }
             if (world == null) {
-                job.retryAt = tick + RETRY_TICKS;
-                queueReady(job, false);
+                moveToWaiting(job, tick + RETRY_TICKS, null, Set.of());
                 return;
             }
 
             Set<Long> waiting = missing(job);
             if (!waiting.isEmpty() && !allWaitingChunksReady(world, waiting)) {
-                park(job, world, waiting);
+                moveToWaiting(job, Long.MAX_VALUE, world, waiting);
                 return;
             }
 
-            // flushBuildNow checks and records the exact source/target chunk
-            // dependencies. This drain invokes it only when those dependencies
-            // are already loaded and have completed the Metropolis population pass.
             flushMethod.invoke(job.owner, job.build, job.acc);
             if (!stillPending(job)) {
                 complete(job);
@@ -296,43 +375,20 @@ public final class BranchGrowthDrain implements Runnable {
             }
 
             Set<Long> afterFlush = missing(job);
-            if (!afterFlush.isEmpty()) {
-                if (allWaitingChunksReady(world, afterFlush)) queueReady(job, true);
-                else park(job, world, afterFlush);
+            if (!afterFlush.isEmpty() && !allWaitingChunksReady(world, afterFlush)) {
+                moveToWaiting(job, Long.MAX_VALUE, world, afterFlush);
             } else {
-                job.retryAt = tick + RETRY_TICKS;
-                queueReady(job, false);
+                // A still-pending build is not completed work. Retain it in
+                // WAITING and retry only after a short bounded cooldown.
+                moveToWaiting(job, tick + RETRY_TICKS, world, Set.of());
             }
         } catch (InvocationTargetException error) {
-            logError("Branch growth build flush failed; retaining it for retry", error.getCause());
-            job.retryAt = tick + RETRY_TICKS;
-            queueReady(job, false);
+            logError("Branch growth build flush failed; retaining it in WAITING for retry", error.getCause());
+            moveToWaiting(job, tick + RETRY_TICKS, job.world, Set.of());
         } catch (Throwable error) {
-            logError("Branch growth scheduler failed; retaining build for retry", error);
-            job.retryAt = tick + RETRY_TICKS;
-            queueReady(job, false);
+            logError("Branch growth scheduler failed; retaining build in WAITING for retry", error);
+            moveToWaiting(job, tick + RETRY_TICKS, job.world, Set.of());
         }
-    }
-
-    private int drainQueue(ArrayDeque<Job> queue, int allowance,
-                           long started, int alreadyProcessed) {
-        if (allowance <= 0 || queue.isEmpty()) return 0;
-        int scanLimit = Math.min(SCANS_PER_TICK, queue.size());
-        int scanned = 0;
-        int processed = 0;
-        while (scanned < scanLimit && processed < allowance) {
-            if (alreadyProcessed + processed > 0
-                    && System.nanoTime() - started >= SOFT_WORK_BUDGET_NS) break;
-            Job job = queue.pollFirst();
-            if (job == null) break;
-            scanned++;
-            if (!job.queued) continue;
-            job.queued = false;
-            job.priorityQueued = false;
-            process(job);
-            processed++;
-        }
-        return processed;
     }
 
     @Override
@@ -342,21 +398,24 @@ public final class BranchGrowthDrain implements Runnable {
             return;
         }
         tick++;
-        wakeCompletedPopulationSignals();
+        promoteWaiting();
 
         if (pendingJobs > 20 && tick % 400L == 0L) {
-            int parked = Math.max(0, pendingJobs - priorityQueue.size() - rotation.size());
-            plugin.getLogger().info("Branch growth queue: priority=" + priorityQueue.size()
-                    + ", retry=" + rotation.size() + ", waitingForNaturalChunks=" + parked
-                    + ", total=" + pendingJobs);
+            plugin.getLogger().info("Branch growth queues: active=" + activeQueue.size()
+                    + ", waiting=" + waitingQueue.size() + ", total=" + pendingJobs);
         }
 
         long started = System.nanoTime();
-        int priorityAllowance = BranchGrowthQueuePolicy.priorityAllowance(priorityQueue.size());
-        int priorityProcessed = drainQueue(priorityQueue, priorityAllowance, started, 0);
-        int regularAllowance = BranchGrowthQueuePolicy.regularAllowance(
-                priorityAllowance, rotation.size());
-        drainQueue(rotation, regularAllowance, started, priorityProcessed);
+        int processed = 0;
+        int scans = Math.min(SCANS_PER_TICK, activeQueue.size());
+        while (scans-- > 0 && processed < BUILDS_PER_TICK) {
+            if (processed > 0 && System.nanoTime() - started >= SOFT_WORK_BUDGET_NS) break;
+            Job job = activeQueue.pollFirst();
+            if (job == null) break;
+            if (job.state != QueueState.ACTIVE || !isCurrentJob(job)) continue;
+            process(job);
+            processed++;
+        }
 
         if (pendingJobs == 0) shutdown();
     }
@@ -372,13 +431,12 @@ public final class BranchGrowthDrain implements Runnable {
             }
             ticker = null;
         }
-        completedPopulationSignals.clear();
-        jobs.clear();
-        populationWaiters.clear();
-        priorityQueue.clear();
-        rotation.clear();
-        pendingJobs = 0;
-        if (instance == this) instance = null;
+        if (instance == this) {
+            instance = null;
+            // On a normal empty-queue shutdown these are already empty. During
+            // plugin disable the provider/world itself is also going away.
+            // Do not clear retained Job state before the owning provider shuts down.
+        }
     }
 
     static final class Job {
@@ -387,9 +445,8 @@ public final class BranchGrowthDrain implements Runnable {
         final Object acc;
         World world;
         long retryAt;
-        boolean queued;
-        boolean priorityQueued;
-        boolean parked;
+        QueueState state = QueueState.WAITING;
+        final Set<Long> waitingChunks = new HashSet<>();
 
         Job(Object owner, Object build, Object acc) {
             this.owner = owner;
