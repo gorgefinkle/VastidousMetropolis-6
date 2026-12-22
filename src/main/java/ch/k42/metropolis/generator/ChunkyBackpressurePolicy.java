@@ -10,7 +10,6 @@ package ch.k42.metropolis.generator;
  */
 public final class ChunkyBackpressurePolicy {
     /** Queue pressure is primary; heap pressure is an independent hard safety rail. */
-    public static final double SOFT_PAUSE = 0.86;
     public static final double HARD_PAUSE = 0.92;
     public static final double RESUME_HEAP = 0.80;
 
@@ -94,7 +93,6 @@ public final class ChunkyBackpressurePolicy {
     /** Only drainable work can pause for queue pressure; heap remains a hard safeguard. */
     public static boolean shouldPause(double currentUsage, int activeQueue) {
         return Math.max(0, activeQueue) >= QUEUE_PAUSE
-                || currentUsage >= SOFT_PAUSE
                 || currentUsage >= HARD_PAUSE;
     }
 
