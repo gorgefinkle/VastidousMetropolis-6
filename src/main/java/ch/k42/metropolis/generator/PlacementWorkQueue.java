@@ -278,6 +278,12 @@ public final class PlacementWorkQueue implements Runnable {
 
         @Override
         public void run() {
+            synchronized (PlacementWorkQueue.class) {
+                runLocked();
+            }
+        }
+
+        private void runLocked() {
             if (closed || !plugin.isEnabled()) {
                 shutdown();
                 synchronized (PlacementWorkQueue.class) {
@@ -312,9 +318,7 @@ public final class PlacementWorkQueue implements Runnable {
             }
             if (active.isEmpty() && waiting.isEmpty()) {
                 shutdown();
-                synchronized (PlacementWorkQueue.class) {
-                    SCOPES.remove(world.getUID(), this);
-                }
+                SCOPES.remove(world.getUID(), this);
             }
         }
 
