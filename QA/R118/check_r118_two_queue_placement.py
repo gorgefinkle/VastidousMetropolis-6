@@ -95,6 +95,21 @@ assert "if(clearance>=preferredClearance)" in sites
 assert "if(clearance>bestClearance)" in sites
 assert "return bestSite;" in sites
 
+# Residual creek-origin ZONE slivers use the exact ordinary city-ring
+# preference, rather than being hard-coded to forest.
+layout = read("ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
+urban = read("ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+handoff = read("ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverDryHandoff.java")
+assert "default ContextType preferredContextAt(int chunkX, int chunkZ)" in layout
+assert "public synchronized ContextType preferredContextAt(int x, int z)" in layout
+assert "return assigner.preferredContext(chunkX, chunkZ);" in urban
+assert "layout.preferredContextAt(x, z)" in urban
+assert "new District()" in urban and "district.setRoadSides(false, false, false, false)" in urban
+assert "ringContext == ContextType.FARM" in urban
+assert "TerrainFallbackParcel" in urban
+assert "kind == 3 || kind == 4 && context != null" in handoff
+assert "context=layout.preferredContextAt(x,z)" in sites
+
 # The only terminal branch removal happens after confirmed paint completion.
 assert "this.removePendingBuild(build, pending);" in decay
 assert "[BUILD][PAINT-COMPLETE]" in decay
