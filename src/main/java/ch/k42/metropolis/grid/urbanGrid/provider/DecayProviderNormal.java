@@ -96,7 +96,6 @@ public class DecayProviderNormal extends DecayProvider {
    private final DecayProviderBranch branchGrower;
    private final NamespacedKey populationCompleteKey;
    private final NamespacedKey branchPaintConfirmationKey;
-   private int readyGrowthBuilds;
    private long retainedSupportHitCount;
    private long retainedSupportBufferBytes;
 
@@ -114,27 +113,17 @@ public class DecayProviderNormal extends DecayProvider {
 
    @Override
    public int pendingGrowthRunnableWorkCount() {
-      return Math.max(0, this.readyGrowthBuilds);
+      return BranchGrowthDrain.activeCount(this);
    }
 
-   private void markGrowthReady(PendingBuild pending) {
-      if (pending != null && pending.growthReady && !pending.readyCounted) {
-         pending.readyCounted = true;
-         this.readyGrowthBuilds++;
-      }
-   }
-
-   private void markGrowthWaiting(PendingBuild pending) {
-      if (pending != null && pending.readyCounted) {
-         pending.readyCounted = false;
-         this.readyGrowthBuilds = Math.max(0, this.readyGrowthBuilds - 1);
-      }
+   /** Called by BranchGrowthDrain after every ACTIVE/WAITING transition. */
+   void reportQueueState() {
+      this.reportPendingGrowthWork();
    }
 
    private void removePendingBuild(Parcel build, PendingBuild pending) {
       if (!this.pendingBuilds.remove(build, pending)) return;
       this.clearGrowthWait(build, pending);
-      this.markGrowthWaiting(pending);
       this.retainedSupportHitCount = Math.max(0L,
               this.retainedSupportHitCount - pending.supportHits.size());
       long paintBytes = pending.paintPlan == null ? 0L : pending.paintPlan.retainedBytes();
@@ -147,9 +136,8 @@ public class DecayProviderNormal extends DecayProvider {
 
    private void reportPendingGrowthWork() {
       World world = this.generator != null ? this.generator.getWorld() : null;
-      ch.k42.metropolis.generator.ChunkyMemoryValve.growthPending(world, this.pendingBuilds.size());
-      ch.k42.metropolis.generator.ChunkyMemoryValve.growthRunnablePending(
-              world, this.pendingGrowthRunnableWorkCount());
+      ch.k42.metropolis.generator.ChunkyMemoryValve.growthQueues(
+              world, BranchGrowthDrain.activeCount(this), BranchGrowthDrain.waitingCount(this));
       ch.k42.metropolis.generator.ChunkyMemoryValve.growthStorage(
               world, this.retainedSupportHitCount, this.retainedSupportBufferBytes);
    }
@@ -414,7 +402,6 @@ public class DecayProviderNormal extends DecayProvider {
       int sourceChunkMinZ = Integer.MAX_VALUE, sourceChunkMaxZ = Integer.MIN_VALUE;
       boolean growthReady;
       boolean cutoutsReady;
-      boolean readyCounted;
       BranchPaintPlan paintPlan;
       final Set<Long> waitingChunks = new HashSet<>();
    }
@@ -505,6 +492,7 @@ public class DecayProviderNormal extends DecayProvider {
       Minions.dNodeVerbose("[BUILD][CACHE] %s -- +%d compact supportHits (total=%d, buffer=%d bytes)",
               this.describeBuild(build), ctx.supportHits.size(), acc.supportHits.size(),
               acc.supportHits.retainedBytes());
+      BranchGrowthDrain.enqueueWaiting(this, build, acc);
       this.reportPendingGrowthWork();
    }
 
@@ -525,7 +513,6 @@ public class DecayProviderNormal extends DecayProvider {
          // Exact dependencies are discovered by branch geometry's cached
          // chunk-flag checks, not by walking parcel neighbours.
          pending.growthReady = true;
-         this.markGrowthReady(pending);
          this.reportPendingGrowthWork();
       }
       this.flushBuild(build, pending);
@@ -545,6 +532,7 @@ public class DecayProviderNormal extends DecayProvider {
          if (!pending.cutoutsReady) {
             Minions.dNodeVerbose("[BUILD][WAIT-CUTOUTS] %s -- holding branch placement until adjacent cutouts finish.",
                     this.describeBuild(build));
+            BranchGrowthDrain.enqueueWaiting(this, build, pending);
             return;
          }
          Minions.dNode("[BUILD][CUTOUTS-READY] %s -- releasing branch placement after cutouts.",
@@ -564,13 +552,12 @@ public class DecayProviderNormal extends DecayProvider {
 
    /** Called by BranchGrowthDrain through reflection; restored R30ea semantics. */
    private void flushBuildNow(Parcel build, PendingBuild pending) {
-      if (!pending.growthReady || pending.world == null) return;
+      if (!pending.growthReady || !pending.cutoutsReady || pending.world == null) return;
 
       if (pending.paintPlan == null) {
          Set<Long> incompleteSupport = missingGrowthChunks(
                  pending.world, pending.supportHits, this.populationCompleteKey);
          if (!incompleteSupport.isEmpty()) {
-            this.markGrowthWaiting(pending);
             this.clearGrowthWait(build, pending);
             for (long chunkKey : incompleteSupport) {
                pending.waitingChunks.add(chunkKey);
@@ -584,7 +571,6 @@ public class DecayProviderNormal extends DecayProvider {
          }
 
          this.clearGrowthWait(build, pending);
-         this.markGrowthReady(pending);
          if (pending.supportHits.isEmpty()) {
             this.removePendingBuild(build, pending);
             return;
@@ -630,7 +616,6 @@ public class DecayProviderNormal extends DecayProvider {
       Set<Long> incompleteTargets = this.incompletePaintChunks(pending.world, pending.paintPlan);
       pending.waitingChunks.clear();
       if (!incompleteTargets.isEmpty()) {
-         this.markGrowthWaiting(pending);
          pending.waitingChunks.addAll(incompleteTargets);
          Minions.dNode("[BUILD][WAIT-PAINT-CHUNKS] %s -- planned=%d writes across %d chunks; %d target chunks have not completed Metropolis population.",
                  this.describeBuild(build), pending.paintPlan.size(),
@@ -639,12 +624,10 @@ public class DecayProviderNormal extends DecayProvider {
          return;
       }
 
-      this.markGrowthReady(pending);
       int painted = this.commitBranchPaintPlan(pending.world, pending.paintPlan,
               build.getChunkX(), build.getChunkZ(), true);
       if (painted < 0) {
          pending.waitingChunks.addAll(this.incompletePaintChunks(pending.world, pending.paintPlan));
-         this.markGrowthWaiting(pending);
          return;
       }
       Minions.dNode("[BUILD][PAINT-COMPLETE] %s -- intended=%d confirmed=%d targetChunks=%d; all target completion flags were true.",
@@ -670,7 +653,6 @@ public class DecayProviderNormal extends DecayProvider {
       // separate scheduler is needed.
       pending.waitingChunks.clear();
       pending.waitingChunks.addAll(chunkKeys);
-      this.markGrowthWaiting(pending);
       Minions.dNodeVerbose("[BUILD][WAIT-POPULATION-FLAGS] %s -- %d loaded chunk(s) are incomplete during %s.",
               this.describeBuild(build), chunkKeys.size(), reason);
       this.reportPendingGrowthWork();
