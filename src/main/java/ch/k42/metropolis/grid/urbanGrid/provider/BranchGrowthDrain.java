@@ -76,8 +76,7 @@ public final class BranchGrowthDrain implements Runnable {
         BranchGrowthDrain current = getOrCreate();
         if (current == null || owner == null || build == null || acc == null) return;
         Job job = current.findOrCreate(owner, build, acc);
-        if (job.state != QueueState.ACTIVE) current.moveToWaiting(job, current.tick + RETRY_TICKS,
-                job.world, Set.of());
+        current.moveToWaiting(job, current.tick + RETRY_TICKS, job.world, Set.of());
         current.ensureTicker();
     }
 
