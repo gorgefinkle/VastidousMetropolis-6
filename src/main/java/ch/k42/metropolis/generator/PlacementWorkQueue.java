@@ -4,7 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -180,7 +180,7 @@ public final class PlacementWorkQueue implements Runnable {
         final World world;
         final ArrayDeque<Handle> active = new ArrayDeque<>();
         final ArrayDeque<Handle> waiting = new ArrayDeque<>();
-        final IdentityHashMap<Object, Handle> jobs = new IdentityHashMap<>();
+        final Map<Object, Handle> jobs = new HashMap<>();
         final Map<Long, Set<Handle>> waitersByChunk = new HashMap<>();
         BukkitTask ticker;
         long ticks;
@@ -296,7 +296,12 @@ public final class PlacementWorkQueue implements Runnable {
                 }
                 count++;
             }
-            if (active.isEmpty() && waiting.isEmpty()) shutdown();
+            if (active.isEmpty() && waiting.isEmpty()) {
+                shutdown();
+                synchronized (PlacementWorkQueue.class) {
+                    SCOPES.remove(world.getUID(), this);
+                }
+            }
         }
 
         void shutdown() {
