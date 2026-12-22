@@ -129,8 +129,10 @@ public final class BoundedRiverSites {
             PlanRegions regions=new PlanRegions(layout);
             return ownership.resolvePlanned((x,z)->{
                 int kind=layout.kindAt(x,z);
-                return BoundedRiverDryHandoff.plannedUse(kind,layout.contextAt(x,z),
-                        kind==2 && regions.dissolvedAt(x,z));
+                ch.k42.metropolis.grid.urbanGrid.enums.ContextType context=layout.contextAt(x,z);
+                if(context==null && kind==WorldLayout.ZONE)context=layout.preferredContextAt(x,z);
+                return BoundedRiverDryHandoff.plannedUse(kind,context,
+                        kind==WorldLayout.STREET && regions.dissolvedAt(x,z));
             });
         }
         @Override public boolean equals(Object obj){return obj instanceof Site site&&id.equals(site.id);}
