@@ -385,6 +385,16 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         return delay;
     }
 
+    /** Jobs currently eligible for the bounded population drain. */
+    public synchronized int activeCount() {
+        return (int) Math.min(Integer.MAX_VALUE, window.size() + (active == null ? 0L : 1L));
+    }
+
+    /** Durable jobs not currently available to the drain (retry or disk-scan backlog). */
+    public synchronized int waitingCount() {
+        return (int) Math.max(0L, pending - activeCount());
+    }
+
     public synchronized long pending() { return pending; }
     public synchronized int inMemory() {
         return window.size() + transientRetries.size() + (active == null ? 0 : 1);
