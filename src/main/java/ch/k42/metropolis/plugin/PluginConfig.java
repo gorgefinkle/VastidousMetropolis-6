@@ -2179,7 +2179,17 @@ public class PluginConfig {
       RiverConfig.setCreekSiteChancePercent(Math.max(0, Math.min(100, cfg.getInt(pathCreekSiteChancePercent, RiverConfig.getCreekSiteChancePercent()))));
       RiverConfig.setCreekSiteAttempts(Math.max(1, cfg.getInt(pathCreekSiteAttempts, RiverConfig.getCreekSiteAttempts())));
       RiverConfig.setCreekOriginSpacingChunks(Math.max(0, Math.min(512, cfg.getInt(pathCreekOriginSpacingChunks, RiverConfig.getCreekOriginSpacingChunks()))));
-      RiverConfig.setCreekOriginHighwayClearanceChunks(Math.max(0, Math.min(32, cfg.getInt(pathCreekOriginHighwayClearanceChunks, RiverConfig.getCreekOriginHighwayClearanceChunks()))));
+      int creekOriginClearance = cfg.getInt(pathCreekOriginHighwayClearanceChunks,
+              RiverConfig.getCreekOriginHighwayClearanceChunks());
+      // 3 was the previous bundled default. Migrate it so existing
+      // installations receive the wider district clearance; preserve other
+      // deliberate operator values, including 0 to disable the preference.
+      if (creekOriginClearance == 3) {
+         creekOriginClearance = 20;
+         cfg.set(pathCreekOriginHighwayClearanceChunks, creekOriginClearance);
+      }
+      RiverConfig.setCreekOriginHighwayClearanceChunks(
+              Math.max(0, Math.min(32, creekOriginClearance)));
       RiverConfig.setRiverPeelMaxDimension(Math.max(1, cfg.getInt(pathRiverPeelMaxDimension, RiverConfig.getRiverPeelMaxDimension())));
       RiverConfig.setRiverReclaimEnabled(cfg.getBoolean(pathRiverReclaimEnabled, RiverConfig.isRiverReclaimEnabled()));
       // NOT clamped to 0 here, unlike most of the knobs above: the berth's
