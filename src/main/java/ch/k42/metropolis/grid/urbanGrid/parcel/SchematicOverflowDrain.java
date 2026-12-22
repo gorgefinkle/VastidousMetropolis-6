@@ -29,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Durable oversized-schematic slice ledger.
@@ -126,6 +127,7 @@ public final class SchematicOverflowDrain {
 
     private static final class Scope {
         private static final int MAX_CONCURRENT_LOADS = 8;
+        private static final long CHUNK_LOAD_TIMEOUT_TICKS = 100L;
         final MetropolisGenerator generator;
         final World world;
         final Path queueFile;
@@ -133,6 +135,7 @@ public final class SchematicOverflowDrain {
         final Map<JobKey, Job> jobs = new HashMap<>();
         /** Chunk-load futures are deduplicated by target coordinate, not queued as work. */
         final Map<Long, CompletableFuture<Chunk>> loads = new HashMap<>();
+        final Map<Long, BukkitTask> loadTimeouts = new HashMap<>();
         final List<String> malformedRecords = new ArrayList<>();
         boolean diskLoaded;
         boolean closed;
@@ -206,15 +209,39 @@ public final class SchematicOverflowDrain {
                 return false;
             }
             loads.put(key, future);
+            try {
+                BukkitTask timeout = Bukkit.getScheduler().runTaskLater(generator.getPlugin(), () -> {
+                    synchronized (Scope.this) {
+                        if (!loads.remove(key, future)) return;
+                        loadTimeouts.remove(key);
+                    }
+                    job.fail("schematic overflow chunk load timeout",
+                            new IllegalStateException("async chunk load exceeded "
+                                    + CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
+                    PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z,
+                            CHUNK_LOAD_TIMEOUT_TICKS);
+                }, CHUNK_LOAD_TIMEOUT_TICKS);
+                loadTimeouts.put(key, timeout);
+            } catch (RuntimeException rejected) {
+                loads.remove(key, future);
+                job.fail("schematic overflow timeout scheduling", rejected);
+                return false;
+            }
+
             future.whenComplete((chunk, error) -> {
                 try {
                     Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
-                        synchronized (Scope.this) { loads.remove(key, future); }
+                        synchronized (Scope.this) {
+                            if (!loads.remove(key, future)) return;
+                            BukkitTask timeout = loadTimeouts.remove(key);
+                            if (timeout != null) timeout.cancel();
+                        }
                         if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
                         if (error != null || chunk == null || !world.isChunkLoaded(job.key.x, job.key.z)) {
                             job.fail("schematic overflow async chunk load",
                                     error == null ? new IllegalStateException("async load returned no loaded chunk") : error);
-                            PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z, 100L);
+                            PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z,
+                                    CHUNK_LOAD_TIMEOUT_TICKS);
                         } else {
                             PlacementWorkQueue.dependencyCompleted(world, job.key.x, job.key.z);
                         }
@@ -281,6 +308,10 @@ public final class SchematicOverflowDrain {
         synchronized void shutdown() {
             if (closed) return;
             closed = true;
+            for (BukkitTask timeout : loadTimeouts.values()) {
+                try { timeout.cancel(); } catch (RuntimeException ignored) { }
+            }
+            loadTimeouts.clear();
             for (Job job : jobs.values()) job.release();
             loads.clear();
         }
