@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R117</version>
+    <version>R118</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R117 highway and creek placement fixes)</name>
-    <description>R117 retains the R116 stable rollback baseline and corrects highway bend/intersection sign placement, sign-block facing, and creek-origin highway clearance.</description>
+    <name>Metropolis for Paper 26.2 (R118 queue backpressure and metadata drain)</name>
+    <description>R118 corrects Chunky queue backpressure, runnable branch-growth gating, and bounded deferred metadata loading.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R117_DEV</finalName>
+        <finalName>Metropolis_R118_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->

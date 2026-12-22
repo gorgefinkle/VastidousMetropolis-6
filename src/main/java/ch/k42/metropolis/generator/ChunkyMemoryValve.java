@@ -122,7 +122,7 @@ public final class ChunkyMemoryValve {
                 return;
             }
             Bukkit.getScheduler().runTaskTimer(plugin, ChunkyMemoryValve::tick, 20L, 20L);
-            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: pause at 74% heap or 1024 deferred population jobs; resume only at <=68% heap and deferred <=64 for 10s/10 samples, with >=512 MiB free; branch growth uses its own queue and drain.");
+            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: pause at 74% post-GC retained heap, 92% instantaneous emergency heap, 1024 deferred population jobs or 128 runnable branch-growth jobs; resume only after deferred <=64 and runnable branch-growth <=16, retained heap <=68%, and 10s/10 stable samples with >=512 MiB free.");
         } catch (RuntimeException | LinkageError ex) {
             STARTED.set(false);
             Bukkit.getLogger().severe("[Metropolis] Chunky heap guard NOT SCHEDULED: " + ex);
@@ -159,8 +159,9 @@ public final class ChunkyMemoryValve {
             long postGcBytes = postGcHeapBytes();
             double retainedUsage = postGcBytes >= 0L ? postGcBytes / (double) max : usage;
 
-            // Retained heap remains observable, but recovery is governed by
-            // runnable backlog depth rather than a retained-heap percentage.
+            // Post-GC retained heap drives ordinary pressure; instantaneous occupancy
+            // has a separate emergency ceiling so transient allocation spikes
+            // do not cause repeated stop/resume cycles.
             if (lastDiagnosticNs == 0L || now - lastDiagnosticNs >= 300_000_000_000L) {
                 lastDiagnosticNs = now;
                 long deferredTotal = sum(DEFERRED);
@@ -174,7 +175,7 @@ public final class ChunkyMemoryValve {
                         + ", branchSupportHits=" + sumLong(GROWTH_SUPPORT_HITS)
                         + ", branchSupportBuffer=" + mib(sumLong(GROWTH_SUPPORT_BYTES)) + " MiB"
                         + ", populationQueue=" + sum(PENDING)
-                        + ", postGcRetained=" + pct(retainedUsage) + "% (diagnostic only), "
+                        + ", postGcRetained=" + pct(retainedUsage) + "%, 
                         + gcStats() + ", " + retentionStats());
             }
 
@@ -206,7 +207,8 @@ public final class ChunkyMemoryValve {
                             + "; retry budget " + state.unconfirmedResumes + "/3, verify saved task.");
                 }
 
-                boolean danger = ChunkyBackpressurePolicy.shouldPause(usage, deferred, growthRunnable);
+                boolean danger = ChunkyBackpressurePolicy.shouldEmergencyPause(usage)
+                        || ChunkyBackpressurePolicy.shouldPause(retainedUsage, deferred, growthRunnable);
                 if (state.ourPause) {
                     if (state.unconfirmedResumes >= 3 && !running) {
                         status(log, name, state, now, usage, retainedUsage, remaining,
@@ -235,18 +237,20 @@ public final class ChunkyMemoryValve {
                     }
 
                     boolean recover = ChunkyBackpressurePolicy.canResume(
-                            deferred, growthRunnable, usage, remaining,
+                            deferred, growthRunnable, retainedUsage, remaining,
                             state.stableSince, state.stableSamples,
                             state.recoveryCooldownActive, state.recoveryNotBefore, now);
                     if (!recover || running) {
                         if (running) pause.invoke(api, name);
                         String reason;
                         if (!queuesLow) {
-                            reason = "waiting for deferred population queue to drain";
+                            reason = deferred > QUEUE_RESUME
+                                    ? "waiting for deferred population queue to drain"
+                                    : "waiting for runnable branch-growth drain to fall to " + BRANCH_GROWTH_RESUME + " or fewer jobs";
                         } else if (remaining < MIN_FREE_RESUME_BYTES) {
                             reason = "waiting for at least 512 MiB absolute free heap";
-                        } else if (usage > ChunkyBackpressurePolicy.RESUME_HEAP) {
-                            reason = "waiting for heap use to fall to " + pct(ChunkyBackpressurePolicy.RESUME_HEAP) + "% or lower";
+                        } else if (retainedUsage > ChunkyBackpressurePolicy.RESUME_HEAP) {
+                            reason = "waiting for post-GC retained heap to fall to " + pct(ChunkyBackpressurePolicy.RESUME_HEAP) + "% or lower";
                         } else if (state.recoveryCooldownActive) {
                             reason = "waiting for rapid repeat-pause cooldown";
                         } else if (running) {
@@ -274,7 +278,7 @@ public final class ChunkyMemoryValve {
                                 + ", populationQueue=" + activeQueue
                                 + ", heap=" + pct(usage) + "% (resume ceiling "
                                 + pct(ChunkyBackpressurePolicy.RESUME_HEAP) + "%), free=" + mib(remaining)
-                                + " MiB (post-GC retained " + pct(retainedUsage) + "% is diagnostic only).");
+                                + " MiB (post-GC retained " + pct(retainedUsage) + "% controls recovery).");
                     } else {
                         status(log, name, state, now, usage, retainedUsage, remaining,
                                 deferred, growthTotal, growthRunnable,
@@ -298,7 +302,11 @@ public final class ChunkyMemoryValve {
                     }
                     String pauseReason = deferred >= QUEUE_PAUSE
                             ? "deferred population backlog reached its pause limit"
-                            : "heap protective threshold reached";
+                            : growthRunnable >= BRANCH_GROWTH_PAUSE
+                                ? "runnable branch-growth backlog reached its pause limit"
+                                : ChunkyBackpressurePolicy.shouldEmergencyPause(usage)
+                                    ? "instantaneous heap emergency threshold reached"
+                                    : "post-GC retained heap protective threshold reached";
                     log.warning("[Metropolis] Chunky protective pause in " + name
                             + ": " + pauseReason
                             + "; deferred=" + deferred
@@ -308,8 +316,9 @@ public final class ChunkyMemoryValve {
                             + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                             + "% (diagnostic only), free=" + mib(remaining) + " MiB"
                             + "; resume after deferred <= " + QUEUE_RESUME
-                            + " and heap <= " + pct(ChunkyBackpressurePolicy.RESUME_HEAP)
-                            + "% for 10s/10 samples, plus >=512 MiB free; branch growth drains independently"
+                            + ", runnable branch growth <= " + BRANCH_GROWTH_RESUME
+                            + ", post-GC retained heap <= " + pct(ChunkyBackpressurePolicy.RESUME_HEAP)
+                            + "% for 10s/10 samples, plus >=512 MiB free; parked future-chunk work is excluded
                             + (state.recoveryCooldownActive
                                 ? ", repeat-pause cooldown "
                                     + Math.max(0L, state.recoveryNotBefore - now) / 1_000_000_000L + "s"
