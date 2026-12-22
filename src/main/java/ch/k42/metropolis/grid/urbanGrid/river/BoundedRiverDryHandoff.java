@@ -12,7 +12,7 @@ public final class BoundedRiverDryHandoff {
     public static DryUse plannedUse(int kind, ContextType context, boolean naturalBankOverride) {
         if (kind == 2 && naturalBankOverride) return DryUse.NATURAL_BANK;
         if (kind == 3 || kind == 4 && context != null) {
-            if (context.isMorphomos()) return DryUse.NATURAL_BANK;
+            if (context != null && context.isMorphomos()) return DryUse.NATURAL_BANK;
             return DryUse.CITY_BLOCK;
         }
         if (kind == 2 || kind == 1) return DryUse.PUBLIC_ROAD;
