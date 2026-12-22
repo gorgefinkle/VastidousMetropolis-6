@@ -2179,7 +2179,7 @@ public class PluginConfig {
       RiverConfig.setCreekSiteChancePercent(Math.max(0, Math.min(100, cfg.getInt(pathCreekSiteChancePercent, RiverConfig.getCreekSiteChancePercent()))));
       RiverConfig.setCreekSiteAttempts(Math.max(1, cfg.getInt(pathCreekSiteAttempts, RiverConfig.getCreekSiteAttempts())));
       RiverConfig.setCreekOriginSpacingChunks(Math.max(0, Math.min(512, cfg.getInt(pathCreekOriginSpacingChunks, RiverConfig.getCreekOriginSpacingChunks()))));
-      RiverConfig.setCreekOriginHighwayClearanceChunks(Math.max(0, Math.min(16, cfg.getInt(pathCreekOriginHighwayClearanceChunks, RiverConfig.getCreekOriginHighwayClearanceChunks()))));
+      RiverConfig.setCreekOriginHighwayClearanceChunks(Math.max(0, Math.min(32, cfg.getInt(pathCreekOriginHighwayClearanceChunks, RiverConfig.getCreekOriginHighwayClearanceChunks()))));
       RiverConfig.setRiverPeelMaxDimension(Math.max(1, cfg.getInt(pathRiverPeelMaxDimension, RiverConfig.getRiverPeelMaxDimension())));
       RiverConfig.setRiverReclaimEnabled(cfg.getBoolean(pathRiverReclaimEnabled, RiverConfig.isRiverReclaimEnabled()));
       // NOT clamped to 0 here, unlike most of the knobs above: the berth's
