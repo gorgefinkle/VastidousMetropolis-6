@@ -419,6 +419,11 @@ public class DecayProviderNormal extends DecayProvider {
    // explicit -- see District.assignDistrictMembership()'s old note about
    // exactly this hazard with multi-chunk buildings.
    private final Map<Parcel, PendingBuild> pendingBuilds = new IdentityHashMap<>();
+
+   private static long growthChunkKey(int chunkX, int chunkZ) {
+      return ((long) chunkX << 32) ^ ((long) chunkZ & 0xffffffffL);
+   }
+
    // Exact chunk dependencies are retained by the shared PlacementWorkQueue.
    private void clearGrowthWait(Parcel build, PendingBuild pending) {
       pending.waitingChunks.clear();
