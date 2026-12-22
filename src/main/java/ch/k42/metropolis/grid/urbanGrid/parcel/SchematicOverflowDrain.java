@@ -1,7 +1,8 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
-import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.PopulationFailureLog;
+import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.grid.common.Grid;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.Clipboard;
@@ -9,24 +10,33 @@ import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
 import ch.k42.metropolis.minions.Cartesian2D;
 import ch.k42.metropolis.minions.Cartesian3D;
 import ch.k42.metropolis.minions.Minions;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 
-/** Durable world-scoped queue for schematic slices extending beyond a parcel's declared footprint. */
+/**
+ * Durable oversized-schematic slice ledger.
+ *
+ * The queue file is persistence only. Every slice is scheduled through the
+ * shared PlacementWorkQueue's ACTIVE/WAITING deques; this class owns no
+ * processing queue. A slice remains in the durable ledger until its paste,
+ * owning-parcel acknowledgement and ledger removal have all succeeded.
+ */
 public final class SchematicOverflowDrain {
     private static final Map<UUID, Scope> SCOPES = new HashMap<>();
     private static volatile boolean shuttingDown;
@@ -37,15 +47,11 @@ public final class SchematicOverflowDrain {
         shuttingDown = false;
     }
 
-    /** Restore pending slices after the world plan and GridProvider have been initialized. */
+    /** Restore pending slices after the world plan and GridProvider are initialized. */
     public static synchronized void restore(MetropolisGenerator generator) {
-        if (shuttingDown || generator == null || generator.getPlugin() == null
-                || !generator.getPlugin().isEnabled() || generator.getWorld() == null) return;
-        Path file = queuePath(generator);
-        if (!Files.isRegularFile(file)) return;
+        if (!ready(generator)) return;
         Scope scope = SCOPES.computeIfAbsent(generator.getWorld().getUID(), ignored -> new Scope(generator));
         scope.restorePending();
-        scope.schedule(1L);
     }
 
     public static synchronized void shutdownNow() {
@@ -55,46 +61,55 @@ public final class SchematicOverflowDrain {
     }
 
     public static synchronized int register(ClipboardParcel building, MetropolisGenerator generator) {
-        if (shuttingDown || generator == null || generator.getPlugin() == null
-                || !generator.getPlugin().isEnabled()) return 0;
+        if (!ready(generator)) return 0;
         Clipboard clipboard = building.getClipboard();
         if (!(clipboard instanceof FileClipboard file)) return 0;
+
         Cartesian3D size = file.getSize();
         int actualChunksX = Math.floorDiv(size.X + 15, 16);
         int actualChunksZ = Math.floorDiv(size.Z + 15, 16);
         int declaredX = building.getChunkSizeX();
         int declaredZ = building.getChunkSizeZ();
         if (actualChunksX <= declaredX && actualChunksZ <= declaredZ) return 0;
-        World world = generator.getWorld();
-        if (world == null) throw new IllegalStateException("Cannot schedule schematic overflow before world init");
 
-        Scope scope = SCOPES.computeIfAbsent(world.getUID(), ignored -> new Scope(generator));
+        Scope scope = SCOPES.computeIfAbsent(generator.getWorld().getUID(), ignored -> new Scope(generator));
         scope.restorePending();
         if (!scope.diskLoaded) {
-            throw new IllegalStateException("Cannot safely add schematic overflow while its existing durable queue is unreadable: "
+            throw new IllegalStateException("Cannot safely add schematic overflow while its durable ledger is unreadable: "
                     + scope.queueFile);
         }
-        for (int dz = 0; dz < actualChunksZ; dz++) {
-            for (int dx = 0; dx < actualChunksX; dx++) {
-                if (dx < declaredX && dz < declaredZ) continue;
-                int x = building.getChunkX() + dx;
-                int z = building.getChunkZ() + dz;
-                if (!scope.contains(building.getChunkX(), building.getChunkZ(), x, z)) {
-                    scope.jobs.addLast(new Job(building, file, building.getChunkX(), building.getChunkZ(), x, z));
+
+        List<Job> added = new ArrayList<>();
+        synchronized (scope) {
+            for (int dz = 0; dz < actualChunksZ; dz++) {
+                for (int dx = 0; dx < actualChunksX; dx++) {
+                    if (dx < declaredX && dz < declaredZ) continue;
+                    int x = building.getChunkX() + dx;
+                    int z = building.getChunkZ() + dz;
+                    JobKey key = new JobKey(building.getChunkX(), building.getChunkZ(), x, z);
+                    if (!scope.jobs.containsKey(key)) {
+                        Job job = new Job(scope, key, building, file, 0);
+                        scope.jobs.put(key, job);
+                        added.add(job);
+                    }
                 }
             }
+            scope.persistQueue();
         }
-        // Always retry the write: a previous attempt may have added the jobs
-        // in memory before its durable journal write failed.
-        scope.persistQueue();
+
+        for (Job job : added) scope.submit(job);
         int outstanding = scope.count(building.getChunkX(), building.getChunkZ());
         if (outstanding > 0) {
             Minions.i("[SCHEMATIC-OVERFLOW] %d pending slices for %s at [%d,%d] actual=%dx%d declared=%dx%d",
                     outstanding, file.getGroupId(), building.getChunkX(), building.getChunkZ(),
                     size.X, size.Z, declaredX * 16, declaredZ * 16);
-            scope.schedule(1L);
         }
         return outstanding;
+    }
+
+    private static boolean ready(MetropolisGenerator generator) {
+        return !shuttingDown && generator != null && generator.getPlugin() != null
+                && generator.getPlugin().isEnabled() && generator.getWorld() != null;
     }
 
     private static Path queuePath(MetropolisGenerator generator) {
@@ -102,305 +117,272 @@ public final class SchematicOverflowDrain {
                 .resolve(generator.getWorld().getUID() + ".queue");
     }
 
+    private record JobKey(int rootX, int rootZ, int x, int z) {
+        String encode(int failures) {
+            return rootX + "," + rootZ + "," + x + "," + z + "," + failures;
+        }
+    }
+
     private static final class Scope {
+        private static final int MAX_CONCURRENT_LOADS = 8;
         final MetropolisGenerator generator;
-        final ArrayDeque<Job> jobs = new ArrayDeque<>();
-        final List<String> unresolved = new ArrayList<>();
+        final World world;
         final Path queueFile;
-        volatile boolean scheduled;
-        volatile boolean loading;
-        volatile boolean closed;
+        /** Index of durable slice records, not a scheduler queue. */
+        final Map<JobKey, Job> jobs = new HashMap<>();
+        /** Chunk-load futures are deduplicated by target coordinate, not queued as work. */
+        final Map<Long, CompletableFuture<Chunk>> loads = new HashMap<>();
+        final List<String> malformedRecords = new ArrayList<>();
         boolean diskLoaded;
+        boolean closed;
+        long lastRestoreFailureLog;
 
         Scope(MetropolisGenerator generator) {
             this.generator = generator;
+            this.world = generator.getWorld();
             this.queueFile = queuePath(generator);
         }
 
-        boolean contains(int rootX, int rootZ, int x, int z) {
-            return this.jobs.stream().anyMatch(job ->
-                    job.rootX == rootX && job.rootZ == rootZ && job.x == x && job.z == z);
-        }
-
-        int count(int rootX, int rootZ) {
+        synchronized int count(int rootX, int rootZ) {
             int count = 0;
-            for (Job job : this.jobs) if (job.rootX == rootX && job.rootZ == rootZ) count++;
+            for (Job job : jobs.values()) {
+                if (job.key.rootX == rootX && job.key.rootZ == rootZ) count++;
+            }
             return count;
         }
 
-        void restorePending() {
-            if (closed || shuttingDown) return;
-            if (!diskLoaded) {
-                diskLoaded = true;
-                try {
-                    if (Files.isRegularFile(queueFile)) {
-                        unresolved.addAll(Files.readAllLines(queueFile, StandardCharsets.UTF_8));
+        synchronized void restorePending() {
+            if (closed || !generator.getPlugin().isEnabled() || diskLoaded) return;
+            if (Files.isRegularFile(queueFile)) {
+                try (BufferedReader reader = Files.newBufferedReader(queueFile, StandardCharsets.UTF_8)) {
+                    String record;
+                    while ((record = reader.readLine()) != null) {
+                        if (record.isBlank()) continue;
+                        try {
+                            String[] fields = record.split(",", -1);
+                            if (fields.length != 5) throw new IllegalArgumentException("expected rootX,rootZ,chunkX,chunkZ,failures");
+                            JobKey key = new JobKey(Integer.parseInt(fields[0]), Integer.parseInt(fields[1]),
+                                    Integer.parseInt(fields[2]), Integer.parseInt(fields[3]));
+                            int failures = Integer.parseInt(fields[4]);
+                            jobs.putIfAbsent(key, new Job(this, key, null, null, failures));
+                        } catch (RuntimeException malformed) {
+                            malformedRecords.add(record);
+                            PopulationFailureLog.recordWarning(generator.getPlugin(), world, -1, -1,
+                                    "schematic overflow ledger record parsing", null, null, malformed,
+                                    "malformed durable record retained for inspection: " + record);
+                        }
                     }
                 } catch (IOException failure) {
-                    diskLoaded = false;
-                    PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
-                            -1, -1, "schematic overflow queue restore", null, null, failure,
-                            "queue was left untouched at " + queueFile + "; slice callbacks remain unavailable");
-                    Minions.w("[SCHEMATIC-OVERFLOW] Could not read durable queue %s; details saved to population-failures.log",
+                    PopulationFailureLog.recordFailure(generator.getPlugin(), world, -1, -1,
+                            "schematic overflow ledger restore", null, null, failure,
+                            "ledger was left untouched at " + queueFile + "; slice callbacks remain unavailable");
+                    Minions.w("[SCHEMATIC-OVERFLOW] Could not read durable ledger %s; details saved to population-failures.log",
                             queueFile);
                     return;
                 }
             }
-            if (unresolved.isEmpty()) return;
-            List<String> remaining = new ArrayList<>();
-            for (String record : unresolved) {
-                try {
-                    String[] fields = record.split(",", -1);
-                    if (fields.length != 5) throw new IllegalArgumentException("expected rootX,rootZ,chunkX,chunkZ,failures");
-                    int rootX = Integer.parseInt(fields[0]);
-                    int rootZ = Integer.parseInt(fields[1]);
-                    int x = Integer.parseInt(fields[2]);
-                    int z = Integer.parseInt(fields[3]);
-                    int failures = Integer.parseInt(fields[4]);
-                    Job job = resolve(rootX, rootZ, x, z, failures);
-                    if (job == null) {
-                        remaining.add(record);
-                        PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
-                                x, z, "schematic overflow owner resolution", null, null,
-                                new IllegalStateException("No current UrbanGrid ClipboardParcel/FileClipboard "
-                                        + "could be resolved for root [" + rootX + "," + rootZ + "]"),
-                                "durable record retained for later owner-resolution retry; root=["
-                                        + rootX + "," + rootZ + "]");
-                    } else if (!contains(rootX, rootZ, x, z)) {
-                        job.building.registerRestoredOverflow();
-                        jobs.addLast(job);
-                    }
-                } catch (Throwable failure) {
-                    remaining.add(record);
-                    PopulationFailureLog.recordWarning(generator.getPlugin(), generator.getWorld(),
-                            -1, -1, "schematic overflow queue record parsing", null, null, failure,
-                            "malformed queue record retained for manual inspection: " + record);
-                    Minions.w("[SCHEMATIC-OVERFLOW] Cannot restore a queue record; details saved to population-failures.log");
-                }
-            }
-            unresolved.clear();
-            unresolved.addAll(remaining);
-            persistQueueQuietly();
-            if (!unresolved.isEmpty()) {
-                Minions.w("[SCHEMATIC-OVERFLOW] %d record(s) await their owning parcel; resolution will retry.",
-                        unresolved.size());
-            }
+            diskLoaded = true;
+            for (Job job : jobs.values()) submit(job);
         }
 
-        Job resolve(int rootX, int rootZ, int x, int z, int failures) {
-            if (generator.getGridProvider() == null) return null;
-            Grid grid = generator.getGridProvider().getGrid(rootX, rootZ);
-            if (!(grid instanceof UrbanGrid urban)) return null;
-            Parcel parcel = urban.getParcel(rootX, rootZ);
-            if (!(parcel instanceof ClipboardParcel building)) return null;
-            if (!(building.getClipboard() instanceof FileClipboard file)) return null;
-            return new Job(building, file, rootX, rootZ, x, z, failures);
+        synchronized void submit(Job job) {
+            if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
+            job.handle = PlacementWorkQueue.submit(generator.getPlugin(), world, job,
+                    job, true, null);
         }
 
-        void schedule(long delayTicks) {
-            if (closed || shuttingDown || scheduled || loading
-                    || (jobs.isEmpty() && unresolved.isEmpty() && diskLoaded)) return;
-            if (!generator.getPlugin().isEnabled()) {
-                shutdown();
-                return;
-            }
-            scheduled = true;
+        synchronized boolean requestLoad(Job job) {
+            if (closed || !generator.getPlugin().isEnabled()) return false;
+            long key = PlacementWorkQueue.chunkKey(job.key.x, job.key.z);
+            if (loads.containsKey(key)) return true;
+            if (loads.size() >= MAX_CONCURRENT_LOADS) return false;
+
+            CompletableFuture<Chunk> future;
             try {
-                Bukkit.getScheduler().runTaskLater(generator.getPlugin(), () -> {
-                    scheduled = false;
-                    if (!closed && !shuttingDown && generator.getPlugin().isEnabled()) pump();
-                }, delayTicks);
-            } catch (RuntimeException rejectedDuringDisable) {
-                scheduled = false;
-                if (closed || shuttingDown || !generator.getPlugin().isEnabled()) {
-                    shutdown();
-                    return;
-                }
-                throw rejectedDuringDisable;
+                future = world.getChunkAtAsync(job.key.x, job.key.z, true);
+            } catch (RuntimeException failure) {
+                job.fail("schematic overflow chunk request", failure);
+                return false;
             }
-        }
-
-        void pump() {
-            if (closed || shuttingDown || loading || !generator.getPlugin().isEnabled()) return;
-            if (jobs.isEmpty()) {
-                restorePending();
-                if (jobs.isEmpty()) {
-                    if (!unresolved.isEmpty() || !diskLoaded) schedule(100L);
-                    return;
-                }
-            }
-            World world = generator.getWorld();
-            if (world == null) {
-                schedule(100L);
-                return;
-            }
-            Job job = jobs.peekFirst();
-            if (!world.isChunkLoaded(job.x, job.z)) {
-                loading = true;
-                CompletableFuture<Chunk> loaded;
+            loads.put(key, future);
+            future.whenComplete((chunk, error) -> {
                 try {
-                    loaded = world.getChunkAtAsync(job.x, job.z, true);
-                } catch (RuntimeException failure) {
-                    loading = false;
-                    fail(job, failure);
-                    return;
+                    Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
+                        synchronized (Scope.this) { loads.remove(key, future); }
+                        if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
+                        if (error != null || chunk == null || !world.isChunkLoaded(job.key.x, job.key.z)) {
+                            job.fail("schematic overflow async chunk load",
+                                    error == null ? new IllegalStateException("async load returned no loaded chunk") : error);
+                            PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z, 100L);
+                        } else {
+                            PlacementWorkQueue.dependencyCompleted(world, job.key.x, job.key.z);
+                        }
+                    });
+                } catch (RuntimeException schedulingFailure) {
+                    generator.getPlugin().getLogger().warning(
+                            "Could not publish schematic-overflow load result; durable record remains: " + schedulingFailure);
                 }
-                loaded.whenComplete((chunk, problem) -> {
-                    if (closed || shuttingDown || !generator.getPlugin().isEnabled()) return;
-                    try {
-                        Bukkit.getScheduler().runTask(generator.getPlugin(), () -> {
-                            if (closed || shuttingDown || !generator.getPlugin().isEnabled()) {
-                                loading = false;
-                                return;
-                            }
-                            loading = false;
-                            if (problem != null) {
-                                fail(job, problem);
-                            } else {
-                                try {
-                                    job.hasTicket = chunk.addPluginChunkTicket(generator.getPlugin());
-                                    job.pinnedChunk = chunk;
-                                    schedule(1L);
-                                } catch (RuntimeException failure) {
-                                    fail(job, failure);
-                                }
-                            }
-                        });
-                    } catch (RuntimeException rejectedDuringDisable) {
-                        if (!closed && !shuttingDown && generator.getPlugin().isEnabled()) throw rejectedDuringDisable;
-                    }
-                });
-                return;
-            }
-            try {
-                job.file.pasteChunk(generator, new Cartesian2D(job.rootX, job.rootZ),
-                        job.building.effectiveBuildHeight(), job.x, job.z);
-                job.building.overflowCompleted(job.x, job.z, generator);
-                jobs.removeFirst();
-                persistQueueQuietly();
-            } catch (Throwable failure) {
-                fail(job, failure);
-                return;
-            } finally {
-                release(job);
-            }
-            schedule(1L);
+            });
+            return true;
         }
 
-        void shutdown() {
-            if (closed) return;
-            closed = true;
-            scheduled = false;
-            loading = false;
-            persistQueueQuietly();
-            for (Job job : jobs) release(job);
-            jobs.clear();
-        }
-
-        void persistQueue() {
-            if (!diskLoaded) throw new IllegalStateException(
-                    "Refusing to overwrite unreadable schematic overflow queue " + queueFile);
+        synchronized boolean acknowledge(Job job) {
+            if (!diskLoaded) return false;
             List<String> records = new ArrayList<>();
-            for (Job job : jobs) {
-                records.add(job.rootX + "," + job.rootZ + "," + job.x + "," + job.z + "," + job.failures);
+            for (Job pending : jobs.values()) {
+                if (pending != job) records.add(pending.key.encode(pending.failures));
             }
-            records.addAll(unresolved);
+            records.addAll(malformedRecords);
             try {
-                if (records.isEmpty()) {
-                    Files.deleteIfExists(queueFile);
-                    return;
-                }
-                Files.createDirectories(queueFile.getParent());
-                Path temporary = queueFile.resolveSibling(queueFile.getFileName() + ".tmp");
+                persistRecords(records);
+                jobs.remove(job.key);
+                return true;
+            } catch (IOException failure) {
+                job.fail("schematic overflow ledger acknowledgement", failure);
+                return false;
+            }
+        }
+
+        synchronized void persistQueue() throws IllegalStateException {
+            if (!diskLoaded) {
+                throw new IllegalStateException("Refusing to overwrite unreadable schematic overflow ledger " + queueFile);
+            }
+            List<String> records = new ArrayList<>();
+            for (Job job : jobs.values()) records.add(job.key.encode(job.failures));
+            records.addAll(malformedRecords);
+            try {
+                persistRecords(records);
+            } catch (IOException failure) {
+                throw new IllegalStateException("Cannot persist schematic overflow ledger " + queueFile, failure);
+            }
+        }
+
+        private void persistRecords(List<String> records) throws IOException {
+            if (records.isEmpty()) {
+                Files.deleteIfExists(queueFile);
+                return;
+            }
+            Files.createDirectories(queueFile.getParent());
+            Path temporary = queueFile.resolveSibling(queueFile.getFileName() + ".tmp");
+            try {
                 Files.write(temporary, records, StandardCharsets.UTF_8);
                 try {
-                    Files.move(temporary, queueFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(temporary, queueFile, StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
                 } catch (AtomicMoveNotSupportedException unsupported) {
                     Files.move(temporary, queueFile, StandardCopyOption.REPLACE_EXISTING);
                 }
-            } catch (IOException failure) {
-                throw new IllegalStateException("Cannot persist schematic overflow queue " + queueFile, failure);
+            } finally {
+                Files.deleteIfExists(temporary);
             }
         }
 
-        void persistQueueQuietly() {
-            if (!diskLoaded) {
-                Minions.w("[SCHEMATIC-OVERFLOW] Leaving unreadable queue untouched at %s; it was not safe to rewrite.",
-                        queueFile);
-                return;
-            }
-            try {
-                persistQueue();
-            } catch (RuntimeException failure) {
-                PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
-                        -1, -1, "schematic overflow queue persistence", null, null, failure,
-                        "durable queue may not reflect the in-memory retry state; queue=" + queueFile);
-                Minions.w("[SCHEMATIC-OVERFLOW] Durable queue write failed for %s; details saved to population-failures.log",
-                        queueFile);
-            }
-        }
-
-        void release(Job job) {
-            if (!job.hasTicket) return;
-            job.hasTicket = false;
-            Chunk pinned = job.pinnedChunk;
-            job.pinnedChunk = null;
-            if (pinned != null) {
-                try {
-                    pinned.removePluginChunkTicket(generator.getPlugin());
-                } catch (RuntimeException failure) {
-                    Minions.w("[SCHEMATIC-OVERFLOW] Failed to release ticket for [%d,%d]: %s",
-                            job.x, job.z, failure.toString());
-                }
-            }
-        }
-
-        void fail(Job job, Throwable problem) {
-            if (closed || shuttingDown) {
-                release(job);
-                return;
-            }
-            release(job);
-            ++job.failures;
-            PopulationFailureLog.recordFailure(generator.getPlugin(), generator.getWorld(),
-                    job.x, job.z, "schematic overflow slice",
-                    null, job.building, problem,
-                    "slice remains queued for retry; failed attempts=" + job.failures);
-            if (job.failures == 1 || job.failures % 20 == 0) {
-                Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s); details saved to population-failures.log",
-                        job.x, job.z, job.rootX, job.rootZ, job.failures);
-            }
-            if (jobs.peekFirst() == job) jobs.removeFirst();
-            else jobs.remove(job);
-            jobs.addLast(job);
-            persistQueueQuietly();
-            schedule(Math.min(200L, 10L + 10L * job.failures));
+        synchronized void shutdown() {
+            if (closed) return;
+            closed = true;
+            for (Job job : jobs.values()) job.release();
+            loads.clear();
         }
     }
 
-    private static final class Job {
-        final ClipboardParcel building;
-        final FileClipboard file;
-        final int rootX;
-        final int rootZ;
-        final int x;
-        final int z;
+    private static final class Job implements PlacementWorkQueue.Work {
+        final Scope scope;
+        final JobKey key;
+        ClipboardParcel building;
+        FileClipboard file;
         int failures;
         boolean hasTicket;
         Chunk pinnedChunk;
+        boolean placed;
+        PlacementWorkQueue.Handle handle;
 
-        Job(ClipboardParcel building, FileClipboard file, int rootX, int rootZ, int x, int z) {
-            this(building, file, rootX, rootZ, x, z, 0);
-        }
-
-        Job(ClipboardParcel building, FileClipboard file, int rootX, int rootZ, int x, int z, int failures) {
+        Job(Scope scope, JobKey key, ClipboardParcel building, FileClipboard file, int failures) {
+            this.scope = scope;
+            this.key = key;
             this.building = building;
             this.file = file;
-            this.rootX = rootX;
-            this.rootZ = rootZ;
-            this.x = x;
-            this.z = z;
-            this.failures = failures;
+            this.failures = Math.max(0, failures);
+        }
+
+        private boolean resolveOwner() {
+            if (building != null && file != null) return true;
+            if (scope.generator.getGridProvider() == null) return false;
+            Grid grid = scope.generator.getGridProvider().getGrid(key.rootX, key.rootZ);
+            if (!(grid instanceof UrbanGrid urban)) return false;
+            Parcel parcel = urban.getParcel(key.rootX, key.rootZ);
+            if (!(parcel instanceof ClipboardParcel owner)) return false;
+            if (!(owner.getClipboard() instanceof FileClipboard source)) return false;
+            building = owner;
+            file = source;
+            building.registerRestoredOverflow();
+            return true;
+        }
+
+        @Override
+        public PlacementWorkQueue.Result drain() {
+            if (scope.closed || shuttingDown || !scope.generator.getPlugin().isEnabled()) {
+                return PlacementWorkQueue.Result.retryAfter(100L);
+            }
+            if (!resolveOwner()) return PlacementWorkQueue.Result.retryAfter(100L);
+
+            if (!placed) {
+                World world = scope.world;
+                if (!world.isChunkLoaded(key.x, key.z)) {
+                    if (scope.requestLoad(this)) {
+                        return PlacementWorkQueue.Result.waitingFor(
+                                Set.of(PlacementWorkQueue.chunkKey(key.x, key.z)));
+                    }
+                    return PlacementWorkQueue.Result.retryAfter(2L);
+                }
+
+                try {
+                    Chunk chunk = world.getChunkAt(key.x, key.z);
+                    if (!hasTicket) {
+                        hasTicket = chunk.addPluginChunkTicket(scope.generator.getPlugin());
+                        if (hasTicket) pinnedChunk = chunk;
+                    }
+                    file.pasteChunk(scope.generator, new Cartesian2D(key.rootX, key.rootZ),
+                            building.effectiveBuildHeight(), key.x, key.z);
+                    building.overflowCompleted(key.x, key.z, scope.generator);
+                    placed = true;
+                } catch (Throwable failure) {
+                    fail("schematic overflow slice placement", failure);
+                    return PlacementWorkQueue.Result.retryAfter(Math.min(200L, 10L + 10L * failures));
+                } finally {
+                    release();
+                }
+            }
+
+            if (scope.acknowledge(this)) {
+                return PlacementWorkQueue.Result.complete();
+            }
+            return PlacementWorkQueue.Result.retryAfter(100L);
+        }
+
+        void fail(String stage, Throwable problem) {
+            ++failures;
+            PopulationFailureLog.recordFailure(scope.generator.getPlugin(), scope.world,
+                    key.x, key.z, stage, null, building, problem,
+                    "durable slice remains in the shared WAITING queue; failed attempts=" + failures);
+            if (failures == 1 || failures % 20 == 0) {
+                Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s); details saved to population-failures.log",
+                        key.x, key.z, key.rootX, key.rootZ, failures);
+            }
+        }
+
+        void release() {
+            if (!hasTicket) return;
+            hasTicket = false;
+            Chunk pinned = pinnedChunk;
+            pinnedChunk = null;
+            if (pinned != null) {
+                try {
+                    pinned.removePluginChunkTicket(scope.generator.getPlugin());
+                } catch (RuntimeException failure) {
+                    Minions.w("[SCHEMATIC-OVERFLOW] Failed to release ticket for [%d,%d]: %s",
+                            key.x, key.z, failure.toString());
+                }
+            }
         }
     }
 }
