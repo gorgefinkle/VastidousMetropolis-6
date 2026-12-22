@@ -4105,9 +4105,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
       BoundedRiverSites.Site site=boundedSitesFor(this.generator).siteAt(chunkX,chunkZ);
       if(site!=null && !site.ownsWetCell(chunkX,chunkZ)) {
          WorldLayout layout=WorldLayouts.forSeed(this.generator.getWorldSeed());
+         int plannedKind=layout.kindAt(chunkX,chunkZ);
+         ContextType plannedContext=layout.contextAt(chunkX,chunkZ);
+         if(plannedContext==null && plannedKind==WorldLayout.ZONE)
+            plannedContext=layout.preferredContextAt(chunkX,chunkZ);
          BoundedRiverOwnershipPlan.Owner owner=BoundedRiverDryHandoff.resolveCell(
-                 site.ownership.at(chunkX,chunkZ),layout.kindAt(chunkX,chunkZ),
-                 layout.contextAt(chunkX,chunkZ));
+                 site.ownership.at(chunkX,chunkZ),plannedKind,plannedContext);
          if(!BoundedRiverDryHandoff.mayPlaceRiver(owner)) return;
       }
       RiverProvider creek=this.activeCreekCarrierAt(chunkX,chunkZ);
