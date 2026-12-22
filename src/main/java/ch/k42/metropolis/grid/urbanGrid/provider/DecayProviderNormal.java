@@ -113,10 +113,19 @@ public class DecayProviderNormal extends DecayProvider {
 
    @Override
    public int pendingGrowthRunnableWorkCount() {
-      return BranchGrowthDrain.activeCount(this);
+      World world = this.generator != null ? this.generator.getWorld() : null;
+      return ch.k42.metropolis.generator.PlacementWorkQueue.activeCount(world);
    }
 
-   /** Called by BranchGrowthDrain after every ACTIVE/WAITING transition. */
+   public World worldForQueue() {
+      return this.generator != null ? this.generator.getWorld() : null;
+   }
+
+   public org.bukkit.plugin.Plugin pluginForQueue() {
+      return this.generator != null ? this.generator.getPlugin() : null;
+   }
+
+   /** Called by the shared placement queue after an ACTIVE/WAITING transition. */
    void reportQueueState() {
       this.reportPendingGrowthWork();
    }
@@ -136,8 +145,6 @@ public class DecayProviderNormal extends DecayProvider {
 
    private void reportPendingGrowthWork() {
       World world = this.generator != null ? this.generator.getWorld() : null;
-      ch.k42.metropolis.generator.ChunkyMemoryValve.growthQueues(
-              world, BranchGrowthDrain.activeCount(this), BranchGrowthDrain.waitingCount(this));
       ch.k42.metropolis.generator.ChunkyMemoryValve.growthStorage(
               world, this.retainedSupportHitCount, this.retainedSupportBufferBytes);
    }
@@ -412,46 +419,16 @@ public class DecayProviderNormal extends DecayProvider {
    // explicit -- see District.assignDistrictMembership()'s old note about
    // exactly this hazard with multi-chunk buildings.
    private final Map<Parcel, PendingBuild> pendingBuilds = new IdentityHashMap<>();
-   // R30ea's reverse dependency index (still strongly retains pending builds;
-   // NOT the future durable ledger). Only the unchanged R30ea semantics are
-   // restored here; the world-key collision risk is tracked in R07 QA.
-   private final Map<Long, Set<Parcel>> growthWaitingForChunk = new java.util.HashMap<>();
-
-   private static long growthChunkKey(int chunkX, int chunkZ) {
-      return ((long) chunkX << 32) ^ ((long) chunkZ & 0xffffffffL);
-   }
-
+   // Exact chunk dependencies are retained by the shared PlacementWorkQueue.
    private void clearGrowthWait(Parcel build, PendingBuild pending) {
-      for (long key : pending.waitingChunks) {
-         Set<Parcel> waiting = this.growthWaitingForChunk.get(key);
-         if (waiting == null) {
-            continue;
-         }
-         waiting.remove(build);
-         if (waiting.isEmpty()) {
-            this.growthWaitingForChunk.remove(key);
-         }
-      }
       pending.waitingChunks.clear();
    }
 
    public boolean hasPendingGrowthAt(int chunkX, int chunkZ) {
-      Set<Parcel> waiting = this.growthWaitingForChunk.get(growthChunkKey(chunkX, chunkZ));
-      return waiting != null && !waiting.isEmpty();
+      return false;
    }
 
    public void onChunkLoaded(World world, int chunkX, int chunkZ) {
-      Set<Parcel> waiting = this.growthWaitingForChunk.get(growthChunkKey(chunkX, chunkZ));
-      if (waiting == null || waiting.isEmpty()) {
-         return;
-      }
-      for (Parcel build : new ArrayList<>(waiting)) {
-         PendingBuild pending = this.pendingBuilds.get(build);
-         if (pending != null && pending.growthReady && pending.world == world) {
-            this.flushBuild(build, pending);
-         }
-      }
-      this.reportPendingGrowthWork();
    }
 
    /**
@@ -561,8 +538,6 @@ public class DecayProviderNormal extends DecayProvider {
             this.clearGrowthWait(build, pending);
             for (long chunkKey : incompleteSupport) {
                pending.waitingChunks.add(chunkKey);
-               this.growthWaitingForChunk.computeIfAbsent(chunkKey,
-                       ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(build);
             }
             Minions.dNodeVerbose("[BUILD][DEFER] %s -- %d source/support chunks are not population-complete; preserving %d candidates.",
                     this.describeBuild(build), incompleteSupport.size(), pending.supportHits.size());
