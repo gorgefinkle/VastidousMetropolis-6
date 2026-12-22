@@ -158,13 +158,13 @@ public class RiverConfig {
    // perimeter road to the nearest highway lane. This is a candidate
    // preference, not a hard rejection: if no fully valid site reaches it,
    // the best-clearance valid candidate is retained. 0 disables the preference.
-   private static int creekOriginHighwayClearanceChunks = 3;
+   private static int creekOriginHighwayClearanceChunks = 20;
 
    public static int getCreekOriginHighwayClearanceChunks() {
       return creekOriginHighwayClearanceChunks;
    }
    public static void setCreekOriginHighwayClearanceChunks(int value) {
-      creekOriginHighwayClearanceChunks = Math.max(0, Math.min(16, value));
+      creekOriginHighwayClearanceChunks = Math.max(0, Math.min(32, value));
    }
 
    // The meander fades in from zero over this many chunks from the anchor, so the creek leaves the
