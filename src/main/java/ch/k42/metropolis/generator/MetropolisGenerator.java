@@ -638,7 +638,7 @@ public class MetropolisGenerator extends ChunkGenerator {
                queued = this.deferred.enqueue(chunk.getX(), chunk.getZ());
                if (queued) this.deferredTotal.incrementAndGet();
                this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
-               this.trackDeferredPopulation(chunk.getX(), chunk.getZ(), false, 20L, true);
+               this.trackDeferredPopulation(chunk.getX(), chunk.getZ(), false, 20L, false);
                this.reportPending();
             } catch (Throwable queueFailure) {
                failure.addSuppressed(queueFailure);
@@ -755,13 +755,19 @@ public class MetropolisGenerator extends ChunkGenerator {
          }
          this.deferredLoads.put(key, future);
 
-         Bukkit.getScheduler().runTaskLater(MetropolisGenerator.this.plugin, () -> {
-            if (this.deferredLoads.remove(key, future)) {
-               this.retryDeferredChunk(chunkX, chunkZ,
-                       new IllegalStateException("Async disk staging exceeded "
-                               + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
-            }
-         }, ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
+         try {
+            Bukkit.getScheduler().runTaskLater(MetropolisGenerator.this.plugin, () -> {
+               if (this.deferredLoads.remove(key, future)) {
+                  this.retryDeferredChunk(chunkX, chunkZ,
+                          new IllegalStateException("Async disk staging exceeded "
+                                  + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
+               }
+            }, ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
+         } catch (RuntimeException rejected) {
+            this.deferredLoads.remove(key, future);
+            this.retryDeferredChunk(chunkX, chunkZ, rejected);
+            return false;
+         }
 
          future.whenComplete((loaded, loadFailure) -> {
             try {
