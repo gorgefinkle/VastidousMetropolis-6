@@ -335,6 +335,12 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         return found;
     }
 
+    /** Whether this exact durable record has a persisted WAITING retry marker. */
+    public synchronized boolean isRetryWaiting(int x, int z) {
+        checkOpen();
+        return Files.isRegularFile(retryMarker(marker(key(x, z))));
+    }
+
     /** Current number of durable jobs that are eligible to enter ACTIVE. */
     public synchronized int activeCount() {
         return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, pending - waiting));
