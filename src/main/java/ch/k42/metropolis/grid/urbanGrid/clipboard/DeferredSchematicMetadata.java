@@ -35,13 +35,6 @@ public final class DeferredSchematicMetadata {
 
     public record Placement(String source,int baseX,int baseZ,int streetLevel,int blockY,
                             int[] tile,int[] head,int[] chest,int[] spawner,long[] halo){}
-    private static final class Slot {
-        final Path path;
-        long nextTry;
-        int failures;
-        final Set<Long> tickets=new HashSet<>();
-        Slot(Path path){this.path=path;}
-    }
     static long key(int x,int z){return ((long)x<<32)^((long)z&0xffffffffL);}
     public static Set<Long> requiredChunks(List<int[]> coords){
         Set<Long> result=new HashSet<>();
