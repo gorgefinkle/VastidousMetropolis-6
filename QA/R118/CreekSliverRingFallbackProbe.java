@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.river;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 
 /** City-ring fallback checks for residual dry creek-origin ZONE slivers. */
 public final class CreekSliverRingFallbackProbe {
@@ -8,27 +9,27 @@ public final class CreekSliverRingFallbackProbe {
 
     public static void main(String[] args) {
         int checks = 0;
-        require(BoundedRiverDryHandoff.plannedUse(4, ContextType.RESIDENTIAL)
+        require(BoundedRiverDryHandoff.plannedUse(WorldLayout.ZONE, ContextType.RESIDENTIAL)
                         == BoundedRiverOwnershipPlan.DryUse.CITY_BLOCK,
                 "urban-ring creek sliver did not remain a city district"); checks++;
-        require(BoundedRiverDryHandoff.plannedUse(4, ContextType.HIGHRISE)
+        require(BoundedRiverDryHandoff.plannedUse(WorldLayout.ZONE, ContextType.HIGHRISE)
                         == BoundedRiverOwnershipPlan.DryUse.CITY_BLOCK,
                 "highrise-ring creek sliver did not remain city-owned"); checks++;
-        require(BoundedRiverDryHandoff.plannedUse(4, ContextType.FARM)
+        require(BoundedRiverDryHandoff.plannedUse(WorldLayout.ZONE, ContextType.FARM)
                         == BoundedRiverOwnershipPlan.DryUse.NATURAL_BANK,
                 "farm-ring sliver lost its farm/natural owner"); checks++;
-        require(BoundedRiverDryHandoff.plannedUse(4, ContextType.FOREST)
+        require(BoundedRiverDryHandoff.plannedUse(WorldLayout.ZONE, ContextType.FOREST)
                         == BoundedRiverOwnershipPlan.DryUse.NATURAL_BANK,
                 "forest-ring sliver lost its forest owner"); checks++;
-        require(BoundedRiverDryHandoff.plannedUse(4, null)
+        require(BoundedRiverDryHandoff.plannedUse(WorldLayout.ZONE, null)
                         == BoundedRiverOwnershipPlan.DryUse.NATURAL_BANK,
                 "missing ring context did not retain safe natural fallback"); checks++;
         require(BoundedRiverDryHandoff.resolveCell(
-                        BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE, 4, ContextType.RESIDENTIAL)
+                        BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE, WorldLayout.ZONE, ContextType.RESIDENTIAL)
                         == BoundedRiverOwnershipPlan.Owner.CITY,
                 "urban ring was not committed to city ownership"); checks++;
         require(BoundedRiverDryHandoff.resolveCell(
-                        BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE, 4, ContextType.FARM)
+                        BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE, WorldLayout.ZONE, ContextType.FARM)
                         == BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK,
                 "farm ring was incorrectly committed as city block"); checks++;
         require(BoundedRiverDryHandoff.plannedUse(3, null)
