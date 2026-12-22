@@ -672,10 +672,8 @@ public class MetropolisGenerator extends ChunkGenerator {
 
       /** Queues a chunk whose populate would nest too deeply; it runs later from the top of the stack. */
       private void reportPending() {
-         int deferred = (int) Math.min(Integer.MAX_VALUE, this.deferred.pending());
-         ChunkyMemoryValve.pending(this.owner, deferred);
-         // BranchGrowthDrain reports the exact ACTIVE/WAITING split as each
-         // build changes state; do not reclassify the whole retained set here.
+          ChunkyMemoryValve.populationQueues(
+                  this.owner, this.deferred.activeCount(), this.deferred.waitingCount());
       }
 
       private void defer(Chunk chunk) {
