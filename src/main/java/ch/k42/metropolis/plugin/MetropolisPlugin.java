@@ -237,7 +237,6 @@ public class MetropolisPlugin extends JavaPlugin {
                break;
             }
          }
-         }
       }, this);
       this.registerCommands();
       ChunkyMemoryValve.startFromPluginEnable();
@@ -252,6 +251,7 @@ public class MetropolisPlugin extends JavaPlugin {
       }, 20L, 20L);
    }
 
+   private void registerCommands() {
       PluginCommand cmd = this.getCommand("landmark");
       CommandMetropolisLandmark landmark = new CommandMetropolisLandmark(this);
       if (cmd != null) {
