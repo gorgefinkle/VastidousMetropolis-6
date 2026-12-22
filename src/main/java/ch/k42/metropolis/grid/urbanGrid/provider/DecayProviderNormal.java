@@ -114,7 +114,10 @@ public class DecayProviderNormal extends DecayProvider {
 
    @Override
    public int pendingGrowthRunnableWorkCount() {
-      return Math.max(0, this.readyGrowthBuilds);
+      // The source-ready counter also includes builds waiting for cutouts.
+      // Only work already queued by the separate drain can run immediately.
+      World world = this.generator != null ? this.generator.getWorld() : null;
+      return BranchGrowthDrain.pendingRunnableCount(world);
    }
 
    private void markGrowthReady(PendingBuild pending) {

@@ -24,9 +24,10 @@ import java.util.zip.CRC32;
 public final class DeferredSchematicMetadata {
     private static final int MAGIC = 1297367602;
     private static final int MAX_FILE=2_000_000;
-    private static final int WINDOW=96;
-    private static final int SCANS_PER_TICK=48;
-    private static final int COMPLETES_PER_TICK=8;
+    private static final int WINDOW=DeferredMetadataQueuePolicy.WINDOW;
+    private static final int SCANS_PER_TICK=DeferredMetadataQueuePolicy.SCANS_PER_TICK;
+    private static final int COMPLETES_PER_TICK=DeferredMetadataQueuePolicy.COMPLETES_PER_TICK;
+    private static final int MAX_ASYNC_LOADS=DeferredMetadataQueuePolicy.MAX_ASYNC_LOADS;
     private static final long BUDGET_NS=6_000_000L;
     private static final int SHARDS=256;
     private static final Map<UUID,Scope> scopes=new HashMap<>();
@@ -39,6 +40,8 @@ public final class DeferredSchematicMetadata {
         long nextTry;
         int failures;
         final Set<Long> tickets=new HashSet<>();
+        boolean loading;
+        long loadSince,loadTarget,loadGeneration;
         Slot(Path path){this.path=path;}
     }
     static long key(int x,int z){return ((long)x<<32)^((long)z&0xffffffffL);}
@@ -148,10 +151,8 @@ public final class DeferredSchematicMetadata {
         Iterator<Path> iterator;
         int nextShard;
         long ticks,lastLog;
-        boolean loading;
-        Slot staging;
-        long stagingSince;
-        long loadGeneration, loadTarget, lastSweepTick, loadTimeoutsSinceLog;
+        int activeLoads;
+        long lastSweepTick, loadTimeoutsSinceLog;
         long sourceWaitsSinceLog, chunkWaitsSinceLog, blockedLoadsSinceLog;
         long asyncLoadFailuresSinceLog, ticketWaitsSinceLog, retryWaitsSinceLog;
         int successesSinceLog;
@@ -221,39 +222,35 @@ public final class DeferredSchematicMetadata {
             }
         }
         private void requeueOrReturn(Slot slot){
-            // A released job must remain in the bounded window until its retry
-            // cooldown expires; dropping it here would recreate it from disk with
-            // nextTry=0 and silently erase the backoff.
-            if(staging==slot||ticks<slot.nextTry)window.addLast(slot);
+            // Keep in-flight jobs in the bounded window and preserve retry cooldowns.
+            if(slot.loading||ticks<slot.nextTry)window.addLast(slot);
             else {release(slot);inWindow.remove(slot.path);}
         }
         private void release(Slot slot){
             for(long id:slot.tickets)try{world.removePluginChunkTicket((int)(id>>32),(int)id,plugin);}
             catch(RuntimeException ex){plugin.getLogger().warning("Could not release deferred metadata chunk ticket: "+ex);}
             slot.tickets.clear();
-            if(staging==slot){
-                staging=null;
-                loading=false;
-                loadGeneration++; // invalidate callbacks if the job completed by another path
+            if(slot.loading){
+                slot.loading=false;
+                slot.loadGeneration++;
+                activeLoads=Math.max(0,activeLoads-1);
             }
         }
         private void loadLater(Slot slot,long id){
-            if(!plugin.isEnabled())return;
-            if(loading||(staging!=null&&staging!=slot)){
+            if(!plugin.isEnabled()||slot.loading)return;
+            if(!DeferredMetadataQueuePolicy.mayStartLoad(activeLoads)){
                 blockedLoadsSinceLog++;
-                slot.nextTry=ticks+2;
+                slot.nextTry=ticks+DeferredMetadataQueuePolicy.CAP_RETRY_TICKS;
                 return;
             }
-            staging=slot;stagingSince=ticks;loading=true;loadTarget=id;
-            // Keep the slot out of the hot path while its async request is pending.
+            slot.loading=true;slot.loadSince=ticks;slot.loadTarget=id;activeLoads++;
+            // Bounded concurrency: one request per slot, with a hard per-world cap.
             slot.nextTry=ticks+2;
-            long generation=++loadGeneration;
+            long generation=++slot.loadGeneration;
             int x=(int)(id>>32),z=(int)id;
             CompletableFuture<Chunk> future;
             try{future=world.getChunkAtAsync(x,z,false);}
             catch(RuntimeException ex){
-                // release() invalidates the generation and clears the staging gate;
-                // requeueOrReturn() preserves this slot's retry cooldown.
                 release(slot);slot.nextTry=ticks+100;
                 asyncLoadFailuresSinceLog++;
                 return;
@@ -262,11 +259,13 @@ public final class DeferredSchematicMetadata {
                 if(!plugin.isEnabled())return;
                 try {
                     Bukkit.getScheduler().runTask(plugin,()->{
-                        // A timed-out request may complete after a newer request has
-                        // started. Its callback must not clear or mutate the newer load.
-                        if(generation!=loadGeneration)return;
-                        loading=false;
-                        if(staging!=slot)return;
+                        if(!slot.loading||generation!=slot.loadGeneration)return;
+                        slot.loading=false;
+                        activeLoads=Math.max(0,activeLoads-1);
+                        if(!inWindow.contains(slot.path)||!Files.isRegularFile(slot.path)){
+                            release(slot);inWindow.remove(slot.path);
+                            return;
+                        }
                         if(error!=null||chunk==null||!world.isChunkLoaded(x,z)){
                             release(slot);slot.nextTry=ticks+100;
                             asyncLoadFailuresSinceLog++;
@@ -274,32 +273,33 @@ public final class DeferredSchematicMetadata {
                         }else{
                             if(world.addPluginChunkTicket(x,z,plugin))slot.tickets.add(id);
                             else if(!world.isChunkLoaded(x,z)){release(slot);slot.nextTry=ticks+100;ticketWaitsSinceLog++;}
+                            else slot.nextTry=ticks+1;
                         }
                     });
                 } catch (RuntimeException scheduleFailure) {
-                    // The main-thread watchdog below will expire this generation
-                    // safely if Bukkit can no longer accept the completion callback.
+                    // Per-slot timeout below invalidates this request if the callback cannot be scheduled.
                 }
             });
         }
         void shutdown(){
             if(ticker!=null){ticker.cancel();ticker=null;}
             closeListing();for(Slot s:window)release(s);
-            window.clear();inWindow.clear();loading=false;
+            window.clear();inWindow.clear();activeLoads=0;
         }
         @Override public void run(){
             if(!plugin.isEnabled()){shutdown();return;}
             ticks++;findGenerator();if(generator==null)return;
-            if(staging!=null&&ticks-stagingSince>100){
-                Slot expired=staging;
-                long expiredTarget=loadTarget;
-                expired.nextTry=ticks+100;
-                release(expired); // clears loading and invalidates any late callback
-                loadTimeoutsSinceLog++;
-                if(loadTimeoutsSinceLog==1||loadTimeoutsSinceLog%10==0){
-                    plugin.getLogger().warning("Deferred metadata chunk load timed out at "
-                            +(int)(expiredTarget>>32)+","+(int)expiredTarget
-                            +" after 100 ticks; job retained for retry.");
+            for(Slot pending:new ArrayList<>(window)){
+                if(pending.loading&&DeferredMetadataQueuePolicy.loadTimedOut(ticks,pending.loadSince)){
+                    long expiredTarget=pending.loadTarget;
+                    pending.nextTry=ticks+100;
+                    release(pending); // invalidates only this slot's late callback
+                    loadTimeoutsSinceLog++;
+                    if(loadTimeoutsSinceLog==1||loadTimeoutsSinceLog%10==0){
+                        plugin.getLogger().warning("Deferred metadata chunk load timed out at "
+                                +(int)(expiredTarget>>32)+","+(int)expiredTarget
+                                +" after 100 ticks; job retained for retry.");
+                    }
                 }
             }
             if(window.isEmpty()&&ticks%20!=1)return;
@@ -367,9 +367,9 @@ public final class DeferredSchematicMetadata {
                 if(!window.isEmpty()||successesSinceLog>0)plugin.getLogger().info("Deferred metadata queue: window="+window.size()
                         +" created="+createdSinceLog+" complete="+successesSinceLog
                         +" diskJobsLastSweep="+observedPendingLastSweep+" sweepAgeTicks="+(ticks-lastSweepTick)
-                        +" asyncLoad="+(loading?"active":"idle")+" loadAgeTicks="+(staging==null?0:(ticks-stagingSince))
+                        +" asyncLoads="+activeLoads+"/"+MAX_ASYNC_LOADS
                         +" loadTimeouts="+loadTimeoutsSinceLog+" waits[source="+sourceWaitsSinceLog
-                        +",chunk="+chunkWaitsSinceLog+",blockedLoad="+blockedLoadsSinceLog
+                        +",chunk="+chunkWaitsSinceLog+",loadCap="+blockedLoadsSinceLog
                         +",asyncFail="+asyncLoadFailuresSinceLog+",ticket="+ticketWaitsSinceLog
                         +",retryCooldown="+retryWaitsSinceLog+"]");
                 lastLog=ticks;successesSinceLog=0;createdSinceLog=0;

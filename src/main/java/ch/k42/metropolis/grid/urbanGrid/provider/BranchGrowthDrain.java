@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import ch.k42.metropolis.generator.ChunkyMemoryValve;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
@@ -65,6 +66,36 @@ public final class BranchGrowthDrain implements Runnable {
         if (current != null) current.shutdown();
     }
 
+    /** Jobs queued for immediate drain; parked future-chunk waiters are excluded. */
+    public static int pendingRunnableCount(World world) {
+        BranchGrowthDrain current = instance;
+        return current == null || current.closed || world == null ? 0 : current.queuedFor(world);
+    }
+
+    private int queuedFor(World world) {
+        int count = 0;
+        for (Job job : this.priorityQueue) if (job.queued && job.world == world) count++;
+        for (Job job : this.rotation) if (job.queued && job.world == world) count++;
+        return count;
+    }
+
+    private void reportRunnableCounts() {
+        for (World world : Bukkit.getWorlds()) {
+            ChunkyMemoryValve.growthRunnablePending(world, this.queuedFor(world));
+        }
+    }
+
+    private static World resolveWorld(Object acc) {
+        try {
+            Field field = acc.getClass().getDeclaredField("world");
+            field.setAccessible(true);
+            Object value = field.get(acc);
+            return value instanceof World ? (World) value : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
     public static void enqueue(Object owner, Object build, Object acc) {
         if (owner == null || build == null || acc == null) return;
         BranchGrowthDrain current = instance;
@@ -85,6 +116,7 @@ public final class BranchGrowthDrain implements Runnable {
         if (existing != null) {
             existing.retryAt = Math.min(existing.retryAt, current.tick);
             current.queueReady(existing, true);
+            current.reportRunnableCounts();
             return;
         }
 
@@ -92,6 +124,7 @@ public final class BranchGrowthDrain implements Runnable {
         ownerJobs.put(build, job);
         current.pendingJobs++;
         current.queueReady(job, true);
+        current.reportRunnableCounts();
         if (current.ticker == null) {
             try {
                 current.ticker = Bukkit.getScheduler().runTaskTimer(current.plugin, current, 1L, 1L);
@@ -359,6 +392,7 @@ public final class BranchGrowthDrain implements Runnable {
         drainQueue(rotation, regularAllowance, started, priorityProcessed);
 
         if (pendingJobs == 0) shutdown();
+        else reportRunnableCounts();
     }
 
     private void shutdown() {
@@ -378,6 +412,7 @@ public final class BranchGrowthDrain implements Runnable {
         priorityQueue.clear();
         rotation.clear();
         pendingJobs = 0;
+        for (World world : Bukkit.getWorlds()) ChunkyMemoryValve.growthRunnablePending(world, 0);
         if (instance == this) instance = null;
     }
 
@@ -395,6 +430,7 @@ public final class BranchGrowthDrain implements Runnable {
             this.owner = owner;
             this.build = build;
             this.acc = acc;
+            this.world = BranchGrowthDrain.resolveWorld(acc);
         }
     }
 }
