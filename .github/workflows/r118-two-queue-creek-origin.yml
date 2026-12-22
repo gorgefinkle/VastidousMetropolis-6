@@ -41,14 +41,54 @@ jobs:
           javac --release 25 -cp target/classes -d target/r118-qa QA/R118/TwoQueueBackpressureProbe.java
           java -cp target/classes:target/r118-qa ch.k42.metropolis.generator.TwoQueueBackpressureProbe
 
-      - name: Verify one versioned JAR and required shared scheduler classes
+      - name: Run creek-origin highway clearance regression probe
         shell: bash
         run: |
           set -euo pipefail
-          test -s target/Metropolis_R117_DEV.jar
-          jar tf target/Metropolis_R117_DEV.jar | grep -q 'ch/k42/metropolis/generator/PlacementWorkQueue.class'
-          jar tf target/Metropolis_R117_DEV.jar | grep -q 'ch/k42/metropolis/generator/ChunkyBackpressurePolicy.class'
-          jar tf target/Metropolis_R117_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.class'
-          jar tf target/Metropolis_R117_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/DeferredSchematicMetadata.class'
-          jar tf target/Metropolis_R117_DEV.jar | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.class'
-          unzip -p target/Metropolis_R117_DEV.jar plugin.yml | grep -q 'version: R117'
+          mkdir -p target/r118-qa
+          javac --release 25 -cp target/classes -d target/r118-qa QA/R117/CreekHighwayClearancePolicyProbe.java
+          java -cp target/classes:target/r118-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
+
+      - name: Verify one versioned R118 JAR and required shared scheduler classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R118_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/PlacementWorkQueue.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/ChunkyBackpressurePolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/DeferredSchematicMetadata.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.class'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R118'
+          unzip -p "$JAR" config.yml | grep -q 'creekOriginHighwayClearanceChunks: 20'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR R118 install ZIP and complete source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r118-install
+          cp target/Metropolis_R118_DEV.jar target/r118-install/
+          (cd target/r118-install && zip -q ../Metropolis_R118_DEV_Install.zip Metropolis_R118_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R118_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R118_DEV_Install.zip
+          git archive --format=zip --prefix=Metropolis_R118_Source/ HEAD -o target/Metropolis_R118_Source.zip
+          test -s target/Metropolis_R118_Source.zip
+          unzip -t target/Metropolis_R118_Source.zip
+          (cd target && sha256sum Metropolis_R118_DEV.jar Metropolis_R118_DEV_Install.zip Metropolis_R118_Source.zip > Metropolis_R118_SHA256SUMS.txt)
+
+      - name: Upload R118 validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R118_Validation
+          path: |
+            target/Metropolis_R118_DEV.jar
+            target/Metropolis_R118_DEV_Install.zip
+            target/Metropolis_R118_Source.zip
+            target/Metropolis_R118_SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
