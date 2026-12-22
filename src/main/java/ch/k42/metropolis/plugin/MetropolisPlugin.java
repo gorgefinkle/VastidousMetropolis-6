@@ -42,7 +42,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
-import org.bukkit.event.world.ChunkPopulateEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -236,12 +235,6 @@ public class MetropolisPlugin extends JavaPlugin {
                break;
             }
          }
-         @EventHandler public void onChunkPopulate(ChunkPopulateEvent event) {
-            for (MetropolisGenerator generator : generators) {
-               if (generator.getWorld() != event.getWorld()) continue;
-               schedulePendingGrowth(generator, event.getWorld(), event.getChunk().getX(), event.getChunk().getZ());
-               break;
-            }
          }
       }, this);
       this.registerCommands();
@@ -257,22 +250,6 @@ public class MetropolisPlugin extends JavaPlugin {
       }, 20L, 20L);
    }
 
-   private void schedulePendingGrowth(MetropolisGenerator generator, World world, int x, int z) {
-      if (!this.isEnabled() || generator.getDecayProvider() == null
-              || !generator.getDecayProvider().hasPendingGrowthAt(x, z)) return;
-      try {
-         this.getServer().getScheduler().runTaskLater(this, () -> {
-            if (this.isEnabled() && world.isChunkLoaded(x, z)
-                    && generator.getDecayProvider() != null) {
-               generator.getDecayProvider().onChunkLoaded(world, x, z);
-            }
-         }, 1L);
-      } catch (RuntimeException rejectedDuringDisable) {
-         if (this.isEnabled()) throw rejectedDuringDisable;
-      }
-   }
-
-   private void registerCommands() {
       PluginCommand cmd = this.getCommand("landmark");
       CommandMetropolisLandmark landmark = new CommandMetropolisLandmark(this);
       if (cmd != null) {
