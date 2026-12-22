@@ -682,9 +682,24 @@ public class MetropolisGenerator extends ChunkGenerator {
 
       /** Queues a chunk whose populate would nest too deeply; it runs later from the top of the stack. */
       private void reportPending() {
-         long unregistered = Math.max(0L, this.deferred.pending() - this.deferredHandles.size());
-         ChunkyMemoryValve.populationQueues(this.owner, 0,
-                 (int) Math.min(Integer.MAX_VALUE, unregistered));
+         int registered = 0;
+         int registeredRetryWaiting = 0;
+         for (Map.Entry<Long, PlacementWorkQueue.Handle> entry : this.deferredHandles.entrySet()) {
+            PlacementWorkQueue.Handle handle = entry.getValue();
+            if (handle == null || handle.isComplete()) continue;
+            registered++;
+            long key = entry.getKey();
+            int chunkX = (int) (key >> 32);
+            int chunkZ = (int) key;
+            if (this.deferred.isRetryWaiting(chunkX, chunkZ)) registeredRetryWaiting++;
+         }
+         long unregisteredActive = Math.max(0L,
+                 (long) this.deferred.activeCount() - Math.max(0, registered - registeredRetryWaiting));
+         long unregisteredWaiting = Math.max(0L,
+                 (long) this.deferred.waitingCount() - registeredRetryWaiting);
+         ChunkyMemoryValve.populationQueues(this.owner,
+                 (int) Math.min(Integer.MAX_VALUE, unregisteredActive),
+                 (int) Math.min(Integer.MAX_VALUE, unregisteredWaiting));
       }
 
       private void defer(Chunk chunk) {
