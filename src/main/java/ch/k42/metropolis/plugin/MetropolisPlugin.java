@@ -231,7 +231,6 @@ public class MetropolisPlugin extends JavaPlugin {
                int x = event.getChunk().getX(), z = event.getChunk().getZ();
                PlacedParcels.of(generator).onChunkLoaded(x, z, generator);
                FarmPainter.reconnectFarmSeams(event.getChunk());
-               schedulePendingGrowth(generator, event.getWorld(), x, z);
                break;
             }
          }
