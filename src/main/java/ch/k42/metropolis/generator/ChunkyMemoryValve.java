@@ -31,7 +31,6 @@ public final class ChunkyMemoryValve {
     private static final long STATUS_NS = 60_000_000_000L;
     private static final long RESUME_CONFIRM_NS = ChunkyBackpressurePolicy.RESUME_CONFIRM_NS;
     private static final long MIN_FREE_RESUME_BYTES = ChunkyBackpressurePolicy.MIN_FREE_RESUME_BYTES;
-    private static final int MIN_STABLE_SAMPLES = ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES;
     private static final long RAPID_REPAUSE_COOLDOWN_NS = ChunkyBackpressurePolicy.RAPID_REPAUSE_COOLDOWN_NS;
 
     private static final Map<String, Integer> POPULATION_ACTIVE = new ConcurrentHashMap<>();
