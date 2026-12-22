@@ -33,6 +33,7 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
     private DirectoryStream<Path> listing;
     private Iterator<Path> iterator;
     private boolean closed;
+    private boolean sweepComplete;
     private long nextScanAtMillis;
     private long earliestRetryAtMillis;
 
@@ -293,8 +294,7 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         if (nextScanAtMillis > now) return List.of();
 
         List<Discovered> found = new ArrayList<>(Math.min(maxRecords, 128));
-        int visitedShards = 0;
-        while (found.size() < maxRecords && visitedShards <= SHARDS) {
+        while (found.size() < maxRecords) {
             if (iterator != null && iterator.hasNext()) {
                 Path candidate = iterator.next();
                 long id = parseName(candidate);
@@ -318,13 +318,14 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
             }
 
             closeListing();
-            if (scanShard == 0 && visitedShards > 0) {
+            if (sweepComplete) {
+                sweepComplete = false;
                 nextScanAtMillis = now + 1000L;
                 break;
             }
             int shard = scanShard;
             scanShard = (scanShard + 1) % SHARDS;
-            visitedShards++;
+            if (scanShard == 0) sweepComplete = true;
             Path folder = shardDir(shard);
             if (Files.isDirectory(folder)) {
                 listing = Files.newDirectoryStream(folder, "*.job");
