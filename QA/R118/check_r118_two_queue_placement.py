@@ -63,6 +63,12 @@ assert "acknowledge(int x, int z)" in disk
 assert "retry(int x, int z, long delayMillis)" in disk
 assert "clearRetry(int x, int z)" in disk
 
+# The final metadata shard must be consumed before the completed-sweep guard.
+metadata_next = metadata[metadata.index("private Path nextPath()"):metadata.index("boolean requestLoad(")]
+assert metadata_next.index("iterator.hasNext()") < metadata_next.index("closeListing()")
+assert metadata_next.index("closeListing()") < metadata_next.index("if (fullSweepComplete) return null;")
+assert "fullSweepComplete = true;" in metadata_next
+
 # Chunky is controlled by the aggregate ACTIVE queue only. WAITING is diagnostics.
 assert "PlacementWorkQueue.activeCount(world)" in valve
 assert "PlacementWorkQueue.waitingCount(world)" in valve
