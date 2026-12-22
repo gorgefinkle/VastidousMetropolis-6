@@ -22,7 +22,7 @@ public final class BranchGrowthDrain {
     private BranchGrowthDrain() { }
 
     public static void shutdownNow() {
-        // The shared queue is shut down once by the plugin lifecycle owner.
+        PlacementWorkQueue.shutdownNow(null);
     }
 
     public static void enqueue(Object owner, Object build, Object acc) {
