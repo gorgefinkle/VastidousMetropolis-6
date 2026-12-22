@@ -94,7 +94,7 @@ public final class ChunkyMemoryValve {
                 return;
             }
             Bukkit.getScheduler().runTaskTimer(plugin, ChunkyMemoryValve::tick, 20L, 20L);
-            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: follows ACTIVE placement/population work only; pause at 1024, resume at <=64 for 10s/10 samples; WAITING dependencies do not block Chunky; heap pause at 86%, resume at <=80% with >=512 MiB free.");
+            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: follows ACTIVE placement/population work only; pause at 1024, resume at <=64 for 10s/10 samples; WAITING dependencies do not block Chunky; heap pause at 92%, resume at <=80% with >=512 MiB free.");
         } catch (RuntimeException | LinkageError ex) {
             STARTED.set(false);
             Bukkit.getLogger().severe("[Metropolis] Chunky queue guard NOT SCHEDULED: " + ex);
