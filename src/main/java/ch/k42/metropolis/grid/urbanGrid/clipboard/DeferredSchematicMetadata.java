@@ -323,10 +323,12 @@ public final class DeferredSchematicMetadata {
         }
 
         private Path nextPath() {
-            if (fullSweepComplete) return null;
             for (int attempts = 0; attempts < SHARDS + 1; attempts++) {
                 if (iterator != null && iterator.hasNext()) return iterator.next();
                 closeListing();
+                // fullSweepComplete is set when the final shard is OPENED.
+                // Stop only after that listing has actually been consumed.
+                if (fullSweepComplete) return null;
                 int shard = nextShard;
                 nextShard = (nextShard + 1) % SHARDS;
                 if (nextShard == 0) {
