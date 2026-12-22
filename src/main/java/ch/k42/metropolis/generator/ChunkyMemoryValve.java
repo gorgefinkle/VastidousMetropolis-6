@@ -27,6 +27,7 @@ import org.bukkit.plugin.Plugin;
 public final class ChunkyMemoryValve {
     private static final int QUEUE_PAUSE = ChunkyBackpressurePolicy.QUEUE_PAUSE;
     private static final int QUEUE_RESUME = ChunkyBackpressurePolicy.QUEUE_RESUME;
+    private static final int MIN_STABLE_SAMPLES = ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES;
     private static final long STATUS_NS = 60_000_000_000L;
     private static final long RESUME_CONFIRM_NS = ChunkyBackpressurePolicy.RESUME_CONFIRM_NS;
     private static final long MIN_FREE_RESUME_BYTES = ChunkyBackpressurePolicy.MIN_FREE_RESUME_BYTES;
