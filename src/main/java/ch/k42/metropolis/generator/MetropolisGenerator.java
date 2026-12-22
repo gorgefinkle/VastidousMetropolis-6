@@ -743,6 +743,7 @@ public class MetropolisGenerator extends ChunkGenerator {
          long key = PlacementWorkQueue.chunkKey(chunkX, chunkZ);
          PlacementWorkQueue.Handle handle = this.deferredHandles.get(key);
          if (handle == null || handle.isComplete()) {
+            if (active && forceTransition) this.clearPopulationRetry(chunkX, chunkZ);
             DeferredPopulationWork work = new DeferredPopulationWork(chunkX, chunkZ);
             handle = PlacementWorkQueue.submit(MetropolisGenerator.this.plugin, this.owner,
                     key, work, active, () -> {
@@ -827,6 +828,7 @@ public class MetropolisGenerator extends ChunkGenerator {
                              : loadFailure;
                      this.retryDeferredChunk(chunkX, chunkZ, cause);
                   } else {
+                     this.clearPopulationRetry(chunkX, chunkZ);
                      PlacementWorkQueue.dependencyCompleted(this.owner, chunkX, chunkZ);
                   }
                   this.reportPending();
