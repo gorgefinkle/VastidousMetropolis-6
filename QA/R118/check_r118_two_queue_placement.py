@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+ROOT = Path("src/main/java")
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+queue = read("ch/k42/metropolis/generator/PlacementWorkQueue.java")
+policy = read("ch/k42/metropolis/generator/ChunkyBackpressurePolicy.java")
+valve = read("ch/k42/metropolis/generator/ChunkyMemoryValve.java")
+generator = read("ch/k42/metropolis/generator/MetropolisGenerator.java")
+branch = read("ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.java")
+decay = read("ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderNormal.java")
+metadata = read("ch/k42/metropolis/grid/urbanGrid/clipboard/DeferredSchematicMetadata.java")
+overflow = read("ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
+disk = read("ch/k42/metropolis/generator/DiskDeferredChunkQueue.java")
+
+# One shared scheduler with exactly two scheduling deques.
+assert queue.count("ArrayDeque<Handle> active") == 1
+assert queue.count("ArrayDeque<Handle> waiting") == 1
+assert queue.count("ArrayDeque<") == 2
+assert "waitersByChunk" in queue and "dependencyCompleted" in queue
+
+# Producer adapters may retain indexes and disk ledgers, but no private work queues.
+for label, source in [
+    ("branch adapter", branch),
+    ("branch provider", decay),
+    ("deferred metadata", metadata),
+    ("schematic overflow", overflow),
+    ("deferred population ledger", disk),
+]:
+    assert "ArrayDeque" not in source, f"{label} owns a second in-memory queue"
+    assert "PriorityQueue" not in source, f"{label} owns a priority queue"
+
+assert "PlacementWorkQueue.submit" in branch
+assert "PlacementWorkQueue.dependencyCompleted" in branch
+assert "PlacementWorkQueue.submit" in metadata
+assert "PlacementWorkQueue.Result.waitingFor" in metadata
+assert "source.restoreDeferredMetadata(scope.generator, job)" in metadata
+assert metadata.index("source.restoreDeferredMetadata(scope.generator, job)") < metadata.index("Files.delete(path)")
+
+assert "PlacementWorkQueue.submit" in overflow
+assert "file.pasteChunk" in overflow
+assert "building.overflowCompleted" in overflow
+assert "scope.acknowledge(this)" in overflow
+
+assert "DeferredPopulationWork implements PlacementWorkQueue.Work" in generator
+assert "PlacementWorkQueue.submit" in generator
+assert "deferred.discover(256)" in generator
+assert "deferred.acknowledge(this.chunkX, this.chunkZ)" in generator
+assert "scheduleDrain" not in generator and "drainScheduled" not in generator
+assert "deferred.poll(" not in generator and "deferred.complete()" not in generator
+
+assert "discover(int maxRecords)" in disk
+assert "acknowledge(int x, int z)" in disk
+assert "retry(int x, int z, long delayMillis)" in disk
+assert "clearRetry(int x, int z)" in disk
+
+# Chunky is controlled by the aggregate ACTIVE queue only. WAITING is diagnostics.
+assert "PlacementWorkQueue.activeCount(world)" in valve
+assert "PlacementWorkQueue.waitingCount(world)" in valve
+assert "shouldPause(usage, activeQueue)" in valve
+assert "canResume(\n                            activeQueue" in valve
+assert "WAITING dependencies do not block Chunky" in valve
+assert "shouldPause(double currentUsage, int activeQueue, int waitingQueue)" in policy
+assert "return shouldPause(currentUsage, activeQueue);" in policy
+
+# The only terminal branch removal happens after confirmed paint completion.
+assert "this.removePendingBuild(build, pending);" in decay
+assert "[BUILD][PAINT-COMPLETE]" in decay
+assert "pendingBuilds.remove(build, pending)" in decay
+
+print("R118 two-queue placement invariant audit: PASS")
