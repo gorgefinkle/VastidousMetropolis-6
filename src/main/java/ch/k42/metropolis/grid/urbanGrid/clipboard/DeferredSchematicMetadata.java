@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.clipboard;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -177,7 +178,11 @@ public final class DeferredSchematicMetadata {
                         if (scope.requestLoad(this, id)) {
                             return ch.k42.metropolis.generator.PlacementWorkQueue.Result.waitingFor(Set.of(id));
                         }
-                        return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(2L);
+                        return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(20L);
+                    }
+                    if (!ChunkPopulationFlags.isComplete(scope.world, x, z,
+                            ChunkPopulationFlags.key(scope.plugin))) {
+                        return ch.k42.metropolis.generator.PlacementWorkQueue.Result.waitingFor(Set.of(id));
                     }
                     scope.acquireTicket(this, id);
                 }
