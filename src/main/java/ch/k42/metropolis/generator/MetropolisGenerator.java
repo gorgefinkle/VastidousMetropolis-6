@@ -750,12 +750,45 @@ public class MetropolisGenerator extends ChunkGenerator {
                        this.reportPending();
                     });
             this.deferredHandles.put(key, handle);
-            if (!active) PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            if (!active) {
+               // A newly deferred populate must survive restart as WAITING.
+               if (forceTransition) this.persistPopulationWaiting(chunkX, chunkZ, retryTicks);
+               PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            }
          } else if (forceTransition) {
-            if (active) PlacementWorkQueue.activate(handle);
-            else PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            if (active) {
+               this.clearPopulationRetry(chunkX, chunkZ);
+               PlacementWorkQueue.activate(handle);
+            } else {
+               this.persistPopulationWaiting(chunkX, chunkZ, retryTicks);
+               PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            }
          }
          this.reportPending();
+      }
+
+      private void persistPopulationWaiting(int chunkX, int chunkZ, long retryTicks) {
+         try {
+            long delayMillis = Math.max(50L, Math.max(1L, retryTicks) * 50L);
+            this.deferred.retry(chunkX, chunkZ, delayMillis);
+         } catch (IOException failure) {
+            // The in-memory handle still transitions to WAITING below. A
+            // failed optional retry hint fails open after restart (ACTIVE),
+            // so it cannot strand the durable marker.
+            PopulationFailureLog.recordWarning(MetropolisGenerator.this.plugin, this.owner,
+                    chunkX, chunkZ, "deferred population retry marker", null, null, failure,
+                    "durable marker retained; runtime job remains WAITING");
+         }
+      }
+
+      private void clearPopulationRetry(int chunkX, int chunkZ) {
+         try {
+            this.deferred.clearRetry(chunkX, chunkZ);
+         } catch (IOException failure) {
+            PopulationFailureLog.recordWarning(MetropolisGenerator.this.plugin, this.owner,
+                    chunkX, chunkZ, "deferred population retry clear", null, null, failure,
+                    "durable marker retained; runtime job remains ACTIVE");
+         }
       }
 
       private boolean requestDeferredChunkLoad(int chunkX, int chunkZ) {
@@ -840,9 +873,13 @@ public class MetropolisGenerator extends ChunkGenerator {
                return PlacementWorkQueue.Result.retryAfter(100L);
             }
             if (!owner.isChunkLoaded(this.chunkX, this.chunkZ)) {
-               return requestDeferredChunkLoad(this.chunkX, this.chunkZ)
-                       ? PlacementWorkQueue.Result.waitingFor(Set.of(key))
-                       : PlacementWorkQueue.Result.retryAfter(100L);
+               if (!requestDeferredChunkLoad(this.chunkX, this.chunkZ)) {
+                  return PlacementWorkQueue.Result.retryAfter(100L);
+               }
+               // Persist the WAITING state for restart recovery before the
+               // dependency is registered with the central scheduler.
+               persistPopulationWaiting(this.chunkX, this.chunkZ, 100L);
+               return PlacementWorkQueue.Result.waitingFor(Set.of(key));
             }
 
             try {
