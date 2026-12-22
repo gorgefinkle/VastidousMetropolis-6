@@ -66,6 +66,21 @@ assert "canResume(\n                            activeQueue" in valve
 assert "WAITING dependencies do not block Chunky" in valve
 assert "shouldPause(double currentUsage, int activeQueue, int waitingQueue)" in policy
 assert "return shouldPause(currentUsage, activeQueue);" in policy
+assert "HARD_PAUSE = 0.92" in policy
+assert "SOFT_PAUSE" not in policy
+
+# Creek-origin selection prefers a 20-chunk park-and-ring clearance but retains
+# the best valid fallback when no candidate reaches the preference.
+river_config = (ROOT / "ch/k42/metropolis/grid/urbanGrid/river/RiverConfig.java").read_text(encoding="utf-8")
+config_yml = Path("src/main/resources/config.yml").read_text(encoding="utf-8")
+sites = (ROOT / "ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverSites.java").read_text(encoding="utf-8")
+assert "creekOriginHighwayClearanceChunks = 20" in river_config
+assert "Math.min(32, value)" in river_config
+assert "creekOriginHighwayClearanceChunks: 20" in config_yml
+assert "highwayClearanceChunks(bx-1,bz-1,w+2,h+2)" in sites
+assert "if(clearance>=preferredClearance)" in sites
+assert "if(clearance>bestClearance)" in sites
+assert "return bestSite;" in sites
 
 # The only terminal branch removal happens after confirmed paint completion.
 assert "this.removePendingBuild(build, pending);" in decay
