@@ -206,7 +206,8 @@ public final class DeferredSchematicMetadata {
 
     private static final class Scope implements Runnable {
         private static final int MAX_CONCURRENT_CHUNK_LOADS = 8;
-        private static final int SCANS_PER_TICK = 48;
+        private static final long CHUNK_LOAD_TIMEOUT_TICKS = 100L;
+        private static final int SCANS_PER_TICK = 256;
 
         final World world;
         final Plugin plugin;
@@ -214,6 +215,7 @@ public final class DeferredSchematicMetadata {
         final Set<Path> registered = new HashSet<>();
         final Map<Path, Slot> slots = new HashMap<>();
         final Map<Long, CompletableFuture<Chunk>> chunkLoads = new HashMap<>();
+        final Map<Long, BukkitTask> chunkLoadTimeouts = new HashMap<>();
         final Map<Long, Integer> ticketRefs = new HashMap<>();
         final Set<Long> ownedTickets = new HashSet<>();
 
@@ -363,22 +365,39 @@ public final class DeferredSchematicMetadata {
                 return false;
             }
             chunkLoads.put(id, future);
+            try {
+                BukkitTask timeout = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!chunkLoads.remove(id, future)) return;
+                    chunkLoadTimeouts.remove(id);
+                    loadFailuresSinceLog++;
+                    ch.k42.metropolis.generator.PlacementWorkQueue.retryDependency(
+                            world, x, z, CHUNK_LOAD_TIMEOUT_TICKS);
+                }, CHUNK_LOAD_TIMEOUT_TICKS);
+                chunkLoadTimeouts.put(id, timeout);
+            } catch (RuntimeException rejected) {
+                chunkLoads.remove(id, future);
+                loadFailuresSinceLog++;
+                return false;
+            }
+
             future.whenComplete((chunk, error) -> {
                 try {
                     Bukkit.getScheduler().runTask(plugin, () -> {
-                        chunkLoads.remove(id, future);
+                        if (!chunkLoads.remove(id, future)) return;
+                        BukkitTask timeout = chunkLoadTimeouts.remove(id);
+                        if (timeout != null) timeout.cancel();
                         if (closed || !plugin.isEnabled()) return;
                         if (error != null || chunk == null || !world.isChunkLoaded(x, z)) {
                             loadFailuresSinceLog++;
-                            ch.k42.metropolis.generator.PlacementWorkQueue.retryDependency(world, x, z, 100L);
+                            ch.k42.metropolis.generator.PlacementWorkQueue.retryDependency(
+                                    world, x, z, CHUNK_LOAD_TIMEOUT_TICKS);
                         } else {
                             ch.k42.metropolis.generator.PlacementWorkQueue.dependencyCompleted(world, x, z);
                         }
                     });
                 } catch (RuntimeException schedulingFailure) {
-                    // The durable .job record is unchanged; the scanner will
-                    // re-register it after the next plugin/world load.
-                    plugin.getLogger().warning("Could not publish deferred metadata chunk-load completion: " + schedulingFailure);
+                    plugin.getLogger().warning(
+                            "Could not publish deferred metadata chunk-load completion: " + schedulingFailure);
                 }
             });
             return true;
@@ -427,6 +446,10 @@ public final class DeferredSchematicMetadata {
                 scanner = null;
             }
             closeListing();
+            for (BukkitTask timeout : chunkLoadTimeouts.values()) {
+                try { timeout.cancel(); } catch (RuntimeException ignored) { }
+            }
+            chunkLoadTimeouts.clear();
             for (Slot slot : new ArrayList<>(slots.values())) releaseTickets(slot);
             slots.clear();
             registered.clear();
