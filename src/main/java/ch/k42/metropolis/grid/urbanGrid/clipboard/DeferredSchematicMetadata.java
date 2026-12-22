@@ -326,6 +326,7 @@ public final class DeferredSchematicMetadata {
         }
 
         private Path nextPath() {
+            if (fullSweepComplete) return null;
             for (int attempts = 0; attempts < SHARDS + 1; attempts++) {
                 if (iterator != null && iterator.hasNext()) return iterator.next();
                 closeListing();
