@@ -30,7 +30,8 @@ public final class BranchGrowthDrain {
     }
 
     public static void enqueueWaiting(Object owner, Object build, Object acc) {
-        submit(owner, build, acc, false);
+        PlacementWorkQueue.Handle handle = submit(owner, build, acc, false);
+        if (handle != null) PlacementWorkQueue.waitFor(handle, Set.of(), 20L);
     }
 
     public static void wake(Object owner, Object build) {
@@ -38,11 +39,11 @@ public final class BranchGrowthDrain {
         PlacementWorkQueue.wake(build, normal.worldForQueue());
     }
 
-    private static void submit(Object owner, Object build, Object acc, boolean active) {
-        if (!(owner instanceof DecayProviderNormal normal) || build == null || acc == null) return;
+    private static PlacementWorkQueue.Handle submit(Object owner, Object build, Object acc, boolean active) {
+        if (!(owner instanceof DecayProviderNormal normal) || build == null || acc == null) return null;
         World world = normal.worldForQueue();
-        if (world == null) return;
-        PlacementWorkQueue.submit(normal.pluginForQueue(), world, build,
+        if (world == null) return null;
+        return PlacementWorkQueue.submit(normal.pluginForQueue(), world, build,
                 new BranchWork(owner, build, acc), active, normal::reportQueueState);
     }
 
