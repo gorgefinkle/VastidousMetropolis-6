@@ -742,16 +742,15 @@ public class MetropolisGenerator extends ChunkGenerator {
          this.reportPending();
       }
 
-      private void requestDeferredChunkLoad(int chunkX, int chunkZ) {
+      private boolean requestDeferredChunkLoad(int chunkX, int chunkZ) {
          long key = PlacementWorkQueue.chunkKey(chunkX, chunkZ);
-         if (this.deferredLoads.containsKey(key)) return;
+         if (this.deferredLoads.containsKey(key)) return true;
          CompletableFuture<Chunk> future;
          try {
             future = this.owner.getChunkAtAsync(chunkX, chunkZ, false, false);
          } catch (RuntimeException failure) {
             this.retryDeferredChunk(chunkX, chunkZ, failure);
-            PlacementWorkQueue.retryDependency(this.owner, chunkX, chunkZ, 100L);
-            return;
+            return false;
          }
          this.deferredLoads.put(key, future);
 
@@ -760,7 +759,6 @@ public class MetropolisGenerator extends ChunkGenerator {
                this.retryDeferredChunk(chunkX, chunkZ,
                        new IllegalStateException("Async disk staging exceeded "
                                + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
-               PlacementWorkQueue.retryDependency(this.owner, chunkX, chunkZ, 100L);
             }
          }, ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
 
@@ -773,7 +771,6 @@ public class MetropolisGenerator extends ChunkGenerator {
                              ? new IllegalStateException("Async disk load returned no loaded chunk")
                              : loadFailure;
                      this.retryDeferredChunk(chunkX, chunkZ, cause);
-                     PlacementWorkQueue.retryDependency(this.owner, chunkX, chunkZ, 100L);
                   } else {
                      PlacementWorkQueue.dependencyCompleted(this.owner, chunkX, chunkZ);
                   }
@@ -782,10 +779,10 @@ public class MetropolisGenerator extends ChunkGenerator {
             } catch (RuntimeException schedulingFailure) {
                if (this.deferredLoads.remove(key, future)) {
                   this.retryDeferredChunk(chunkX, chunkZ, schedulingFailure);
-                  PlacementWorkQueue.retryDependency(this.owner, chunkX, chunkZ, 100L);
                }
             }
          });
+         return true;
       }
 
       private void retryDeferredChunk(int chunkX, int chunkZ, Throwable failure) {
@@ -794,9 +791,12 @@ public class MetropolisGenerator extends ChunkGenerator {
          } catch (IOException retryFailure) {
             failure.addSuppressed(retryFailure);
          }
+         PlacementWorkQueue.Handle handle =
+                 this.deferredHandles.get(PlacementWorkQueue.chunkKey(chunkX, chunkZ));
+         if (handle != null) PlacementWorkQueue.waitFor(handle, Set.of(), 100L);
          PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
                  chunkX, chunkZ, "deferred chunk disk staging", null, null, failure,
-                 "durable marker retained; shared placement handle remains WAITING");
+                 "durable marker retained; shared placement handle moved to WAITING");
          Minions.w("Deferred chunk [%d,%d] disk staging failed; job retained in WAITING: %s",
                  chunkX, chunkZ, failure);
          this.reportPending();
@@ -818,8 +818,9 @@ public class MetropolisGenerator extends ChunkGenerator {
                return PlacementWorkQueue.Result.retryAfter(100L);
             }
             if (!owner.isChunkLoaded(this.chunkX, this.chunkZ)) {
-               requestDeferredChunkLoad(this.chunkX, this.chunkZ);
-               return PlacementWorkQueue.Result.waitingFor(Set.of(key));
+               return requestDeferredChunkLoad(this.chunkX, this.chunkZ)
+                       ? PlacementWorkQueue.Result.waitingFor(Set.of(key))
+                       : PlacementWorkQueue.Result.retryAfter(100L);
             }
 
             try {
