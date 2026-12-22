@@ -23,7 +23,7 @@ import org.bukkit.scheduler.BukkitTask;
  * Durable subsystems keep their job records on disk; these records are
  * backing storage for the same logical jobs, not additional scheduling queues.
  */
-public final class PlacementWorkQueue implements Runnable {
+public final class PlacementWorkQueue {
     public interface Work {
         Result drain() throws Exception;
     }
