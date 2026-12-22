@@ -23,8 +23,10 @@ public final class TwoQueueBackpressureProbe {
                 "active queue did not pause at the high-water mark"); checks++;
         require(!ChunkyBackpressurePolicy.shouldPause(0.50, 0, 100_000),
                 "waiting work incorrectly paused Chunky"); checks++;
-        require(ChunkyBackpressurePolicy.shouldPause(0.86, 0),
-                "heap safety threshold did not pause"); checks++;
+        require(!ChunkyBackpressurePolicy.shouldPause(0.91, 0),
+                "transient heap use below the hard safety rail paused Chunky"); checks++;
+        require(ChunkyBackpressurePolicy.shouldPause(0.92, 0),
+                "heap hard safety threshold did not pause"); checks++;
 
         require(ChunkyBackpressurePolicy.queuesLowEnough(64),
                 "active queue at low-water boundary was rejected"); checks++;
