@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -509,9 +510,9 @@ public class MetropolisGenerator extends ChunkGenerator {
       private final ThreadLocal<Integer> depth = ThreadLocal.withInitial(() -> 0);
       private final DiskDeferredChunkQueue deferred;
       /** Durable chunk records already represented in the shared work queues. */
-      private final Map<Long, PlacementWorkQueue.Handle> deferredHandles = new HashMap<>();
+      private final Map<Long, PlacementWorkQueue.Handle> deferredHandles = new ConcurrentHashMap<>();
       /** Deduplicates non-generating async disk loads for WAITING population jobs. */
-      private final Map<Long, CompletableFuture<Chunk>> deferredLoads = new HashMap<>();
+      private final Map<Long, CompletableFuture<Chunk>> deferredLoads = new ConcurrentHashMap<>();
       private final AtomicInteger nestedLines = new AtomicInteger();
       private final AtomicInteger deferredLines = new AtomicInteger();
       private final AtomicInteger slowLines = new AtomicInteger();
