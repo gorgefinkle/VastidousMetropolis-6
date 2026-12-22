@@ -164,6 +164,9 @@ public class MetropolisPlugin extends JavaPlugin {
       this.saveDefaultConfig();
       FileConfiguration configFile = this.getConfig();
       PluginConfig.loadFromFile(configFile);
+      // Persist R118 config migrations, including the wider creek-origin
+      // highway clearance, while preserving deliberate operator values.
+      this.saveConfig();
    }
 
    private void loadClipboards() {
