@@ -38,17 +38,22 @@ assert "PlacementWorkQueue.submit" in branch
 assert "PlacementWorkQueue.dependencyCompleted" in branch
 assert "PlacementWorkQueue.submit" in metadata
 assert "PlacementWorkQueue.Result.waitingFor" in metadata
+assert "CHUNK_LOAD_TIMEOUT_TICKS = 100L" in metadata
+assert "chunkLoadTimeouts" in metadata
 assert "source.restoreDeferredMetadata(scope.generator, job)" in metadata
 assert metadata.index("source.restoreDeferredMetadata(scope.generator, job)") < metadata.index("Files.delete(path)")
 
 assert "PlacementWorkQueue.submit" in overflow
 assert "file.pasteChunk" in overflow
 assert "building.overflowCompleted" in overflow
+assert "CHUNK_LOAD_TIMEOUT_TICKS = 100L" in overflow
+assert "loadTimeouts" in overflow
 assert "scope.acknowledge(this)" in overflow
 
 assert "DeferredPopulationWork implements PlacementWorkQueue.Work" in generator
 assert "PlacementWorkQueue.submit" in generator
 assert "deferred.discover(256)" in generator
+assert "this.deferred.isRetryWaiting(chunkX, chunkZ)" in generator
 assert "deferred.acknowledge(this.chunkX, this.chunkZ)" in generator
 assert "scheduleDrain" not in generator and "drainScheduled" not in generator
 assert "deferred.poll(" not in generator and "deferred.complete()" not in generator
@@ -77,7 +82,13 @@ config_yml = Path("src/main/resources/config.yml").read_text(encoding="utf-8")
 sites = (ROOT / "ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverSites.java").read_text(encoding="utf-8")
 assert "creekOriginHighwayClearanceChunks = 20" in river_config
 assert "Math.min(32, value)" in river_config
-assert "Math.min(32, cfg.getInt(pathCreekOriginHighwayClearanceChunks" in plugin_config
+assert "if (creekOriginClearance == 3)" in plugin_config
+assert "creekOriginClearance = 20" in plugin_config
+assert "cfg.set(pathCreekOriginHighwayClearanceChunks, creekOriginClearance)" in plugin_config
+plugin = read("ch/k42/metropolis/plugin/MetropolisPlugin.java")
+assert "this.saveConfig();" in plugin
+assert "schedulePendingGrowth" not in plugin
+assert "onChunkPopulate(ChunkPopulateEvent event)" not in plugin
 assert "creekOriginHighwayClearanceChunks: 20" in config_yml
 assert "highwayClearanceChunks(bx-1,bz-1,w+2,h+2)" in sites
 assert "if(clearance>=preferredClearance)" in sites
