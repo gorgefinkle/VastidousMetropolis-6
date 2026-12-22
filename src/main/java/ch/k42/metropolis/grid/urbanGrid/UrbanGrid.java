@@ -3879,9 +3879,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (contexts instanceof ContextProviderSimplex) {
          final DistrictContextAssigner assigner = ((ContextProviderSimplex) contexts).getDistrictAssigner();
          if (assigner != null && assigner.isUsable()) {
-            layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
-               DistrictContextAssigner.TierLookup none = (x, z) -> -1;
-               return assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, none, null).contexts;
+            layout.setZoner(new WorldLayout.Zoner() {
+               @Override
+               public ContextType[] zone(int[] bx, int[] bz, int[] sx, int[] sz,
+                                         int minX, int minZ, int maxX, int maxZ) {
+                  DistrictContextAssigner.TierLookup none = (x, z) -> -1;
+                  return assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, none, null).contexts;
+               }
+
+               @Override
+               public ContextType preferredContextAt(int chunkX, int chunkZ) {
+                  return assigner.preferredContext(chunkX, chunkZ);
+               }
             });
          }
       }
