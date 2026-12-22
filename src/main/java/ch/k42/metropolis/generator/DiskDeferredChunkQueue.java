@@ -41,6 +41,8 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
     private final ArrayDeque<Entry> window = new ArrayDeque<>();
     private final Set<Long> windowKeys = new HashSet<>();
     private long pending;
+    /** Durable population jobs whose explicit retry dependency has not cleared. */
+    private long waiting;
     private int scanShard;
     private DirectoryStream<Path> listing;
     private Iterator<Path> iterator;
@@ -73,6 +75,15 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
                     for (Path file : files) {
                         parseName(file);
                         pending++;
+                        long retryAt = retryAfterMillis(file);
+                        if (retryAt > System.currentTimeMillis()) {
+                            waiting++;
+                        } else if (Files.exists(retryMarker(file))) {
+                            // Expired hints are cleared at startup; these records
+                            // belong to ACTIVE, not a stale WAITING state.
+                            try { Files.deleteIfExists(retryMarker(file)); }
+                            catch (IOException ignored) { }
+                        }
                     }
                 }
             }
@@ -277,9 +288,21 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
                             continue;
                         }
                         transientRetries.remove(found);
+                        waiting = Math.max(0L, waiting - 1L);
                     }
                     long retryAt = retryAfterMillis(candidate);
                     if (retryAt <= nowMillis) {
+                        Path hint = retryMarker(candidate);
+                        if (retryAt > 0L && Files.exists(hint)) {
+                            try {
+                                if (Files.deleteIfExists(hint)) waiting = Math.max(0L, waiting - 1L);
+                            } catch (IOException cannotClearExpiredHint) {
+                                long retryAgain = nowMillis + 1000L;
+                                if (earliestRetryAtMillis == 0L || retryAgain < earliestRetryAtMillis)
+                                    earliestRetryAtMillis = retryAgain;
+                                continue;
+                            }
+                        }
                         addToWindow(found);
                     } else if (earliestRetryAtMillis == 0L || retryAt < earliestRetryAtMillis) {
                         earliestRetryAtMillis = retryAt;
@@ -360,6 +383,7 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         active = null;
         if (writeRetryAfter(record, retryAtMillis)) {
             transientRetries.remove(key);
+            waiting++;
             if (earliestRetryAtMillis == 0L || retryAtMillis < earliestRetryAtMillis)
                 earliestRetryAtMillis = retryAtMillis;
         } else {
@@ -368,7 +392,7 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
             // and immediately eligible rather than consuming the RAM ready window.
             if (transientRetries.containsKey(key)
                     || window.size() + transientRetries.size() < MAX_IN_MEMORY) {
-                transientRetries.put(key, retryAtMillis);
+                if (transientRetries.put(key, retryAtMillis) == null) waiting++;
                 if (earliestRetryAtMillis == 0L || retryAtMillis < earliestRetryAtMillis)
                     earliestRetryAtMillis = retryAtMillis;
             }
@@ -385,14 +409,14 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         return delay;
     }
 
-    /** Jobs currently eligible for the bounded population drain. */
+    /** All durable population jobs whose prerequisites are currently satisfied. */
     public synchronized int activeCount() {
-        return (int) Math.min(Integer.MAX_VALUE, window.size() + (active == null ? 0L : 1L));
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, pending - waiting));
     }
 
-    /** Durable jobs not currently available to the drain (retry or disk-scan backlog). */
+    /** Durable population jobs awaiting an explicit retry/dependency deadline. */
     public synchronized int waitingCount() {
-        return (int) Math.max(0L, pending - activeCount());
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, waiting));
     }
 
     public synchronized long pending() { return pending; }
