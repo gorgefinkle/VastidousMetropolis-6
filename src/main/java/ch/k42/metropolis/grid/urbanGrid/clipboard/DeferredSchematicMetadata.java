@@ -18,17 +18,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.zip.CRC32;
 
 /**
- * Restored R30ea deferred tile-entity metadata spool. This is the legacy baseline,
- * NOT the upcoming lossless bounded-work-queue redesign. All records are retained
- * on disk until their original completion path acknowledges them.
+ * Durable tile-entity metadata ledger. The files on disk are persistence only:
+ * every live restore is a Work item in PlacementWorkQueue's shared ACTIVE and
+ * WAITING deques. A job file is deleted only after the complete metadata restore
+ * call succeeds.
  */
 public final class DeferredSchematicMetadata {
     private static final int MAGIC = 1297367602;
     private static final int MAX_FILE=2_000_000;
-    private static final int WINDOW=96;
-    private static final int SCANS_PER_TICK=48;
-    private static final int COMPLETES_PER_TICK=8;
-    private static final long BUDGET_NS=6_000_000L;
     private static final int SHARDS=256;
     private static final Map<UUID,Scope> scopes=new HashMap<>();
     private DeferredSchematicMetadata(){}
