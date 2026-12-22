@@ -439,13 +439,17 @@ public final class ChunkyMemoryValve {
         }
         try {
             Map<?,?> scopes = staticMap("ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata", "scopes");
-            long inMemory = 0;
+            long registered = 0;
+            long diskLoads = 0;
             for (Object scope : scopes.values()) {
-                Object queue = instanceField(scope, "window");
-                if (queue instanceof java.util.Collection<?>) inMemory += ((java.util.Collection<?>)queue).size();
+                registered += collectionSize(instanceField(scope, "registered"));
+                diskLoads += instanceMap(scope, "chunkLoads").size();
             }
             out.append(" metadataScopes=").append(scopes.size())
-               .append(" metadataWindow=").append(inMemory);
+               .append(" metadataRegistered=").append(registered)
+               .append(" metadataChunkLoads=").append(diskLoads)
+               .append(" placementActive=").append(PlacementWorkQueue.activeCountAll())
+               .append(" placementWaiting=").append(PlacementWorkQueue.waitingCountAll());
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             out.append(" metadata=unavailable(").append(e.getClass().getSimpleName()).append(')');
         }
