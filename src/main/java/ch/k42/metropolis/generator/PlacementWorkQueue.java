@@ -144,6 +144,23 @@ public final class PlacementWorkQueue implements Runnable {
         }
     }
 
+    /** Move jobs waiting on an async chunk load to a bounded retry delay after that load fails. */
+    public static synchronized void retryDependency(World world, int chunkX, int chunkZ, long retryTicks) {
+        if (world == null) return;
+        Scope scope = SCOPES.get(world.getUID());
+        if (scope == null) return;
+        long key = chunkKey(chunkX, chunkZ);
+        Set<Handle> waiting = scope.waitersByChunk.get(key);
+        if (waiting == null || waiting.isEmpty()) return;
+        for (Handle handle : new HashSet<>(waiting)) {
+            if (!handle.complete && handle.state == State.WAITING) {
+                // Recheck every dependency after the cooldown. A subsequent
+                // drain will re-register only the still-unfulfilled chunks.
+                scope.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            }
+        }
+    }
+
     /** Count every placement operation that is drainable now in this world. */
     public static synchronized int activeCount(World world) {
         Scope scope = world == null ? null : SCOPES.get(world.getUID());
