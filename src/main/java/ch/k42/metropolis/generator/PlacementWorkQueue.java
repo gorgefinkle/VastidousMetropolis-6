@@ -160,6 +160,20 @@ public final class PlacementWorkQueue implements Runnable {
         return activeCount(world) + waitingCount(world);
     }
 
+    /** Total ACTIVE work across currently loaded worlds. */
+    public static synchronized int activeCountAll() {
+        long total = 0L;
+        for (Scope scope : SCOPES.values()) total += scope.active.size();
+        return (int) Math.min(Integer.MAX_VALUE, total);
+    }
+
+    /** Total WAITING work across currently loaded worlds. */
+    public static synchronized int waitingCountAll() {
+        long total = 0L;
+        for (Scope scope : SCOPES.values()) total += scope.waiting.size();
+        return (int) Math.min(Integer.MAX_VALUE, total);
+    }
+
     public static synchronized void shutdownNow(Plugin plugin) {
         Iterator<Map.Entry<UUID, Scope>> iterator = SCOPES.entrySet().iterator();
         while (iterator.hasNext()) {
