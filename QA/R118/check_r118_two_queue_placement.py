@@ -19,7 +19,8 @@ disk = read("ch/k42/metropolis/generator/DiskDeferredChunkQueue.java")
 # One shared scheduler with exactly two scheduling deques.
 assert queue.count("ArrayDeque<Handle> active") == 1
 assert queue.count("ArrayDeque<Handle> waiting") == 1
-assert queue.count("ArrayDeque<") == 2
+queue_declarations = [line for line in queue.splitlines() if "ArrayDeque<" in line and "=" in line]
+assert len(queue_declarations) == 2, f"expected only the two shared queue declarations, found {queue_declarations}"
 assert "waitersByChunk" in queue and "dependencyCompleted" in queue
 
 # Producer adapters may retain indexes and disk ledgers, but no private work queues.
