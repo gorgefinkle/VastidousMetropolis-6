@@ -11,6 +11,7 @@ import ch.k42.metropolis.generator.ChunkyMemoryValve;
 import ch.k42.metropolis.generator.LodCompletionSync;
 import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.generator.PopulationFailureLog;
+import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.populators.PopulatorConfig;
 import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata;
@@ -247,6 +248,7 @@ public class MetropolisPlugin extends JavaPlugin {
       // flush tasks; it only recovers from a rejected/lost scheduler submission.
       this.getServer().getScheduler().runTaskTimer(this, () -> {
          ChunkyMemoryValve.startFromPluginEnable();
+          PlacementWorkQueue.ensureTickers(this);
          for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
          if (municipalSignPlacer != null) municipalSignPlacer.resumePendingPlacementWork();
          for (MetropolisGenerator generator : generators) {
