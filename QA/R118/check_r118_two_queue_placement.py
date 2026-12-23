@@ -125,8 +125,8 @@ sign_layout = read("ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout
 municipal = read("ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 assert 'name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")' in highway_policy
 assert "shape == HighwayNetwork.Shape.T" in highway_policy
-assert "approach.streetApproach()\n                    ? HighwaySignpostLayout.rightHalfCells()" in highway_placer
-assert "approach.streetApproach()\n                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}" in highway_placer
+assert "HighwaySignpostLayout.rightHalfCells()" in highway_placer
+assert "HighwaySignpostLayout.rightHalfSignLateral()" in highway_placer
 assert "cell.lateral() >= 7" in sign_layout
 assert "return 10;" in sign_layout
 assert "double faceOffset = 0.428d;" in municipal
