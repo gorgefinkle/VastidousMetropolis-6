@@ -22,6 +22,9 @@ assert queue.count("ArrayDeque<Handle> waiting") == 1
 queue_declarations = [line for line in queue.splitlines() if "ArrayDeque<" in line and "=" in line]
 assert len(queue_declarations) == 2, f"expected only the two shared queue declarations, found {queue_declarations}"
 assert "waitersByChunk" in queue and "dependencyCompleted" in queue
+assert "tickerFailureLogged" in queue
+assert "if (ticker != null && !ticker.isCancelled()) return;" in queue
+assert "all ACTIVE/WAITING jobs remain retained" in queue
 
 # Producer adapters may retain indexes and disk ledgers, but no private work queues.
 for label, source in [
@@ -141,6 +144,7 @@ submit_existing = queue[queue.index("if (existing != null && !existing.complete)
 assert "scope.ensureTicker()" in submit_existing
 wake_method = queue[queue.index("public static synchronized void wake"):queue.index("public static synchronized void dependencyCompleted")]
 assert "scope.ensureTicker()" in wake_method
+assert "PlacementWorkQueue.ensureTickers(this)" in plugin_source
 assert "PlacementWorkQueue.ensureTickers(this)" in plugin_source
 cutout_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 road_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
