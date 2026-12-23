@@ -89,7 +89,10 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
     private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
-    private static final double STOP_FACE_OFFSET = 0.04125d; // Half the 1-unit panel thickness plus 0.01 block clearance.
+    // The label was sitting beside the mast. Move it a further five Blockbench
+    // pixels outward, in the same direction as the rendered STOP face.
+    private static final double STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS = 5.0d;
+    private static final double STOP_FACE_OFFSET = 0.04125d; // Small clearance beyond the red panel.
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
@@ -757,7 +760,10 @@ public final class MunicipalSignPlacer implements Listener {
         // The CraftEngine model's yellow panel is on the outward face of the
         // offset board block. Keep the TextDisplay 0.018 blocks beyond that
         // face; the old generated-board offset placed it on the hidden back.
-        double faceOffset = 0.518d;
+        // The authored yellow face ends at model X=14.75/16. Keep the
+        // text just 0.006 blocks beyond that actual plane, not 0.018 blocks
+        // beyond the whole block cube (which visibly floats away from the board).
+        double faceOffset = 0.428d;
         Location face = block.getLocation().add(0.5d, 0.5d, 0.5d)
                 .add(dx * faceOffset, 0.0d, dz * faceOffset);
         Location expectedOrigin = face.clone().subtract(0.0d,
@@ -1104,7 +1110,9 @@ public final class MunicipalSignPlacer implements Listener {
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
+        double textOutwardOffset = STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
+        face.add(normalX * (boardCentreOffset + textOutwardOffset), 0.0d,
+                normalZ * (boardCentreOffset + textOutwardOffset));
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return face;
     }
