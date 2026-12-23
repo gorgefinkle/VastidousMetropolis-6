@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.parcel;
 
 import ch.k42.metropolis.generator.LodCompletionSync;
+import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.MetropolisGenerator;
 import org.bukkit.World;
 
@@ -133,12 +134,60 @@ public final class PlacedParcels {
 
     private void connectPortOnce(long roadKey, OceanPortParcel port, StreetParcel road,
                                  MetropolisGenerator generator) {
-        if (generator.getWorld() == null ||
-                !generator.getWorld().isChunkLoaded(road.getChunkX(), road.getChunkZ())) return;
-        if (!connectedPorts.add(roadKey)) return;
-        port.cutRoadApproach(road, generator);
-        LodCompletionSync.changed(generator, road.getChunkX(), road.getChunkZ());
-        LodCompletionSync.changed(generator, port.getChunkX(), port.getChunkZ());
+        World world = generator.getWorld();
+        if (world == null || connectedPorts.contains(roadKey)) return;
+        long dependency = PlacementWorkQueue.chunkKey(road.getChunkX(), road.getChunkZ());
+        String queueKey = world.getUID() + ":port-approach:" + roadKey;
+        PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
+                generator.getPlugin(), world, queueKey,
+                new PortApproachWork(roadKey, port, road, generator), false, null);
+        if (world.isChunkLoaded(road.getChunkX(), road.getChunkZ())) {
+            PlacementWorkQueue.activate(handle);
+        } else {
+            PlacementWorkQueue.waitFor(handle, Set.of(dependency), 1L);
+        }
+    }
+
+    private final class PortApproachWork implements PlacementWorkQueue.Work {
+        private final long roadKey;
+        private final OceanPortParcel port;
+        private final StreetParcel road;
+        private final MetropolisGenerator generator;
+
+        PortApproachWork(long roadKey, OceanPortParcel port, StreetParcel road,
+                         MetropolisGenerator generator) {
+            this.roadKey = roadKey;
+            this.port = port;
+            this.road = road;
+            this.generator = generator;
+        }
+
+        @Override
+        public PlacementWorkQueue.Result drain() {
+            World world = generator.getWorld();
+            if (world == null) return PlacementWorkQueue.Result.retryAfter(20L);
+            int x = road.getChunkX(), z = road.getChunkZ();
+            if (!world.isChunkLoaded(x, z)) {
+                return PlacementWorkQueue.Result.waitingFor(Set.of(
+                        PlacementWorkQueue.chunkKey(x, z)));
+            }
+            if (connectedPorts.contains(roadKey)) return PlacementWorkQueue.Result.complete();
+            try {
+                if (!port.cutRoadApproach(road, generator)) {
+                    return PlacementWorkQueue.Result.retryAfter(20L);
+                }
+                // Acknowledge only after the port approach blocks were written.
+                connectedPorts.add(roadKey);
+                LodCompletionSync.changed(generator, x, z);
+                LodCompletionSync.changed(generator, port.getChunkX(), port.getChunkZ());
+                return PlacementWorkQueue.Result.complete();
+            } catch (RuntimeException failure) {
+                generator.getPlugin().getLogger().warning("[PORT-APPROACH] Placement remains queued for road ["
+                        + x + "," + z + "]: " + failure.getClass().getSimpleName()
+                        + ": " + String.valueOf(failure.getMessage()));
+                return PlacementWorkQueue.Result.retryAfter(20L);
+            }
+        }
     }
 
     /** Existing R30ea compatibility hook for multi-chunk parcels. */
@@ -180,15 +229,14 @@ public final class PlacedParcels {
         }
     }
 
-    /** Called after late-pasted overflow; not a completed-save acknowledgement. */
+    /** Called after late-pasted overflow; this is a forced shared-queue job. */
     void afterOverflow(ClipboardParcel building, int x, int z,
                        MetropolisGenerator generator) {
         Parcel parcel = finished.get(key(x, z));
-        if (parcel instanceof StreetParcel && generator.getWorld() != null &&
-                generator.getWorld().isChunkLoaded(x, z)) {
+        if (parcel instanceof StreetParcel road && generator.getWorld() != null) {
             // Overflow may paste into this chunk after its first cutout pass;
-            // force the same pair again, then publish the completion event.
-            applyCutout(building, (StreetParcel) parcel, x, z, generator, true);
+            // reapply the exact pair through the same ACTIVE/WAITING scheduler.
+            enqueueCutout(building, road, x, z, generator, true);
         }
     }
 
@@ -219,31 +267,87 @@ public final class PlacedParcels {
 
     private void cutOnce(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
                          MetropolisGenerator generator) {
-        applyCutout(building, road, buildingChunkX, buildingChunkZ, generator, false);
+        enqueueCutout(building, road, buildingChunkX, buildingChunkZ, generator, false);
     }
 
-    private void applyCutout(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
-                             MetropolisGenerator generator, boolean force) {
-        if (generator.getWorld() == null ||
-            !generator.getWorld().isChunkLoaded(road.getChunkX(), road.getChunkZ()) ||
-            !generator.getWorld().isChunkLoaded(buildingChunkX, buildingChunkZ)) return;
-
+    private void enqueueCutout(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
+                               MetropolisGenerator generator, boolean force) {
+        World world = generator.getWorld();
+        if (world == null || building == null || road == null) return;
         String pair = cutKey(road.getChunkX(), road.getChunkZ(), buildingChunkX, buildingChunkZ);
         if (!force && this.cut.contains(pair)) return;
-
-        if (building instanceof ClipboardParcel) {
-            ((ClipboardParcel) building).makeCutoutsToward(road, generator);
-        } else if (building instanceof MorphomosParcel) {
-            ((MorphomosParcel) building).makeCutoutsToward(road, generator);
+        String queueKey = world.getUID() + ":parcel-cutout:" + pair + (force ? ":overflow" : "");
+        PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
+                generator.getPlugin(), world, queueKey,
+                new ParcelCutoutWork(pair, building, road, buildingChunkX, buildingChunkZ, generator, force),
+                false, null);
+        long roadDependency = PlacementWorkQueue.chunkKey(road.getChunkX(), road.getChunkZ());
+        long buildingDependency = PlacementWorkQueue.chunkKey(buildingChunkX, buildingChunkZ);
+        if (world.isChunkLoaded(road.getChunkX(), road.getChunkZ())
+                && world.isChunkLoaded(buildingChunkX, buildingChunkZ)) {
+            PlacementWorkQueue.activate(handle);
+        } else if (roadDependency == buildingDependency) {
+            PlacementWorkQueue.waitFor(handle, Set.of(roadDependency), 1L);
+        } else {
+            PlacementWorkQueue.waitFor(handle, Set.of(roadDependency, buildingDependency), 1L);
         }
-        this.cut.add(pair);
+    }
 
-        // Either side may have its own cached branch growth waiting for these
-        // cutouts. Release only after the destructive opening has completed.
-        generator.getDecayProvider().onCutoutsCompleted(building);
-        generator.getDecayProvider().onCutoutsCompleted(road);
+    private final class ParcelCutoutWork implements PlacementWorkQueue.Work {
+        private final String pair;
+        private final Parcel building;
+        private final StreetParcel road;
+        private final int buildingChunkX;
+        private final int buildingChunkZ;
+        private final MetropolisGenerator generator;
+        private final boolean force;
 
-        LodCompletionSync.changed(generator, buildingChunkX, buildingChunkZ);
-        LodCompletionSync.changed(generator, road.getChunkX(), road.getChunkZ());
+        ParcelCutoutWork(String pair, Parcel building, StreetParcel road,
+                         int buildingChunkX, int buildingChunkZ,
+                         MetropolisGenerator generator, boolean force) {
+            this.pair = pair;
+            this.building = building;
+            this.road = road;
+            this.buildingChunkX = buildingChunkX;
+            this.buildingChunkZ = buildingChunkZ;
+            this.generator = generator;
+            this.force = force;
+        }
+
+        @Override
+        public PlacementWorkQueue.Result drain() {
+            World world = generator.getWorld();
+            if (world == null) return PlacementWorkQueue.Result.retryAfter(20L);
+            int roadX = road.getChunkX(), roadZ = road.getChunkZ();
+            if (!world.isChunkLoaded(roadX, roadZ)
+                    || !world.isChunkLoaded(buildingChunkX, buildingChunkZ)) {
+                long roadDependency = PlacementWorkQueue.chunkKey(roadX, roadZ);
+                long buildingDependency = PlacementWorkQueue.chunkKey(buildingChunkX, buildingChunkZ);
+                return roadDependency == buildingDependency
+                        ? PlacementWorkQueue.Result.waitingFor(Set.of(roadDependency))
+                        : PlacementWorkQueue.Result.waitingFor(Set.of(roadDependency, buildingDependency));
+            }
+            if (!force && cut.contains(pair)) return PlacementWorkQueue.Result.complete();
+            try {
+                if (building instanceof ClipboardParcel clipboard) {
+                    clipboard.makeCutoutsToward(road, generator);
+                } else if (building instanceof MorphomosParcel morphomos) {
+                    morphomos.makeCutoutsToward(road, generator);
+                }
+                // Publish dependent growth/LOD only after the cutout itself succeeds.
+                generator.getDecayProvider().onCutoutsCompleted(building);
+                generator.getDecayProvider().onCutoutsCompleted(road);
+                LodCompletionSync.changed(generator, buildingChunkX, buildingChunkZ);
+                LodCompletionSync.changed(generator, roadX, roadZ);
+                cut.add(pair);
+                return PlacementWorkQueue.Result.complete();
+            } catch (RuntimeException failure) {
+                generator.getPlugin().getLogger().warning("[PARCEL-CUTOUT] Cutout remains queued for road ["
+                        + roadX + "," + roadZ + "] and building chunk ["
+                        + buildingChunkX + "," + buildingChunkZ + "]: "
+                        + failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()));
+                return PlacementWorkQueue.Result.retryAfter(20L);
+            }
+        }
     }
 }
