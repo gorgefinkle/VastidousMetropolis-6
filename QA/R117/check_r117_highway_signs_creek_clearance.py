@@ -66,8 +66,8 @@ require("private static boolean isHighwaySignBlockFacing(Block block, Direction 
         "facing verification helper is missing")
 labels = municipal[municipal.index("private int spawnHighwayLabelDisplays(Block block, int faceDirection,"):
                    municipal.index("private static int highwayDirectionFromProperties")]
-require("double faceOffset = 0.518d;" in labels,
-        "text must sit 0.018 blocks beyond the model's visible front plane")
+require("double faceOffset = 0.428d;" in labels,
+        "text must sit about 0.006 blocks beyond the authored yellow face at model X=14.75/16")
 require("positionMatches && scaleMatches" in labels and "wrapDegrees(actual.getYaw() - frontYaw)" in labels,
         "stale highway text position and rotation must be repaired")
 
