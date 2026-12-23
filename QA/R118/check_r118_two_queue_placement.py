@@ -185,6 +185,28 @@ assert "roadChunkFinished(chunk)" in road_source
 assert "populateCutoutStopSign(" in cutout_source
 assert "road.isPostPopulationFinished()" in cutout_source
 
+# Cross-parcel cutouts and ocean-port road approaches are deferred placement
+# operations too. Their trigger/index maps are not independent schedulers.
+parcels = read("ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
+port = read("ch/k42/metropolis/grid/urbanGrid/parcel/OceanPortParcel.java")
+assert "ParcelCutoutWork implements PlacementWorkQueue.Work" in parcels
+assert "PortApproachWork implements PlacementWorkQueue.Work" in parcels
+assert parcels.count("PlacementWorkQueue.submit(") >= 2
+assert parcels.count("PlacementWorkQueue.Result.waitingFor(") >= 2
+assert "PlacementWorkQueue.Result.retryAfter(" in parcels
+assert "PlacementWorkQueue.activate(handle)" in parcels
+assert "new ParcelCutoutWork(" in parcels and "new PortApproachWork(" in parcels
+assert "enqueueCutout(building, road, x, z, generator, true)" in parcels
+assert "applyCutout(" not in parcels, "cross-parcel cutout bypasses the shared scheduler"
+assert "cutOnce(adjacent, road, nx, nz, generator)" in parcels
+assert "cutOnce(parcel, (StreetParcel) adjacent, x, z, generator)" in parcels
+assert "portFinished(this," in port
+assert "public boolean cutRoadApproach(" in port
+assert "if (!port.cutRoadApproach(road, generator))" in parcels
+assert parcels.index("port.cutRoadApproach(road, generator)") < parcels.index("connectedPorts.add(roadKey)")
+assert parcels.index("clipboard.makeCutoutsToward(road, generator)") < parcels.index("cut.add(pair)")
+assert "PlacementWorkQueue.chunkKey(road.getChunkX(), road.getChunkZ())" in parcels
+
 # The only terminal branch removal happens after confirmed paint completion.
 assert "this.removePendingBuild(build, pending);" in decay
 assert "[BUILD][PAINT-COMPLETE]" in decay
