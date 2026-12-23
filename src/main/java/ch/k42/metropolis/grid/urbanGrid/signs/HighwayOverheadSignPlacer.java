@@ -59,6 +59,7 @@ public final class HighwayOverheadSignPlacer {
         return new NamespacedKey(plugin, name);
     }
 
+    /** Returns the number of exact sign jobs accepted into the shared placement queue. */
     public static int placeIfJunction(Plugin plugin, UrbanGrid grid, Chunk chunk,
                                       RoadType piece, boolean streetJoins) {
         if (plugin == null || grid == null || chunk == null || piece == null
@@ -122,7 +123,7 @@ public final class HighwayOverheadSignPlacer {
         // For bends this is one sign per highway arm, plus only physically
         // connected street approaches. The straight-T branch above still
         // feeds exactly the same ordered directions as before.
-        int placed = 0;
+        int queued = 0;
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
             int incomingDirection = approach.incomingDirection();
@@ -160,11 +161,11 @@ public final class HighwayOverheadSignPlacer {
                             + " but found " + mount.getType() + ".");
                     continue;
                 }
-                placed += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
+                queued += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
                         mount, faceDirection, labels.get(later));
             }
         }
-        return placed;
+        return queued;
     }
 
     /**
