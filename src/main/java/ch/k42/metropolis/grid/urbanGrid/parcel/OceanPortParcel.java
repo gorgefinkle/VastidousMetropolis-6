@@ -155,10 +155,10 @@ public final class OceanPortParcel extends OceanParcel {
     }
 
     /** Called only by PlacedParcels once both this landing and its inland road are complete. */
-    public void cutRoadApproach(StreetParcel road, MetropolisGenerator generator) {
-        if (!built || road.getChunkX() != roadChunkX || road.getChunkZ() != roadChunkZ) return;
+    public boolean cutRoadApproach(StreetParcel road, MetropolisGenerator generator) {
+        if (!built || road.getChunkX() != roadChunkX || road.getChunkZ() != roadChunkZ) return false;
         World w = generator.getWorld();
-        if (w == null || !w.isChunkLoaded(roadChunkX, roadChunkZ)) return;
+        if (w == null || !w.isChunkLoaded(roadChunkX, roadChunkZ)) return false;
         int y = StreetParcel.ROAD_SURFACE_Y;
         // Five-block-wide entrance, only four blocks into the road. Do not erase its carriageway.
         int contact = -8 - 16 * (streetDistance - 1);
@@ -174,6 +174,7 @@ public final class OceanPortParcel extends OceanParcel {
                 put(w, x, y - 2, z, Material.STONE);
             }
         }
+        return true;
     }
 
     // Align the local 16-wide strip to chunk boundaries for ALL four
