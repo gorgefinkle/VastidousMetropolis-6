@@ -116,9 +116,26 @@ assert "TerrainFallbackParcel" in urban
 assert "kind == 3 || kind == 4 && context != null" in handoff
 assert "context=layout.preferredContextAt(x,z)" in sites
 
+# Highway joining-road signs use the driver's-right half only. TIN/TINM
+# variants must not silently skip all sign placement; the existing X path is
+# preserved. The yellow-panel text anchor is tied to the model's actual face.
+highway_policy = read("ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
+highway_placer = read("ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+sign_layout = read("ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.java")
+municipal = read("ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+assert 'name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_")' in highway_policy
+assert "shape == HighwayNetwork.Shape.T" in highway_policy
+assert "approach.streetApproach()\n                    ? HighwaySignpostLayout.rightHalfCells()" in highway_placer
+assert "approach.streetApproach()\n                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}" in highway_placer
+assert "cell.lateral() >= 7" in sign_layout
+assert "return 10;" in sign_layout
+assert "double faceOffset = 0.428d;" in municipal
+assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS = 5.0d" in municipal
+assert "boardCentreOffset + textOutwardOffset" in municipal
+
 # The only terminal branch removal happens after confirmed paint completion.
 assert "this.removePendingBuild(build, pending);" in decay
 assert "[BUILD][PAINT-COMPLETE]" in decay
 assert "pendingBuilds.remove(build, pending)" in decay
 
-print("R118 two-queue placement invariant audit: PASS")
+print("R118 two-queue placement and sign-correction invariant audit: PASS")
