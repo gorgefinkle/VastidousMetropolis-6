@@ -175,7 +175,7 @@ assert legacy_check < legacy_remove
 highway_complete = signs.index("if (labels != 1)")
 highway_remove = signs.index("pendingHighwaySigns.remove(key, request)")
 assert highway_complete < highway_remove
-assert "the request remains in its payload index" in signs
+assert "catch (RuntimeException rejectedSubmission)" in signs
 assert "resumePendingPlacementWork()" in signs
 # Road completion wakes the exact cutout sign work; cross-chunk anchors are
 # represented by both owner-road and anchor-chunk dependencies.
