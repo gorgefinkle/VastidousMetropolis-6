@@ -249,6 +249,9 @@ public class MetropolisPlugin extends JavaPlugin {
          ChunkyMemoryValve.startFromPluginEnable();
          for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
          if (municipalSignPlacer != null) municipalSignPlacer.resumePendingPlacementWork();
+         for (MetropolisGenerator generator : generators) {
+            PlacedParcels.of(generator).resumePendingPlacementWork(generator);
+         }
       }, 20L, 20L);
    }
 
