@@ -129,16 +129,24 @@ public final class HighwayOverheadSignPlacer {
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
-            placeSupport(world, chunkX, chunkZ, incomingDirection);
+            // A joining street receives only the driver's-right half of the
+            // signpost. The lateral coordinate is defined from the incoming
+            // driver's perspective, so this also keeps the board out of the
+            // opposing street lane at bends and T junctions.
+            placeSupportCells(world, chunkX, chunkZ, incomingDirection,
+                    approach.streetApproach()
+                            ? HighwaySignpostLayout.rightHalfCells()
+                            : HighwaySignpostLayout.cells());
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             chunkX, chunkZ, incomingDirection)
                     : destinationLabels(world, roadShapes, mask,
                             chunkX, chunkZ, incomingDirection,
                             bendCell ? streetJoinMask != 0 : streetJoins);
-            if (labels.size() != 2) continue;
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
-            int[] laterals = HighwaySignpostLayout.signLaterals();
+            int[] laterals = approach.streetApproach()
+                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}
+                    : HighwaySignpostLayout.signLaterals();
             for (int later = 0; later < laterals.length; later++) {
                 HighwaySignpostLayout.LocalPosition local =
                         HighwaySignpostLayout.map(incomingDirection, laterals[later]);
