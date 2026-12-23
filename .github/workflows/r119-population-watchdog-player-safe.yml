@@ -33,7 +33,7 @@ jobs:
       - name: Compile and package all production and test sources
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
-      - name: Run two-queue back-pressure policy regression probe
+      - name: Run Chunky live-player safety policy regression probe
         shell: bash
         run: |
           set -euo pipefail
@@ -64,6 +64,14 @@ jobs:
           mkdir -p target/r119-qa
           javac --release 25 -cp target/classes -d target/r119-qa QA/R118/CreekSliverRingFallbackProbe.java
           java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSliverRingFallbackProbe
+
+      - name: Run R119 street-corner width regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R119/StreetCornerWidthProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.layout.StreetCornerWidthProbe
 
       - name: Verify one versioned R119 JAR and required shared scheduler classes
         shell: bash
@@ -109,10 +117,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Run R119 street-corner width regression probe
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/r119-qa
-          javac --release 25 -cp target/classes -d target/r119-qa QA/R119/StreetCornerWidthProbe.java
-          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.layout.StreetCornerWidthProbe
