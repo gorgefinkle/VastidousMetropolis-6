@@ -491,7 +491,7 @@ public final class MunicipalSignPlacer implements Listener {
                 mount.getX(), mount.getY(), mount.getZ(), faceDirection,
                 boundedText(routeText, SignKind.HIGHWAY.defaultText)));
         enqueuePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, mount.getWorld(), true);
-        return 0;
+        return 1; // one exact highway-sign placement request was accepted by the shared queue
     }
 
     private static String highwaySignKey(World world, int x, int y, int z) {
