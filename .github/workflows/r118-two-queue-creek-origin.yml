@@ -49,6 +49,14 @@ jobs:
           javac --release 25 -cp target/classes -d target/r118-qa QA/R117/CreekHighwayClearancePolicyProbe.java
           java -cp target/classes:target/r118-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
 
+      - name: Run highway T and driver's-right half-sign regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r118-qa
+          javac --release 25 -cp target/classes -d target/r118-qa QA/R118/HighwaySignCorrectionProbe.java
+          java -cp target/classes:target/r118-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignCorrectionProbe
+
       - name: Run city-ring creek-sliver fallback regression probe
         shell: bash
         run: |
