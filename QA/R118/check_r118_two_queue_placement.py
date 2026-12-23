@@ -197,6 +197,11 @@ assert parcels.count("PlacementWorkQueue.Result.waitingFor(") >= 2
 assert "PlacementWorkQueue.Result.retryAfter(" in parcels
 assert "PlacementWorkQueue.activate(handle)" in parcels
 assert "new ParcelCutoutWork(" in parcels and "new PortApproachWork(" in parcels
+assert "pendingCutoutWork" in parcels and "pendingPortWork" in parcels
+assert "resumePendingPlacementWork(MetropolisGenerator generator)" in parcels
+assert "registerCutoutWork(work)" in parcels and "registerPortWork(work" in parcels
+assert "Queue registration retained for retry" in parcels
+assert "PlacedParcels.of(generator).resumePendingPlacementWork(generator)" in plugin_source
 assert "enqueueCutout(building, road, x, z, generator, true)" in parcels
 assert "applyCutout(" not in parcels, "cross-parcel cutout bypasses the shared scheduler"
 assert "cutOnce(adjacent, road, nx, nz, generator)" in parcels
