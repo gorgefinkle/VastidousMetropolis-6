@@ -248,6 +248,7 @@ public class MetropolisPlugin extends JavaPlugin {
       this.getServer().getScheduler().runTaskTimer(this, () -> {
          ChunkyMemoryValve.startFromPluginEnable();
          for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
+         if (municipalSignPlacer != null) municipalSignPlacer.resumePendingPlacementWork();
       }, 20L, 20L);
    }
 
