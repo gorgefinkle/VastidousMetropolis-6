@@ -192,7 +192,6 @@ public final class MunicipalSignPlacer implements Listener {
         }
         if (report && loaded && !wasReady) {
             this.plugin.getLogger().info("[MUNICIPAL-SIGNS] CraftEngine street-name and STOP-sign definitions are ready.");
-            wakeAllPendingPlacementWork();
         } else if (report && !loaded) {
             this.plugin.getLogger().severe("[MUNICIPAL-SIGNS] CraftEngine reload completed but Metropolis sign definitions are unavailable: "
                     + this.readinessDiagnostic
@@ -214,9 +213,9 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     /**
-     * Normalizes any existing Metropolis-owned labels and retries only the exact
-     * intersection request registered by that chunk's RoadParcel. It never
-     * searches for signs or invents requests for previously generated chunks.
+     * Normalizes existing Metropolis-owned labels and wakes only exact retained
+     * placement requests whose target chunks have loaded. It never searches for
+     * placement candidates or invents requests for previously generated chunks.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkLoadNormalizeSignText(ChunkLoadEvent event) {
@@ -686,15 +685,25 @@ public final class MunicipalSignPlacer implements Listener {
     private void enqueuePendingPlacementWork(PendingPlacementKind kind, String key,
                                              World world, boolean initiallyActive) {
         if (world == null || !this.plugin.isEnabled()) return;
-        PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
-                this.plugin, world, placementQueueKey(kind, key),
-                new MunicipalSignWork(kind, key), initiallyActive, null);
-        if (kind == PendingPlacementKind.CUTOUT_STOP && !initiallyActive) {
-            PendingCutoutStopSign request = this.pendingCutoutStopSigns.get(key);
-            if (request != null) {
-                PlacementWorkQueue.waitFor(handle, Set.of(
-                        PlacementWorkQueue.chunkKey(request.roadChunkX(), request.roadChunkZ())), 1L);
+        try {
+            PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
+                    this.plugin, world, placementQueueKey(kind, key),
+                    new MunicipalSignWork(kind, key), initiallyActive, null);
+            if (kind == PendingPlacementKind.CUTOUT_STOP && !initiallyActive) {
+                PendingCutoutStopSign request = this.pendingCutoutStopSigns.get(key);
+                if (request != null) {
+                    PlacementWorkQueue.waitFor(handle, Set.of(
+                            PlacementWorkQueue.chunkKey(request.roadChunkX(), request.roadChunkZ())), 1L);
+                }
             }
+        } catch (RuntimeException rejectedSubmission) {
+            // The request remains in its payload index. The plugin watchdog calls
+            // resumePendingPlacementWork() and retries registration without loss.
+            warnPlacementOnce("placement-submit:" + placementQueueKey(kind, key),
+                    "Shared placement queue submission failed for " + kind + " " + key
+                    + "; its exact payload is retained and the watchdog will re-register it. "
+                    + rejectedSubmission.getClass().getSimpleName() + ": "
+                    + String.valueOf(rejectedSubmission.getMessage()));
         }
     }
 
@@ -703,14 +712,24 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private void wakeAllPendingPlacementWork() {
+        resumePendingPlacementWork();
+    }
+
+    /**
+     * Idempotent safety sweep. It recreates a missing scheduler handle or
+     * reactivates an existing one; the payload maps are not scheduling queues.
+     * The plugin watchdog invokes this after transient scheduler rejections.
+     */
+    public void resumePendingPlacementWork() {
         this.pendingChunks.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world()));
+                enqueuePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world(), true));
         this.pendingCutoutStopSigns.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world()));
+                enqueuePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world(),
+                        request.roadChunkFinished()));
         this.pendingLegacyStopRepairs.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world()));
+                enqueuePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world(), true));
         this.pendingHighwaySigns.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world()));
+                enqueuePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world(), true));
     }
 
     private void wakePendingPlacementWorkForChunk(Chunk chunk) {
