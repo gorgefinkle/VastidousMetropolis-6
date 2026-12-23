@@ -133,6 +133,58 @@ assert "double faceOffset = 0.428d;" in municipal
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS = 5.0d" in municipal
 assert "boardCentreOffset + textOutwardOffset" in municipal
 
+# Municipal signs are placement work too: payload maps are indexes only.
+signs = read("ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+plugin_source = read("ch/k42/metropolis/plugin/MetropolisPlugin.java")
+cutout_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
+road_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
+
+assert "MunicipalSignWork implements PlacementWorkQueue.Work" in signs
+assert "PlacementWorkQueue.submit(" in signs
+assert "PlacementWorkQueue.Result.waitingFor(" in signs
+assert "PlacementWorkQueue.Result.retryAfter(" in signs
+assert "PlacementWorkQueue.wake(" in signs
+for kind in ["INTERSECTION", "CUTOUT_STOP", "LEGACY_STOP_REPAIR", "HIGHWAY_SIGN"]:
+    assert "PendingPlacementKind." + kind in signs, f"missing shared queue adapter for {kind}"
+for legacy in [
+    "schedulePendingChunk(", "processPendingChunk(", "processPendingChunks(",
+    "schedulePendingCutoutStopSigns(", "processPendingCutoutStopSigns(",
+    "schedulePendingLegacyStopRepairs(", "processPendingLegacyStopRepairs(",
+    "schedulePendingHighwaySign(", "processPendingHighwaySigns("
+]:
+    assert legacy not in signs, f"independent sign scheduler remains: {legacy}"
+assert "new ArrayDeque" not in signs and "new PriorityQueue" not in signs
+# The sole remaining one-shot main-thread task removes text for already-exploded
+# signs; it does not create or retry placement work.
+assert signs.count("Bukkit.getScheduler().runTask(this.plugin") == 1
+assert "private void scheduleExplosionCleanup(" in signs
+assert "resumePendingPlacementWork()" in signs
+assert "municipalSignPlacer.resumePendingPlacementWork()" in plugin_source
+# Every map-backed sign payload is registered into the single scheduler, while
+# physical removal is strictly after the placement postcondition check.
+intersection_remove = signs.index("pendingChunks.remove(key, request)")
+intersection_check = signs.index("plannedIntersectionSignPostsComplete(chunk, request.shapes(), request.resolvedPiece())")
+assert intersection_check < intersection_remove
+cutout_remove = signs.index("pendingCutoutStopSigns.remove(key, request)")
+cutout_check = signs.index("stopSignAssemblyComplete(request.world(), request.worldX(), request.worldZ(),")
+assert cutout_check < cutout_remove
+legacy_remove = signs.index("pendingLegacyStopRepairs.remove(key, request)")
+legacy_check = signs.index("stopSignAssemblyComplete(request.world(), request.worldX(), request.worldZ(),",
+                           cutout_check + 1)
+assert legacy_check < legacy_remove
+highway_complete = signs.index("if (labels != 1)")
+highway_remove = signs.index("pendingHighwaySigns.remove(key, request)")
+assert highway_complete < highway_remove
+assert "the exact payload is retained and the watchdog will re-register it" in signs
+# Road completion wakes the exact cutout sign work; cross-chunk anchors are
+# represented by both owner-road and anchor-chunk dependencies.
+assert "roadChunkFinished(Chunk chunk)" in signs
+assert "request.roadChunkX() != chunk.getX()" in signs
+assert "request.roadChunkZ() != chunk.getZ()" in signs
+assert "roadChunkFinished(chunk)" in road_source
+assert "populateCutoutStopSign(" in cutout_source
+assert "road.isPostPopulationFinished()" in cutout_source
+
 # The only terminal branch removal happens after confirmed paint completion.
 assert "this.removePendingBuild(build, pending);" in decay
 assert "[BUILD][PAINT-COMPLETE]" in decay
