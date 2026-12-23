@@ -136,6 +136,12 @@ assert "boardCentreOffset + textOutwardOffset" in municipal
 # Municipal signs are placement work too: payload maps are indexes only.
 signs = read("ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 plugin_source = read("ch/k42/metropolis/plugin/MetropolisPlugin.java")
+assert "public static synchronized void ensureTickers(Plugin plugin)" in queue
+submit_existing = queue[queue.index("if (existing != null && !existing.complete)"):queue.index("Handle handle = new Handle", queue.index("if (existing != null && !existing.complete)"))]
+assert "scope.ensureTicker()" in submit_existing
+wake_method = queue[queue.index("public static synchronized void wake"):queue.index("public static synchronized void dependencyCompleted")]
+assert "scope.ensureTicker()" in wake_method
+assert "PlacementWorkQueue.ensureTickers(this)" in plugin_source
 cutout_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 road_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
 
