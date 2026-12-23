@@ -126,8 +126,14 @@ public final class SchematicOverflowDrain {
     }
 
     private static final class Scope {
-        private static final int MAX_CONCURRENT_LOADS = 8;
-        private static final long CHUNK_LOAD_TIMEOUT_TICKS = 100L;
+        // One tile plan can legitimately spend 45–50 seconds on the server
+        // thread. Do not discard its in-flight async load after only five
+        // seconds; keep a durable WAITING record and allow a 90-second window.
+        // Limit concurrent forced chunk requests so overflow repair cannot
+        // flood Paper's chunk workers while normal world generation is busy.
+        private static final int MAX_CONCURRENT_LOADS = 2;
+        private static final long CHUNK_LOAD_TIMEOUT_TICKS = 1800L;
+        private static final long CHUNK_LOAD_RETRY_BACKOFF_TICKS = 100L;
         final MetropolisGenerator generator;
         final World world;
         final Path queueFile;
@@ -219,7 +225,7 @@ public final class SchematicOverflowDrain {
                             new IllegalStateException("async chunk load exceeded "
                                     + CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
                     PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z,
-                            CHUNK_LOAD_TIMEOUT_TICKS);
+                            CHUNK_LOAD_RETRY_BACKOFF_TICKS);
                 }, CHUNK_LOAD_TIMEOUT_TICKS);
                 loadTimeouts.put(key, timeout);
             } catch (RuntimeException rejected) {
@@ -241,7 +247,7 @@ public final class SchematicOverflowDrain {
                             job.fail("schematic overflow async chunk load",
                                     error == null ? new IllegalStateException("async load returned no loaded chunk") : error);
                             PlacementWorkQueue.retryDependency(world, job.key.x, job.key.z,
-                                    CHUNK_LOAD_TIMEOUT_TICKS);
+                            CHUNK_LOAD_RETRY_BACKOFF_TICKS);
                         } else {
                             PlacementWorkQueue.dependencyCompleted(world, job.key.x, job.key.z);
                         }

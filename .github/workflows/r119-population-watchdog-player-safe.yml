@@ -1,0 +1,118 @@
+name: R119 live-player generation safety and placement-recovery validation
+on:
+  push:
+    branches:
+      - fix/r119-population-watchdog-player-safe
+  workflow_dispatch:
+
+concurrency:
+  group: r119-two-queue-placement
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Audit two-queue placement invariants
+        run: python3 QA/R119/check_r119_population_watchdog.py
+
+      - name: Compile and package all production and test sources
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Run two-queue back-pressure policy regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R119/ChunkyPlayerSafetyProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.generator.ChunkyPlayerSafetyProbe
+
+      - name: Run creek-origin highway clearance regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R117/CreekHighwayClearancePolicyProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
+
+      - name: Run highway T and driver's-right half-sign regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R118/HighwaySignCorrectionProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignCorrectionProbe
+
+      - name: Run city-ring creek-sliver fallback regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R118/CreekSliverRingFallbackProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSliverRingFallbackProbe
+
+      - name: Verify one versioned R119 JAR and required shared scheduler classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R119_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/PlacementWorkQueue.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/ChunkyBackpressurePolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/DeferredSchematicMetadata.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.class'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R119'
+          unzip -p "$JAR" config.yml | grep -q 'creekOriginHighwayClearanceChunks: 20'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR R119 install ZIP and complete source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-install
+          cp target/Metropolis_R119_DEV.jar target/r119-install/
+          (cd target/r119-install && zip -q ../Metropolis_R119_DEV_Install.zip Metropolis_R119_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R119_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R119_DEV_Install.zip
+          git archive --format=zip --prefix=Metropolis_R119_Source/ HEAD -o target/Metropolis_R119_Source.zip
+          test -s target/Metropolis_R119_Source.zip
+          unzip -t target/Metropolis_R119_Source.zip
+          (cd target && sha256sum Metropolis_R119_DEV.jar Metropolis_R119_DEV_Install.zip Metropolis_R119_Source.zip > Metropolis_R119_SHA256SUMS.txt)
+
+      - name: Upload R119 validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R119_Validation
+          path: |
+            target/Metropolis_R119_DEV.jar
+            target/Metropolis_R119_DEV_Install.zip
+            target/Metropolis_R119_Source.zip
+            target/Metropolis_R119_SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run R119 street-corner width regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r119-qa
+          javac --release 25 -cp target/classes -d target/r119-qa QA/R119/StreetCornerWidthProbe.java
+          java -cp target/classes:target/r119-qa ch.k42.metropolis.grid.urbanGrid.layout.StreetCornerWidthProbe

@@ -161,6 +161,7 @@ public final class ChunkyMemoryValve {
                         placementActive, populationActive, 0);
                 int waitingQueue = ChunkyBackpressurePolicy.waitingQueueSize(
                         placementWaiting, populationWaiting);
+                int onlinePlayers = world.getPlayers().size();
                 boolean running = Boolean.TRUE.equals(isRunning.invoke(api, name));
 
                 if (state.resumeUnconfirmed && running) {
@@ -178,7 +179,8 @@ public final class ChunkyMemoryValve {
                             + "; retry budget " + state.unconfirmedResumes + "/3, verify saved task.");
                 }
 
-                boolean danger = ChunkyBackpressurePolicy.shouldPause(usage, activeQueue);
+                boolean danger = ChunkyBackpressurePolicy.shouldPauseForPlayers(
+                        usage, activeQueue, onlinePlayers);
                 if (state.ourPause) {
                     if (state.unconfirmedResumes >= 3 && !running) {
                         status(log, name, state, now, usage, retainedUsage, remaining,
@@ -202,13 +204,15 @@ public final class ChunkyMemoryValve {
                         state.stableSamples++;
                     }
 
-                    boolean recover = ChunkyBackpressurePolicy.canResume(
+                    boolean recover = ChunkyBackpressurePolicy.canResumeForPlayers(
                             activeQueue, usage, remaining, state.stableSince, state.stableSamples,
-                            state.recoveryCooldownActive, state.recoveryNotBefore, now);
+                            state.recoveryCooldownActive, state.recoveryNotBefore, now, onlinePlayers);
                     if (!recover || running) {
                         if (running) pause.invoke(api, name);
                         String reason;
-                        if (!queuesLow) {
+                        if (onlinePlayers > 0) {
+                            reason = "waiting for all players to leave this world before resuming bulk pre-generation";
+                        } else if (!queuesLow) {
                             reason = "waiting for ACTIVE placement/population queue to drain";
                         } else if (remaining < MIN_FREE_RESUME_BYTES) {
                             reason = "waiting for at least 512 MiB absolute free heap";
@@ -262,15 +266,18 @@ public final class ChunkyMemoryValve {
                         state.recoveryCooldownActive = true;
                         state.recoveryNotBefore = now + RAPID_REPAUSE_COOLDOWN_NS;
                     }
-                    String pauseReason = activeQueue >= QUEUE_PAUSE
-                            ? "ACTIVE drainable placement/population work reached its pause limit"
-                            : "heap safety threshold reached";
+                    String pauseReason = onlinePlayers > 0
+                            ? "a player is online in this world; pausing bulk pre-generation to protect live chunk access"
+                            : activeQueue >= QUEUE_PAUSE
+                                ? "ACTIVE drainable placement/population work reached its pause limit"
+                                : "heap safety threshold reached";
                     log.warning("[Metropolis] Chunky protective pause in " + name
                             + ": " + pauseReason
                             + "; activeQueue=" + activeQueue + " [placement=" + placementActive
                             + ", population=" + populationActive + "]"
                             + ", waitingQueue=" + waitingQueue + " [placement=" + placementWaiting
                             + ", population=" + populationWaiting + "]"
+                            + ", onlinePlayers=" + onlinePlayers
                             + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                             + "% (diagnostic only), free=" + mib(remaining) + " MiB"
                             + "; resume after ACTIVE <= " + QUEUE_RESUME

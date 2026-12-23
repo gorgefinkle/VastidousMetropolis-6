@@ -44,6 +44,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.generator.ChunkGenerator;
@@ -60,6 +63,7 @@ public class MetropolisPlugin extends JavaPlugin {
    private ch.k42.metropolis.commands.PlotWorldEditProtection plotWorldEditProtection;
 
    private final List<MetropolisGenerator> generators = new CopyOnWriteArrayList<>();
+   private final java.util.concurrent.ConcurrentMap<String, Long> placementRecoveryWarnings = new java.util.concurrent.ConcurrentHashMap<>();
 
    public void recordCityChunk(World world, int x, int z, ContextType type) {
       if (this.cityNameExporter != null) this.cityNameExporter.record(world, x, z, type);
@@ -238,6 +242,23 @@ public class MetropolisPlugin extends JavaPlugin {
                break;
             }
          }
+
+         // Bulk pre-generation must yield before a player can force a blocking
+         // synchronous chunk load by moving into the ungenerated frontier.
+         @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+         public void onPlayerJoin(PlayerJoinEvent event) {
+            ChunkyMemoryValve.tick();
+         }
+
+         @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+         public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+            ChunkyMemoryValve.tick();
+         }
+
+         @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+         public void onPlayerQuit(PlayerQuitEvent event) {
+            getServer().getScheduler().runTaskLater(MetropolisPlugin.this, ChunkyMemoryValve::tick, 1L);
+         }
       }, this);
       this.registerCommands();
       ChunkyMemoryValve.startFromPluginEnable();
@@ -248,11 +269,27 @@ public class MetropolisPlugin extends JavaPlugin {
       // flush tasks; it only recovers from a rejected/lost scheduler submission.
       this.getServer().getScheduler().runTaskTimer(this, () -> {
          ChunkyMemoryValve.startFromPluginEnable();
-          PlacementWorkQueue.ensureTickers(this);
-         for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
+         PlacementWorkQueue.ensureTickers(this);
          if (municipalSignPlacer != null) municipalSignPlacer.resumePendingPlacementWork();
          for (MetropolisGenerator generator : generators) {
-            PlacedParcels.of(generator).resumePendingPlacementWork(generator);
+            // Generators are registered before Paper assigns their World.
+            // Never call a per-world queue adapter until that lifecycle step
+            // has completed; one uninitialized world must not abort recovery
+            // for every other world.
+            World world = generator.getWorld();
+            if (world == null) continue;
+            try {
+               generator.resumeDeferredQueue();
+               PlacedParcels.of(generator).resumePendingPlacementWork(generator);
+            } catch (RuntimeException failure) {
+               long now = System.currentTimeMillis();
+               Long previous = placementRecoveryWarnings.get(world.getName());
+               if (previous == null || now - previous >= 60_000L) {
+                  placementRecoveryWarnings.put(world.getName(), now);
+                  getLogger().warning("Placement recovery failed for world " + world.getName()
+                          + "; pending jobs remain registered for retry: " + failure);
+               }
+            }
          }
       }, 20L, 20L);
    }

@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R118</version>
+    <version>R119</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R118 two-queue placement and creek-origin spacing)</name>
-    <description>R118 unifies deferred placement work into ACTIVE and WAITING queues and moves creek origins farther from highways.</description>
+    <name>Metropolis for Paper 26.2 (R119 live-player generation safety and placement recovery)</name>
+    <description>R119 hardens per-world placement recovery, yields Chunky to live players, extends overflow load windows, and prevents widened road-corner frames.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R118_DEV</finalName>
+        <finalName>Metropolis_R119_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->

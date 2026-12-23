@@ -96,6 +96,25 @@ public final class ChunkyBackpressurePolicy {
                 || currentUsage >= HARD_PAUSE;
     }
 
+    /**
+     * Live player sessions take priority over bulk pre-generation. Chunky can
+     * otherwise occupy the chunk workers while a movement packet is waiting
+     * synchronously for a not-yet-generated chunk.
+     */
+    public static boolean shouldPauseForPlayers(double currentUsage, int activeQueue, int onlinePlayers) {
+        return Math.max(0, onlinePlayers) > 0 || shouldPause(currentUsage, activeQueue);
+    }
+
+    /** A player must leave the world before a plugin-owned pre-generation pause can resume. */
+    public static boolean canResumeForPlayers(int activeQueue, double currentUsage, long remaining,
+                                              long stableSince, int stableSamples,
+                                              boolean cooldownActive, long recoveryNotBefore,
+                                              long now, int onlinePlayers) {
+        return Math.max(0, onlinePlayers) == 0
+                && canResume(activeQueue, currentUsage, remaining, stableSince, stableSamples,
+                        cooldownActive, recoveryNotBefore, now);
+    }
+
     /** Compatibility overload; the third argument is the WAITING queue and is ignored. */
     public static boolean shouldPause(double currentUsage, int activeQueue, int waitingQueue) {
         return shouldPause(currentUsage, activeQueue);

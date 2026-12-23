@@ -484,6 +484,12 @@ public final class WorldLayout {
     * Morphomos seam alone cannot acquire a new road.
     */
    private void reserveDryFrameCorners(Domain d) {
+      boolean[][] streets = new boolean[d.kind.length][d.kind[0].length];
+      for (int sx = 0; sx < streets.length; sx++) {
+         for (int sz = 0; sz < streets[sx].length; sz++) {
+            streets[sx][sz] = d.kind[sx][sz] == STREET;
+         }
+      }
       for(Rect r : d.blocks) {
          for(int xi=0;xi<2;xi++) {
             int x=xi==0?r.minX-1:r.maxX+1;
@@ -497,13 +503,49 @@ public final class WorldLayout {
                int hx=x+sx, hz=z, vx=x, vz=z+sz;
                if(d.kindAt(hx,hz)!=STREET||d.kindAt(vx,vz)!=STREET)continue;
                if(sameCountrysideSeam(d,hx,hz)&&sameCountrysideSeam(d,vx,vz))continue;
-               d.kind[x-d.minX][z-d.minZ]=STREET;
+               int lx = x - d.minX, lz = z - d.minZ;
+               // A concave road corner is already connected by its three
+               // neighboring cells. Filling the fourth cell would turn the
+               // right-angle turn into a 2x2-wide street slab, which the
+               // parcel auditor correctly rejects.
+               if (completesWideStreetSquare(streets, lx, lz)) continue;
+               d.kind[lx][lz]=STREET;
+               streets[lx][lz]=true;
                if(d.contexts.get(r)!=null && d.contexts.get(r).isMorphomos())
                   d.ruralBoundaryRoads.add(key(x,z));
                else d.urbanBoundaryRoads.add(key(x,z));
             }
          }
       }
+   }
+
+   /**
+    * True when setting the currently empty candidate cell to street would
+    * complete any 2x2 all-street square. The mask is domain-local and uses
+    * [x][z], matching Domain.kind.
+    */
+   static boolean completesWideStreetSquare(boolean[][] streets, int x, int z) {
+      if (streets == null || streets.length == 0 || x < 0 || z < 0
+              || x >= streets.length || streets[x] == null || z >= streets[x].length) return false;
+      for (int x0 = x - 1; x0 <= x; x0++) {
+         for (int z0 = z - 1; z0 <= z; z0++) {
+            boolean complete = true;
+            for (int dx = 0; dx <= 1 && complete; dx++) {
+               for (int dz = 0; dz <= 1; dz++) {
+                  int cx = x0 + dx, cz = z0 + dz;
+                  if (cx == x && cz == z) continue;
+                  if (cx < 0 || cz < 0 || cx >= streets.length
+                          || streets[cx] == null || cz >= streets[cx].length
+                          || !streets[cx][cz]) {
+                     complete = false;
+                     break;
+                  }
+               }
+            }
+            if (complete) return true;
+         }
+      }
+      return false;
    }
 
    private boolean sameCountrysideSeam(Domain d,int x,int z) {
