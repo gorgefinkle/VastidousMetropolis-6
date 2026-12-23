@@ -194,7 +194,9 @@ public final class ChunkyMemoryValve {
                     }
 
                     boolean queuesLow = ChunkyBackpressurePolicy.queuesLowEnough(activeQueue);
-                    if (!queuesLow) {
+                    if (onlinePlayers > 0 || !queuesLow) {
+                        // The ten-second low-pressure window starts only after
+                        // the last player has left the world.
                         state.stableSince = 0L;
                         state.stableSamples = 0;
                     } else if (state.stableSamples == 0) {
