@@ -1609,6 +1609,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private int groundFallbackSuppressed = 0;
    // Shared natural owner for any creek-side ground that cannot be reclaimed.
    private ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion creekNaturalGround;
+   private MorphomosRegion creekNaturalFarmGround;
    // Tile-local owners for dissolved streets whose natural frame has no block
    // root in its domain. These replace stale RoadParcels during the same
    // pre-paint ownership pass; they are not post-generation cleanup.
@@ -1680,28 +1681,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private void assignCreekNaturalGround(int x, int z) {
-      // Never disguise an unresolved BUILD district as wilderness. The
-      // world plan owns these chunks regardless of whether the schematic
-      // packing pass succeeds. Naturalization is for genuinely non-city
-      // creek/water/shore ground only, not failed residential infill.
+      // Real blocks/streets/lanes must be filled by their original plan.
+      // Only an otherwise-unclaimed dry ZONE shoulder can borrow its pure
+      // city-ring preference as a fallback context.
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      ContextType ringContext = null;
       if (layout != null) {
          int plannedKind = layout.kindAt(x, z);
          if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
                  || plannedKind == WorldLayout.LANE) return;
+         if (plannedKind == WorldLayout.ZONE) {
+            ringContext = layout.preferredContextAt(x, z);
+         }
       }
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
-         // A rejected reclaim candidate can still retain its preliminary creek
-         // RiverParcel. This is *dry* land, not part of the working bank or water.
-         // Null-only cleanup missed it, resulting in bare rectangular strips.
          if (!(existing instanceof RiverParcel)) return;
          RiverProvider owner = ((RiverParcel) existing).getCarrier();
          if (owner == null || owner.isRiverOrBank(x, z)) return;
-         // R30ea: a dry preliminary river parcel can still be the planned
-         // *same creek* road-bank handoff. Do not naturalize that owner as
-         // wilderness just because its center column isn't wet. The carrier
-         // lookup uses the accepted bounded sites; never the retired creek path.
          WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
          ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
          if (layout != null && water != null && shapes != null
@@ -1710,13 +1707,47 @@ public class UrbanGrid extends Grid implements DistrictHost {
          }
       }
       if (this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
-      if (this.creekNaturalGround == null) {
-         this.creekNaturalGround = new ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion(
-                 (this.root.X * 31) ^ this.root.Y ^ 0x6c37, ContextType.FOREST);
+
+      // A dry creek shoulder inside an urban ring remains urban. Use the
+      // exact same ring-context preference as ordinary district assignment,
+      // with a one-chunk rectangular district as the last-resort infill.
+      if (ringContext != null && !ringContext.isMorphomos()) {
+         District district = new District();
+         district.initDistrict(new Cartesian2D(x, z), new Cartesian2D(1, 1), this);
+         district.assignContext(ringContext);
+         district.setRoadSides(false, false, false, false);
+         district.fillDistrict();
+         if (this.peekParcel(x, z) == null) {
+            // No 1x1 filler fit: keep the cell in its ring's city context.
+            // TerrainFallbackParcel is a plain gap treatment, not a forest
+            // or Morphomos parcel.
+            this.setParcel(x, z, new TerrainFallbackParcel(
+                    new Cartesian2D(x, z), ringContext, this));
+         }
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-FALLBACK] chunk=("
+                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT");
+         return;
       }
-      this.creekNaturalGround.addRect(x, z, x, z);
-      this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x,z),
-              ContextType.FOREST, this, this.creekNaturalGround));
+
+      ContextType naturalContext = ringContext == ContextType.FARM
+              ? ContextType.FARM : ContextType.FOREST;
+      if (naturalContext == ContextType.FARM) {
+         if (this.creekNaturalFarmGround == null) {
+            this.creekNaturalFarmGround = new MorphomosRegion(
+                    (this.root.X * 31) ^ this.root.Y ^ 0x6c38, ContextType.FARM);
+         }
+         this.creekNaturalFarmGround.addRect(x, z, x, z);
+         this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x, z),
+                 ContextType.FARM, this, this.creekNaturalFarmGround));
+      } else {
+         if (this.creekNaturalGround == null) {
+            this.creekNaturalGround = new MorphomosRegion(
+                    (this.root.X * 31) ^ this.root.Y ^ 0x6c37, ContextType.FOREST);
+         }
+         this.creekNaturalGround.addRect(x, z, x, z);
+         this.setParcel(x, z, new MorphomosParcel(new Cartesian2D(x, z),
+                 ContextType.FOREST, this, this.creekNaturalGround));
+      }
    }
 
 
@@ -1737,14 +1768,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
             if(site.ownership.at(x,z)!=BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE)continue;
             int kind=layout.kindAt(x,z);
             boolean dissolved=kind==WorldLayout.STREET && regions.dissolvedAt(x,z);
+            ContextType context=layout.contextAt(x,z);
+            if(context==null && kind==WorldLayout.ZONE)context=layout.preferredContextAt(x,z);
             BoundedRiverOwnershipPlan.Owner owner=BoundedRiverDryHandoff.resolveCell(
-                    BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE,kind,layout.contextAt(x,z),dissolved);
+                    BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE,kind,context,dissolved);
             if(owner==BoundedRiverOwnershipPlan.Owner.CITY || owner==BoundedRiverOwnershipPlan.Owner.CITY_ROAD)
                this.boundedCommittedDry.put(cellKey(x,z),owner);
             Parcel existing=this.peekParcel(x,z);
             if(owner==BoundedRiverOwnershipPlan.Owner.CITY) {
                city++;
-               if(!(existing instanceof ClipboardParcel))missingCity++;
+               boolean cityTerrainFallback = existing instanceof TerrainFallbackParcel
+                       && existing.getContextType() != null && !existing.getContextType().isMorphomos();
+               if(!(existing instanceof ClipboardParcel) && !cityTerrainFallback)missingCity++;
             } else if(owner==BoundedRiverOwnershipPlan.Owner.CITY_ROAD) {
                road++;
                if(!(existing instanceof StreetParcel))missingRoad++;
@@ -1792,7 +1827,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
       WorldLayout layout=WorldLayouts.forSeed(this.generator.getWorldSeed());
       if(layout==null)return false;
       int kind=layout.kindAt(x,z);
-      return BoundedRiverDryHandoff.plannedUse(kind,layout.contextAt(x,z),
+      ContextType context=layout.contextAt(x,z);
+      if(context==null && kind==WorldLayout.ZONE)context=layout.preferredContextAt(x,z);
+      if(context==ContextType.FARM)return false;
+      return BoundedRiverDryHandoff.plannedUse(kind,context,
              kind==WorldLayout.STREET && new PlanRegions(layout).dissolvedAt(x,z))
              ==BoundedRiverOwnershipPlan.DryUse.NATURAL_BANK;
    }
@@ -2128,8 +2166,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
       BoundedRiverOwnershipPlan.Owner finalOwner = this.boundedCommittedDry.get(cellKey(chunkX,chunkZ));
       if (finalOwner == BoundedRiverOwnershipPlan.Owner.CITY ||
               finalOwner == BoundedRiverOwnershipPlan.Owner.CITY_ROAD) {
-         if (parcel instanceof RiverParcel || parcel instanceof OceanParcel ||
-                 parcel instanceof MorphomosParcel || parcel instanceof TerrainFallbackParcel) {
+         boolean forbiddenTerrain = parcel instanceof RiverParcel || parcel instanceof OceanParcel
+                 || parcel instanceof MorphomosParcel
+                 || parcel instanceof TerrainFallbackParcel
+                    && (finalOwner != BoundedRiverOwnershipPlan.Owner.CITY
+                        || parcel.getContextType() == null || parcel.getContextType().isMorphomos());
+         if (forbiddenTerrain) {
             Minions.w("[R14-BOUNDED-DRY-HANDOFF] REJECT_LATE_TERRAIN chunk=(%d,%d) final=%s attempted=%s",
                     chunkX, chunkZ, finalOwner, parcel.getClass().getSimpleName());
             if (this.boundedFailureTrace != null) {
@@ -3879,9 +3921,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (contexts instanceof ContextProviderSimplex) {
          final DistrictContextAssigner assigner = ((ContextProviderSimplex) contexts).getDistrictAssigner();
          if (assigner != null && assigner.isUsable()) {
-            layout.setZoner((bx, bz, sx, sz, minX, minZ, maxX, maxZ) -> {
-               DistrictContextAssigner.TierLookup none = (x, z) -> -1;
-               return assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, none, null).contexts;
+            layout.setZoner(new WorldLayout.Zoner() {
+               @Override
+               public ContextType[] zone(int[] bx, int[] bz, int[] sx, int[] sz,
+                                         int minX, int minZ, int maxX, int maxZ) {
+                  DistrictContextAssigner.TierLookup none = (x, z) -> -1;
+                  return assigner.assign(bx, bz, sx, sz, minX, minZ, maxX, maxZ, none, null).contexts;
+               }
+
+               @Override
+               public ContextType preferredContextAt(int chunkX, int chunkZ) {
+                  return assigner.preferredContext(chunkX, chunkZ);
+               }
             });
          }
       }
@@ -4056,9 +4107,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
       BoundedRiverSites.Site site=boundedSitesFor(this.generator).siteAt(chunkX,chunkZ);
       if(site!=null && !site.ownsWetCell(chunkX,chunkZ)) {
          WorldLayout layout=WorldLayouts.forSeed(this.generator.getWorldSeed());
+         int plannedKind=layout.kindAt(chunkX,chunkZ);
+         ContextType plannedContext=layout.contextAt(chunkX,chunkZ);
+         if(plannedContext==null && plannedKind==WorldLayout.ZONE)
+            plannedContext=layout.preferredContextAt(chunkX,chunkZ);
          BoundedRiverOwnershipPlan.Owner owner=BoundedRiverDryHandoff.resolveCell(
-                 site.ownership.at(chunkX,chunkZ),layout.kindAt(chunkX,chunkZ),
-                 layout.contextAt(chunkX,chunkZ));
+                 site.ownership.at(chunkX,chunkZ),plannedKind,plannedContext);
          if(!BoundedRiverDryHandoff.mayPlaceRiver(owner)) return;
       }
       RiverProvider creek=this.activeCreekCarrierAt(chunkX,chunkZ);

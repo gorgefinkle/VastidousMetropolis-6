@@ -41,6 +41,9 @@ public final class WorldLayout {
    public interface Zoner {
       /** Contexts for the blocks (base and size arrays, in chunks) of one domain whose chunk range is given. */
       ContextType[] zone(int[] bx, int[] bz, int[] sx, int[] sz, int minX, int minZ, int maxX, int maxZ);
+
+      /** Pure city-ring context at a chunk that is not part of a committed block rectangle. */
+      default ContextType preferredContextAt(int chunkX, int chunkZ) { return null; }
    }
 
    /**
@@ -517,6 +520,12 @@ public final class WorldLayout {
    }
 
    /** What the block holding chunk (x, z) is zoned as, or null if the chunk is not in a block (lane, street, water, ground). */
+   /** The ring-derived context preference for a dry ZONE cell, if zoning is enabled. */
+   public synchronized ContextType preferredContextAt(int x, int z) {
+      Zoner current = this.zoner;
+      return current == null ? null : current.preferredContextAt(x, z);
+   }
+
    public synchronized ContextType contextAt(int x, int z) {
       Domain d = this.domainAt(x, z);
       for (Rect r : d.blocks) {

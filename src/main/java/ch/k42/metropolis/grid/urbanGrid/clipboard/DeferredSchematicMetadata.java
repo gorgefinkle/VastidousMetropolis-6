@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.clipboard;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -17,30 +18,20 @@ import java.util.concurrent.CompletableFuture;
 import java.util.zip.CRC32;
 
 /**
- * Restored R30ea deferred tile-entity metadata spool. This is the legacy baseline,
- * NOT the upcoming lossless bounded-work-queue redesign. All records are retained
- * on disk until their original completion path acknowledges them.
+ * Durable tile-entity metadata ledger. The files on disk are persistence only:
+ * every live restore is a Work item in PlacementWorkQueue's shared ACTIVE and
+ * WAITING deques. A job file is deleted only after the complete metadata restore
+ * call succeeds.
  */
 public final class DeferredSchematicMetadata {
     private static final int MAGIC = 1297367602;
     private static final int MAX_FILE=2_000_000;
-    private static final int WINDOW=96;
-    private static final int SCANS_PER_TICK=48;
-    private static final int COMPLETES_PER_TICK=8;
-    private static final long BUDGET_NS=6_000_000L;
     private static final int SHARDS=256;
     private static final Map<UUID,Scope> scopes=new HashMap<>();
     private DeferredSchematicMetadata(){}
 
     public record Placement(String source,int baseX,int baseZ,int streetLevel,int blockY,
                             int[] tile,int[] head,int[] chest,int[] spawner,long[] halo){}
-    private static final class Slot {
-        final Path path;
-        long nextTry;
-        int failures;
-        final Set<Long> tickets=new HashSet<>();
-        Slot(Path path){this.path=path;}
-    }
     static long key(int x,int z){return ((long)x<<32)^((long)z&0xffffffffL);}
     public static Set<Long> requiredChunks(List<int[]> coords){
         Set<Long> result=new HashSet<>();
@@ -63,13 +54,13 @@ public final class DeferredSchematicMetadata {
         scope.generator=generator;
         try{scope.store(placement);}
         catch(IOException e){throw new IllegalStateException("Cannot durably spool tile metadata: "+placement.source(),e);}
-        scope.ensureTicker();
+        scope.ensureScanner();
     }
     public static void resume(Plugin plugin){
         for(World world:Bukkit.getWorlds()){
             if(Files.isDirectory(root(plugin,world))){
                 Scope scope=scopes.computeIfAbsent(world.getUID(),u->new Scope(world,plugin));
-                scope.findGenerator();scope.ensureTicker();
+                scope.findGenerator();scope.ensureScanner();
             }
         }
     }
@@ -136,245 +127,376 @@ public final class DeferredSchematicMetadata {
         }catch(NoSuchAlgorithmException e){throw new AssertionError(e);}
     }
 
+    private static final class Slot implements ch.k42.metropolis.generator.PlacementWorkQueue.Work {
+        final Scope scope;
+        final Path path;
+        final Set<Long> tickets = new HashSet<>();
+        int failures;
+        int missingSourceChecks;
+        ch.k42.metropolis.generator.PlacementWorkQueue.Handle handle;
+
+        Slot(Scope scope, Path path) {
+            this.scope = scope;
+            this.path = path;
+        }
+
+        @Override
+        public ch.k42.metropolis.generator.PlacementWorkQueue.Result drain() {
+            if (!scope.plugin.isEnabled()) {
+                return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(100L);
+            }
+            if (!Files.isRegularFile(path)) {
+                scope.plugin.getLogger().warning("Deferred metadata job disappeared before restore; durable path missing: " + path);
+                return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(200L);
+            }
+
+            try {
+                if (Files.size(path) > MAX_FILE) throw new IOException("Oversized metadata job file");
+                Placement job = decode(Files.readAllBytes(path));
+                FileClipboard source = FileClipboard.deferredSource(job.source());
+                if (source == null) {
+                    if (++missingSourceChecks == 1 || missingSourceChecks % 200 == 0) {
+                        scope.plugin.getLogger().warning("Deferred metadata source unavailable; job remains WAITING: " + job.source());
+                    }
+                    return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(200L);
+                }
+
+                for (long id : job.halo()) {
+                    int x = (int) (id >> 32);
+                    int z = (int) id;
+                    if (!scope.world.isChunkLoaded(x, z)) {
+                        if (scope.requestLoad(this, id)) {
+                            return ch.k42.metropolis.generator.PlacementWorkQueue.Result.waitingFor(Set.of(id));
+                        }
+                        return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(20L);
+                    }
+                    if (!ChunkPopulationFlags.isComplete(scope.world, x, z,
+                            ChunkPopulationFlags.key(scope.plugin))) {
+                        return ch.k42.metropolis.generator.PlacementWorkQueue.Result.waitingFor(Set.of(id));
+                    }
+                    scope.acquireTicket(this, id);
+                }
+
+                source.restoreDeferredMetadata(scope.generator, job);
+
+                // Do not acknowledge the durable record until the complete
+                // restore call has returned successfully.
+                Files.delete(path);
+                scope.releaseTickets(this);
+                failures = 0;
+                return ch.k42.metropolis.generator.PlacementWorkQueue.Result.complete();
+            } catch (IOException failure) {
+                scope.releaseTickets(this);
+                if (++failures == 1 || failures % 200 == 0) {
+                    scope.plugin.getLogger().severe("Deferred metadata restore remains queued: " + path + " " + failure);
+                }
+                return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(200L);
+            } catch (RuntimeException failure) {
+                scope.releaseTickets(this);
+                if (++failures == 1 || failures % 40 == 0) {
+                    scope.plugin.getLogger().warning("Deferred metadata restore retry: " + failure);
+                }
+                return ch.k42.metropolis.generator.PlacementWorkQueue.Result.retryAfter(100L);
+            }
+        }
+    }
+
     private static final class Scope implements Runnable {
+        private static final int MAX_CONCURRENT_CHUNK_LOADS = 8;
+        private static final long CHUNK_LOAD_TIMEOUT_TICKS = 100L;
+        private static final int SCANS_PER_TICK = 256;
+
         final World world;
         final Plugin plugin;
         final Path base;
-        final ArrayDeque<Slot> window=new ArrayDeque<>();
-        final Set<Path> inWindow=new HashSet<>();
-        BukkitTask ticker;
+        final Set<Path> registered = new HashSet<>();
+        final Map<Path, Slot> slots = new HashMap<>();
+        final Map<Long, CompletableFuture<Chunk>> chunkLoads = new HashMap<>();
+        final Map<Long, BukkitTask> chunkLoadTimeouts = new HashMap<>();
+        final Map<Long, Integer> ticketRefs = new HashMap<>();
+        final Set<Long> ownedTickets = new HashSet<>();
+
+        BukkitTask scanner;
         MetropolisGenerator generator;
         DirectoryStream<Path> listing;
         Iterator<Path> iterator;
         int nextShard;
-        long ticks,lastLog;
-        boolean loading;
-        Slot staging;
-        long stagingSince;
-        long loadGeneration, loadTarget, lastSweepTick, loadTimeoutsSinceLog;
-        long sourceWaitsSinceLog, chunkWaitsSinceLog, blockedLoadsSinceLog;
-        long asyncLoadFailuresSinceLog, ticketWaitsSinceLog, retryWaitsSinceLog;
-        int successesSinceLog;
-        long createdSinceLog,scannedInCurrentSweep,observedPendingLastSweep,lastMissingSourceWarn;
-        Scope(World world,Plugin plugin){
-            this.world=world;this.plugin=plugin;this.base=root(plugin,world);recoverTempRecords();
+        long ticks;
+        long lastLog;
+        long lastMissingSourceWarn;
+        long createdSinceLog;
+        long successesSinceLog;
+        long loadFailuresSinceLog;
+        long lastSweepTick;
+        boolean fullSweepComplete;
+        boolean closed;
+
+        Scope(World world, Plugin plugin) {
+            this.world = world;
+            this.plugin = plugin;
+            this.base = root(plugin, world);
+            recoverTempRecords();
         }
-        private void recoverTempRecords(){
-            if(!Files.isDirectory(base))return;
-            for(int shard=0;shard<SHARDS;shard++){
-                Path folder=base.resolve(String.format(Locale.ROOT,"%02x",shard));
-                if(!Files.isDirectory(folder))continue;
-                try(DirectoryStream<Path> temps=Files.newDirectoryStream(folder,".metadata-*.tmp")){
-                    for(Path temp:temps){
-                        try{
-                            if(Files.size(temp)>MAX_FILE)continue;
-                            Placement p=decode(Files.readAllBytes(temp));
-                            Path target=folder.resolve(fingerprint(p)+".job");
-                            if(Files.exists(target))Files.delete(temp);else Files.move(temp,target);
-                        }catch(IOException ex){plugin.getLogger().warning("Deferred metadata temporary recovery failed: "+temp);}
+
+        private void recoverTempRecords() {
+            if (!Files.isDirectory(base)) return;
+            for (int shard = 0; shard < SHARDS; shard++) {
+                Path folder = base.resolve(String.format(Locale.ROOT, "%02x", shard));
+                if (!Files.isDirectory(folder)) continue;
+                try (DirectoryStream<Path> temps = Files.newDirectoryStream(folder, ".metadata-*.tmp")) {
+                    for (Path temp : temps) {
+                        try {
+                            if (Files.size(temp) > MAX_FILE) continue;
+                            Placement placement = decode(Files.readAllBytes(temp));
+                            Path target = folder.resolve(fingerprint(placement) + ".job");
+                            if (Files.exists(target)) Files.delete(temp);
+                            else Files.move(temp, target);
+                        } catch (IOException failure) {
+                            plugin.getLogger().warning("Deferred metadata temporary recovery failed: " + temp + " " + failure);
+                        }
                     }
-                }catch(IOException ex){plugin.getLogger().warning("Deferred metadata recovery scan failed: "+ex);}
+                } catch (IOException failure) {
+                    plugin.getLogger().warning("Deferred metadata recovery scan failed: " + failure);
+                }
             }
         }
-        void findGenerator(){
-            if(generator==null){ChunkGenerator base=world.getGenerator();if(base instanceof MetropolisGenerator mg)generator=mg;}
+
+        synchronized void findGenerator() {
+            if (generator == null) {
+                ChunkGenerator candidate = world.getGenerator();
+                if (candidate instanceof MetropolisGenerator metropolis) generator = metropolis;
+            }
         }
-        void ensureTicker(){
-            if(ticker==null&&plugin.isEnabled())ticker=Bukkit.getScheduler().runTaskTimer(plugin,this,1L,1L);
+
+        synchronized void ensureScanner() {
+            if (closed || scanner != null || !plugin.isEnabled() || fullSweepComplete) return;
+            scanner = Bukkit.getScheduler().runTaskTimer(plugin, this, 1L, 1L);
         }
-        void store(Placement p)throws IOException{
-            String id=fingerprint(p);Path shard=base.resolve(id.substring(0,2));Files.createDirectories(shard);
-            Path target=shard.resolve(id+".job");if(Files.exists(target))return;
-            byte[] data=encode(p);
-            Path tmp=Files.createTempFile(shard,".metadata-",".tmp");
-            try{
-                Files.write(tmp,data,StandardOpenOption.TRUNCATE_EXISTING);
-                try{Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE);}
-                catch(AtomicMoveNotSupportedException ex){Files.move(tmp,target);}
-                catch(FileAlreadyExistsException ignored){}
-            }finally{Files.deleteIfExists(tmp);}
-            createdSinceLog++;
+
+        synchronized void register(Path path) {
+            if (closed || !plugin.isEnabled() || !registered.add(path)) return;
+            Slot slot = new Slot(this, path);
+            slots.put(path, slot);
+            slot.handle = ch.k42.metropolis.generator.PlacementWorkQueue.submit(
+                    plugin, world, path, slot, true, () -> finished(slot));
+            ensureScanner();
         }
-        private void closeListing(){
-            if(listing!=null)try{listing.close();}catch(IOException ignored){}
-            listing=null;iterator=null;
+
+        synchronized void finished(Slot slot) {
+            releaseTickets(slot);
+            registered.remove(slot.path);
+            slots.remove(slot.path);
+            successesSinceLog++;
         }
-        private Path nextPath(){
-            for(int tries=0;tries<SHARDS+1;tries++){
-                if(iterator!=null&&iterator.hasNext()){
-                    scannedInCurrentSweep++;return iterator.next();
+
+        void store(Placement placement) throws IOException {
+            String id = fingerprint(placement);
+            Path folder = base.resolve(id.substring(0, 2));
+            Files.createDirectories(folder);
+            Path target = folder.resolve(id + ".job");
+            if (!Files.exists(target)) {
+                byte[] data = encode(placement);
+                Path temporary = Files.createTempFile(folder, ".metadata-", ".tmp");
+                try {
+                    Files.write(temporary, data, StandardOpenOption.TRUNCATE_EXISTING);
+                    try {
+                        Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException unsupported) {
+                        Files.move(temporary, target);
+                    } catch (FileAlreadyExistsException duplicate) {
+                        // An identical durable record already owns this placement.
+                    }
+                } finally {
+                    Files.deleteIfExists(temporary);
                 }
-                closeListing();String prefix=String.format(Locale.ROOT,"%02x",nextShard);
-                nextShard=(nextShard+1)%SHARDS;
-                if(nextShard==0){observedPendingLastSweep=scannedInCurrentSweep;scannedInCurrentSweep=0;lastSweepTick=ticks;}
-                Path folder=base.resolve(prefix);if(!Files.isDirectory(folder))continue;
-                try{listing=Files.newDirectoryStream(folder,"*.job");iterator=listing.iterator();}
-                catch(IOException ex){plugin.getLogger().warning("Deferred metadata scan failed: "+ex);closeListing();}
+                createdSinceLog++;
+            }
+            register(target);
+        }
+
+        private void closeListing() {
+            if (listing != null) {
+                try { listing.close(); } catch (IOException ignored) { }
+            }
+            listing = null;
+            iterator = null;
+        }
+
+        private Path nextPath() {
+            for (int attempts = 0; attempts < SHARDS + 1; attempts++) {
+                if (iterator != null && iterator.hasNext()) return iterator.next();
+                closeListing();
+                // fullSweepComplete is set when the final shard is OPENED.
+                // Stop only after that listing has actually been consumed.
+                if (fullSweepComplete) return null;
+                int shard = nextShard;
+                nextShard = (nextShard + 1) % SHARDS;
+                if (nextShard == 0) {
+                    fullSweepComplete = true;
+                    lastSweepTick = ticks;
+                }
+                Path folder = base.resolve(String.format(Locale.ROOT, "%02x", shard));
+                if (!Files.isDirectory(folder)) continue;
+                try {
+                    listing = Files.newDirectoryStream(folder, "*.job");
+                    iterator = listing.iterator();
+                } catch (IOException failure) {
+                    plugin.getLogger().warning("Deferred metadata scan failed: " + failure);
+                    closeListing();
+                }
             }
             return null;
         }
-        private void refill(){
-            int scans=0;
-            while(window.size()<WINDOW&&scans++<SCANS_PER_TICK){
-                Path p=nextPath();if(p==null)break;
-                if(inWindow.add(p))window.addLast(new Slot(p));
-            }
-        }
-        private void requeueOrReturn(Slot slot){
-            // A released job must remain in the bounded window until its retry
-            // cooldown expires; dropping it here would recreate it from disk with
-            // nextTry=0 and silently erase the backoff.
-            if(staging==slot||ticks<slot.nextTry)window.addLast(slot);
-            else {release(slot);inWindow.remove(slot.path);}
-        }
-        private void release(Slot slot){
-            for(long id:slot.tickets)try{world.removePluginChunkTicket((int)(id>>32),(int)id,plugin);}
-            catch(RuntimeException ex){plugin.getLogger().warning("Could not release deferred metadata chunk ticket: "+ex);}
-            slot.tickets.clear();
-            if(staging==slot){
-                staging=null;
-                loading=false;
-                loadGeneration++; // invalidate callbacks if the job completed by another path
-            }
-        }
-        private void loadLater(Slot slot,long id){
-            if(!plugin.isEnabled())return;
-            if(loading||(staging!=null&&staging!=slot)){
-                blockedLoadsSinceLog++;
-                slot.nextTry=ticks+2;
-                return;
-            }
-            staging=slot;stagingSince=ticks;loading=true;loadTarget=id;
-            // Keep the slot out of the hot path while its async request is pending.
-            slot.nextTry=ticks+2;
-            long generation=++loadGeneration;
-            int x=(int)(id>>32),z=(int)id;
+
+        boolean requestLoad(Slot slot, long id) {
+            if (!plugin.isEnabled() || slot.handle == null) return false;
+            CompletableFuture<Chunk> existing = chunkLoads.get(id);
+            if (existing != null) return true;
+            if (chunkLoads.size() >= MAX_CONCURRENT_CHUNK_LOADS) return false;
+
+            int x = (int) (id >> 32);
+            int z = (int) id;
             CompletableFuture<Chunk> future;
-            try{future=world.getChunkAtAsync(x,z,false);}
-            catch(RuntimeException ex){
-                // release() invalidates the generation and clears the staging gate;
-                // requeueOrReturn() preserves this slot's retry cooldown.
-                release(slot);slot.nextTry=ticks+100;
-                asyncLoadFailuresSinceLog++;
-                return;
+            try {
+                future = world.getChunkAtAsync(x, z, false);
+            } catch (RuntimeException failure) {
+                loadFailuresSinceLog++;
+                return false;
             }
-            future.whenComplete((chunk,error)->{
-                if(!plugin.isEnabled())return;
+            chunkLoads.put(id, future);
+            try {
+                BukkitTask timeout = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!chunkLoads.remove(id, future)) return;
+                    chunkLoadTimeouts.remove(id);
+                    loadFailuresSinceLog++;
+                    ch.k42.metropolis.generator.PlacementWorkQueue.retryDependency(
+                            world, x, z, CHUNK_LOAD_TIMEOUT_TICKS);
+                }, CHUNK_LOAD_TIMEOUT_TICKS);
+                chunkLoadTimeouts.put(id, timeout);
+            } catch (RuntimeException rejected) {
+                chunkLoads.remove(id, future);
+                loadFailuresSinceLog++;
+                return false;
+            }
+
+            future.whenComplete((chunk, error) -> {
                 try {
-                    Bukkit.getScheduler().runTask(plugin,()->{
-                        // A timed-out request may complete after a newer request has
-                        // started. Its callback must not clear or mutate the newer load.
-                        if(generation!=loadGeneration)return;
-                        loading=false;
-                        if(staging!=slot)return;
-                        if(error!=null||chunk==null||!world.isChunkLoaded(x,z)){
-                            release(slot);slot.nextTry=ticks+100;
-                            asyncLoadFailuresSinceLog++;
-                            if(error!=null&&++slot.failures%40==1)plugin.getLogger().warning("Deferred metadata load failed "+x+","+z+": "+error);
-                        }else{
-                            if(world.addPluginChunkTicket(x,z,plugin))slot.tickets.add(id);
-                            else if(!world.isChunkLoaded(x,z)){release(slot);slot.nextTry=ticks+100;ticketWaitsSinceLog++;}
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (!chunkLoads.remove(id, future)) return;
+                        BukkitTask timeout = chunkLoadTimeouts.remove(id);
+                        if (timeout != null) timeout.cancel();
+                        if (closed || !plugin.isEnabled()) return;
+                        if (error != null || chunk == null || !world.isChunkLoaded(x, z)) {
+                            loadFailuresSinceLog++;
+                            ch.k42.metropolis.generator.PlacementWorkQueue.retryDependency(
+                                    world, x, z, CHUNK_LOAD_TIMEOUT_TICKS);
+                        } else {
+                            ch.k42.metropolis.generator.PlacementWorkQueue.dependencyCompleted(world, x, z);
                         }
                     });
-                } catch (RuntimeException scheduleFailure) {
-                    // The main-thread watchdog below will expire this generation
-                    // safely if Bukkit can no longer accept the completion callback.
+                } catch (RuntimeException schedulingFailure) {
+                    plugin.getLogger().warning(
+                            "Could not publish deferred metadata chunk-load completion: " + schedulingFailure);
                 }
             });
+            return true;
         }
-        void shutdown(){
-            if(ticker!=null){ticker.cancel();ticker=null;}
-            closeListing();for(Slot s:window)release(s);
-            window.clear();inWindow.clear();loading=false;
-        }
-        @Override public void run(){
-            if(!plugin.isEnabled()){shutdown();return;}
-            ticks++;findGenerator();if(generator==null)return;
-            if(staging!=null&&ticks-stagingSince>100){
-                Slot expired=staging;
-                long expiredTarget=loadTarget;
-                expired.nextTry=ticks+100;
-                release(expired); // clears loading and invalidates any late callback
-                loadTimeoutsSinceLog++;
-                if(loadTimeoutsSinceLog==1||loadTimeoutsSinceLog%10==0){
-                    plugin.getLogger().warning("Deferred metadata chunk load timed out at "
-                            +(int)(expiredTarget>>32)+","+(int)expiredTarget
-                            +" after 100 ticks; job retained for retry.");
+
+        void acquireTicket(Slot slot, long id) {
+            if (!slot.tickets.add(id)) return;
+            int refs = ticketRefs.getOrDefault(id, 0);
+            if (refs == 0) {
+                int x = (int) (id >> 32);
+                int z = (int) id;
+                if (world.addPluginChunkTicket(x, z, plugin)) {
+                    ownedTickets.add(id);
+                } else if (!world.isChunkLoaded(x, z)) {
+                    slot.tickets.remove(id);
+                    return;
                 }
             }
-            if(window.isEmpty()&&ticks%20!=1)return;
-            refill();long started=System.nanoTime();int complete=0;
-            int scanned=Math.min(window.size(),SCANS_PER_TICK);
-            for(int i=0;i<scanned&&complete<COMPLETES_PER_TICK;i++){
-                Slot slot=window.pollFirst();if(slot==null)break;
-                if(!Files.isRegularFile(slot.path)){
-                    inWindow.remove(slot.path);release(slot);continue;
+            ticketRefs.put(id, refs + 1);
+        }
+
+        synchronized void releaseTickets(Slot slot) {
+            for (long id : new HashSet<>(slot.tickets)) {
+                slot.tickets.remove(id);
+                int refs = ticketRefs.getOrDefault(id, 0);
+                if (refs <= 1) {
+                    ticketRefs.remove(id);
+                    if (ownedTickets.remove(id)) {
+                        try {
+                            world.removePluginChunkTicket((int) (id >> 32), (int) id, plugin);
+                        } catch (RuntimeException failure) {
+                            plugin.getLogger().warning("Could not release deferred metadata chunk ticket: " + failure);
+                        }
+                    }
+                } else {
+                    ticketRefs.put(id, refs - 1);
                 }
-                if(ticks<slot.nextTry){retryWaitsSinceLog++;requeueOrReturn(slot);continue;}
-                try{
-                    if(Files.size(slot.path)>MAX_FILE)throw new IOException("Oversized metadata job file");
-                    Placement job=decode(Files.readAllBytes(slot.path));
-                    FileClipboard source=FileClipboard.deferredSource(job.source());
-                    if(source==null){
-                        sourceWaitsSinceLog++;
-                        if(ticks-lastMissingSourceWarn>400){
-                            plugin.getLogger().warning("Deferred metadata source unavailable: "+job.source());
-                            lastMissingSourceWarn=ticks;
-                        }
-                        slot.nextTry=ticks+200;requeueOrReturn(slot);continue;
-                    }
-                    long missing=Long.MIN_VALUE;
-                    for(long id:job.halo()){
-                        if(!world.isChunkLoaded((int)(id>>32),(int)id)){missing=id;break;}
-                    }
-                    if(missing!=Long.MIN_VALUE){
-                        chunkWaitsSinceLog++;
-                        loadLater(slot,missing);requeueOrReturn(slot);continue;
-                    }
-                    Set<Long> acquired=new HashSet<>();boolean okay=true;
-                    try{
-                        for(long id:job.halo()){
-                            if(slot.tickets.contains(id))continue;
-                            int x=(int)(id>>32),z=(int)id;
-                            if(!world.isChunkLoaded(x,z)){okay=false;break;}
-                            if(world.addPluginChunkTicket(x,z,plugin))acquired.add(id);
-                            else if(!world.isChunkLoaded(x,z)){okay=false;break;}
-                        }
-                        if(!okay){
-                            ticketWaitsSinceLog++;
-                            slot.nextTry=ticks+20;requeueOrReturn(slot);continue;
-                        }
-                        source.restoreDeferredMetadata(generator,job);
-                        Files.delete(slot.path);
-                        release(slot);inWindow.remove(slot.path);
-                        complete++;successesSinceLog++;
-                    }finally{
-                        for(long id:acquired)try{world.removePluginChunkTicket((int)(id>>32),(int)id,plugin);}
-                        catch(RuntimeException ex){plugin.getLogger().warning("Could not release deferred metadata chunk ticket: "+ex);}
-                    }
-                }catch(IOException ex){
-                    release(slot);
-                    if(++slot.failures%200==1)plugin.getLogger().severe("Deferred metadata job failure: "+slot.path+" "+ex);
-                    slot.nextTry=ticks+200;requeueOrReturn(slot);
-                }catch(RuntimeException ex){
-                    release(slot);
-                    if(++slot.failures%40==1)plugin.getLogger().warning("Deferred metadata job retry: "+ex);
-                    slot.nextTry=ticks+100;requeueOrReturn(slot);
-                }
-                if(System.nanoTime()-started>BUDGET_NS)break;
             }
-            if(ticks-lastLog>=400){
-                if(!window.isEmpty()||successesSinceLog>0)plugin.getLogger().info("Deferred metadata queue: window="+window.size()
-                        +" created="+createdSinceLog+" complete="+successesSinceLog
-                        +" diskJobsLastSweep="+observedPendingLastSweep+" sweepAgeTicks="+(ticks-lastSweepTick)
-                        +" asyncLoad="+(loading?"active":"idle")+" loadAgeTicks="+(staging==null?0:(ticks-stagingSince))
-                        +" loadTimeouts="+loadTimeoutsSinceLog+" waits[source="+sourceWaitsSinceLog
-                        +",chunk="+chunkWaitsSinceLog+",blockedLoad="+blockedLoadsSinceLog
-                        +",asyncFail="+asyncLoadFailuresSinceLog+",ticket="+ticketWaitsSinceLog
-                        +",retryCooldown="+retryWaitsSinceLog+"]");
-                lastLog=ticks;successesSinceLog=0;createdSinceLog=0;
-                loadTimeoutsSinceLog=sourceWaitsSinceLog=chunkWaitsSinceLog=blockedLoadsSinceLog=0;
-                asyncLoadFailuresSinceLog=ticketWaitsSinceLog=retryWaitsSinceLog=0;
+        }
+
+        synchronized void shutdown() {
+            if (closed) return;
+            closed = true;
+            if (scanner != null) {
+                try { scanner.cancel(); } catch (RuntimeException ignored) { }
+                scanner = null;
+            }
+            closeListing();
+            for (BukkitTask timeout : chunkLoadTimeouts.values()) {
+                try { timeout.cancel(); } catch (RuntimeException ignored) { }
+            }
+            chunkLoadTimeouts.clear();
+            for (Slot slot : new ArrayList<>(slots.values())) releaseTickets(slot);
+            slots.clear();
+            registered.clear();
+            chunkLoads.clear();
+        }
+
+        @Override
+        public void run() {
+            if (closed || !plugin.isEnabled()) {
+                shutdown();
+                return;
+            }
+            findGenerator();
+            if (generator == null) return;
+            ticks++;
+            int scanned = 0;
+            try {
+                while (scanned++ < SCANS_PER_TICK) {
+                    Path next = nextPath();
+                    if (next == null) break;
+                    register(next);
+                }
+            } catch (RuntimeException failure) {
+                plugin.getLogger().warning("Deferred metadata job discovery will retry: " + failure);
+            }
+
+            if (ticks - lastLog >= 400L) {
+                int active = ch.k42.metropolis.generator.PlacementWorkQueue.activeCount(world);
+                int waiting = ch.k42.metropolis.generator.PlacementWorkQueue.waitingCount(world);
+                if (active > 0 || waiting > 0 || successesSinceLog > 0 || createdSinceLog > 0) {
+                    plugin.getLogger().info("Deferred metadata placement work: active=" + active
+                            + ", waiting=" + waiting + ", discovered=" + registered.size()
+                            + ", created=" + createdSinceLog + ", complete=" + successesSinceLog
+                            + ", loadFailures=" + loadFailuresSinceLog);
+                }
+                lastLog = ticks;
+                createdSinceLog = 0L;
+                successesSinceLog = 0L;
+                loadFailuresSinceLog = 0L;
+            }
+
+            if (fullSweepComplete && iterator == null) {
+                synchronized (this) {
+                    if (scanner != null) {
+                        scanner.cancel();
+                        scanner = null;
+                    }
+                }
             }
         }
     }

@@ -11,6 +11,7 @@ import ch.k42.metropolis.generator.ChunkyMemoryValve;
 import ch.k42.metropolis.generator.LodCompletionSync;
 import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.generator.PopulationFailureLog;
+import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.populators.PopulatorConfig;
 import ch.k42.metropolis.grid.common.Factory;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata;
@@ -42,7 +43,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
-import org.bukkit.event.world.ChunkPopulateEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -165,6 +165,9 @@ public class MetropolisPlugin extends JavaPlugin {
       this.saveDefaultConfig();
       FileConfiguration configFile = this.getConfig();
       PluginConfig.loadFromFile(configFile);
+      // Persist R118 config migrations, including the wider creek-origin
+      // highway clearance, while preserving deliberate operator values.
+      this.saveConfig();
    }
 
    private void loadClipboards() {
@@ -232,14 +235,6 @@ public class MetropolisPlugin extends JavaPlugin {
                int x = event.getChunk().getX(), z = event.getChunk().getZ();
                PlacedParcels.of(generator).onChunkLoaded(x, z, generator);
                FarmPainter.reconnectFarmSeams(event.getChunk());
-               schedulePendingGrowth(generator, event.getWorld(), x, z);
-               break;
-            }
-         }
-         @EventHandler public void onChunkPopulate(ChunkPopulateEvent event) {
-            for (MetropolisGenerator generator : generators) {
-               if (generator.getWorld() != event.getWorld()) continue;
-               schedulePendingGrowth(generator, event.getWorld(), event.getChunk().getX(), event.getChunk().getZ());
                break;
             }
          }
@@ -253,23 +248,13 @@ public class MetropolisPlugin extends JavaPlugin {
       // flush tasks; it only recovers from a rejected/lost scheduler submission.
       this.getServer().getScheduler().runTaskTimer(this, () -> {
          ChunkyMemoryValve.startFromPluginEnable();
+          PlacementWorkQueue.ensureTickers(this);
          for (MetropolisGenerator generator : generators) generator.resumeDeferredQueue();
+         if (municipalSignPlacer != null) municipalSignPlacer.resumePendingPlacementWork();
+         for (MetropolisGenerator generator : generators) {
+            PlacedParcels.of(generator).resumePendingPlacementWork(generator);
+         }
       }, 20L, 20L);
-   }
-
-   private void schedulePendingGrowth(MetropolisGenerator generator, World world, int x, int z) {
-      if (!this.isEnabled() || generator.getDecayProvider() == null
-              || !generator.getDecayProvider().hasPendingGrowthAt(x, z)) return;
-      try {
-         this.getServer().getScheduler().runTaskLater(this, () -> {
-            if (this.isEnabled() && world.isChunkLoaded(x, z)
-                    && generator.getDecayProvider() != null) {
-               generator.getDecayProvider().onChunkLoaded(world, x, z);
-            }
-         }, 1L);
-      } catch (RuntimeException rejectedDuringDisable) {
-         if (this.isEnabled()) throw rejectedDuringDisable;
-      }
    }
 
    private void registerCommands() {

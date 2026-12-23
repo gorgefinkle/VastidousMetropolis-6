@@ -19,37 +19,22 @@ import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Cooperative, main-thread back-pressure for the Chunky API.
- * Never invokes Bukkit or Chunky on a background thread, never forces GC,
- * and never mutates world planning or chunk content.
- *
- * R30ea expands independent planning/clipboard/metadata retention diagnostics.
- * The simple 57% recovery threshold in R30dy could strand a healthy worker
- * when persistent live heap exceeded 57%. This version uses 68% normal
- * recovery and offers bounded, guarded work probes when a higher retained
- * heap baseline is stable, while refusing probes with little free headroom.
+ * Main-thread pressure controller for Chunky. It follows the shared placement
+ * scheduler's two queues plus the disk-backed deferred-population adapter.
+ * WAITING work is diagnostic only; it never blocks the chunk generation that
+ * may satisfy its dependencies.
  */
 public final class ChunkyMemoryValve {
-    private static final double SOFT_PAUSE = ChunkyBackpressurePolicy.SOFT_PAUSE;
-    private static final double HARD_PAUSE = ChunkyBackpressurePolicy.HARD_PAUSE;
     private static final int QUEUE_PAUSE = ChunkyBackpressurePolicy.QUEUE_PAUSE;
-    private static final int BRANCH_GROWTH_PAUSE = ChunkyBackpressurePolicy.BRANCH_GROWTH_PAUSE;
     private static final int QUEUE_RESUME = ChunkyBackpressurePolicy.QUEUE_RESUME;
-    private static final int BRANCH_GROWTH_RESUME = ChunkyBackpressurePolicy.BRANCH_GROWTH_RESUME;
+    private static final int MIN_STABLE_SAMPLES = ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES;
     private static final long STATUS_NS = 60_000_000_000L;
     private static final long RESUME_CONFIRM_NS = ChunkyBackpressurePolicy.RESUME_CONFIRM_NS;
     private static final long MIN_FREE_RESUME_BYTES = ChunkyBackpressurePolicy.MIN_FREE_RESUME_BYTES;
-    private static final int MIN_STABLE_SAMPLES = ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES;
     private static final long RAPID_REPAUSE_COOLDOWN_NS = ChunkyBackpressurePolicy.RAPID_REPAUSE_COOLDOWN_NS;
 
-    /** Population backlog only; branch growth has an independent scheduler. */
-    private static final Map<String, Integer> PENDING = new ConcurrentHashMap<>();
-    private static final Map<String, Integer> DEFERRED = new ConcurrentHashMap<>();
-    /** All retained branch builds, including those waiting for future generation. */
-    private static final Map<String, Integer> GROWTH = new ConcurrentHashMap<>();
-    /** Branch builds ready to flush now (not waiting for parcels or unloaded support chunks). */
-    private static final Map<String, Integer> GROWTH_RUNNABLE = new ConcurrentHashMap<>();
-    /** Exact compact candidate count and backing-array bytes retained by pending branch builds. */
+    private static final Map<String, Integer> POPULATION_ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> POPULATION_WAITING = new ConcurrentHashMap<>();
     private static final Map<String, Long> GROWTH_SUPPORT_HITS = new ConcurrentHashMap<>();
     private static final Map<String, Long> GROWTH_SUPPORT_BYTES = new ConcurrentHashMap<>();
     private static final Map<String, State> STATES = new HashMap<>(); // main thread only
@@ -57,12 +42,11 @@ public final class ChunkyMemoryValve {
     private static volatile boolean missingServiceWarned;
     private static volatile long lastIntegrationErrorNs;
     private static volatile long lastDiagnosticNs;
-    private static volatile LongSupplier CLOCK = System::nanoTime; // testable monotonic clock
+    private static volatile LongSupplier CLOCK = System::nanoTime;
 
     private static final class State {
         boolean ourPause;
         long pausedAt;
-        /** Low queue-depth dwell; sample count, not a timestamp sentinel, marks tracking. */
         long stableSince;
         long lastStatusNs;
         long resumeConfirmUntil;
@@ -76,41 +60,29 @@ public final class ChunkyMemoryValve {
         int unconfirmedResumes;
     }
 
-    private ChunkyMemoryValve() {}
+    private ChunkyMemoryValve() { }
 
     public static void startFromPluginEnable() { startMonitorIfNeeded(); }
 
-    /** Updates durable deferred-populate jobs for one world. */
+    /** Compatibility entry point; callers should report the explicit two-queue split. */
+    @Deprecated
     public static void pending(World world, int count) {
-        updateQueue(world, DEFERRED, count);
+        populationQueues(world, Math.max(0, count), 0);
     }
 
-    /** Updates all retained branch-growth builds for one world. */
-    public static void growthPending(World world, int count) {
-        updateQueue(world, GROWTH, count);
+    public static void populationQueues(World world, int active, int waiting) {
+        if (world == null) return;
+        String name = world.getName();
+        POPULATION_ACTIVE.put(name, Math.max(0, active));
+        POPULATION_WAITING.put(name, Math.max(0, waiting));
     }
 
-    /** Updates the subset of branch-growth builds that can flush with loaded support chunks. */
-    public static void growthRunnablePending(World world, int count) {
-        updateQueue(world, GROWTH_RUNNABLE, count);
-    }
-
-    /** Updates exact retained primitive candidate count and backing-array size. */
+    /** Retained-memory diagnostics for branch source buffers; not a queue counter. */
     public static void growthStorage(World world, long candidateCount, long backingBytes) {
         if (world == null) return;
         String name = world.getName();
         GROWTH_SUPPORT_HITS.put(name, Math.max(0L, candidateCount));
         GROWTH_SUPPORT_BYTES.put(name, Math.max(0L, backingBytes));
-    }
-
-    private static void updateQueue(World world, Map<String, Integer> source, int count) {
-        if (world == null) return;
-        String name = world.getName();
-        source.put(name, Math.max(0, count));
-        PENDING.put(name, ChunkyBackpressurePolicy.populationQueueSize(
-                DEFERRED.getOrDefault(name, 0)));
-        // Population may be reentrant through WorldEdit and chunk loads.
-        // Never schedule Bukkit tasks from that callback; onEnable owns startup.
     }
 
     private static void startMonitorIfNeeded() {
@@ -122,10 +94,10 @@ public final class ChunkyMemoryValve {
                 return;
             }
             Bukkit.getScheduler().runTaskTimer(plugin, ChunkyMemoryValve::tick, 20L, 20L);
-            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: pause at 74% heap or 1024 deferred population jobs; resume only at <=68% heap and deferred <=64 for 10s/10 samples, with >=512 MiB free; branch growth uses its own queue and drain.");
+            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: follows ACTIVE placement/population work only; pause at 1024, resume at <=64 for 10s/10 samples; WAITING dependencies do not block Chunky; heap pause at 92%, resume at <=80% with >=512 MiB free.");
         } catch (RuntimeException | LinkageError ex) {
             STARTED.set(false);
-            Bukkit.getLogger().severe("[Metropolis] Chunky heap guard NOT SCHEDULED: " + ex);
+            Bukkit.getLogger().severe("[Metropolis] Chunky queue guard NOT SCHEDULED: " + ex);
         }
     }
 
@@ -134,19 +106,19 @@ public final class ChunkyMemoryValve {
         check(rt.totalMemory() - rt.freeMemory(), rt.maxMemory());
     }
 
-    // Invoked by the Bukkit scheduler, and by API-shape-correct integration tests.
     static synchronized void check(long used, long max) {
         if (max <= 0 || Bukkit.getServer().isStopping()) return;
         long now = CLOCK.getAsLong();
         try {
             Plugin chunky = Bukkit.getPluginManager().getPlugin("Chunky");
             if (chunky == null || !chunky.isEnabled()) return;
-            Class<?> apiClass = Class.forName("org.popcraft.chunky.api.ChunkyAPI", false, ((Object) chunky).getClass().getClassLoader());
+            Class<?> apiClass = Class.forName("org.popcraft.chunky.api.ChunkyAPI", false,
+                    ((Object) chunky).getClass().getClassLoader());
             Object api = Bukkit.getServicesManager().load(apiClass);
             if (api == null) {
                 if (!missingServiceWarned) {
                     missingServiceWarned = true;
-                    Bukkit.getLogger().severe("[Metropolis] No ChunkyAPI service: heap back-pressure cannot operate.");
+                    Bukkit.getLogger().severe("[Metropolis] No ChunkyAPI service: placement back-pressure cannot operate.");
                 }
                 return;
             }
@@ -159,21 +131,21 @@ public final class ChunkyMemoryValve {
             long postGcBytes = postGcHeapBytes();
             double retainedUsage = postGcBytes >= 0L ? postGcBytes / (double) max : usage;
 
-            // Retained heap remains observable, but recovery is governed by
-            // runnable backlog depth rather than a retained-heap percentage.
             if (lastDiagnosticNs == 0L || now - lastDiagnosticNs >= 300_000_000_000L) {
                 lastDiagnosticNs = now;
-                long deferredTotal = sum(DEFERRED);
-                long growthTotal = sum(GROWTH);
-                long growthRunnableTotal = sum(GROWTH_RUNNABLE);
+                long active = PlacementWorkQueue.activeCountAll();
+                long waiting = PlacementWorkQueue.waitingCountAll();
+                long populationActive = sum(POPULATION_ACTIVE);
+                long populationWaiting = sum(POPULATION_WAITING);
                 log.info("[Metropolis] GENERATION HEAP AUDIT: used=" + mib(used)
                         + " MiB, max=" + mib(max) + " MiB (" + pct(usage)
-                        + "%), free=" + mib(remaining) + " MiB, deferred=" + deferredTotal
-                        + ", branchGrowth=" + growthTotal + ", branchGrowthReady=" + growthRunnableTotal
-                        + ", branchGrowthWaiting=" + Math.max(0L, growthTotal - growthRunnableTotal)
+                        + "%), free=" + mib(remaining) + " MiB, activeQueue="
+                        + (active + populationActive) + " [placement=" + active
+                        + ", population=" + populationActive + "], waitingQueue="
+                        + (waiting + populationWaiting) + " [placement=" + waiting
+                        + ", population=" + populationWaiting + "]"
                         + ", branchSupportHits=" + sumLong(GROWTH_SUPPORT_HITS)
                         + ", branchSupportBuffer=" + mib(sumLong(GROWTH_SUPPORT_BYTES)) + " MiB"
-                        + ", populationQueue=" + sum(PENDING)
                         + ", postGcRetained=" + pct(retainedUsage) + "% (diagnostic only), "
                         + gcStats() + ", " + retentionStats());
             }
@@ -181,16 +153,16 @@ public final class ChunkyMemoryValve {
             for (World world : Bukkit.getWorlds()) {
                 String name = world.getName();
                 State state = STATES.computeIfAbsent(name, ignored -> new State());
-                int deferred = DEFERRED.getOrDefault(name, 0);
-                int growthTotal = GROWTH.getOrDefault(name, 0);
-                int growthRunnable = GROWTH_RUNNABLE.getOrDefault(name, 0);
-                int growthWaiting = Math.max(0, growthTotal - growthRunnable);
-                int activeQueue = ChunkyBackpressurePolicy.populationQueueSize(deferred);
+                int placementActive = PlacementWorkQueue.activeCount(world);
+                int placementWaiting = PlacementWorkQueue.waitingCount(world);
+                int populationActive = POPULATION_ACTIVE.getOrDefault(name, 0);
+                int populationWaiting = POPULATION_WAITING.getOrDefault(name, 0);
+                int activeQueue = ChunkyBackpressurePolicy.activeQueueSize(
+                        placementActive, populationActive, 0);
+                int waitingQueue = ChunkyBackpressurePolicy.waitingQueueSize(
+                        placementWaiting, populationWaiting);
                 boolean running = Boolean.TRUE.equals(isRunning.invoke(api, name));
 
-                // An API continueTask() success can precede the new worker becoming
-                // visible. Verify progress to the running state rather than declaring
-                // a successful recovery while it remains stopped.
                 if (state.resumeUnconfirmed && running) {
                     state.resumeUnconfirmed = false;
                     state.unconfirmedResumes = 0;
@@ -206,24 +178,20 @@ public final class ChunkyMemoryValve {
                             + "; retry budget " + state.unconfirmedResumes + "/3, verify saved task.");
                 }
 
-                boolean danger = ChunkyBackpressurePolicy.shouldPause(usage, deferred, growthRunnable);
+                boolean danger = ChunkyBackpressurePolicy.shouldPause(usage, activeQueue);
                 if (state.ourPause) {
                     if (state.unconfirmedResumes >= 3 && !running) {
                         status(log, name, state, now, usage, retainedUsage, remaining,
-                                deferred, growthTotal, growthRunnable,
+                                activeQueue, waitingQueue,
                                 "3 continue attempts failed; task stopped and operator investigation required");
                         continue;
                     }
 
-                    // Expire a prior repeat-pause cooldown using monotonic-time
-                    // subtraction, which remains valid across a negative nanoTime origin.
                     if (state.recoveryCooldownActive && now - state.recoveryNotBefore >= 0L) {
                         state.recoveryCooldownActive = false;
                     }
 
-                    // Track the LOW QUEUE state, not the post-GC heap percentage.
-                    // A single spike above either low-water mark resets the dwell.
-                    boolean queuesLow = ChunkyBackpressurePolicy.queuesLowEnough(deferred, growthRunnable);
+                    boolean queuesLow = ChunkyBackpressurePolicy.queuesLowEnough(activeQueue);
                     if (!queuesLow) {
                         state.stableSince = 0L;
                         state.stableSamples = 0;
@@ -235,14 +203,13 @@ public final class ChunkyMemoryValve {
                     }
 
                     boolean recover = ChunkyBackpressurePolicy.canResume(
-                            deferred, growthRunnable, usage, remaining,
-                            state.stableSince, state.stableSamples,
+                            activeQueue, usage, remaining, state.stableSince, state.stableSamples,
                             state.recoveryCooldownActive, state.recoveryNotBefore, now);
                     if (!recover || running) {
                         if (running) pause.invoke(api, name);
                         String reason;
                         if (!queuesLow) {
-                            reason = "waiting for deferred population queue to drain";
+                            reason = "waiting for ACTIVE placement/population queue to drain";
                         } else if (remaining < MIN_FREE_RESUME_BYTES) {
                             reason = "waiting for at least 512 MiB absolute free heap";
                         } else if (usage > ChunkyBackpressurePolicy.RESUME_HEAP) {
@@ -252,10 +219,10 @@ public final class ChunkyMemoryValve {
                         } else if (running) {
                             reason = "waiting for Chunky worker stop/save";
                         } else {
-                            reason = "waiting for ten seconds of stable low queue depth";
+                            reason = "waiting for ten seconds of stable low ACTIVE queue depth";
                         }
                         status(log, name, state, now, usage, retainedUsage, remaining,
-                                deferred, growthTotal, growthRunnable, reason);
+                                activeQueue, waitingQueue, reason);
                         continue;
                     }
 
@@ -267,18 +234,17 @@ public final class ChunkyMemoryValve {
                         state.stableSamples = 0;
                         state.resumeUnconfirmed = true;
                         state.resumeConfirmUntil = now + RESUME_CONFIRM_NS;
-                        log.info("[Metropolis] Chunky resumed after population/heap recovery in " + name
-                                + ": deferred=" + deferred
-                                + ", branchGrowthReady=" + growthRunnable
-                                + ", branchGrowthWaiting=" + growthWaiting
-                                + ", populationQueue=" + activeQueue
+                        log.info("[Metropolis] Chunky resumed after ACTIVE queue/heap recovery in " + name
+                                + ": activeQueue=" + activeQueue + " [placement=" + placementActive
+                                + ", population=" + populationActive + "]"
+                                + ", waitingQueue=" + waitingQueue + " [placement=" + placementWaiting
+                                + ", population=" + populationWaiting + "]"
                                 + ", heap=" + pct(usage) + "% (resume ceiling "
                                 + pct(ChunkyBackpressurePolicy.RESUME_HEAP) + "%), free=" + mib(remaining)
                                 + " MiB (post-GC retained " + pct(retainedUsage) + "% is diagnostic only).");
                     } else {
                         status(log, name, state, now, usage, retainedUsage, remaining,
-                                deferred, growthTotal, growthRunnable,
-                                "Chunky saved task is not yet resumable");
+                                activeQueue, waitingQueue, "Chunky saved task is not yet resumable");
                     }
                     continue;
                 }
@@ -296,20 +262,20 @@ public final class ChunkyMemoryValve {
                         state.recoveryCooldownActive = true;
                         state.recoveryNotBefore = now + RAPID_REPAUSE_COOLDOWN_NS;
                     }
-                    String pauseReason = deferred >= QUEUE_PAUSE
-                            ? "deferred population backlog reached its pause limit"
-                            : "heap protective threshold reached";
+                    String pauseReason = activeQueue >= QUEUE_PAUSE
+                            ? "ACTIVE drainable placement/population work reached its pause limit"
+                            : "heap safety threshold reached";
                     log.warning("[Metropolis] Chunky protective pause in " + name
                             + ": " + pauseReason
-                            + "; deferred=" + deferred
-                            + ", readyBranchGrowth=" + growthRunnable
-                            + ", waitingBranchGrowth=" + growthWaiting
-                            + ", populationQueue=" + activeQueue
+                            + "; activeQueue=" + activeQueue + " [placement=" + placementActive
+                            + ", population=" + populationActive + "]"
+                            + ", waitingQueue=" + waitingQueue + " [placement=" + placementWaiting
+                            + ", population=" + populationWaiting + "]"
                             + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                             + "% (diagnostic only), free=" + mib(remaining) + " MiB"
-                            + "; resume after deferred <= " + QUEUE_RESUME
+                            + "; resume after ACTIVE <= " + QUEUE_RESUME
                             + " and heap <= " + pct(ChunkyBackpressurePolicy.RESUME_HEAP)
-                            + "% for 10s/10 samples, plus >=512 MiB free; branch growth drains independently"
+                            + "% for 10s/10 samples, plus >=512 MiB free; WAITING dependencies do not block Chunky"
                             + (state.recoveryCooldownActive
                                 ? ", repeat-pause cooldown "
                                     + Math.max(0L, state.recoveryNotBefore - now) / 1_000_000_000L + "s"
@@ -320,7 +286,7 @@ public final class ChunkyMemoryValve {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             if (lastIntegrationErrorNs == 0L || now - lastIntegrationErrorNs >= STATUS_NS) {
                 lastIntegrationErrorNs = now;
-                Bukkit.getLogger().severe("[Metropolis] Chunky heap guard failed (generation protection NOT assured): " + ex);
+                Bukkit.getLogger().severe("[Metropolis] Chunky queue guard failed (generation protection NOT assured): " + ex);
             }
         }
     }
@@ -339,16 +305,12 @@ public final class ChunkyMemoryValve {
 
     private static void status(Logger log, String name, State state, long now,
                                double usage, double retainedUsage, long remaining,
-                               int deferred, int growthTotal, int growthRunnable, String reason) {
+                               int activeQueue, int waitingQueue, String reason) {
         if (now - state.lastStatusNs < STATUS_NS) return;
         state.lastStatusNs = now;
-        int growthWaiting = Math.max(0, growthTotal - growthRunnable);
-        int activeQueue = ChunkyBackpressurePolicy.populationQueueSize(deferred);
         log.warning("[Metropolis] Chunky paused in " + name + ": " + reason
-                + "; deferred=" + deferred
-                + ", readyBranchGrowth=" + growthRunnable
-                + ", waitingBranchGrowth=" + growthWaiting
-                + ", populationQueue=" + activeQueue
+                + "; activeQueue=" + activeQueue
+                + ", waitingQueue=" + waitingQueue
                 + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                 + "% (diagnostic only), free=" + mib(remaining) + " MiB"
                 + ", paused=" + ((now - state.pausedAt) / 1_000_000_000L)
@@ -477,13 +439,17 @@ public final class ChunkyMemoryValve {
         }
         try {
             Map<?,?> scopes = staticMap("ch.k42.metropolis.grid.urbanGrid.clipboard.DeferredSchematicMetadata", "scopes");
-            long inMemory = 0;
+            long registered = 0;
+            long diskLoads = 0;
             for (Object scope : scopes.values()) {
-                Object queue = instanceField(scope, "window");
-                if (queue instanceof java.util.Collection<?>) inMemory += ((java.util.Collection<?>)queue).size();
+                registered += collectionSize(instanceField(scope, "registered"));
+                diskLoads += instanceMap(scope, "chunkLoads").size();
             }
             out.append(" metadataScopes=").append(scopes.size())
-               .append(" metadataWindow=").append(inMemory);
+               .append(" metadataRegistered=").append(registered)
+               .append(" metadataChunkLoads=").append(diskLoads)
+               .append(" placementActive=").append(PlacementWorkQueue.activeCountAll())
+               .append(" placementWaiting=").append(PlacementWorkQueue.waitingCountAll());
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             out.append(" metadata=unavailable(").append(e.getClass().getSimpleName()).append(')');
         }

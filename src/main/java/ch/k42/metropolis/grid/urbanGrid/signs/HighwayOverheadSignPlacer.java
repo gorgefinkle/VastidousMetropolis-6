@@ -59,6 +59,7 @@ public final class HighwayOverheadSignPlacer {
         return new NamespacedKey(plugin, name);
     }
 
+    /** Returns the number of exact sign jobs accepted into the shared placement queue. */
     public static int placeIfJunction(Plugin plugin, UrbanGrid grid, Chunk chunk,
                                       RoadType piece, boolean streetJoins) {
         if (plugin == null || grid == null || chunk == null || piece == null
@@ -122,23 +123,31 @@ public final class HighwayOverheadSignPlacer {
         // For bends this is one sign per highway arm, plus only physically
         // connected street approaches. The straight-T branch above still
         // feeds exactly the same ordered directions as before.
-        int placed = 0;
+        int queued = 0;
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
             int incomingDirection = approach.incomingDirection();
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
-            placeSupport(world, chunkX, chunkZ, incomingDirection);
+            // A joining street receives only the driver's-right half of the
+            // signpost. The lateral coordinate is defined from the incoming
+            // driver's perspective, so this also keeps the board out of the
+            // opposing street lane at bends and T junctions.
+            placeSupportCells(world, chunkX, chunkZ, incomingDirection,
+                    approach.streetApproach()
+                            ? HighwaySignpostLayout.rightHalfCells()
+                            : HighwaySignpostLayout.cells());
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             chunkX, chunkZ, incomingDirection)
                     : destinationLabels(world, roadShapes, mask,
                             chunkX, chunkZ, incomingDirection,
                             bendCell ? streetJoinMask != 0 : streetJoins);
-            if (labels.size() != 2) continue;
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
-            int[] laterals = HighwaySignpostLayout.signLaterals();
+            int[] laterals = approach.streetApproach()
+                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}
+                    : HighwaySignpostLayout.signLaterals();
             for (int later = 0; later < laterals.length; later++) {
                 HighwaySignpostLayout.LocalPosition local =
                         HighwaySignpostLayout.map(incomingDirection, laterals[later]);
@@ -152,11 +161,11 @@ public final class HighwayOverheadSignPlacer {
                             + " but found " + mount.getType() + ".");
                     continue;
                 }
-                placed += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
+                queued += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
                         mount, faceDirection, labels.get(later));
             }
         }
-        return placed;
+        return queued;
     }
 
     /**

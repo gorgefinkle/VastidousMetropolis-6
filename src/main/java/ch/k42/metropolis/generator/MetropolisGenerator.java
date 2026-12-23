@@ -40,8 +40,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -504,7 +509,10 @@ public class MetropolisGenerator extends ChunkGenerator {
       private final World owner;
       private final ThreadLocal<Integer> depth = ThreadLocal.withInitial(() -> 0);
       private final DiskDeferredChunkQueue deferred;
-      private final AtomicBoolean drainScheduled = new AtomicBoolean();
+      /** Durable chunk records already represented in the shared work queues. */
+      private final Map<Long, PlacementWorkQueue.Handle> deferredHandles = new ConcurrentHashMap<>();
+      /** Deduplicates non-generating async disk loads for WAITING population jobs. */
+      private final Map<Long, CompletableFuture<Chunk>> deferredLoads = new ConcurrentHashMap<>();
       private final AtomicInteger nestedLines = new AtomicInteger();
       private final AtomicInteger deferredLines = new AtomicInteger();
       private final AtomicInteger slowLines = new AtomicInteger();
@@ -540,7 +548,9 @@ public class MetropolisGenerator extends ChunkGenerator {
       }
 
       private void startIfPending() {
-         if (MetropolisGenerator.this.plugin.isEnabled() && this.deferred.hasPending()) this.scheduleDrain();
+         if (MetropolisGenerator.this.plugin.isEnabled() && this.deferred.hasPending()) {
+            this.scanDeferredRecords();
+         }
       }
 
       public void populate(World aWorld, Random random, Chunk chunk) {
@@ -628,8 +638,8 @@ public class MetropolisGenerator extends ChunkGenerator {
                queued = this.deferred.enqueue(chunk.getX(), chunk.getZ());
                if (queued) this.deferredTotal.incrementAndGet();
                this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
+               this.trackDeferredPopulation(chunk.getX(), chunk.getZ(), false, 20L, false);
                this.reportPending();
-               this.scheduleDrain(20L);
             } catch (Throwable queueFailure) {
                failure.addSuppressed(queueFailure);
             }
@@ -672,11 +682,24 @@ public class MetropolisGenerator extends ChunkGenerator {
 
       /** Queues a chunk whose populate would nest too deeply; it runs later from the top of the stack. */
       private void reportPending() {
-         int deferred = (int) Math.min(Integer.MAX_VALUE, this.deferred.pending());
-         int growth = MetropolisGenerator.this.decayProvider != null
-                 ? MetropolisGenerator.this.decayProvider.pendingGrowthWorkCount() : 0;
-         ChunkyMemoryValve.pending(this.owner, deferred);
-         ChunkyMemoryValve.growthPending(this.owner, growth);
+         int registered = 0;
+         int registeredRetryWaiting = 0;
+         for (Map.Entry<Long, PlacementWorkQueue.Handle> entry : this.deferredHandles.entrySet()) {
+            PlacementWorkQueue.Handle handle = entry.getValue();
+            if (handle == null || handle.isComplete()) continue;
+            registered++;
+            long key = entry.getKey();
+            int chunkX = (int) (key >> 32);
+            int chunkZ = (int) key;
+            if (this.deferred.isRetryWaiting(chunkX, chunkZ)) registeredRetryWaiting++;
+         }
+         long unregisteredActive = Math.max(0L,
+                 (long) this.deferred.activeCount() - Math.max(0, registered - registeredRetryWaiting));
+         long unregisteredWaiting = Math.max(0L,
+                 (long) this.deferred.waitingCount() - registeredRetryWaiting);
+         ChunkyMemoryValve.populationQueues(this.owner,
+                 (int) Math.min(Integer.MAX_VALUE, unregisteredActive),
+                 (int) Math.min(Integer.MAX_VALUE, unregisteredWaiting));
       }
 
       private void defer(Chunk chunk) {
@@ -686,175 +709,213 @@ public class MetropolisGenerator extends ChunkGenerator {
             throw new IllegalStateException("Cannot durably defer chunk [" + chunk.getX() + "," + chunk.getZ() + "]", ex);
          }
          this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
+         this.trackDeferredPopulation(chunk.getX(), chunk.getZ(), false, 20L, true);
          this.reportPending();
          if (this.deferredLines.getAndIncrement() < DIAGNOSTIC_LINES) {
-            Minions.w("DEFERRED populate of chunk [%d,%d]: nesting limit (%d); durable disk backlog %d, RAM window %d",
-                    chunk.getX(), chunk.getZ(), MAX_NESTED_POPULATES, this.deferred.pending(), this.deferred.inMemory());
+            Minions.w("DEFERRED populate of chunk [%d,%d]: nesting limit (%d); durable disk backlog %d",
+                    chunk.getX(), chunk.getZ(), MAX_NESTED_POPULATES, this.deferred.pending());
          }
-         this.scheduleDrain();
       }
 
       /**
-       * Stages one durable job at a time with Paper's non-generating async
-       * disk-load path. Population itself remains on the server thread, but
-       * chunk retrieval no longer blocks that thread or recursively generates
-       * a support chunk from inside the deferred queue drain.
+       * Discover durable population markers and register each chunk as its
+       * own job in the shared ACTIVE/WAITING placement scheduler. This bounded
+       * disk scan discovers work; it does not own a second processing queue.
        */
-      private void scheduleDrain() {
-         this.scheduleDrain(1L);
+      private void scanDeferredRecords() {
+         if (!MetropolisGenerator.this.plugin.isEnabled() || !this.deferred.hasPending()) return;
+         try {
+            for (DiskDeferredChunkQueue.Discovered record : this.deferred.discover(256)) {
+               long retryMillis = record.retryDelayMillis();
+               long retryTicks = retryMillis <= 0L ? 0L : Math.max(1L, (retryMillis + 49L) / 50L);
+               this.trackDeferredPopulation(record.chunk().x(), record.chunk().z(),
+                       retryMillis <= 0L, retryTicks, false);
+            }
+            this.reportPending();
+         } catch (IOException failure) {
+            Minions.w("Deferred population ledger scan failed; durable records remain on disk: %s", failure);
+         }
       }
 
-      /**
-       * One in-flight scheduler token per world. The token is held until the
-       * drain callback exits, so nested enqueue/retry signals cannot create
-       * competing drain loops. Submission failure always releases the token;
-       * the plugin's periodic queue watchdog will try again.
-       */
-      private void scheduleDrain(long delayTicks) {
+      private void trackDeferredPopulation(int chunkX, int chunkZ, boolean active,
+                                           long retryTicks, boolean forceTransition) {
          if (!MetropolisGenerator.this.plugin.isEnabled()) return;
-         if (!this.drainScheduled.compareAndSet(false, true)) return;
+         long key = PlacementWorkQueue.chunkKey(chunkX, chunkZ);
+         PlacementWorkQueue.Handle handle = this.deferredHandles.get(key);
+         if (handle == null || handle.isComplete()) {
+            if (active && forceTransition) this.clearPopulationRetry(chunkX, chunkZ);
+            DeferredPopulationWork work = new DeferredPopulationWork(chunkX, chunkZ);
+            handle = PlacementWorkQueue.submit(MetropolisGenerator.this.plugin, this.owner,
+                    key, work, active, () -> {
+                       this.deferredHandles.remove(key);
+                       this.reportPending();
+                    });
+            this.deferredHandles.put(key, handle);
+            if (!active) {
+               // A newly deferred populate must survive restart as WAITING.
+               if (forceTransition) this.persistPopulationWaiting(chunkX, chunkZ, retryTicks);
+               PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            }
+         } else if (forceTransition) {
+            if (active) {
+               this.clearPopulationRetry(chunkX, chunkZ);
+               PlacementWorkQueue.activate(handle);
+            } else {
+               this.persistPopulationWaiting(chunkX, chunkZ, retryTicks);
+               PlacementWorkQueue.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+            }
+         }
+         this.reportPending();
+      }
+
+      private void persistPopulationWaiting(int chunkX, int chunkZ, long retryTicks) {
+         try {
+            long delayMillis = Math.max(50L, Math.max(1L, retryTicks) * 50L);
+            this.deferred.retry(chunkX, chunkZ, delayMillis);
+         } catch (IOException failure) {
+            // The in-memory handle still transitions to WAITING below. A
+            // failed optional retry hint fails open after restart (ACTIVE),
+            // so it cannot strand the durable marker.
+            PopulationFailureLog.recordWarning(MetropolisGenerator.this.plugin, this.owner,
+                    chunkX, chunkZ, "deferred population retry marker", null, null, failure,
+                    "durable marker retained; runtime job remains WAITING");
+         }
+      }
+
+      private void clearPopulationRetry(int chunkX, int chunkZ) {
+         try {
+            this.deferred.clearRetry(chunkX, chunkZ);
+         } catch (IOException failure) {
+            PopulationFailureLog.recordWarning(MetropolisGenerator.this.plugin, this.owner,
+                    chunkX, chunkZ, "deferred population retry clear", null, null, failure,
+                    "durable marker retained; runtime job remains ACTIVE");
+         }
+      }
+
+      private boolean requestDeferredChunkLoad(int chunkX, int chunkZ) {
+         long key = PlacementWorkQueue.chunkKey(chunkX, chunkZ);
+         if (this.deferredLoads.containsKey(key)) return true;
+         CompletableFuture<Chunk> future;
+         try {
+            future = this.owner.getChunkAtAsync(chunkX, chunkZ, false, false);
+         } catch (RuntimeException failure) {
+            this.retryDeferredChunk(chunkX, chunkZ, failure);
+            return false;
+         }
+         this.deferredLoads.put(key, future);
+
          try {
             Bukkit.getScheduler().runTaskLater(MetropolisGenerator.this.plugin, () -> {
-               long followUpDelayTicks = 1L;
-               boolean asyncInFlight = false;
-               DiskDeferredChunkQueue.Chunk job = null;
-               try {
-                  job = this.deferred.poll(System.nanoTime());
-                  if (job == null) {
-                     long retryDelay = this.deferred.nextRetryDelayMillis();
-                     followUpDelayTicks = retryDelay <= 0L ? 1L
-                             : Math.max(1L, Math.min(1200L, (retryDelay + 49L) / 50L));
-                     return;
-                  }
-
-                  // This chunk was already generated when its original
-                  // BlockPopulator callback was deferred. Never synchronously
-                  // load it from the server-thread drain: doing so can enter
-                  // ChunkTaskScheduler/lighting while a player tick is waiting
-                  // for the same chunk, contributing to a server-thread stall.
-                  asyncInFlight = true;
-                  DiskDeferredChunkQueue.Chunk staged = job;
-                  AtomicBoolean settled = new AtomicBoolean();
-                  Bukkit.getScheduler().runTaskLater(MetropolisGenerator.this.plugin, () -> {
-                     if (!settled.compareAndSet(false, true)) return;
-                     try {
-                        this.deferred.retry(System.nanoTime());
-                        PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                                staged.x(), staged.z(), "deferred chunk async disk staging timeout",
-                                null, null, new IllegalStateException("Async disk staging exceeded "
-                                        + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"),
-                                "durable job returned to retry queue");
-                        Minions.w("Deferred chunk [%d,%d] async disk staging exceeded %d ticks; durable job returned to retry queue",
-                                staged.x(), staged.z(), ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
-                     } catch (RuntimeException retryFailure) {
-                        PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                                staged.x(), staged.z(), "deferred chunk timeout retry persistence",
-                                null, null, retryFailure, "durable job may not have been rescheduled");
-                        Minions.w("Could not retry timed-out deferred chunk [%d,%d]; details saved to population-failures.log",
-                                staged.x(), staged.z());
-                     }
-                     this.reportPending();
-                     this.drainScheduled.set(false);
-                     if (this.deferred.hasPending()) this.scheduleDrain(20L);
-                  }, ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
-                  try {
-                     this.owner.getChunkAtAsync(staged.x(), staged.z(), false, false)
-                             .whenComplete((loaded, loadFailure) -> {
-                                if (!settled.compareAndSet(false, true)) return;
-                                try {
-                                   Bukkit.getScheduler().runTask(MetropolisGenerator.this.plugin,
-                                           () -> this.finishDeferredLoad(staged, loaded, loadFailure));
-                                } catch (RuntimeException schedulingFailure) {
-                                   try {
-                                      this.deferred.retry(System.nanoTime());
-                                   } catch (RuntimeException retryFailure) {
-                                      schedulingFailure.addSuppressed(retryFailure);
-                                   }
-                                   PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                                           staged.x(), staged.z(), "deferred population completion scheduling",
-                                           null, null, schedulingFailure, "job retained for a later drain attempt");
-                                   Minions.w("Could not schedule deferred populate completion for chunk [%d,%d]; job retained: %s",
-                                           staged.x(), staged.z(), schedulingFailure);
-                                   this.reportPending();
-                                   this.drainScheduled.set(false);
-                                   if (this.deferred.hasPending()) this.scheduleDrain(20L);
-                                }
-                             });
-                  } catch (RuntimeException stagingFailure) {
-                     settled.set(true);
-                     throw stagingFailure;
-                  }
-               } catch (IOException | RuntimeException failure) {
-                  if (job != null && asyncInFlight) {
-                     try { this.deferred.retry(System.nanoTime()); }
-                     catch (RuntimeException retryFailure) { failure.addSuppressed(retryFailure); }
-                  }
-                  if (job != null) {
-                     PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                             job.x(), job.z(), "deferred population disk staging",
-                             null, null, failure, "durable job retained for retry");
-                  }
-                  Minions.w("Deferred Metropolis population could not be staged; durable job retained; details saved to population-failures.log");
-                  followUpDelayTicks = 20L;
-                  asyncInFlight = false;
-               } finally {
-                  // The single-flight token remains held only while the
-                  // asynchronous disk load is outstanding. Empty/cooling
-                  // queues and synchronous staging failures release it here.
-                  if (!asyncInFlight) {
-                     this.drainScheduled.set(false);
-                     if (this.deferred.hasPending()) this.scheduleDrain(followUpDelayTicks);
-                  }
+               if (this.deferredLoads.remove(key, future)) {
+                  this.retryDeferredChunk(chunkX, chunkZ,
+                          new IllegalStateException("Async disk staging exceeded "
+                                  + ASYNC_CHUNK_LOAD_TIMEOUT_TICKS + " ticks"));
                }
-            }, Math.max(1L, delayTicks));
-         } catch (RuntimeException submissionFailure) {
-            this.drainScheduled.set(false);
-            Minions.w("Could not schedule deferred Metropolis drain; jobs remain on disk and watchdog will retry: %s",
-                    submissionFailure);
+            }, ASYNC_CHUNK_LOAD_TIMEOUT_TICKS);
+         } catch (RuntimeException rejected) {
+            this.deferredLoads.remove(key, future);
+            this.retryDeferredChunk(chunkX, chunkZ, rejected);
+            return false;
          }
+
+         future.whenComplete((loaded, loadFailure) -> {
+            try {
+               Bukkit.getScheduler().runTask(MetropolisGenerator.this.plugin, () -> {
+                  if (!this.deferredLoads.remove(key, future)) return;
+                  if (loadFailure != null || loaded == null || !this.owner.isChunkLoaded(chunkX, chunkZ)) {
+                     Throwable cause = loadFailure == null
+                             ? new IllegalStateException("Async disk load returned no loaded chunk")
+                             : loadFailure;
+                     this.retryDeferredChunk(chunkX, chunkZ, cause);
+                  } else {
+                     this.clearPopulationRetry(chunkX, chunkZ);
+                     PlacementWorkQueue.dependencyCompleted(this.owner, chunkX, chunkZ);
+                  }
+                  this.reportPending();
+               });
+            } catch (RuntimeException schedulingFailure) {
+               if (this.deferredLoads.remove(key, future)) {
+                  this.retryDeferredChunk(chunkX, chunkZ, schedulingFailure);
+               }
+            }
+         });
+         return true;
       }
 
-      /** Complete one disk-backed async chunk load on the server thread. */
-      private void finishDeferredLoad(DiskDeferredChunkQueue.Chunk job, Chunk loaded, Throwable loadFailure) {
+      private void retryDeferredChunk(int chunkX, int chunkZ, Throwable failure) {
          try {
-            if (loadFailure != null || loaded == null) {
-               this.deferred.retry(System.nanoTime());
-               Throwable cause = loadFailure == null
-                       ? new IllegalStateException("Async disk load returned no chunk")
-                       : loadFailure;
-               PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                       job.x(), job.z(), "deferred chunk disk load", null, null, cause,
-                       "durable job retained for retry");
-               Minions.w("Deferred chunk [%d,%d] was not available from disk; job retained for retry: %s",
-                       job.x(), job.z(), cause);
-            } else {
-               boolean finished = this.populateComplete(this.owner, new Random(), loaded);
-               if (finished) this.deferred.complete();
-               else this.deferred.retry(System.nanoTime());
+            this.deferred.retry(chunkX, chunkZ, 5000L);
+         } catch (IOException retryFailure) {
+            failure.addSuppressed(retryFailure);
+         }
+         PlacementWorkQueue.Handle handle =
+                 this.deferredHandles.get(PlacementWorkQueue.chunkKey(chunkX, chunkZ));
+         if (handle != null) PlacementWorkQueue.waitFor(handle, Set.of(), 100L);
+         PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
+                 chunkX, chunkZ, "deferred chunk disk staging", null, null, failure,
+                 "durable marker retained; shared placement handle moved to WAITING");
+         Minions.w("Deferred chunk [%d,%d] disk staging failed; job retained in WAITING: %s",
+                 chunkX, chunkZ, failure);
+         this.reportPending();
+      }
+
+      private final class DeferredPopulationWork implements PlacementWorkQueue.Work {
+         private final int chunkX;
+         private final int chunkZ;
+
+         DeferredPopulationWork(int chunkX, int chunkZ) {
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+         }
+
+         @Override
+         public PlacementWorkQueue.Result drain() throws Exception {
+            long key = PlacementWorkQueue.chunkKey(this.chunkX, this.chunkZ);
+            if (!MetropolisGenerator.this.plugin.isEnabled()) {
+               return PlacementWorkQueue.Result.retryAfter(100L);
             }
-         } catch (IOException | RuntimeException failure) {
-            try { this.deferred.retry(System.nanoTime()); }
-            catch (RuntimeException retryFailure) { failure.addSuppressed(retryFailure); }
-            PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                    job.x(), job.z(), "deferred population completion / queue acknowledgement",
-                    null, null, failure, "durable job retained for retry");
-            Minions.w("Deferred populate of chunk [%d,%d] failed; job retained on disk; details saved to population-failures.log",
-                    job.x(), job.z());
-         } catch (Error fatal) {
-            try { this.deferred.retry(System.nanoTime()); }
-            catch (RuntimeException retryFailure) { fatal.addSuppressed(retryFailure); }
-            PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, this.owner,
-                    job.x(), job.z(), "fatal deferred population completion",
-                    null, null, fatal, "durable job returned to retry queue before fatal error propagation");
-            throw fatal;
-         } finally {
-            this.reportPending();
-            this.drainScheduled.set(false);
-            if (this.deferred.hasPending()) {
-               long retryDelay = this.deferred.nextRetryDelayMillis();
-               long delay = retryDelay <= 0L ? 1L
-                       : Math.max(1L, Math.min(1200L, (retryDelay + 49L) / 50L));
-               this.scheduleDrain(delay);
+            if (!owner.isChunkLoaded(this.chunkX, this.chunkZ)) {
+               if (!requestDeferredChunkLoad(this.chunkX, this.chunkZ)) {
+                  return PlacementWorkQueue.Result.retryAfter(100L);
+               }
+               // Persist the WAITING state for restart recovery before the
+               // dependency is registered with the central scheduler.
+               persistPopulationWaiting(this.chunkX, this.chunkZ, 100L);
+               return PlacementWorkQueue.Result.waitingFor(Set.of(key));
+            }
+
+            try {
+               deferred.clearRetry(this.chunkX, this.chunkZ);
+               Chunk chunk = owner.getChunkAt(this.chunkX, this.chunkZ);
+               // A prior attempt may have completed placement and failed only
+               // during marker acknowledgement. Never paste the chunk twice.
+               if (ChunkPopulationFlags.isComplete(owner, this.chunkX, this.chunkZ,
+                       MetropolisGenerator.this.chunkPopulationCompleteKey)) {
+                  deferred.acknowledge(this.chunkX, this.chunkZ);
+                  reportPending();
+                  return PlacementWorkQueue.Result.complete();
+               }
+
+               boolean succeeded = populateComplete(owner, new Random(), chunk);
+               if (succeeded) {
+                  deferred.acknowledge(this.chunkX, this.chunkZ);
+                  reportPending();
+                  return PlacementWorkQueue.Result.complete();
+               }
+
+               deferred.retry(this.chunkX, this.chunkZ, 1000L);
+               reportPending();
+               return PlacementWorkQueue.Result.retryAfter(20L);
+            } catch (IOException | RuntimeException failure) {
+               retryDeferredChunk(this.chunkX, this.chunkZ, failure);
+               return PlacementWorkQueue.Result.retryAfter(100L);
+            } catch (Error fatal) {
+               try { deferred.retry(this.chunkX, this.chunkZ, 1000L); }
+               catch (IOException retryFailure) { fatal.addSuppressed(retryFailure); }
+               PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, owner,
+                       this.chunkX, this.chunkZ, "fatal deferred population retry", null, null, fatal,
+                       "durable marker retained in WAITING before fatal error propagation");
+               throw fatal;
             }
          }
       }
@@ -880,13 +941,14 @@ public class MetropolisGenerator extends ChunkGenerator {
                }
                try {
                   if (this.deferred.enqueue(cx, cz)) queued++;
+                   this.trackDeferredPopulation(cx, cz, true, 0L, true);
                } catch (IOException ex) {
                   throw new IllegalStateException("Cannot durably requeue chunk [" + cx + "," + cz + "]", ex);
                }
             }
          }
+         this.scanDeferredRecords();
          this.reportPending();
-         if (this.deferred.hasPending()) this.scheduleDrain();
          return queued;
       }
 
