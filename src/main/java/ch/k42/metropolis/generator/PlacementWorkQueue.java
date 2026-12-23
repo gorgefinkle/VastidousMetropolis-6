@@ -97,6 +97,8 @@ public final class PlacementWorkQueue {
         Handle existing = scope.jobs.get(key);
         if (existing != null && !existing.complete) {
             if (initiallyActive) scope.activate(existing);
+            // Existing handles may outlive a transiently rejected timer registration.
+            scope.ensureTicker();
             return existing;
         }
         Handle handle = new Handle(scope, key, work, onComplete);
@@ -124,7 +126,10 @@ public final class PlacementWorkQueue {
         Scope scope = SCOPES.get(world.getUID());
         if (scope == null) return;
         Handle handle = scope.jobs.get(key);
-        if (handle != null) scope.activate(handle);
+        if (handle != null) {
+            scope.activate(handle);
+            scope.ensureTicker();
+        }
     }
 
     /** Complete a chunk dependency and release only tasks waiting on that exact chunk. */
@@ -138,7 +143,10 @@ public final class PlacementWorkQueue {
         for (Handle handle : new HashSet<>(waiting)) {
             if (handle.complete || handle.state != State.WAITING) continue;
             handle.dependencies.remove(key);
-            if (handle.dependencies.isEmpty()) scope.activate(handle);
+            if (handle.dependencies.isEmpty()) {
+                scope.activate(handle);
+                scope.ensureTicker();
+            }
         }
     }
 
@@ -155,7 +163,16 @@ public final class PlacementWorkQueue {
                 // Recheck every dependency after the cooldown. A subsequent
                 // drain will re-register only the still-unfulfilled chunks.
                 scope.waitFor(handle, Set.of(), Math.max(1L, retryTicks));
+                scope.ensureTicker();
             }
+        }
+    }
+
+    /** Re-arm every world ticker; queued jobs remain retained if Bukkit rejected a previous timer. */
+    public static synchronized void ensureTickers(Plugin plugin) {
+        if (plugin == null || !plugin.isEnabled()) return;
+        for (Scope scope : SCOPES.values()) {
+            if (scope.plugin == plugin) scope.ensureTicker();
         }
     }
 
@@ -214,6 +231,7 @@ public final class PlacementWorkQueue {
         BukkitTask ticker;
         long ticks;
         boolean closed;
+        boolean tickerFailureLogged;
 
         Scope(Plugin plugin, World world) {
             this.plugin = plugin;
@@ -221,8 +239,22 @@ public final class PlacementWorkQueue {
         }
 
         void ensureTicker() {
-            if (ticker != null || closed || !plugin.isEnabled()) return;
-            ticker = Bukkit.getScheduler().runTaskTimer(plugin, this, 1L, 1L);
+            if (closed || !plugin.isEnabled()) return;
+            if (ticker != null && !ticker.isCancelled()) return;
+            ticker = null;
+            try {
+                ticker = Bukkit.getScheduler().runTaskTimer(plugin, this, 1L, 1L);
+                if (ticker == null) throw new IllegalStateException("Bukkit returned no placement queue ticker");
+                tickerFailureLogged = false;
+            } catch (RuntimeException rejected) {
+                if (!tickerFailureLogged) {
+                    tickerFailureLogged = true;
+                    plugin.getLogger().warning("[PLACEMENT-QUEUE] Drain ticker registration failed for "
+                            + world.getName() + "; all ACTIVE/WAITING jobs remain retained and the watchdog "
+                            + "will retry: " + rejected.getClass().getSimpleName() + ": "
+                            + String.valueOf(rejected.getMessage()));
+                }
+            }
         }
 
         void clearDependencies(Handle handle) {
