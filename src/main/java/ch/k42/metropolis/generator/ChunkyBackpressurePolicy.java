@@ -97,7 +97,7 @@ public final class ChunkyBackpressurePolicy {
     }
 
     /**
-     * Live player sessions take priority over bulk pre-generation. Chunky can
+     * Any live player session takes priority over bulk pre-generation because Paper's chunk workers are shared across worlds. Chunky can
      * otherwise occupy the chunk workers while a movement packet is waiting
      * synchronously for a not-yet-generated chunk.
      */
@@ -105,7 +105,7 @@ public final class ChunkyBackpressurePolicy {
         return Math.max(0, onlinePlayers) > 0 || shouldPause(currentUsage, activeQueue);
     }
 
-    /** A player must leave the world before a plugin-owned pre-generation pause can resume. */
+    /** Every player must leave the server before a plugin-owned pre-generation pause can resume. */
     public static boolean canResumeForPlayers(int activeQueue, double currentUsage, long remaining,
                                               long stableSince, int stableSamples,
                                               boolean cooldownActive, long recoveryNotBefore,

@@ -161,7 +161,7 @@ public final class ChunkyMemoryValve {
                         placementActive, populationActive, 0);
                 int waitingQueue = ChunkyBackpressurePolicy.waitingQueueSize(
                         placementWaiting, populationWaiting);
-                int onlinePlayers = world.getPlayers().size();
+                int onlinePlayers = Bukkit.getOnlinePlayers().size();
                 boolean running = Boolean.TRUE.equals(isRunning.invoke(api, name));
 
                 if (state.resumeUnconfirmed && running) {
@@ -213,7 +213,7 @@ public final class ChunkyMemoryValve {
                         if (running) pause.invoke(api, name);
                         String reason;
                         if (onlinePlayers > 0) {
-                            reason = "waiting for all players to leave this world before resuming bulk pre-generation";
+                            reason = "waiting for all players to leave the server before resuming bulk pre-generation";
                         } else if (!queuesLow) {
                             reason = "waiting for ACTIVE placement/population queue to drain";
                         } else if (remaining < MIN_FREE_RESUME_BYTES) {
@@ -269,7 +269,7 @@ public final class ChunkyMemoryValve {
                         state.recoveryNotBefore = now + RAPID_REPAUSE_COOLDOWN_NS;
                     }
                     String pauseReason = onlinePlayers > 0
-                            ? "a player is online in this world; pausing bulk pre-generation to protect live chunk access"
+                            ? "a player is online on the server; pausing all bulk pre-generation to protect shared chunk workers"
                             : activeQueue >= QUEUE_PAUSE
                                 ? "ACTIVE drainable placement/population work reached its pause limit"
                                 : "heap safety threshold reached";

@@ -19,7 +19,7 @@ public final class ChunkyPlayerSafetyProbe {
                         0, 0.50, ChunkyBackpressurePolicy.MIN_FREE_RESUME_BYTES,
                         0L, ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES,
                         false, 0L, now, 1),
-                "a player online in the world must prevent Chunky resume");
+                "a player online on the server must prevent Chunky resume");
         check(ChunkyBackpressurePolicy.canResumeForPlayers(
                         0, 0.50, ChunkyBackpressurePolicy.MIN_FREE_RESUME_BYTES,
                         0L, ChunkyBackpressurePolicy.MIN_QUEUE_STABLE_SAMPLES,

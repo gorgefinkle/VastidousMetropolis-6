@@ -29,9 +29,10 @@ assert "onPlayerQuit(PlayerQuitEvent event)" in plugin
 assert "onPlayerChangedWorld(PlayerChangedWorldEvent event)" in plugin
 assert "ChunkyMemoryValve.tick();" in plugin
 assert "shouldPauseForPlayers" in policy and "canResumeForPlayers" in policy
-assert "world.getPlayers().size()" in valve
+assert "Bukkit.getOnlinePlayers().size()" in valve
 assert "shouldPauseForPlayers" in valve and "canResumeForPlayers" in valve
 assert "onlinePlayers > 0" in valve
+assert "waiting for all players to leave the server" in valve
 
 # One tile can take 45-50s to plan; the old 100-tick timeout expired too early.
 assert "MAX_CONCURRENT_LOADS = 2" in overflow
