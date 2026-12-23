@@ -135,6 +135,10 @@ assert "return 10;" in sign_layout
 assert "double faceOffset = 0.428d;" in municipal
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS = 5.0d" in municipal
 assert "boardCentreOffset + textOutwardOffset" in municipal
+assert "return 1; // one exact highway-sign placement request was accepted by the shared queue" in municipal
+assert "int queued = 0;" in highway_placer
+assert "queued += metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(" in highway_placer
+assert "return queued;" in highway_placer
 
 # Municipal signs are placement work too: payload maps are indexes only.
 signs = read("ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
@@ -144,7 +148,6 @@ submit_existing = queue[queue.index("if (existing != null && !existing.complete)
 assert "scope.ensureTicker()" in submit_existing
 wake_method = queue[queue.index("public static synchronized void wake"):queue.index("public static synchronized void dependencyCompleted")]
 assert "scope.ensureTicker()" in wake_method
-assert "PlacementWorkQueue.ensureTickers(this)" in plugin_source
 assert "PlacementWorkQueue.ensureTickers(this)" in plugin_source
 cutout_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 road_source = read("ch/k42/metropolis/grid/urbanGrid/parcel/RoadParcel.java")
