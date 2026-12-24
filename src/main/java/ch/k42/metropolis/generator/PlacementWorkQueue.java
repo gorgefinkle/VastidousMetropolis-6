@@ -53,6 +53,11 @@ public final class PlacementWorkQueue {
         public static Result retryAfter(long ticks) {
             return new Result(false, Set.of(), Math.max(1L, ticks));
         }
+
+        /** Wait until the owning subsystem explicitly reactivates this handle. */
+        public static Result waitForSignal() {
+            return new Result(false, Set.of(), Long.MAX_VALUE);
+        }
     }
 
     public static final class Handle {
@@ -188,6 +193,19 @@ public final class PlacementWorkQueue {
         return scope == null ? 0 : scope.waiting.size();
     }
 
+    /** Compact type counts for ACTIVE work only; WAITING jobs are intentionally excluded. */
+    public static synchronized String activeWorkSummary(World world) {
+        Scope scope = world == null ? null : SCOPES.get(world.getUID());
+        if (scope == null || scope.active.isEmpty()) return "{}";
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (Handle handle : scope.active) {
+            String type = handle.work.getClass().getSimpleName();
+            if (type == null || type.isBlank()) type = handle.work.getClass().getName();
+            counts.merge(type, 1, Integer::sum);
+        }
+        return counts.toString();
+    }
+
     public static synchronized int pendingCount(World world) {
         return activeCount(world) + waitingCount(world);
     }
@@ -283,7 +301,8 @@ public final class PlacementWorkQueue {
             clearDependencies(handle);
             handle.state = State.WAITING;
             handle.retryAt = dependencies == null || dependencies.isEmpty()
-                    ? ticks + Math.max(1L, retryTicks) : Long.MAX_VALUE;
+                    ? (retryTicks == Long.MAX_VALUE ? Long.MAX_VALUE : ticks + Math.max(1L, retryTicks))
+                    : Long.MAX_VALUE;
             if (dependencies != null && !dependencies.isEmpty()) {
                 handle.dependencies.addAll(dependencies);
                 for (long key : handle.dependencies) {

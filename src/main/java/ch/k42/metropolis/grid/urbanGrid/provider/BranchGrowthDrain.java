@@ -31,7 +31,7 @@ public final class BranchGrowthDrain {
 
     public static void enqueueWaiting(Object owner, Object build, Object acc) {
         PlacementWorkQueue.Handle handle = submit(owner, build, acc, false);
-        if (handle != null) PlacementWorkQueue.waitFor(handle, Set.of(), 20L);
+        if (handle != null) PlacementWorkQueue.waitFor(handle, Set.of(), Long.MAX_VALUE);
     }
 
     public static void wake(Object owner, Object build) {
@@ -112,7 +112,9 @@ public final class BranchGrowthDrain {
                 boolean growthReady = Boolean.TRUE.equals(growthReadyField.get(pending));
                 boolean cutoutsReady = Boolean.TRUE.equals(cutoutsReadyField.get(pending));
                 if (!growthReady || !cutoutsReady || world == null) {
-                    return PlacementWorkQueue.Result.retryAfter(20L);
+                    // Cutout completion is event-driven through onCutoutsCompleted().
+                    // Do not cycle a blocked branch through ACTIVE once per second.
+                    return PlacementWorkQueue.Result.waitForSignal();
                 }
 
                 Set<Long> waiting = dependencies();

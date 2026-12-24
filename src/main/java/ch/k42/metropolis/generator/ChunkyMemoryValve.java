@@ -94,7 +94,7 @@ public final class ChunkyMemoryValve {
                 return;
             }
             Bukkit.getScheduler().runTaskTimer(plugin, ChunkyMemoryValve::tick, 20L, 20L);
-            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: follows ACTIVE placement/population work only; pause at 1024, resume at <=64 for 10s/10 samples; WAITING dependencies do not block Chunky; heap pause at 92%, resume at <=80% with >=512 MiB free.");
+            Bukkit.getLogger().info("[Metropolis] Chunky back-pressure enabled: follows ACTIVE placement/population work only; pause at 1024, resume only at ACTIVE=0 for 10s/10 samples; WAITING dependencies do not block Chunky; heap pause at 92%, resume at <=80% with >=512 MiB free.");
         } catch (RuntimeException | LinkageError ex) {
             STARTED.set(false);
             Bukkit.getLogger().severe("[Metropolis] Chunky queue guard NOT SCHEDULED: " + ex);
@@ -183,7 +183,7 @@ public final class ChunkyMemoryValve {
                         usage, activeQueue, onlinePlayers);
                 if (state.ourPause) {
                     if (state.unconfirmedResumes >= 3 && !running) {
-                        status(log, name, state, now, usage, retainedUsage, remaining,
+                        status(log, name, world, state, now, usage, retainedUsage, remaining,
                                 activeQueue, waitingQueue,
                                 "3 continue attempts failed; task stopped and operator investigation required");
                         continue;
@@ -225,9 +225,9 @@ public final class ChunkyMemoryValve {
                         } else if (running) {
                             reason = "waiting for Chunky worker stop/save";
                         } else {
-                            reason = "waiting for ten seconds of stable low ACTIVE queue depth";
+                            reason = "waiting for ten seconds of a completely empty ACTIVE queue";
                         }
-                        status(log, name, state, now, usage, retainedUsage, remaining,
+                        status(log, name, world, state, now, usage, retainedUsage, remaining,
                                 activeQueue, waitingQueue, reason);
                         continue;
                     }
@@ -249,7 +249,7 @@ public final class ChunkyMemoryValve {
                                 + pct(ChunkyBackpressurePolicy.RESUME_HEAP) + "%), free=" + mib(remaining)
                                 + " MiB (post-GC retained " + pct(retainedUsage) + "% is diagnostic only).");
                     } else {
-                        status(log, name, state, now, usage, retainedUsage, remaining,
+                        status(log, name, world, state, now, usage, retainedUsage, remaining,
                                 activeQueue, waitingQueue, "Chunky saved task is not yet resumable");
                     }
                     continue;
@@ -280,10 +280,10 @@ public final class ChunkyMemoryValve {
                             + ", waitingQueue=" + waitingQueue + " [placement=" + placementWaiting
                             + ", population=" + populationWaiting + "]"
                             + ", onlinePlayers=" + onlinePlayers
+                            + ", activeWork=" + PlacementWorkQueue.activeWorkSummary(world)
                             + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                             + "% (diagnostic only), free=" + mib(remaining) + " MiB"
-                            + "; resume after ACTIVE <= " + QUEUE_RESUME
-                            + " and heap <= " + pct(ChunkyBackpressurePolicy.RESUME_HEAP)
+                            + "; resume only after ACTIVE == 0 and heap <= " + pct(ChunkyBackpressurePolicy.RESUME_HEAP)
                             + "% for 10s/10 samples, plus >=512 MiB free; WAITING dependencies do not block Chunky"
                             + (state.recoveryCooldownActive
                                 ? ", repeat-pause cooldown "
@@ -312,7 +312,7 @@ public final class ChunkyMemoryValve {
         return total;
     }
 
-    private static void status(Logger log, String name, State state, long now,
+    private static void status(Logger log, String name, World world, State state, long now,
                                double usage, double retainedUsage, long remaining,
                                int activeQueue, int waitingQueue, String reason) {
         if (now - state.lastStatusNs < STATUS_NS) return;
@@ -320,6 +320,7 @@ public final class ChunkyMemoryValve {
         log.warning("[Metropolis] Chunky paused in " + name + ": " + reason
                 + "; activeQueue=" + activeQueue
                 + ", waitingQueue=" + waitingQueue
+                + ", activeWork=" + PlacementWorkQueue.activeWorkSummary(world)
                 + ", heap=" + pct(usage) + "%, post-GC retained=" + pct(retainedUsage)
                 + "% (diagnostic only), free=" + mib(remaining) + " MiB"
                 + ", paused=" + ((now - state.pausedAt) / 1_000_000_000L)

@@ -14,7 +14,7 @@ public final class ChunkyBackpressurePolicy {
     public static final double RESUME_HEAP = 0.80;
 
     public static final int QUEUE_PAUSE = 1024;
-    public static final int QUEUE_RESUME = 64;
+    public static final int QUEUE_RESUME = 0; // resume only when ACTIVE is completely empty
 
     public static final long MIN_FREE_RESUME_BYTES = 512L * 1024L * 1024L;
     public static final long QUEUE_STABILITY_NS = 10_000_000_000L;
@@ -40,7 +40,7 @@ public final class ChunkyBackpressurePolicy {
     }
 
     public static boolean queuesLowEnough(int activeQueue) {
-        return Math.max(0, activeQueue) <= QUEUE_RESUME;
+        return Math.max(0, activeQueue) == 0;
     }
 
     /** Compatibility overload; waiting dependencies never gate population recovery. */
