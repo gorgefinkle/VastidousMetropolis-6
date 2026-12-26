@@ -712,24 +712,93 @@ public final class MunicipalSignPlacer implements Listener {
     }
 
     private void wakeAllPendingPlacementWork() {
+        // A CraftEngine-ready event is a real readiness signal, unlike the
+        // periodic watchdog. Ensure missing handles first, then explicitly
+        // wake every retained sign request so retries can use the new assets.
         resumePendingPlacementWork();
+        this.pendingChunks.forEach((key, request) ->
+                wakePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world()));
+        this.pendingCutoutStopSigns.forEach((key, request) ->
+                wakePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world()));
+        this.pendingLegacyStopRepairs.forEach((key, request) ->
+                wakePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world()));
+        this.pendingHighwaySigns.forEach((key, request) ->
+                wakePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world()));
     }
 
     /**
-     * Idempotent safety sweep. It recreates a missing scheduler handle or
-     * reactivates an existing one; the payload maps are not scheduling queues.
-     * The plugin watchdog invokes this after transient scheduler rejections.
+     * Watchdog recovery is deliberately non-disruptive: it recreates missing
+     * handles and reconciles only chunk dependencies that are now satisfied.
+     * Existing retry deadlines and explicit WAITING-for-signal states survive.
      */
     public void resumePendingPlacementWork() {
-        this.pendingChunks.forEach((key, request) ->
-                enqueuePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world(), true));
-        this.pendingCutoutStopSigns.forEach((key, request) ->
-                enqueuePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world(),
-                        request.roadChunkFinished()));
-        this.pendingLegacyStopRepairs.forEach((key, request) ->
-                enqueuePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world(), true));
-        this.pendingHighwaySigns.forEach((key, request) ->
-                enqueuePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world(), true));
+        this.pendingChunks.forEach((key, request) -> {
+            long dependency = PlacementWorkQueue.chunkKey(request.chunkX(), request.chunkZ());
+            Set<Long> required = Set.of(dependency);
+            Set<Long> ready = request.world().isChunkLoaded(request.chunkX(), request.chunkZ())
+                    ? required : Set.of();
+            ensurePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world(), required, ready);
+        });
+        this.pendingCutoutStopSigns.forEach((key, request) -> {
+            int anchorX = Math.floorDiv(request.worldX(), 16);
+            int anchorZ = Math.floorDiv(request.worldZ(), 16);
+            long roadKey = PlacementWorkQueue.chunkKey(request.roadChunkX(), request.roadChunkZ());
+            long anchorKey = PlacementWorkQueue.chunkKey(anchorX, anchorZ);
+            Set<Long> required = new java.util.HashSet<>();
+            required.add(roadKey);
+            required.add(anchorKey);
+            Set<Long> ready = new java.util.HashSet<>();
+            boolean anchorLoaded = request.world().isChunkLoaded(anchorX, anchorZ);
+            if (roadKey == anchorKey) {
+                if (request.roadChunkFinished() && anchorLoaded) ready.add(roadKey);
+            } else {
+                if (request.roadChunkFinished()) ready.add(roadKey);
+                if (anchorLoaded) ready.add(anchorKey);
+            }
+            ensurePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world(), required, ready);
+        });
+        this.pendingLegacyStopRepairs.forEach((key, request) -> {
+            int chunkX = Math.floorDiv(request.worldX(), 16);
+            int chunkZ = Math.floorDiv(request.worldZ(), 16);
+            long dependency = PlacementWorkQueue.chunkKey(chunkX, chunkZ);
+            Set<Long> required = Set.of(dependency);
+            Set<Long> ready = request.world().isChunkLoaded(chunkX, chunkZ) ? required : Set.of();
+            ensurePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world(), required, ready);
+        });
+        this.pendingHighwaySigns.forEach((key, request) -> {
+            int dx = request.faceDirection() == HighwaySignpostLayout.EAST ? 1
+                    : request.faceDirection() == HighwaySignpostLayout.WEST ? -1 : 0;
+            int dz = request.faceDirection() == HighwaySignpostLayout.SOUTH ? 1
+                    : request.faceDirection() == HighwaySignpostLayout.NORTH ? -1 : 0;
+            int mountX = Math.floorDiv(request.worldX(), 16);
+            int mountZ = Math.floorDiv(request.worldZ(), 16);
+            int boardX = Math.floorDiv(request.worldX() + dx, 16);
+            int boardZ = Math.floorDiv(request.worldZ() + dz, 16);
+            long mountKey = PlacementWorkQueue.chunkKey(mountX, mountZ);
+            long boardKey = PlacementWorkQueue.chunkKey(boardX, boardZ);
+            Set<Long> required = new java.util.HashSet<>();
+            required.add(mountKey);
+            required.add(boardKey);
+            Set<Long> ready = new java.util.HashSet<>();
+            if (request.world().isChunkLoaded(mountX, mountZ)) ready.add(mountKey);
+            if (request.world().isChunkLoaded(boardX, boardZ)) ready.add(boardKey);
+            ensurePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world(), required, ready);
+        });
+    }
+
+    private void ensurePendingPlacementWork(PendingPlacementKind kind, String key, World world,
+                                            Set<Long> required, Set<Long> ready) {
+        if (world == null || !this.plugin.isEnabled()) return;
+        try {
+            PlacementWorkQueue.ensure(this.plugin, world, placementQueueKey(kind, key),
+                    new MunicipalSignWork(kind, key), required, ready, null);
+        } catch (RuntimeException rejectedSubmission) {
+            warnPlacementOnce("placement-ensure:" + placementQueueKey(kind, key),
+                    "Shared placement queue recovery failed for " + kind + " " + key
+                    + "; its exact payload remains retained for the next watchdog sweep. "
+                    + rejectedSubmission.getClass().getSimpleName() + ": "
+                    + String.valueOf(rejectedSubmission.getMessage()));
+        }
     }
 
     private void wakePendingPlacementWorkForChunk(Chunk chunk) {
