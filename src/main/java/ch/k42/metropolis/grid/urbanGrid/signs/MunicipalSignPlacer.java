@@ -470,8 +470,7 @@ public final class MunicipalSignPlacer implements Listener {
                         request.roadChunkX(), request.roadChunkZ(), true);
                 this.pendingCutoutStopSigns.replace(key, request, completed);
             }
-            PlacementWorkQueue.wake(placementQueueKey(PendingPlacementKind.CUTOUT_STOP, key),
-                    request.world());
+            ensurePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world());
             woken++;
         }
         return woken;
@@ -800,21 +799,21 @@ public final class MunicipalSignPlacer implements Listener {
         this.pendingChunks.forEach((key, request) -> {
             if (request.world().getUID().equals(world.getUID())
                     && request.chunkX() == cx && request.chunkZ() == cz) {
-                wakePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, world);
+                ensurePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, world);
             }
         });
         this.pendingCutoutStopSigns.forEach((key, request) -> {
             if (request.world().getUID().equals(world.getUID())
                     && Math.floorDiv(request.worldX(), 16) == cx
                     && Math.floorDiv(request.worldZ(), 16) == cz) {
-                wakePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, world);
+                ensurePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, world);
             }
         });
         this.pendingLegacyStopRepairs.forEach((key, request) -> {
             if (request.world().getUID().equals(world.getUID())
                     && Math.floorDiv(request.worldX(), 16) == cx
                     && Math.floorDiv(request.worldZ(), 16) == cz) {
-                wakePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, world);
+                ensurePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, world);
             }
         });
         this.pendingHighwaySigns.forEach((key, request) -> {
@@ -828,7 +827,7 @@ public final class MunicipalSignPlacer implements Listener {
             int boardZ = Math.floorDiv(request.worldZ() + dz, 16);
             if (request.world().getUID().equals(world.getUID())
                     && ((mountX == cx && mountZ == cz) || (boardX == cx && boardZ == cz))) {
-                wakePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, world);
+                ensurePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, world);
             }
         });
     }
