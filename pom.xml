@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R120</version>
+    <version>R121</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R120 active-queue drain recovery)</name>
-    <description>R120 waits for a genuinely empty ACTIVE placement queue before resuming Chunky and parks cutout-blocked branch work until its completion event.</description>
+    <name>Metropolis for Paper 26.2 (R121 placement watchdog recovery)</name>
+    <description>R121 prevents watchdog sweeps from reviving dependency-blocked or retry-delayed placement work and preserves event-driven recovery.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R120_DEV</finalName>
+        <finalName>Metropolis_R121_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->
