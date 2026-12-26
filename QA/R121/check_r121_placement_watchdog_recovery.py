@@ -59,12 +59,19 @@ sign_ensure = method_body(signs, "private void ensurePendingPlacementWork(")
 assert "PlacementWorkQueue.ensure(" in sign_ensure
 assert "request.roadChunkFinished()" in sign_ensure
 assert "world.isChunkLoaded(request.roadChunkX(), request.roadChunkZ())" in sign_ensure
+assert "if (request.roadChunkFinished()" in sign_ensure
 sign_resume = method_body(signs, "public void resumePendingPlacementWork()")
 assert "ensurePendingPlacementWork(" in sign_resume
 assert "enqueuePendingPlacementWork(" not in sign_resume
-wake_all = method_body(signs, "private void wakeAllPendingPlacementWork()")
-assert "resumePendingPlacementWork()" in wake_all
-assert "wakePendingPlacementWork(" in wake_all
+reconcile_all = method_body(signs, "private void reconcileAllPendingPlacementWork()")
+assert "resumePendingPlacementWork()" in reconcile_all
+assert "PlacementWorkQueue.wake(" not in signs
+chunk_event = method_body(signs, "private void wakePendingPlacementWorkForChunk(Chunk chunk)")
+assert "ensurePendingPlacementWork(" in chunk_event
+assert "wakePendingPlacementWork(" not in chunk_event
+road_finished_event = method_body(signs, "public int roadChunkFinished(Chunk chunk)")
+assert "ensurePendingPlacementWork(" in road_finished_event
+assert "PlacementWorkQueue.wake(" not in road_finished_event
 
 # Parcel event registration and watchdog scans both reconcile dependencies.
 # No duplicate callback may reactivate a retry-delayed job with submit/activate.
