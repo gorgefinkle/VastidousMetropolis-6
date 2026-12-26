@@ -139,16 +139,10 @@ public final class PlacedParcels {
                                  MetropolisGenerator generator) {
         World world = generator.getWorld();
         if (world == null || connectedPorts.contains(roadKey)) return;
-        long dependency = PlacementWorkQueue.chunkKey(road.getChunkX(), road.getChunkZ());
         String queueKey = world.getUID() + ":port-approach:" + roadKey;
         PortApproachWork work = new PortApproachWork(queueKey, roadKey, port, road, generator);
         PortApproachWork existing = pendingPortWork.putIfAbsent(queueKey, work);
-        registerPortWork(existing == null ? work : existing, dependency);
-    }
-
-    private void registerPortWork(PortApproachWork work, long dependency) {
-        // Repeated event registration is not permission to cancel a retry delay.
-        ensurePortWork(work);
+        ensurePortWork(existing == null ? work : existing);
     }
 
     private final class PortApproachWork implements PlacementWorkQueue.Work {
@@ -289,13 +283,7 @@ public final class PlacedParcels {
         ParcelCutoutWork work = new ParcelCutoutWork(queueKey, pair, building, road,
                 buildingChunkX, buildingChunkZ, generator, force);
         ParcelCutoutWork existing = pendingCutoutWork.putIfAbsent(queueKey, work);
-        registerCutoutWork(existing == null ? work : existing);
-    }
-
-    private void registerCutoutWork(ParcelCutoutWork work) {
-        // This can be called by repeated chunk/population events as well as the
-        // watchdog. Reconcile readiness without replacing retry/dependency state.
-        ensureCutoutWork(work);
+        ensureCutoutWork(existing == null ? work : existing);
     }
 
     /**
@@ -321,8 +309,13 @@ public final class PlacedParcels {
         Set<Long> required = Set.of(dependency);
         Set<Long> ready = world.isChunkLoaded(work.road.getChunkX(), work.road.getChunkZ())
                 ? required : Set.of();
-        PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
-                work, required, ready, null);
+        try {
+            PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
+                    work, required, ready, null);
+        } catch (RuntimeException rejected) {
+            work.generator.getPlugin().getLogger().warning("[PORT-APPROACH] Queue registration retained for recovery: "
+                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
+        }
     }
 
     private void ensureCutoutWork(ParcelCutoutWork work) {
@@ -337,8 +330,13 @@ public final class PlacedParcels {
         Set<Long> ready = new java.util.HashSet<>();
         if (world.isChunkLoaded(roadX, roadZ)) ready.add(roadDependency);
         if (world.isChunkLoaded(work.buildingChunkX, work.buildingChunkZ)) ready.add(buildingDependency);
-        PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
-                work, required, ready, null);
+        try {
+            PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
+                    work, required, ready, null);
+        } catch (RuntimeException rejected) {
+            work.generator.getPlugin().getLogger().warning("[PARCEL-CUTOUT] Queue registration retained for recovery: "
+                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
+        }
     }
 
     private final class ParcelCutoutWork implements PlacementWorkQueue.Work {
