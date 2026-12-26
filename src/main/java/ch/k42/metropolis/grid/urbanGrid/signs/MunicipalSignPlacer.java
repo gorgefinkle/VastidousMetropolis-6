@@ -710,7 +710,10 @@ public final class MunicipalSignPlacer implements Listener {
                 long anchorKey = PlacementWorkQueue.chunkKey(anchorX, anchorZ);
                 required.add(roadKey);
                 required.add(anchorKey);
-                if (request.roadChunkFinished()) ready.add(roadKey);
+                if (request.roadChunkFinished()
+                        && world.isChunkLoaded(request.roadChunkX(), request.roadChunkZ())) {
+                    ready.add(roadKey);
+                }
                 if (world.isChunkLoaded(anchorX, anchorZ)) ready.add(anchorKey);
             }
             case LEGACY_STOP_REPAIR -> {
