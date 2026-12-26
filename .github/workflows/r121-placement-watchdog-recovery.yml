@@ -27,7 +27,7 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Audit all placement watchdog recovery paths (R121)
+      - name: Audit all placement watchdog recovery paths (complete R121)
         run: python3 QA/R121/check_r121_placement_watchdog_recovery.py
 
       - name: Compile and package all production and test sources
