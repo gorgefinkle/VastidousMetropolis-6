@@ -114,6 +114,58 @@ public final class PlacementWorkQueue {
         return handle;
     }
 
+    /**
+     * Ensure that a durable payload has a scheduler handle without restarting
+     * an existing job's retry delay or dependency wait. Existing dependency
+     * waits are reconciled against the prerequisites that are now satisfied;
+     * timer-based retries and wait-for-signal jobs are never promoted here.
+     *
+     * This is the only registration API for periodic recovery/watchdog sweeps.
+     * Event handlers that have actually observed readiness should continue to
+     * use submit()/activate()/wake().
+     */
+    public static synchronized Handle ensure(Plugin plugin, World world, Object key,
+                                              Work work, Set<Long> requiredDependencies,
+                                              Set<Long> satisfiedDependencies,
+                                              Runnable onComplete) {
+        if (plugin == null || !plugin.isEnabled() || world == null || key == null || work == null) {
+            throw new IllegalArgumentException("Active plugin, world, key and work are required");
+        }
+        Set<Long> required = requiredDependencies == null
+                ? Set.of() : Set.copyOf(requiredDependencies);
+        Set<Long> satisfied = satisfiedDependencies == null
+                ? Set.of() : Set.copyOf(satisfiedDependencies);
+        Scope scope = SCOPES.computeIfAbsent(world.getUID(), ignored -> new Scope(plugin, world));
+        Handle existing = scope.jobs.get(key);
+        if (existing != null && !existing.complete) {
+            scope.reconcileDependencyReadiness(existing, required, satisfied);
+            scope.ensureTicker();
+            return existing;
+        }
+
+        Handle handle = new Handle(scope, key, work, onComplete);
+        scope.jobs.put(key, handle);
+        Set<Long> unresolved = unresolvedDependencies(required, satisfied);
+        if (unresolved.isEmpty()) scope.activate(handle);
+        else scope.waitFor(handle, unresolved, Long.MAX_VALUE);
+        scope.ensureTicker();
+        return handle;
+    }
+
+    /** Pure state predicate shared with the R121 recovery regression probe. */
+    static boolean shouldActivateExistingDependencyWait(boolean waiting,
+                                                         Set<Long> existingDependencies,
+                                                         Set<Long> unresolvedRequiredDependencies) {
+        return waiting && existingDependencies != null && !existingDependencies.isEmpty()
+                && unresolvedRequiredDependencies != null && unresolvedRequiredDependencies.isEmpty();
+    }
+
+    private static Set<Long> unresolvedDependencies(Set<Long> required, Set<Long> satisfied) {
+        Set<Long> unresolved = new HashSet<>(required);
+        unresolved.removeAll(satisfied);
+        return unresolved;
+    }
+
     public static synchronized void activate(Handle handle) {
         if (handle == null || handle.complete) return;
         handle.scope.activate(handle);
@@ -273,6 +325,26 @@ public final class PlacementWorkQueue {
                             + String.valueOf(rejected.getMessage()));
                 }
             }
+        }
+
+        /**
+         * Periodic recovery may resolve an already-waiting chunk dependency,
+         * but must not turn retry-delay or wait-for-signal jobs into ACTIVE work.
+         */
+        void reconcileDependencyReadiness(Handle handle, Set<Long> required,
+                                           Set<Long> satisfied) {
+            if (closed || handle.complete || handle.state != State.WAITING) return;
+            Set<Long> unresolved = unresolvedDependencies(required, satisfied);
+            if (shouldActivateExistingDependencyWait(true, handle.dependencies, unresolved)) {
+                activate(handle);
+            } else if (!handle.dependencies.isEmpty() && !unresolved.isEmpty()
+                    && !unresolved.equals(handle.dependencies)) {
+                // Remove dependencies already satisfied without losing the
+                // remaining dependency registrations or inventing a retry.
+                waitFor(handle, unresolved, Long.MAX_VALUE);
+            }
+            // Empty dependency sets represent retry deadlines or explicit
+            // waitForSignal(); watchdog reconciliation must leave both alone.
         }
 
         void clearDependencies(Handle handle) {
