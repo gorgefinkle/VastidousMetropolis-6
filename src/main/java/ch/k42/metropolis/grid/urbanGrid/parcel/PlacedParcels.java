@@ -330,13 +330,41 @@ public final class PlacedParcels {
      * PlacementWorkQueue.
      */
     public void resumePendingPlacementWork(MetropolisGenerator generator) {
+        // The watchdog only repairs missing handles or satisfied chunk
+        // dependencies. It must not restart a retry delay after a failed cutout.
         for (PortApproachWork work : pendingPortWork.values()) {
-            registerPortWork(work, PlacementWorkQueue.chunkKey(
-                    work.road.getChunkX(), work.road.getChunkZ()));
+            ensurePortWork(work);
         }
         for (ParcelCutoutWork work : pendingCutoutWork.values()) {
-            registerCutoutWork(work);
+            ensureCutoutWork(work);
         }
+    }
+
+    private void ensurePortWork(PortApproachWork work) {
+        World world = work.generator.getWorld();
+        if (world == null) return;
+        long dependency = PlacementWorkQueue.chunkKey(work.road.getChunkX(), work.road.getChunkZ());
+        Set<Long> required = Set.of(dependency);
+        Set<Long> ready = world.isChunkLoaded(work.road.getChunkX(), work.road.getChunkZ())
+                ? required : Set.of();
+        PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
+                work, required, ready, null);
+    }
+
+    private void ensureCutoutWork(ParcelCutoutWork work) {
+        World world = work.generator.getWorld();
+        if (world == null) return;
+        int roadX = work.road.getChunkX(), roadZ = work.road.getChunkZ();
+        long roadDependency = PlacementWorkQueue.chunkKey(roadX, roadZ);
+        long buildingDependency = PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ);
+        Set<Long> required = new java.util.HashSet<>();
+        required.add(roadDependency);
+        required.add(buildingDependency);
+        Set<Long> ready = new java.util.HashSet<>();
+        if (world.isChunkLoaded(roadX, roadZ)) ready.add(roadDependency);
+        if (world.isChunkLoaded(work.buildingChunkX, work.buildingChunkZ)) ready.add(buildingDependency);
+        PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
+                work, required, ready, null);
     }
 
     private final class ParcelCutoutWork implements PlacementWorkQueue.Work {
