@@ -147,18 +147,8 @@ public final class PlacedParcels {
     }
 
     private void registerPortWork(PortApproachWork work, long dependency) {
-        try {
-            PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
-                    work.generator.getPlugin(), work.generator.getWorld(), work.queueKey, work, false, null);
-            if (work.generator.getWorld().isChunkLoaded(work.road.getChunkX(), work.road.getChunkZ())) {
-                PlacementWorkQueue.activate(handle);
-            } else {
-                PlacementWorkQueue.waitFor(handle, Set.of(dependency), 1L);
-            }
-        } catch (RuntimeException rejected) {
-            work.generator.getPlugin().getLogger().warning("[PORT-APPROACH] Queue registration retained for retry: "
-                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
-        }
+        // Repeated event registration is not permission to cancel a retry delay.
+        ensurePortWork(work);
     }
 
     private final class PortApproachWork implements PlacementWorkQueue.Work {
@@ -303,25 +293,9 @@ public final class PlacedParcels {
     }
 
     private void registerCutoutWork(ParcelCutoutWork work) {
-        try {
-            PlacementWorkQueue.Handle handle = PlacementWorkQueue.submit(
-                    work.generator.getPlugin(), work.generator.getWorld(), work.queueKey, work, false, null);
-            World world = work.generator.getWorld();
-            int roadX = work.road.getChunkX(), roadZ = work.road.getChunkZ();
-            long roadDependency = PlacementWorkQueue.chunkKey(roadX, roadZ);
-            long buildingDependency = PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ);
-            if (world.isChunkLoaded(roadX, roadZ)
-                    && world.isChunkLoaded(work.buildingChunkX, work.buildingChunkZ)) {
-                PlacementWorkQueue.activate(handle);
-            } else if (roadDependency == buildingDependency) {
-                PlacementWorkQueue.waitFor(handle, Set.of(roadDependency), 1L);
-            } else {
-                PlacementWorkQueue.waitFor(handle, Set.of(roadDependency, buildingDependency), 1L);
-            }
-        } catch (RuntimeException rejected) {
-            work.generator.getPlugin().getLogger().warning("[PARCEL-CUTOUT] Queue registration retained for retry: "
-                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
-        }
+        // This can be called by repeated chunk/population events as well as the
+        // watchdog. Reconcile readiness without replacing retry/dependency state.
+        ensureCutoutWork(work);
     }
 
     /**
