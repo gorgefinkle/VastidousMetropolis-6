@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R121 audit: watchdog recovery cannot reset shared placement scheduling state."""
+"""R121 audit: watchdog and repeated registration paths must preserve scheduler state."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +31,8 @@ policy = read("src/main/java/ch/k42/metropolis/generator/ChunkyBackpressurePolic
 pom = read("pom.xml")
 descriptor = read("src/main/resources/plugin.yml")
 
-# Queue API: watchdog ensure is distinct from submit/activate and preserves
-# retry timers (empty dependency sets) and explicit wait-for-signal states.
+# The shared recovery API creates absent jobs, reconciles only real dependency
+# waits, and does not mutate empty-dependency retry or wait-for-signal records.
 ensure = method_body(queue, "public static synchronized Handle ensure(")
 assert "scope.reconcileDependencyReadiness(existing, required, satisfied)" in ensure
 assert "scope.ensureTicker()" in ensure
@@ -46,51 +46,61 @@ assert "waiting" in predicate
 assert "existingDependencies != null && !existingDependencies.isEmpty()" in predicate
 assert "unresolvedRequiredDependencies.isEmpty()" in predicate
 
-# Municipal sign periodic recovery uses ensure; an actual CraftEngine-ready
-# event explicitly wakes the retained work after registration.
+# Municipal-sign initial enqueue, overlap re-enqueue and watchdog scan all use
+# the same safe handle reconciliation. Only true readiness events call wake().
+assert "PlacementWorkQueue.submit(" not in signs
+assert "boolean initiallyActive" not in signs
+sign_enqueue = method_body(signs, "private void enqueuePendingPlacementWork(")
+assert "ensurePendingPlacementWork(kind, key, world)" in sign_enqueue
+sign_ensure = method_body(signs, "private void ensurePendingPlacementWork(")
+assert "PlacementWorkQueue.ensure(" in sign_ensure
 sign_resume = method_body(signs, "public void resumePendingPlacementWork()")
 assert "ensurePendingPlacementWork(" in sign_resume
 assert "enqueuePendingPlacementWork(" not in sign_resume
-sign_ensure = method_body(signs, "private void ensurePendingPlacementWork(")
-assert "PlacementWorkQueue.ensure(" in sign_ensure
 wake_all = method_body(signs, "private void wakeAllPendingPlacementWork()")
 assert "resumePendingPlacementWork()" in wake_all
 assert "wakePendingPlacementWork(" in wake_all
 
-# Parcel watchdog no longer calls event-registration helpers that overwrite
-# state. Those event paths remain available for genuine chunk/load signals.
+# Parcel event registration and watchdog scans both reconcile dependencies.
+# No duplicate callback may reactivate a retry-delayed job with submit/activate.
+assert "PlacementWorkQueue.submit(" not in parcels
+assert "PlacementWorkQueue.activate(" not in parcels
+assert "PlacementWorkQueue.waitFor(" not in parcels
 parcel_resume = method_body(parcels, "public void resumePendingPlacementWork(")
 assert "ensurePortWork(work)" in parcel_resume
 assert "ensureCutoutWork(work)" in parcel_resume
-assert "registerPortWork(work" not in parcel_resume
-assert "registerCutoutWork(work)" not in parcel_resume
 assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensurePortWork(")
 assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensureCutoutWork(")
-assert "PlacementWorkQueue.activate(handle)" in method_body(parcels, "private void registerPortWork(")
-assert "PlacementWorkQueue.waitFor(handle" in method_body(parcels, "private void registerCutoutWork(")
+assert "ensurePortWork(existing == null ? work : existing)" in parcels
+assert "ensureCutoutWork(existing == null ? work : existing)" in parcels
 
-# Other recovery adapters must retain their existing safeguards:
-# deferred-population disk scans don't force a transition on existing handles;
-# metadata registration is deduplicated; overflow restoration is one-shot.
+# Durable population scans preserve current handles; only explicit durable
+# state transitions may intentionally move an existing population job.
 scan = method_body(generator, "private void scanDeferredRecords()")
 assert "retryMillis <= 0L, retryTicks, false" in scan
 track = method_body(generator, "private void trackDeferredPopulation(")
 assert "else if (forceTransition)" in track
+
+# Metadata records are deduplicated before scheduling; overflow recovery only
+# submits the durable ledger once, after the ledger was read successfully.
 metadata_register = method_body(metadata, "synchronized void register(Path path)")
 assert "registered.add(path)" in metadata_register
 overflow_restore = method_body(overflow, "synchronized void restorePending()")
 assert "diskLoaded) return" in overflow_restore
 assert "for (Job job : jobs.values()) submit(job)" in overflow_restore
-assert "PlacementWorkQueue.Result.waitForSignal()" in branch
 
-# Chunky continues to ignore WAITING and only resumes with an empty ACTIVE queue.
+# Branch work parked for its owner signal remains event-driven.
+assert "PlacementWorkQueue.Result.waitForSignal()" in branch
+assert "PlacementWorkQueue.waitFor(handle, Set.of(), Long.MAX_VALUE);" in branch
+
+# WAITING work never blocks Chunky; resume requires ACTIVE=0.
 assert "public static final int QUEUE_RESUME = 0;" in policy
 assert "return Math.max(0, activeQueue) == 0;" in policy
 
-# One release identity, Java 25.
+# Exactly one new Java 25 release identity.
 assert "<version>R121</version>" in pom
 assert "<finalName>Metropolis_R121_DEV</finalName>" in pom
 assert "<maven.compiler.release>25</maven.compiler.release>" in pom
 assert "version: R121" in descriptor
 
-print("R121 placement watchdog and related recovery source audit: PASS")
+print("R121 placement watchdog, enqueue, and persistence-recovery audit: PASS")
