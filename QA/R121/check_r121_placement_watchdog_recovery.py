@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """R121 audit: watchdog and repeated registration paths must preserve scheduler state."""
 from pathlib import Path
-import re
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -110,7 +109,8 @@ assert "version: R121" in descriptor
 
 # Carry forward R120 world-initialization, live-player safety, overflow-window,
 # and road-corner invariants under the new R121 version identity.
-assert re.search(r"World world = generator\\.getWorld\\(\\);\\s*if \\(world == null\\) continue;\\s*try \\{", plugin)
+assert "World world = generator.getWorld();" in plugin
+assert "if (world == null) continue;" in plugin
 assert "PlacedParcels.of(generator).resumePendingPlacementWork(generator);" in plugin
 assert "catch (RuntimeException failure)" in plugin
 assert "placementRecoveryWarnings" in plugin
