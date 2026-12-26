@@ -197,7 +197,7 @@ public final class MunicipalSignPlacer implements Listener {
                     + this.readinessDiagnostic
                     + ". Check plugins/CraftEngine/resources/metropolis_signs/ and the CraftEngine reload log.");
         }
-        if (report && loaded) wakeAllPendingPlacementWork();
+        if (report && loaded) reconcileAllPendingPlacementWork();
     }
 
     public String readinessDiagnostic() {
@@ -756,23 +756,10 @@ public final class MunicipalSignPlacer implements Listener {
         }
     }
 
-    private void wakePendingPlacementWork(PendingPlacementKind kind, String key, World world) {
-        PlacementWorkQueue.wake(placementQueueKey(kind, key), world);
-    }
-
-    private void wakeAllPendingPlacementWork() {
-        // A CraftEngine-ready event is a real readiness signal, unlike the
-        // periodic watchdog. Ensure missing handles first, then explicitly
-        // wake every retained sign request so retries can use the new assets.
+    private void reconcileAllPendingPlacementWork() {
+        // A CraftEngine-ready event rechecks current prerequisites. It does
+        // not erase bounded retry delays; those expire through the queue ticker.
         resumePendingPlacementWork();
-        this.pendingChunks.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world()));
-        this.pendingCutoutStopSigns.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world()));
-        this.pendingLegacyStopRepairs.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.LEGACY_STOP_REPAIR, key, request.world()));
-        this.pendingHighwaySigns.forEach((key, request) ->
-                wakePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, request.world()));
     }
 
     /**
