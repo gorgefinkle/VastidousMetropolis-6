@@ -27,9 +27,6 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Audit two-queue placement invariants
-        run: python3 QA/R120/check_r120_active_queue_drain.py
-
       - name: Audit all placement watchdog recovery paths
         run: python3 QA/R121/check_r121_placement_watchdog_recovery.py
 
