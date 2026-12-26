@@ -57,6 +57,8 @@ sign_enqueue = method_body(signs, "private void enqueuePendingPlacementWork(")
 assert "ensurePendingPlacementWork(kind, key, world)" in sign_enqueue
 sign_ensure = method_body(signs, "private void ensurePendingPlacementWork(")
 assert "PlacementWorkQueue.ensure(" in sign_ensure
+assert "request.roadChunkFinished()" in sign_ensure
+assert "world.isChunkLoaded(request.roadChunkX(), request.roadChunkZ())" in sign_ensure
 sign_resume = method_body(signs, "public void resumePendingPlacementWork()")
 assert "ensurePendingPlacementWork(" in sign_resume
 assert "enqueuePendingPlacementWork(" not in sign_resume
