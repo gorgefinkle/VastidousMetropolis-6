@@ -3900,6 +3900,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private static final java.util.Set<MetropolisGenerator> CREEKS_INSTALLED =
            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<MetropolisGenerator, Boolean>());
 
+   /** Release weak-key/value cycles and install guards when the plugin lifecycle ends. */
+   public static void clearStaticProviders() {
+      synchronized (BOUNDED_SITE_PROVIDERS) {
+         BOUNDED_SITE_PROVIDERS.clear();
+      }
+      synchronized (CREEKS_INSTALLED) {
+         CREEKS_INSTALLED.clear();
+      }
+   }
+
    /**
     * Puts the creeks into the world plan, once per world and before the plan is first asked anything: the creek's water becomes
     * water of the plan's water field (so the layout stays out of it and the tiles paint it), and the building each creek leaves
