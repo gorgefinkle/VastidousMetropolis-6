@@ -81,6 +81,11 @@ assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensure
 assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensurePortWork(")
 assert "pendingCutoutWork.clear()" in method_body(parcels, "public static void shutdownNow(")
 assert "pendingPortWork.clear()" in method_body(parcels, "public static void shutdownNow(")
+resume = method_body(parcels, "public void resumePendingPlacementWork(")
+assert "loadedStateRehydrated" in resume
+assert "world.getLoadedChunks()" in resume
+assert "onChunkLoaded(chunk.getX(), chunk.getZ(), generator)" in resume
+assert "ensurePortWork(work)" in resume and "ensureCutoutWork(work)" in resume
 
 # Rebuild reciprocal cutout work from deterministic plans after restart.
 adjacent = method_body(parcels, "public boolean areAdjacentCutoutsComplete(")
