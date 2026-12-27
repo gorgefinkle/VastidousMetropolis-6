@@ -49,13 +49,13 @@ jobs:
           javac --release 25 -cp target/classes -d target/r120-qa QA/R120/ActiveQueueDrainProbe.java
           java -cp target/classes:target/r120-qa ch.k42.metropolis.generator.ActiveQueueDrainProbe
 
-      - name: Run placement watchdog retry/dependency-state regression probe
+      - name: Run R121 placement watchdog retry/dependency-state regression probe
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r122-qa
-          javac --release 25 -cp target/classes -d target/r122-qa QA/R122/PlacementWatchdogRecoveryProbe.java
-          java -cp target/classes:target/r122-qa ch.k42.metropolis.generator.PlacementWatchdogRecoveryProbe
+          mkdir -p target/r121-qa
+          javac --release 25 -cp target/classes -d target/r121-qa QA/R121/PlacementWatchdogRecoveryProbe.java
+          java -cp target/classes:target/r121-qa ch.k42.metropolis.generator.PlacementWatchdogRecoveryProbe
 
       - name: Run creek-origin highway clearance regression probe
         shell: bash
@@ -121,9 +121,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r121-install
-          cp target/Metropolis_R122_DEV.jar target/r121-install/
-          (cd target/r121-install && zip -q ../Metropolis_R122_DEV_Install.zip Metropolis_R122_DEV.jar)
+          mkdir -p target/r122-install
+          cp target/Metropolis_R122_DEV.jar target/r122-install/
+          (cd target/r122-install && zip -q ../Metropolis_R122_DEV_Install.zip Metropolis_R122_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R122_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R122_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R122_Source/ HEAD -o target/Metropolis_R122_Source.zip
