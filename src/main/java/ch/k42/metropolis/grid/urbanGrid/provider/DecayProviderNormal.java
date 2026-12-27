@@ -85,7 +85,6 @@ public class DecayProviderNormal extends DecayProvider {
       BranchSupportBuffer supportHits = new BranchSupportBuffer();
       int boundsMinX, boundsMaxX, boundsMinY, boundsMaxY, boundsMinZ, boundsMaxZ;
       int footprintChunks = 1;
-      UrbanGrid grid;
       World world;
       int sourceChunkMinX = Integer.MAX_VALUE, sourceChunkMaxX = Integer.MIN_VALUE;
       int sourceChunkMinZ = Integer.MAX_VALUE, sourceChunkMaxZ = Integer.MIN_VALUE;
@@ -213,7 +212,6 @@ public class DecayProviderNormal extends DecayProvider {
    @Override
    public void destroyWithin(int x1, int x2, int y1, int y2, int z1, int z2, DecayOption options, UrbanGrid grid, District district) {
       Ctx ctx = new Ctx();
-      ctx.grid = grid;
 
       if (y1 < 0) {
          y1 = 0;
