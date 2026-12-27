@@ -293,52 +293,62 @@ public final class PlacedParcels {
 
     /** A completed road may satisfy already-completed adjacent building chunks. */
     public void roadFinished(StreetParcel road, MetropolisGenerator generator) {
-        long roadKey = key(road.getChunkX(), road.getChunkZ());
-        finished.put(roadKey, road);
-        OceanPortParcel port = finishedPorts.get(roadKey);
-        if (port != null) connectPortOnce(roadKey, port, road, generator);
-        for (int d = 0; d < 4; d++) {
+        if (road == null || generator.getWorld() == null) return;
+        World world = generator.getWorld();
+        if (world.isChunkLoaded(road.getChunkX(), road.getChunkZ())) {
+            persistFinished(world.getChunkAt(road.getChunkX(), road.getChunkZ()), road);
+        }
+        for (int d = 0; d < DX.length; d++) {
             int nx = road.getChunkX() + DX[d], nz = road.getChunkZ() + DZ[d];
-            Parcel parcel = finished.get(key(nx, nz));
-            if (parcel != null && !(parcel instanceof StreetParcel)) {
-                cutOnce(parcel, road, nx, nz, generator);
-            }
+            FinishedMarker marker = finishedMarker(world, nx, nz, generator);
+            if (marker == null || marker.kind() != ParcelKind.BUILDING) continue;
+            Parcel building = parcelAt(generator, nx, nz);
+            if (building != null) cutOnce(building, road, nx, nz, generator);
         }
     }
 
+    /**
+     * A port publishes its road coordinates on its own chunk before the work
+     * is queued. If the road finishes later, or the server restarts, the PDC
+     * record is sufficient to reconstruct the pending approach.
+     */
     public void portFinished(OceanPortParcel port, int roadChunkX, int roadChunkZ,
                              MetropolisGenerator generator) {
-        long roadKey = key(roadChunkX, roadChunkZ);
-        finishedPorts.put(roadKey, port);
-        Parcel road = finished.get(roadKey);
-        if (road instanceof StreetParcel) {
-            connectPortOnce(roadKey, port, (StreetParcel) road, generator);
-        }
+        if (port == null || generator.getWorld() == null) return;
+        World world = generator.getWorld();
+        int portX = port.getChunkX(), portZ = port.getChunkZ();
+        if (!world.isChunkLoaded(portX, portZ)) return;
+        Chunk chunk = world.getChunkAt(portX, portZ);
+        chunk.getPersistentDataContainer().set(this.portRoadXKey,
+                PersistentDataType.INTEGER, roadChunkX);
+        chunk.getPersistentDataContainer().set(this.portRoadZKey,
+                PersistentDataType.INTEGER, roadChunkZ);
+        enqueuePortWork(portX, portZ, roadChunkX, roadChunkZ, generator);
     }
 
-    private void connectPortOnce(long roadKey, OceanPortParcel port, StreetParcel road,
+    private void enqueuePortWork(int portX, int portZ, int roadX, int roadZ,
                                  MetropolisGenerator generator) {
         World world = generator.getWorld();
-        if (world == null || connectedPorts.contains(roadKey)) return;
-        String queueKey = world.getUID() + ":port-approach:" + roadKey;
-        PortApproachWork work = new PortApproachWork(queueKey, roadKey, port, road, generator);
+        if (world == null) return;
+        String queueKey = world.getUID() + ":port-approach:"
+                + portX + ":" + portZ + ":" + roadX + ":" + roadZ;
+        PortApproachWork work = new PortApproachWork(queueKey, portX, portZ, roadX, roadZ, generator);
         PortApproachWork existing = pendingPortWork.putIfAbsent(queueKey, work);
         ensurePortWork(existing == null ? work : existing);
     }
 
     private final class PortApproachWork implements PlacementWorkQueue.Work {
         private final String queueKey;
-        private final long roadKey;
-        private final OceanPortParcel port;
-        private final StreetParcel road;
+        private final int portX, portZ, roadX, roadZ;
         private final MetropolisGenerator generator;
 
-        PortApproachWork(String queueKey, long roadKey, OceanPortParcel port, StreetParcel road,
+        PortApproachWork(String queueKey, int portX, int portZ, int roadX, int roadZ,
                          MetropolisGenerator generator) {
             this.queueKey = queueKey;
-            this.roadKey = roadKey;
-            this.port = port;
-            this.road = road;
+            this.portX = portX;
+            this.portZ = portZ;
+            this.roadX = roadX;
+            this.roadZ = roadZ;
             this.generator = generator;
         }
 
@@ -346,28 +356,40 @@ public final class PlacedParcels {
         public PlacementWorkQueue.Result drain() {
             World world = generator.getWorld();
             if (world == null) return PlacementWorkQueue.Result.retryAfter(20L);
-            int x = road.getChunkX(), z = road.getChunkZ();
-            if (!world.isChunkLoaded(x, z)) {
-                return PlacementWorkQueue.Result.waitingFor(Set.of(
-                        PlacementWorkQueue.chunkKey(x, z)));
+            Set<Long> unresolved = new HashSet<>();
+            if (!isPopulationComplete(world, portX, portZ)) {
+                unresolved.add(PlacementWorkQueue.chunkKey(portX, portZ));
             }
-            if (connectedPorts.contains(roadKey)) {
-                pendingPortWork.remove(queueKey, this);
+            if (!isPopulationComplete(world, roadX, roadZ)) {
+                unresolved.add(PlacementWorkQueue.chunkKey(roadX, roadZ));
+            }
+            if (!unresolved.isEmpty()) return PlacementWorkQueue.Result.waitingFor(unresolved);
+
+            Chunk portChunk = world.getChunkAt(portX, portZ);
+            Byte connected = portChunk.getPersistentDataContainer()
+                    .get(portConnectedKey, PersistentDataType.BYTE);
+            if (connected != null && connected.byteValue() == 1) {
                 return PlacementWorkQueue.Result.complete();
             }
+
             try {
+                Parcel portParcel = parcelAt(generator, portX, portZ);
+                Parcel roadParcel = parcelAt(generator, roadX, roadZ);
+                if (!(portParcel instanceof OceanPortParcel port)
+                        || !(roadParcel instanceof StreetParcel road)) {
+                    return PlacementWorkQueue.Result.complete();
+                }
                 if (!port.cutRoadApproach(road, generator)) {
                     return PlacementWorkQueue.Result.retryAfter(20L);
                 }
-                // Acknowledge only after the port approach blocks were written.
-                connectedPorts.add(roadKey);
-                pendingPortWork.remove(queueKey, this);
-                LodCompletionSync.changed(generator, x, z);
-                LodCompletionSync.changed(generator, port.getChunkX(), port.getChunkZ());
+                portChunk.getPersistentDataContainer().set(portConnectedKey,
+                        PersistentDataType.BYTE, (byte) 1);
+                LodCompletionSync.changed(generator, roadX, roadZ);
+                LodCompletionSync.changed(generator, portX, portZ);
                 return PlacementWorkQueue.Result.complete();
             } catch (RuntimeException failure) {
                 generator.getPlugin().getLogger().warning("[PORT-APPROACH] Placement remains queued for road ["
-                        + x + "," + z + "]: " + failure.getClass().getSimpleName()
+                        + roadX + "," + roadZ + "]: " + failure.getClass().getSimpleName()
                         + ": " + String.valueOf(failure.getMessage()));
                 return PlacementWorkQueue.Result.retryAfter(20L);
             }
