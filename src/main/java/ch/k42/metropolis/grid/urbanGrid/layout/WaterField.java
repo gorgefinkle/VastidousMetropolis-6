@@ -121,7 +121,6 @@ public final class WaterField implements WorldLayout.Mask {
 
    public synchronized void setCreeks(CreekSource source) {
       this.creeks = source;
-      this.zoneCache.clear();
       this.interfluveCache.clear();
       this.creekLatticeCache.clear();
    }
