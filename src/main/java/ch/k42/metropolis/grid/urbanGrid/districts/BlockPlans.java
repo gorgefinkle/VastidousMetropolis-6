@@ -122,6 +122,16 @@ public final class BlockPlans {
    };
    private static final ReentrantLock LOCK = new ReentrantLock();
 
+   /** Drop clipboard-bearing plan entries when the owning plugin session ends. */
+   public static void clearCache() {
+      LOCK.lock();
+      try {
+         CACHE.clear();
+      } finally {
+         LOCK.unlock();
+      }
+   }
+
    // ------------------------------------------------------------------ the order
 
    private static long fine(long seed, WorldLayout.Rect b) {
