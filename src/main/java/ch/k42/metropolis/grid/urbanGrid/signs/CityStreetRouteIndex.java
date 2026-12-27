@@ -42,7 +42,13 @@ public final class CityStreetRouteIndex {
     private static final String[] PREFERRED_STREET_NAMES = {
         "Alder Street", "Reedway Street", "Woodstock Boulevard", "Hilyard Street", "Bybee Blvd"
     };
+    private static final int CACHE_LIMIT = 256;
     private static final Map<String, CityStreetRouteIndex> CACHE = new ConcurrentHashMap<>();
+
+    /** Route indexes are pure deterministic city snapshots; eviction only causes a rebuild. */
+    public static void clearCache() {
+        CACHE.clear();
+    }
 
     public enum Axis { X, Z }
 
@@ -79,7 +85,13 @@ public final class CityStreetRouteIndex {
         HighwayNetwork.City city = network.cityContaining(chunkX, chunkZ);
         if (city == null) return null;
         CityKey key = new CityKey(world.getUID().toString(), world.getSeed(), city.a, city.b);
-        return CACHE.computeIfAbsent(key.toString(), ignored -> build(world, network, city));
+        CityStreetRouteIndex index = CACHE.computeIfAbsent(key.toString(),
+                ignored -> build(world, network, city));
+        if (CACHE.size() > CACHE_LIMIT) {
+            ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.prune(
+                    CACHE, CACHE_LIMIT, CACHE_LIMIT * 3 / 4);
+        }
+        return index;
     }
 
     /** The route identity leaving this street chunk on the specified side, or null if it is not open. */
