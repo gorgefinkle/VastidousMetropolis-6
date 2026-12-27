@@ -76,7 +76,7 @@ assert "ClipboardParcel.overflowCallbackComplete(world, job.key.x, job.key.z" in
 assert "ClipboardParcel.overflowCallbackComplete(world, key.x, key.z" in overflow
 assert "ClipboardParcel building;" not in overflow and "FileClipboard file;" not in overflow
 job_section = overflow[overflow.index("private static final class Job"): ]
-job_fields = job_section[:job_section.index("Job(Scope scope")]
+job_fields = job_section[job_section.index("final Scope scope;"):job_section.index("Job(Scope scope")]
 assert "ClipboardParcel" not in job_fields and "FileClipboard" not in job_fields and "Parcel " not in job_fields
 
 # Branch work keeps only a stable tile/parcel key and support/paint payload.
