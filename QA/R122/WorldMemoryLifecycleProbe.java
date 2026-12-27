@@ -9,14 +9,17 @@ public final class WorldMemoryLifecycleProbe {
 
     public static void main(String[] args) {
         int mask = 0;
-        mask = PlacedParcels.withCutoutDirection(mask, 1); // NORTH
-        mask = PlacedParcels.withCutoutDirection(mask, 2); // EAST
-        mask = PlacedParcels.withCutoutDirection(mask, 4); // SOUTH
-        mask = PlacedParcels.withCutoutDirection(mask, 8); // WEST
+        mask = ParcelCutoutDirectionMask.withDirection(mask, ParcelCutoutDirectionMask.NORTH); // NORTH
+        mask = ParcelCutoutDirectionMask.withDirection(mask, ParcelCutoutDirectionMask.EAST); // EAST
+        mask = ParcelCutoutDirectionMask.withDirection(mask, ParcelCutoutDirectionMask.SOUTH); // SOUTH
+        mask = ParcelCutoutDirectionMask.withDirection(mask, ParcelCutoutDirectionMask.WEST); // WEST
         check(mask == 15, "all four adjacent cutouts must fit in one persisted byte");
-        check(PlacedParcels.withCutoutDirection(mask, 2) == 15,
+        check(ParcelCutoutDirectionMask.withDirection(mask, ParcelCutoutDirectionMask.EAST) == 15,
                 "replaying an already-complete cutout must be idempotent");
-        check((mask & 1) != 0 && (mask & 2) != 0 && (mask & 4) != 0 && (mask & 8) != 0,
+        check(ParcelCutoutDirectionMask.contains(mask, ParcelCutoutDirectionMask.NORTH)
+                        && ParcelCutoutDirectionMask.contains(mask, ParcelCutoutDirectionMask.EAST)
+                        && ParcelCutoutDirectionMask.contains(mask, ParcelCutoutDirectionMask.SOUTH)
+                        && ParcelCutoutDirectionMask.contains(mask, ParcelCutoutDirectionMask.WEST),
                 "each cutout direction must have an independent bit");
 
         ConcurrentHashMap<Long, Integer> cache = new ConcurrentHashMap<>();
