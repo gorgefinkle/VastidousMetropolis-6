@@ -222,11 +222,6 @@ public final class PlacedParcels {
                 + cutKey(roadX, roadZ, buildingX, buildingZ) + (force ? ":overflow" : "");
     }
 
-    private boolean hasPendingCutout(World world, int roadX, int roadZ, int buildingX, int buildingZ) {
-        return pendingCutoutWork.containsKey(cutoutQueueKey(world, roadX, roadZ, buildingX, buildingZ, false))
-                || pendingCutoutWork.containsKey(cutoutQueueKey(world, roadX, roadZ, buildingX, buildingZ, true));
-    }
-
     /**
      * Returns false while a known-complete adjacent road still has an
      * unfinished reciprocal cutout. It never keeps a Parcel object alive.
@@ -238,13 +233,14 @@ public final class PlacedParcels {
         int x1 = x0 + Math.max(1, parcel.getChunkSizeX()) - 1;
         int z1 = z0 + Math.max(1, parcel.getChunkSizeZ()) - 1;
 
+        // Resolve the deterministic parcel plan even when the neighbouring
+        // chunk is unloaded or has not completed population yet. The queued
+        // operation itself waits for both durable population markers, so a
+        // restart cannot make an unfinished reciprocal cutout disappear
+        // merely because its neighbour had not been loaded during recovery.
         if (parcel instanceof StreetParcel roadParcel) {
             for (int d = 0; d < DX.length; d++) {
                 int bx = x0 + DX[d], bz = z0 + DZ[d];
-                if (finishedMarker(world, bx, bz, generator) == null) {
-                    if (hasPendingCutout(world, x0, z0, bx, bz)) return false;
-                    continue;
-                }
                 Parcel building = parcelAt(generator, bx, bz);
                 if (building != null && !(building instanceof StreetParcel)
                         && hasCutoutsToward(building, roadParcel, generator)
@@ -261,10 +257,6 @@ public final class PlacedParcels {
                 if (x != x0 && x != x1 && z != z0 && z != z1) continue;
                 for (int d = 0; d < DX.length; d++) {
                     int rx = x + DX[d], rz = z + DZ[d];
-                    if (finishedMarker(world, rx, rz, generator) == null) {
-                        if (hasPendingCutout(world, rx, rz, x, z)) return false;
-                        continue;
-                    }
                     Parcel neighbour = parcelAt(generator, rx, rz);
                     if (neighbour instanceof StreetParcel road
                             && hasCutoutsToward(parcel, road, generator)
