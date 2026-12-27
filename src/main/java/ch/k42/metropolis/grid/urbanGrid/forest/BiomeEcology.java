@@ -33,6 +33,13 @@ public final class BiomeEcology {
     private static final int MAX_MOTHER_WILLOW_ROOT_CACHE = 8192;
     private static final ConcurrentHashMap<Long, MotherWillowRootPosition> MOTHER_WILLOW_ROOTS = new ConcurrentHashMap<>();
 
+    /** Reflection method and province-root memos are disposable across plugin sessions. */
+    public static void clearCaches() {
+        PICK.clear();
+        BLOOMLANDS_PROVINCE_CENTER.clear();
+        MOTHER_WILLOW_ROOTS.clear();
+    }
+
     /** Memoizes repeated pure terrain/ownership queries within one chunk's decoration pass. */
     private static final class CachedTreeSite implements ForestGenerator.TreeSite {
         private final ForestGenerator.TreeSite delegate;
