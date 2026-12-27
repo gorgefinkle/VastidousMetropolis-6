@@ -21,6 +21,7 @@ def method_body(source: str, signature: str) -> str:
     raise AssertionError(f"unterminated method: {signature}")
 
 parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
+cutout_mask = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ParcelCutoutDirectionMask.java")
 clipboard_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 overflow = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
 flags = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopulationFlags.java")
@@ -64,6 +65,11 @@ assert "MARKER_CACHE_LIMIT = 131_072" in parcels
 assert "parcel-completion-kind-v1" in parcels
 assert "parcel-completion-anchor-x-v1" in parcels
 assert "parcel-cutout-complete-mask-v1" in parcels
+assert "ParcelCutoutDirectionMask.fromAdjacentChunks(" in parcels
+assert "ParcelCutoutDirectionMask.withDirection(" in parcels
+assert "ParcelCutoutDirectionMask.contains(" in parcels
+assert "static boolean contains(int mask, int directionBit)" in cutout_mask
+assert "static int withDirection(int mask, int directionBit)" in cutout_mask
 assert "parcel-port-road-x-v1" in parcels and "parcel-port-road-z-v1" in parcels
 assert "parcel-port-approach-complete-v1" in parcels
 # Overflow jobs are coordinate-only; per-target PDC markers reconcile
