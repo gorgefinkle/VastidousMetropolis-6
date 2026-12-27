@@ -64,6 +64,33 @@ assert "parcel-completion-anchor-x-v1" in parcels
 assert "parcel-cutout-complete-mask-v1" in parcels
 assert "parcel-port-road-x-v1" in parcels and "parcel-port-road-z-v1" in parcels
 assert "parcel-port-approach-complete-v1" in parcels
+# Overflow jobs are coordinate-only; per-target PDC markers reconcile
+# outstanding slice counts after a GridProvider tile is evicted and rebuilt.
+assert "schematic-overflow-callback-v1" in parcels
+assert "overflowCallbackComplete(" in parcels
+assert "reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator)" in parcels
+assert "scope.countUncompleted(key.rootX, key.rootZ)" in overflow
+assert "ClipboardParcel.overflowCallbackComplete(world, job.key.x, job.key.z" in overflow
+assert "ClipboardParcel.overflowCallbackComplete(world, key.x, key.z" in overflow
+assert "ClipboardParcel building;" not in overflow and "FileClipboard file;" not in overflow
+job_section = overflow[overflow.index("private static final class Job"): ]
+job_fields = job_section[:job_section.index("Job(Scope scope")]
+assert "ClipboardParcel" not in job_fields and "FileClipboard" not in job_fields and "Parcel " not in job_fields
+
+# Branch work keeps only a stable tile/parcel key and support/paint payload.
+normal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderNormal.java")
+branch_drain = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.java")
+assert "record BuildKey(int tileX, int tileZ, int chunkX, int chunkZ)" in normal
+assert "Map<BuildKey, PendingBuild>" in normal
+assert "private void flushBuildNow(BuildKey key, PendingBuild pending)" in normal
+assert "UrbanGrid grid;" not in normal
+assert "pending.grid" not in normal and "acc.grid" not in normal
+assert "new BranchWork(owner, key, acc)" in branch_drain
+branch_work = branch_drain[branch_drain.index("private static final class BranchWork"): ]
+branch_fields = branch_work[:branch_work.index("BranchWork(Object owner")]
+assert "Parcel" not in branch_fields and "Object build" not in branch_fields and "UrbanGrid" not in branch_fields
+assert "pendingField" not in branch_drain
+
 assert "SpatialCache.prune(" in method_body(parcels, "private void rememberFinished(")
 assert "PersistentDataType.BYTE" in method_body(parcels, "private void markCutoutComplete(")
 
