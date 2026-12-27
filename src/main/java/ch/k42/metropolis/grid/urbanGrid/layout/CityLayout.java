@@ -5,7 +5,7 @@ import ch.k42.metropolis.minions.GridRandom;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -94,7 +94,15 @@ public final class CityLayout {
    private final int blockSize;
    private final int blockSizeMin;
    private final int sigmaFactor;
-   private final Map<Long, Layout> cache = new HashMap<Long, Layout>();
+   private static final int MAX_CACHED_CITY_LAYOUTS = 2048;
+   // A city carve is a pure function of (seed, settings, city coordinates).
+   // Keep only a rolling neighbourhood of layouts; evicted entries rebuild
+   // identically and do not participate in world-domain ownership.
+   private final Map<Long, Layout> cache = new LinkedHashMap<Long, Layout>(256, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, Layout> eldest) {
+         return size() > MAX_CACHED_CITY_LAYOUTS;
+      }
+   };
 
    /**
     * @param spacing      the city grid spacing the network was built with (generator.cityRings.spacing)
@@ -122,6 +130,10 @@ public final class CityLayout {
          this.cache.put(key, l);
       }
       return l;
+   }
+
+   public synchronized int cachedLayoutCount() {
+      return this.cache.size();
    }
 
    private Layout carve(HighwayNetwork.City c) {
