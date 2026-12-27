@@ -1,11 +1,11 @@
 package ch.k42.metropolis.grid.urbanGrid.provider;
 
 import ch.k42.metropolis.generator.PlacementWorkQueue;
+import ch.k42.metropolis.grid.urbanGrid.parcel.Parcel;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import org.bukkit.World;
 
@@ -35,16 +35,18 @@ public final class BranchGrowthDrain {
     }
 
     public static void wake(Object owner, Object build) {
-        if (!(owner instanceof DecayProviderNormal normal) || build == null) return;
-        PlacementWorkQueue.wake(build, normal.worldForQueue());
+        if (!(owner instanceof DecayProviderNormal normal) || !(build instanceof Parcel parcel)) return;
+        DecayProviderNormal.BuildKey key = normal.buildKeyFor(parcel);
+        if (key != null) PlacementWorkQueue.wake(key, normal.worldForQueue());
     }
 
     private static PlacementWorkQueue.Handle submit(Object owner, Object build, Object acc, boolean active) {
-        if (!(owner instanceof DecayProviderNormal normal) || build == null || acc == null) return null;
+        if (!(owner instanceof DecayProviderNormal normal) || !(build instanceof Parcel parcel) || acc == null) return null;
         World world = normal.worldForQueue();
-        if (world == null) return null;
-        return PlacementWorkQueue.submit(normal.pluginForQueue(), world, build,
-                new BranchWork(owner, build, acc), active, normal::reportQueueState);
+        DecayProviderNormal.BuildKey key = normal.buildKeyFor(parcel);
+        if (world == null || key == null) return null;
+        return PlacementWorkQueue.submit(normal.pluginForQueue(), world, key,
+                new BranchWork(owner, key, acc), active, normal::reportQueueState);
     }
 
     /** Called by ChunkPopulationFlags when a chunk's complete population becomes durable. */
@@ -54,33 +56,27 @@ public final class BranchGrowthDrain {
 
     private static final class BranchWork implements PlacementWorkQueue.Work {
         private final Object owner;
-        private final Object build;
+        private final DecayProviderNormal.BuildKey key;
         private final Object pending;
         private Method flushMethod;
-        private Field pendingField;
         private Field waitingField;
         private Field worldField;
         private Field growthReadyField;
         private Field cutoutsReadyField;
         private World world;
 
-        BranchWork(Object owner, Object build, Object pending) {
+        BranchWork(Object owner, DecayProviderNormal.BuildKey key, Object pending) {
             this.owner = owner;
-            this.build = build;
+            this.key = key;
             this.pending = pending;
         }
 
         private void reflect() throws ReflectiveOperationException {
             if (flushMethod != null) return;
-            ClassLoader loader = owner.getClass().getClassLoader();
-            Class<?> parcelClass = Class.forName(
-                    "ch.k42.metropolis.grid.urbanGrid.parcel.Parcel", false, loader);
             Class<?> accumulatorClass = pending.getClass();
             flushMethod = owner.getClass().getDeclaredMethod(
-                    "flushBuildNow", parcelClass, accumulatorClass);
+                    "flushBuildNow", DecayProviderNormal.BuildKey.class, accumulatorClass);
             flushMethod.setAccessible(true);
-            pendingField = owner.getClass().getDeclaredField("pendingBuilds");
-            pendingField.setAccessible(true);
             waitingField = accumulatorClass.getDeclaredField("waitingChunks");
             waitingField.setAccessible(true);
             worldField = accumulatorClass.getDeclaredField("world");
@@ -91,10 +87,8 @@ public final class BranchGrowthDrain {
             cutoutsReadyField.setAccessible(true);
         }
 
-        @SuppressWarnings("unchecked")
-        private boolean stillPending() throws ReflectiveOperationException {
-            Map<Object, Object> builds = (Map<Object, Object>) pendingField.get(owner);
-            return builds.get(build) == pending;
+        private boolean stillPending() {
+            return ((DecayProviderNormal) owner).isPendingBuildForQueue(key, pending);
         }
 
         @SuppressWarnings("unchecked")
@@ -123,7 +117,7 @@ public final class BranchGrowthDrain {
                     if (!incomplete.isEmpty()) return PlacementWorkQueue.Result.waitingFor(incomplete);
                 }
 
-                flushMethod.invoke(owner, build, pending);
+                flushMethod.invoke(owner, key, pending);
                 if (!stillPending()) return PlacementWorkQueue.Result.complete();
 
                 waiting = dependencies();
