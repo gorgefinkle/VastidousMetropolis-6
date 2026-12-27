@@ -68,7 +68,6 @@ public final class WaterField implements WorldLayout.Mask {
 
    public synchronized void setHydrologyLayer(HydrologyLayer source) {
       this.hydrology=source;
-      this.zoneCache.clear();
    }
 
    public HydrologyLayer hydrologyLayer(){return this.hydrology;}
@@ -169,7 +168,6 @@ public final class WaterField implements WorldLayout.Mask {
       return result;
    }
 
-   private final Map<Long, Kind> zoneCache = new HashMap<Long, Kind>();
    private final Map<Long, int[]> creekLatticeCache = new java.util.LinkedHashMap<Long, int[]>(4096, 0.75f, true) {
       @Override protected boolean removeEldestEntry(Map.Entry<Long, int[]> eldest) { return size() > 8192; }
    };
