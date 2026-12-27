@@ -55,6 +55,13 @@ public final class WildDecor {
               }
            };
 
+   /** Drop retained wind-site coordinate memos at plugin-session shutdown. */
+   public static void clearCache() {
+      synchronized (WIND_PLANS) {
+         WIND_PLANS.clear();
+      }
+   }
+
    private static Object cachedWindPlan(long scope, long seed, int percent, int cx, int cz) {
       WindPlanKey key = new WindPlanKey(scope, seed, percent,
               PluginConfig.getWildSpacing(Prop.WINDFARM.ordinal()), cx, cz);
