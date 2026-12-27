@@ -22,6 +22,9 @@ import java.util.Set;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.block.Block;
 
 public class ClipboardParcel extends Parcel {
@@ -32,7 +35,6 @@ public class ClipboardParcel extends Parcel {
    private final BitSet pastedSlices = new BitSet();
    private final BitSet finishedSlices = new BitSet();
    private final Set<Long> interiorScannedChunks = new HashSet<>();
-   private final Set<Long> completedOverflowCallbacks = new HashSet<>();
    private final List<MetropolisBuildFlagExporter.InteriorCandidate> interiorCandidates = new ArrayList<>();
    private boolean completionExported;
    private static final int cutoutDepth = 8;
@@ -116,19 +118,23 @@ public class ClipboardParcel extends Parcel {
 
    /** Overflow is a separate set of slices; the building is complete only after both finish. */
    synchronized void overflowCompleted(int chunkX, int chunkZ, MetropolisGenerator generator) {
-      long key = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
-      if (!this.completedOverflowCallbacks.contains(key)) {
+      World world = generator.getWorld();
+      if (world == null || !world.isChunkLoaded(chunkX, chunkZ)) {
+         throw new IllegalStateException("Overflow callback chunk is not loaded: [" + chunkX + "," + chunkZ + "]");
+      }
+      Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+      NamespacedKey callbackKey = overflowCallbackKey(generator.getPlugin());
+      Byte marker = chunk.getPersistentDataContainer().get(callbackKey, PersistentDataType.BYTE);
+      if (marker == null || marker.byteValue() != 1) {
          if (outstandingOverflow <= 0) throw new IllegalStateException(
                  "Unexpected overflow completion at " + chunkX + "," + chunkZ);
-         if (generator.getWorld() == null || !generator.getWorld().isChunkLoaded(chunkX, chunkZ)) {
-            throw new IllegalStateException("Overflow callback chunk is not loaded: [" + chunkX + "," + chunkZ + "]");
-         }
-         collectInteriorCandidates(generator, generator.getWorld().getChunkAt(chunkX, chunkZ));
+         collectInteriorCandidates(generator, chunk);
          PlacedParcels.of(generator).afterOverflow(this, chunkX, chunkZ, generator);
-         this.completedOverflowCallbacks.add(key);
+         // Publish idempotence before final export/reporting, which may itself
+         // fail and be retried after the owner tile has been evicted.
+         chunk.getPersistentDataContainer().set(callbackKey, PersistentDataType.BYTE, (byte) 1);
          --outstandingOverflow;
       }
-      // Retry final reporting separately if it fails after the once-only callback.
       reportSliceFinished(generator);
    }
 
@@ -318,10 +324,22 @@ public class ClipboardParcel extends Parcel {
       return this.clipboard;
    }
 
-   /** Rebind one durable overflow job to this reconstructed parcel. */
-   synchronized void registerRestoredOverflow() {
+   /** Durable per-slice marker: survives tile eviction and a server restart. */
+   private static NamespacedKey overflowCallbackKey(Plugin plugin) {
+      return new NamespacedKey(plugin, "schematic-overflow-callback-v1");
+   }
+
+   static boolean overflowCallbackComplete(World world, int chunkX, int chunkZ, Plugin plugin) {
+      if (world == null || plugin == null || !world.isChunkLoaded(chunkX, chunkZ)) return false;
+      Byte marker = world.getChunkAt(chunkX, chunkZ).getPersistentDataContainer()
+              .get(overflowCallbackKey(plugin), PersistentDataType.BYTE);
+      return marker != null && marker.byteValue() == 1;
+   }
+
+   /** Reconcile from the durable overflow ledger whenever a tile is reconstructed. */
+   synchronized void reconcileOutstandingOverflow(int unresolvedSlices) {
       this.overflowRegistered = true;
-      this.outstandingOverflow++;
+      this.outstandingOverflow = Math.max(0, unresolvedSlices);
    }
 
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
