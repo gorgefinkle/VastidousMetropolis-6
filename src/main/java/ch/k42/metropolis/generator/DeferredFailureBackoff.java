@@ -19,6 +19,10 @@ public final class DeferredFailureBackoff {
 
     private DeferredFailureBackoff() {}
 
+    public static void clearAll() {
+        DELAY_TICKS.clear();
+    }
+
     public static void failed(World world, int[] ignored) {
         if (world != null) DELAY_TICKS.merge(world.getName(), 20L,
                 (previous, value) -> Math.min(200L, previous * 2L));
