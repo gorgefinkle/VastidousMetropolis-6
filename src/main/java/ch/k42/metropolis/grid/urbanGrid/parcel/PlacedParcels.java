@@ -3,11 +3,20 @@ package ch.k42.metropolis.grid.urbanGrid.parcel;
 import ch.k42.metropolis.generator.LodCompletionSync;
 import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.MetropolisGenerator;
+import ch.k42.metropolis.grid.common.Grid;
+import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
+import ch.k42.metropolis.plugin.MetropolisPlugin;
+import org.bukkit.Chunk;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.World;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -25,22 +34,63 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PlacedParcels {
     private static final Map<UUID, PlacedParcels> BY_WORLD = new ConcurrentHashMap<>();
-    private final Map<Long, Parcel> finished = new ConcurrentHashMap<>();
-    private final Set<String> cut = ConcurrentHashMap.newKeySet();
-    private final Map<Long, OceanPortParcel> finishedPorts = new ConcurrentHashMap<>();
-    private final Set<Long> connectedPorts = ConcurrentHashMap.newKeySet();
-    // Payload indexes are retained until the shared scheduler confirms placement.
-    private final Map<String, ParcelCutoutWork> pendingCutoutWork = new ConcurrentHashMap<>();
-    private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
+    private static final int MARKER_CACHE_LIMIT = 131_072;
     private static final int[] DX = {0, 0, -1, 1};
     private static final int[] DZ = {-1, 1, 0, 0};
+
+    private enum ParcelKind { ROAD, BUILDING }
+    private record FinishedMarker(ParcelKind kind, int anchorX, int anchorZ) { }
+
+    private final MetropolisPlugin plugin;
+    private final NamespacedKey populationKey;
+    private final NamespacedKey parcelKindKey;
+    private final NamespacedKey parcelAnchorXKey;
+    private final NamespacedKey parcelAnchorZKey;
+    private final NamespacedKey cutoutMaskKey;
+    private final NamespacedKey portRoadXKey;
+    private final NamespacedKey portRoadZKey;
+    private final NamespacedKey portConnectedKey;
+
+    // Bounded acceleration cache only. Chunk PDC is authoritative.
+    private final Map<Long, FinishedMarker> finished = new ConcurrentHashMap<>();
+    // Active queue payloads contain coordinates only, never Parcel/UrbanGrid references.
+    private final Map<String, ParcelCutoutWork> pendingCutoutWork = new ConcurrentHashMap<>();
+    private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
+    private final Set<String> warnedRegistrations = ConcurrentHashMap.newKeySet();
+
+    private PlacedParcels(MetropolisPlugin plugin) {
+        this.plugin = plugin;
+        this.populationKey = ChunkPopulationFlags.key(plugin);
+        this.parcelKindKey = new NamespacedKey(plugin, "parcel-completion-kind-v1");
+        this.parcelAnchorXKey = new NamespacedKey(plugin, "parcel-completion-anchor-x-v1");
+        this.parcelAnchorZKey = new NamespacedKey(plugin, "parcel-completion-anchor-z-v1");
+        this.cutoutMaskKey = new NamespacedKey(plugin, "parcel-cutout-complete-mask-v1");
+        this.portRoadXKey = new NamespacedKey(plugin, "parcel-port-road-x-v1");
+        this.portRoadZKey = new NamespacedKey(plugin, "parcel-port-road-z-v1");
+        this.portConnectedKey = new NamespacedKey(plugin, "parcel-port-approach-complete-v1");
+    }
 
     public static PlacedParcels of(MetropolisGenerator generator) {
         World world = generator.getWorld();
         if (world == null) {
             throw new IllegalStateException("Cannot track parcel cutouts before world initialization");
         }
-        return BY_WORLD.computeIfAbsent(world.getUID(), uid -> new PlacedParcels());
+        return BY_WORLD.compute(world.getUID(), (uid, current) ->
+                current == null || current.plugin != generator.getPlugin()
+                        ? new PlacedParcels(generator.getPlugin()) : current);
+    }
+
+    public static void shutdownNow(Plugin plugin) {
+        if (plugin == null) return;
+        BY_WORLD.entrySet().removeIf(entry -> {
+            PlacedParcels scope = entry.getValue();
+            if (scope.plugin != plugin) return false;
+            scope.finished.clear();
+            scope.pendingCutoutWork.clear();
+            scope.pendingPortWork.clear();
+            scope.warnedRegistrations.clear();
+            return true;
+        });
     }
 
     private static long key(int x, int z) {
