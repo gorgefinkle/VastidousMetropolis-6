@@ -155,7 +155,7 @@ final class FarmLayout {
    }
 
    /** Forget all cached plans, e.g. after the farm settings are reloaded. */
-   static synchronized void clearCache() {
+   public static synchronized void clearCache() {
       CACHE.clear();
    }
 
