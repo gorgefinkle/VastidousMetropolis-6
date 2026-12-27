@@ -233,7 +233,15 @@ public final class WorldLayout {
    private volatile FixedPlanner fixedPlanner;
    private final int lattice;
    private final Map<Long, Domain> byCell = new HashMap<Long, Domain>();
-   private final Map<Long, Boolean> conflicts = new HashMap<Long, Boolean>();
+   // A conflict answer is a pure function of seed/settings and can be recomputed.
+   // Keep this acceleration cache bounded; byCell/byId remain the canonical
+   // immutable domain graph because neighboring tiles share its ownership decisions.
+   private static final int CONFLICT_CACHE_LIMIT = 65_536;
+   private final Map<Long, Boolean> conflicts = new LinkedHashMap<Long, Boolean>(8192, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+         return size() > CONFLICT_CACHE_LIMIT;
+      }
+   };
    private final Map<Integer, Domain> byId = new LinkedHashMap<Integer, Domain>();
    private int nextId = 1;
    public int largestDomain = 0, failedDomains = 0, totalDomains = 0, retries = 0, shoreCells = 0, searched = 0;
