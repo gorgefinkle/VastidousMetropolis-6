@@ -27,6 +27,8 @@ grid_provider = read("src/main/java/ch/k42/metropolis/grid/common/GridProvider.j
 highway = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/highway/HighwayNetwork.java")
 world_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 world_layouts = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayouts.java")
+city_layouts = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/CityLayouts.java")
+city_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/CityLayout.java")
 water_fields = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WaterFields.java")
 water_field = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WaterField.java")
 city_routes = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/CityStreetRouteIndex.java")
@@ -120,6 +122,15 @@ assert "linkKey(rival.from, rival.to) != linkKey(link.from, link.to)" in highway
 assert "linkKey(extra.from, extra.to) == requestedKey" in highway
 assert "rival != link" not in highway and "extras.get(i) == requested" not in highway
 
+# Seed-level CityLayouts and per-seed CityLayout memo tables are bounded.
+assert "MAX_SEED_LAYOUTS = 64" in city_layouts
+assert "removeEldestEntry" in city_layouts
+assert "public static synchronized void clearAll()" in city_layouts
+assert "MAX_CACHED_CITY_LAYOUTS = 2048" in city_layout
+assert "removeEldestEntry" in city_layout
+assert "cachedLayoutCount()" in city_layout
+assert "CityLayouts.clearAll()" in world_lifecycle
+
 # WorldLayout's conflict memo is bounded. Canonical domain ownership stays
 # persistent for the active plan session to preserve cross-tile consistency.
 assert "CONFLICT_CACHE_LIMIT = 65_536" in world_layout
@@ -164,7 +175,7 @@ for token in (
     "LodCompletionSync.shutdownNow(plugin)", "ChunkyMemoryValve.shutdownNow()",
     "PopulationFailureLog.clearOccurrenceCounts()", "BlockPlans.clearCache()",
     "FarmCacheLifecycle.clearAll()", "WildDecor.clearCache()", "BiomeEcology.clearCaches()",
-    "WorldLayouts.clearAll()", "HighwayNetworks.clearAll()", "WaterFields.clearAll()",
+    "CityLayouts.clearAll()", "WorldLayouts.clearAll()", "HighwayNetworks.clearAll()", "WaterFields.clearAll()",
     "UrbanGrid.clearStaticProviders()", "FileClipboard.clearCache()",
 ):
     assert token in world_lifecycle
