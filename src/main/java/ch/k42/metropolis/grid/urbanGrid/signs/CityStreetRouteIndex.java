@@ -43,7 +43,7 @@ public final class CityStreetRouteIndex {
         "Alder Street", "Reedway Street", "Woodstock Boulevard", "Hilyard Street", "Bybee Blvd"
     };
     private static final int CACHE_LIMIT = 256;
-    private static final Map<String, CityStreetRouteIndex> CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, CityStreetRouteIndex> CACHE = new ConcurrentHashMap<>();
 
     /** Route indexes are pure deterministic city snapshots; eviction only causes a rebuild. */
     public static void clearCache() {
