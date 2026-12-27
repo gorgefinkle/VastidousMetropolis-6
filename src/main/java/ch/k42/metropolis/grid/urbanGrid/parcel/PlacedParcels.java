@@ -39,6 +39,7 @@ public final class PlacedParcels {
 
     private final MetropolisPlugin plugin;
     private final UUID worldId;
+    private final MetropolisGenerator generator;
     private final NamespacedKey populationKey;
     private final NamespacedKey parcelKindKey;
     private final NamespacedKey parcelAnchorXKey;
@@ -55,9 +56,10 @@ public final class PlacedParcels {
     private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
     private final Set<String> warnedRegistrations = ConcurrentHashMap.newKeySet();
 
-    private PlacedParcels(MetropolisPlugin plugin, UUID worldId) {
+    private PlacedParcels(MetropolisPlugin plugin, UUID worldId, MetropolisGenerator generator) {
         this.plugin = plugin;
         this.worldId = worldId;
+        this.generator = generator;
         this.populationKey = ChunkPopulationFlags.key(plugin);
         this.parcelKindKey = new NamespacedKey(plugin, "parcel-completion-kind-v1");
         this.parcelAnchorXKey = new NamespacedKey(plugin, "parcel-completion-anchor-x-v1");
@@ -74,8 +76,8 @@ public final class PlacedParcels {
             throw new IllegalStateException("Cannot track parcel cutouts before world initialization");
         }
         return BY_WORLD.compute(world.getUID(), (uid, current) ->
-                current == null || current.plugin != generator.getPlugin()
-                        ? new PlacedParcels(generator.getPlugin(), world.getUID()) : current);
+                current == null || current.plugin != generator.getPlugin() || current.generator != generator
+                        ? new PlacedParcels(generator.getPlugin(), world.getUID(), generator) : current);
     }
 
     public static void shutdownNow(Plugin plugin) {
@@ -170,18 +172,8 @@ public final class PlacedParcels {
     /** True only after a road's full population lifecycle was published. */
     public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
         World world = Bukkit.getWorld(this.worldId);
-        if (world == null || !isPopulationComplete(world, chunkX, chunkZ)) return false;
-        FinishedMarker marker = this.finished.get(key(chunkX, chunkZ));
-        if (marker != null) return marker.kind() == ParcelKind.ROAD;
-        if (!world.isChunkLoaded(chunkX, chunkZ)) return false;
-        Chunk chunk = world.getChunkAt(chunkX, chunkZ);
-        Byte kind = chunk.getPersistentDataContainer().get(this.parcelKindKey, PersistentDataType.BYTE);
-        if (kind == null || kind.byteValue() != 1) return false;
-        Integer ax = chunk.getPersistentDataContainer().get(this.parcelAnchorXKey, PersistentDataType.INTEGER);
-        Integer az = chunk.getPersistentDataContainer().get(this.parcelAnchorZKey, PersistentDataType.INTEGER);
-        if (ax == null || az == null) return false;
-        rememberFinished(chunkX, chunkZ, new FinishedMarker(ParcelKind.ROAD, ax, az));
-        return true;
+        FinishedMarker marker = finishedMarker(world, chunkX, chunkZ, this.generator);
+        return marker != null && marker.kind() == ParcelKind.ROAD;
     }
 
     private static String cutKey(int roadX, int roadZ, int buildingX, int buildingZ) {
@@ -230,6 +222,11 @@ public final class PlacedParcels {
                 + cutKey(roadX, roadZ, buildingX, buildingZ) + (force ? ":overflow" : "");
     }
 
+    private boolean hasPendingCutout(World world, int roadX, int roadZ, int buildingX, int buildingZ) {
+        return pendingCutoutWork.containsKey(cutoutQueueKey(world, roadX, roadZ, buildingX, buildingZ, false))
+                || pendingCutoutWork.containsKey(cutoutQueueKey(world, roadX, roadZ, buildingX, buildingZ, true));
+    }
+
     /**
      * Returns false while a known-complete adjacent road still has an
      * unfinished reciprocal cutout. It never keeps a Parcel object alive.
@@ -245,7 +242,7 @@ public final class PlacedParcels {
             for (int d = 0; d < DX.length; d++) {
                 int bx = x0 + DX[d], bz = z0 + DZ[d];
                 if (finishedMarker(world, bx, bz, generator) == null) {
-                    if (pendingCutoutWork.containsKey(cutoutQueueKey(world, x0, z0, bx, bz, false))) return false;
+                    if (hasPendingCutout(world, x0, z0, bx, bz)) return false;
                     continue;
                 }
                 Parcel building = parcelAt(generator, bx, bz);
@@ -265,7 +262,7 @@ public final class PlacedParcels {
                 for (int d = 0; d < DX.length; d++) {
                     int rx = x + DX[d], rz = z + DZ[d];
                     if (finishedMarker(world, rx, rz, generator) == null) {
-                        if (pendingCutoutWork.containsKey(cutoutQueueKey(world, rx, rz, x, z, false))) return false;
+                        if (hasPendingCutout(world, rx, rz, x, z)) return false;
                         continue;
                     }
                     Parcel neighbour = parcelAt(generator, rx, rz);
@@ -375,8 +372,13 @@ public final class PlacedParcels {
             try {
                 Parcel portParcel = parcelAt(generator, portX, portZ);
                 Parcel roadParcel = parcelAt(generator, roadX, roadZ);
+                if (portParcel == null || roadParcel == null) {
+                    return PlacementWorkQueue.Result.retryAfter(20L);
+                }
                 if (!(portParcel instanceof OceanPortParcel port)
                         || !(roadParcel instanceof StreetParcel road)) {
+                    portChunk.getPersistentDataContainer().set(portConnectedKey,
+                            PersistentDataType.BYTE, (byte) 1);
                     return PlacementWorkQueue.Result.complete();
                 }
                 if (!port.cutRoadApproach(road, generator)) {
