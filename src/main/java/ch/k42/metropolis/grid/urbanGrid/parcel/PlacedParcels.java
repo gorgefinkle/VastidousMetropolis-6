@@ -50,7 +50,7 @@ public final class PlacedParcels {
     private final NamespacedKey portConnectedKey;
 
     // Bounded acceleration cache only. Chunk PDC is authoritative.
-    private final Map<Long, FinishedMarker> finished = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, FinishedMarker> finished = new ConcurrentHashMap<>();
     // Active queue payloads contain coordinates only, never Parcel/UrbanGrid references.
     private final Map<String, ParcelCutoutWork> pendingCutoutWork = new ConcurrentHashMap<>();
     private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
