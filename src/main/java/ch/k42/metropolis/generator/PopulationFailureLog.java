@@ -33,7 +33,13 @@ public final class PopulationFailureLog {
     private static final long MAX_LOG_BYTES = 8L * 1024L * 1024L;
     private static final long REPEAT_REPORT_INTERVAL = 20L;
     private static final Object WRITE_LOCK = new Object();
+    private static final int MAX_OCCURRENCE_KEYS = 16_384;
     private static final ConcurrentHashMap<String, AtomicLong> OCCURRENCES = new ConcurrentHashMap<>();
+
+    /** Occurrence counters affect log throttling only; old signatures are safe to recount. */
+    public static void clearOccurrenceCounts() {
+        OCCURRENCES.clear();
+    }
 
     private PopulationFailureLog() { }
 
@@ -74,6 +80,10 @@ public final class PopulationFailureLog {
         String key = fingerprint(world, chunkX, chunkZ, stage, parcel, failure);
         long occurrence = OCCURRENCES.computeIfAbsent(key, ignored -> new AtomicLong())
                 .incrementAndGet();
+        if (OCCURRENCES.size() > MAX_OCCURRENCE_KEYS) {
+            ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.prune(
+                    OCCURRENCES, MAX_OCCURRENCE_KEYS, MAX_OCCURRENCE_KEYS * 3 / 4);
+        }
         if (occurrence == 1L || occurrence % REPEAT_REPORT_INTERVAL == 0L) {
             write(plugin, "ERROR", world, chunkX, chunkZ, stage, grid, parcel,
                     failure, retryStatus, occurrence);
