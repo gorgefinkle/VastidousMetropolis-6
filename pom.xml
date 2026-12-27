@@ -9,7 +9,7 @@
     <version>R122</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R122 world memory lifecycle)</name>
-    <description>R121 prevents watchdog sweeps from reviving dependency-blocked or retry-delayed placement work and preserves event-driven recovery.</description>
+    <description>R122 removes retained parcel-to-tile references, bounds recomputable spatial memo caches, and releases plugin-session world plans at shutdown.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
