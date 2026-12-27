@@ -337,9 +337,12 @@ public class ClipboardParcel extends Parcel {
    }
 
    /** Reconcile from the durable overflow ledger whenever a tile is reconstructed. */
-   synchronized void reconcileOutstandingOverflow(int unresolvedSlices) {
+   synchronized void reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator) {
       this.overflowRegistered = true;
       this.outstandingOverflow = Math.max(0, unresolvedSlices);
+      // Tile eviction rebuilds this object. Retry final completion reporting
+      // from the durable slice ledger whenever a job rebinds to it.
+      reportSliceFinished(generator);
    }
 
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
