@@ -97,36 +97,153 @@ public final class PlacedParcels {
         return ((long) x << 32) ^ (z & 0xffffffffL);
     }
 
-    /** True only after the retained road parcel completed its full post-population lifecycle. */
+    private boolean isPopulationComplete(World world, int chunkX, int chunkZ) {
+        return world != null && ChunkPopulationFlags.isComplete(world, chunkX, chunkZ, this.populationKey);
+    }
+
+    private Parcel parcelAt(MetropolisGenerator generator, int chunkX, int chunkZ) {
+        if (generator == null || generator.getWorld() == null) return null;
+        Grid grid = generator.getGridProvider().getGrid(chunkX, chunkZ);
+        return grid instanceof UrbanGrid urban ? urban.getParcel(chunkX, chunkZ) : null;
+    }
+
+    private FinishedMarker markerFromParcel(Parcel parcel) {
+        if (parcel instanceof StreetParcel) {
+            return new FinishedMarker(ParcelKind.ROAD, parcel.getChunkX(), parcel.getChunkZ());
+        }
+        if (parcel instanceof ClipboardParcel || parcel instanceof MorphomosParcel) {
+            return new FinishedMarker(ParcelKind.BUILDING, parcel.getChunkX(), parcel.getChunkZ());
+        }
+        return null;
+    }
+
+    private void rememberFinished(int chunkX, int chunkZ, FinishedMarker marker) {
+        if (marker == null) return;
+        this.finished.put(key(chunkX, chunkZ), marker);
+        if (this.finished.size() > MARKER_CACHE_LIMIT) {
+            ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache.prune(
+                    this.finished, MARKER_CACHE_LIMIT, MARKER_CACHE_LIMIT * 3 / 4);
+        }
+    }
+
+    private void persistFinished(Chunk chunk, Parcel parcel) {
+        if (chunk == null || parcel == null) return;
+        FinishedMarker marker = markerFromParcel(parcel);
+        if (marker == null) return;
+        var pdc = chunk.getPersistentDataContainer();
+        pdc.set(this.parcelKindKey, PersistentDataType.BYTE,
+                marker.kind() == ParcelKind.ROAD ? (byte) 1 : (byte) 2);
+        pdc.set(this.parcelAnchorXKey, PersistentDataType.INTEGER, marker.anchorX());
+        pdc.set(this.parcelAnchorZKey, PersistentDataType.INTEGER, marker.anchorZ());
+        rememberFinished(chunk.getX(), chunk.getZ(), marker);
+    }
+
+    /** Durable chunk marker is authoritative; this bounded cache is only a shortcut. */
+    private FinishedMarker finishedMarker(World world, int chunkX, int chunkZ,
+                                            MetropolisGenerator generator) {
+        if (!isPopulationComplete(world, chunkX, chunkZ)) return null;
+        long id = key(chunkX, chunkZ);
+        FinishedMarker marker = this.finished.get(id);
+        if (marker != null) return marker;
+        if (!world.isChunkLoaded(chunkX, chunkZ)) return null;
+
+        Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+        var pdc = chunk.getPersistentDataContainer();
+        Byte storedKind = pdc.get(this.parcelKindKey, PersistentDataType.BYTE);
+        Integer anchorX = pdc.get(this.parcelAnchorXKey, PersistentDataType.INTEGER);
+        Integer anchorZ = pdc.get(this.parcelAnchorZKey, PersistentDataType.INTEGER);
+        if (storedKind != null && anchorX != null && anchorZ != null) {
+            ParcelKind kind = storedKind.byteValue() == 1 ? ParcelKind.ROAD
+                    : storedKind.byteValue() == 2 ? ParcelKind.BUILDING : null;
+            if (kind != null) {
+                marker = new FinishedMarker(kind, anchorX, anchorZ);
+                rememberFinished(chunkX, chunkZ, marker);
+                return marker;
+            }
+        }
+
+        // One-time migration for chunks completed before R122 persisted parcel roles.
+        Parcel parcel = parcelAt(generator, chunkX, chunkZ);
+        marker = markerFromParcel(parcel);
+        if (marker != null) persistFinished(chunk, parcel);
+        return marker;
+    }
+
+    /** True only after a road's full population lifecycle was published. */
     public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
-        Parcel parcel = this.finished.get(key(chunkX, chunkZ));
-        return parcel instanceof StreetParcel road && road.isPostPopulationFinished();
+        FinishedMarker marker = this.finished.get(key(chunkX, chunkZ));
+        return marker != null && marker.kind() == ParcelKind.ROAD;
     }
 
     private static String cutKey(int roadX, int roadZ, int buildingX, int buildingZ) {
         return roadX + "," + roadZ + ">" + buildingX + "," + buildingZ;
     }
 
+    private static int cutoutDirectionBit(int buildingX, int buildingZ,
+                                          int roadX, int roadZ) {
+        int dx = roadX - buildingX, dz = roadZ - buildingZ;
+        if (dx == 0 && dz == -1) return 1;
+        if (dx == 1 && dz == 0) return 2;
+        if (dx == 0 && dz == 1) return 4;
+        if (dx == -1 && dz == 0) return 8;
+        return 0;
+    }
+
+    static int withCutoutDirection(int mask, int directionBit) {
+        return mask | directionBit;
+    }
+
+    private boolean isCutoutComplete(World world, int buildingX, int buildingZ,
+                                     int roadX, int roadZ) {
+        int bit = cutoutDirectionBit(buildingX, buildingZ, roadX, roadZ);
+        if (bit == 0 || world == null || !world.isChunkLoaded(buildingX, buildingZ)) return false;
+        Byte mask = world.getChunkAt(buildingX, buildingZ).getPersistentDataContainer()
+                .get(this.cutoutMaskKey, PersistentDataType.BYTE);
+        return mask != null && (mask.byteValue() & bit) != 0;
+    }
+
+    private void markCutoutComplete(World world, int buildingX, int buildingZ,
+                                    int roadX, int roadZ) {
+        int bit = cutoutDirectionBit(buildingX, buildingZ, roadX, roadZ);
+        if (bit == 0 || !world.isChunkLoaded(buildingX, buildingZ)) {
+            throw new IllegalStateException("Cannot persist cutout state without its loaded building chunk");
+        }
+        Chunk chunk = world.getChunkAt(buildingX, buildingZ);
+        var pdc = chunk.getPersistentDataContainer();
+        Byte previous = pdc.get(this.cutoutMaskKey, PersistentDataType.BYTE);
+        int updated = withCutoutDirection(previous == null ? 0 : Byte.toUnsignedInt(previous), bit);
+        pdc.set(this.cutoutMaskKey, PersistentDataType.BYTE, (byte) updated);
+    }
+
+    private String cutoutQueueKey(World world, int roadX, int roadZ,
+                                  int buildingX, int buildingZ, boolean force) {
+        return world.getUID() + ":parcel-cutout:"
+                + cutKey(roadX, roadZ, buildingX, buildingZ) + (force ? ":overflow" : "");
+    }
+
     /**
-     * Returns true only after every known road edge touching this parcel has
-     * completed its reciprocal cutout. A missing marker is a timing dependency,
-     * not a reason to truncate or reject branch geometry.
+     * Returns false while a known-complete adjacent road still has an
+     * unfinished reciprocal cutout. It never keeps a Parcel object alive.
      */
     public boolean areAdjacentCutoutsComplete(Parcel parcel, MetropolisGenerator generator) {
-        if (parcel == null || parcel.grid == null) return true;
-
-        int x0 = parcel.getChunkX();
-        int z0 = parcel.getChunkZ();
+        if (parcel == null || parcel.grid == null || generator == null || generator.getWorld() == null) return true;
+        World world = generator.getWorld();
+        int x0 = parcel.getChunkX(), z0 = parcel.getChunkZ();
         int x1 = x0 + Math.max(1, parcel.getChunkSizeX()) - 1;
         int z1 = z0 + Math.max(1, parcel.getChunkSizeZ()) - 1;
 
-        if (parcel instanceof StreetParcel) {
+        if (parcel instanceof StreetParcel roadParcel) {
             for (int d = 0; d < DX.length; d++) {
                 int bx = x0 + DX[d], bz = z0 + DZ[d];
-                Parcel neighbour = parcel.grid.peekParcel(bx, bz);
-                if (neighbour != null && !(neighbour instanceof StreetParcel)
-                        && this.hasCutoutsToward(neighbour, (StreetParcel) parcel, generator)
-                        && !this.cut.contains(cutKey(x0, z0, bx, bz))) {
+                if (finishedMarker(world, bx, bz, generator) == null) {
+                    if (pendingCutoutWork.containsKey(cutoutQueueKey(world, x0, z0, bx, bz, false))) return false;
+                    continue;
+                }
+                Parcel building = parcelAt(generator, bx, bz);
+                if (building != null && !(building instanceof StreetParcel)
+                        && hasCutoutsToward(building, roadParcel, generator)
+                        && !isCutoutComplete(world, bx, bz, x0, z0)) {
+                    cutOnce(building, roadParcel, bx, bz, generator);
                     return false;
                 }
             }
@@ -138,10 +255,15 @@ public final class PlacedParcels {
                 if (x != x0 && x != x1 && z != z0 && z != z1) continue;
                 for (int d = 0; d < DX.length; d++) {
                     int rx = x + DX[d], rz = z + DZ[d];
-                    Parcel neighbour = parcel.grid.peekParcel(rx, rz);
-                    if (neighbour instanceof StreetParcel
-                            && this.hasCutoutsToward(parcel, (StreetParcel) neighbour, generator)
-                            && !this.cut.contains(cutKey(rx, rz, x, z))) {
+                    if (finishedMarker(world, rx, rz, generator) == null) {
+                        if (pendingCutoutWork.containsKey(cutoutQueueKey(world, rx, rz, x, z, false))) return false;
+                        continue;
+                    }
+                    Parcel neighbour = parcelAt(generator, rx, rz);
+                    if (neighbour instanceof StreetParcel road
+                            && hasCutoutsToward(parcel, road, generator)
+                            && !isCutoutComplete(world, x, z, rx, rz)) {
+                        cutOnce(parcel, road, x, z, generator);
                         return false;
                     }
                 }
