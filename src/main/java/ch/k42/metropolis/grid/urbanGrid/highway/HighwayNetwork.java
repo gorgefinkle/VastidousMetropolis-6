@@ -181,12 +181,35 @@ public final class HighwayNetwork {
    private final Mask oceanBlocked;
    private final LinkWaterSafety riverLinkSafety;
 
-   private final Map<Long, City> cities = new HashMap<Long, City>();
-   private final Map<Long, Link> candidates = new HashMap<Long, Link>();
-   private final Map<Long, Boolean> candidateKnown = new HashMap<Long, Boolean>();
-   private final Map<Long, Boolean> survives = new HashMap<Long, Boolean>();
-   /** The original cycle-pruned selections, independent of the new degree/side policy. */
-   private final Map<Long, Boolean> baseSurvives = new HashMap<Long, Boolean>();
+   private static final int CITY_CACHE_LIMIT = 8192;
+   private static final int LINK_CACHE_LIMIT = 16384;
+   private static final int DECISION_CACHE_LIMIT = 32768;
+
+   // Every value is a pure function of this network's immutable seed/settings.
+   // City/link snapshots can therefore be reconstructed after LRU eviction.
+   private final Map<Long, City> cities = new java.util.LinkedHashMap<Long, City>(1024, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, City> eldest) {
+         return size() > CITY_CACHE_LIMIT;
+      }
+   };
+   private record CandidateMemo(Link link) { }
+   private final Map<Long, CandidateMemo> candidateMemo =
+           new java.util.LinkedHashMap<Long, CandidateMemo>(2048, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, CandidateMemo> eldest) {
+         return size() > LINK_CACHE_LIMIT;
+      }
+   };
+   private final Map<Long, Boolean> survives = new java.util.LinkedHashMap<Long, Boolean>(4096, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+         return size() > DECISION_CACHE_LIMIT;
+      }
+   };
+   /** Original cycle-pruned selections, also pure and safe to recompute. */
+   private final Map<Long, Boolean> baseSurvives = new java.util.LinkedHashMap<Long, Boolean>(4096, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+         return size() > DECISION_CACHE_LIMIT;
+      }
+   };
 
    /**
     * @param spacing       chunks between city sites (cityRings.spacing)
@@ -534,15 +557,10 @@ public final class HighwayNetwork {
          q = t;
       }
       Long key = linkKey(p, q);
-      Boolean known = this.candidateKnown.get(key);
-      if (known != null) {
-         return known ? this.candidates.get(key) : null;
-      }
+      CandidateMemo memo = this.candidateMemo.get(key);
+      if (memo != null) return memo.link();
       Link link = this.buildRoute(p, q);
-      this.candidateKnown.put(key, link != null);
-      if (link != null) {
-         this.candidates.put(key, link);
-      }
+      this.candidateMemo.put(key, new CandidateMemo(link));
       return link;
    }
 
@@ -844,14 +862,18 @@ public final class HighwayNetwork {
       return around;
    }
 
+   private static boolean sameCity(City left, City right) {
+      return left != null && right != null && left.a == right.a && left.b == right.b;
+   }
+
    private static int sideAt(Link link, City city) {
-      if (link.from == city) return link.fromSide;
-      if (link.to == city) return link.toSide;
+      if (sameCity(link.from, city)) return link.fromSide;
+      if (sameCity(link.to, city)) return link.toSide;
       throw new IllegalArgumentException("Link does not touch city " + city);
    }
 
    /** Original cycle pruning and optional configured random loops, without new link promotion. */
-   private boolean baseKeeps(Link link) {
+   private synchronized boolean baseKeeps(Link link) {
       Long key = linkKey(link.from, link.to);
       Boolean cached = this.baseSurvives.get(key);
       if (cached != null) return cached;
