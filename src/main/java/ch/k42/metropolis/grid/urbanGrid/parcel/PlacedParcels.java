@@ -396,23 +396,29 @@ public final class PlacedParcels {
         }
     }
 
-    /** Existing R30ea compatibility hook for multi-chunk parcels. */
+    /** Multi-chunk buildings publish a compact marker for each occupied, loaded slice. */
     public void buildingFinished(Parcel building, MetropolisGenerator generator) {
+        if (building == null || generator.getWorld() == null) return;
+        World world = generator.getWorld();
         int x0 = building.getChunkX(), z0 = building.getChunkZ();
         int w = Math.max(1, building.getChunkSizeX());
         int h = Math.max(1, building.getChunkSizeZ());
         for (int x = x0; x < x0 + w; x++) {
             for (int z = z0; z < z0 + h; z++) {
-                finished.put(key(x, z), building);
+                if (world.isChunkLoaded(x, z)) {
+                    persistFinished(world.getChunkAt(x, z), building);
+                }
             }
         }
         for (int x = x0; x < x0 + w; x++) {
             for (int z = z0; z < z0 + h; z++) {
-                for (int d = 0; d < 4; d++) {
+                for (int d = 0; d < DX.length; d++) {
                     int nx = x + DX[d], nz = z + DZ[d];
-                    Parcel neighbor = finished.get(key(nx, nz));
-                    if (neighbor instanceof StreetParcel) {
-                        cutOnce(building, (StreetParcel) neighbor, x, z, generator);
+                    FinishedMarker marker = finishedMarker(world, nx, nz, generator);
+                    if (marker == null || marker.kind() != ParcelKind.ROAD) continue;
+                    Parcel road = parcelAt(generator, nx, nz);
+                    if (road instanceof StreetParcel street) {
+                        cutOnce(building, street, x, z, generator);
                     }
                 }
             }
@@ -422,53 +428,68 @@ public final class PlacedParcels {
     /** R30ea records a pasted schematic per occupied chunk, not prematurely per full footprint. */
     public void buildingChunkFinished(ClipboardParcel building, int x, int z,
                                       MetropolisGenerator generator) {
-        if (x < building.getChunkX() || x >= building.getChunkX() + building.getChunkSizeX() ||
-            z < building.getChunkZ() || z >= building.getChunkZ() + building.getChunkSizeZ()) {
+        if (x < building.getChunkX() || x >= building.getChunkX() + building.getChunkSizeX()
+                || z < building.getChunkZ() || z >= building.getChunkZ() + building.getChunkSizeZ()) {
             throw new IllegalArgumentException("Building chunk is outside schematic footprint");
         }
-        finished.put(key(x, z), building);
+        World world = generator.getWorld();
+        if (world == null) return;
+        if (world.isChunkLoaded(x, z)) persistFinished(world.getChunkAt(x, z), building);
         for (int d = 0; d < DX.length; d++) {
-            Parcel p = finished.get(key(x + DX[d], z + DZ[d]));
-            if (p instanceof StreetParcel) {
-                cutOnce(building, (StreetParcel) p, x, z, generator);
-            }
+            int rx = x + DX[d], rz = z + DZ[d];
+            FinishedMarker marker = finishedMarker(world, rx, rz, generator);
+            if (marker == null || marker.kind() != ParcelKind.ROAD) continue;
+            Parcel road = parcelAt(generator, rx, rz);
+            if (road instanceof StreetParcel street) cutOnce(building, street, x, z, generator);
         }
     }
 
-    /** Called after late-pasted overflow; this is a forced shared-queue job. */
+    /** Overflow can add blocks after the first cutout; replay the same exact pair by coordinate. */
     void afterOverflow(ClipboardParcel building, int x, int z,
                        MetropolisGenerator generator) {
-        Parcel parcel = finished.get(key(x, z));
-        if (parcel instanceof StreetParcel road && generator.getWorld() != null) {
-            // Overflow may paste into this chunk after its first cutout pass;
-            // reapply the exact pair through the same ACTIVE/WAITING scheduler.
-            enqueueCutout(building, road, x, z, generator, true);
+        World world = generator.getWorld();
+        if (world == null) return;
+        FinishedMarker marker = finishedMarker(world, x, z, generator);
+        if (marker == null || marker.kind() != ParcelKind.ROAD) return;
+        Parcel road = parcelAt(generator, x, z);
+        if (road instanceof StreetParcel street) {
+            enqueueCutout(building, street, x, z, generator, true);
         }
     }
 
-    /** Attempts a pending adjacent cutout when the road/building chunk becomes loaded. */
+    /** Rehydrate old completion markers and retry only pairs touching this loaded chunk. */
     public void onChunkLoaded(int x, int z, MetropolisGenerator generator) {
-        if (generator.getWorld() == null) return;
-        Parcel parcel = finished.get(key(x, z));
-        if (parcel instanceof StreetParcel) {
-            StreetParcel road = (StreetParcel) parcel;
-            if (!generator.getWorld().isChunkLoaded(x, z)) return;
-            for (int d = 0; d < DX.length; d++) {
-                int nx = x + DX[d], nz = z + DZ[d];
-                Parcel adjacent = finished.get(key(nx, nz));
-                if (adjacent != null && !(adjacent instanceof StreetParcel)) {
-                    cutOnce(adjacent, road, nx, nz, generator);
-                }
-            }
-        } else if (parcel != null) {
-            for (int d = 0; d < DX.length; d++) {
-                int nx = x + DX[d], nz = z + DZ[d];
-                Parcel adjacent = finished.get(key(nx, nz));
-                if (adjacent instanceof StreetParcel) {
-                    cutOnce(parcel, (StreetParcel) adjacent, x, z, generator);
-                }
+        World world = generator.getWorld();
+        if (world == null || !world.isChunkLoaded(x, z)) return;
+
+        FinishedMarker marker = finishedMarker(world, x, z, generator);
+        if (marker != null) {
+            Parcel parcel = parcelAt(generator, x, z);
+            if (parcel instanceof StreetParcel road) {
+                roadFinished(road, generator);
+            } else if (parcel instanceof ClipboardParcel clipboard) {
+                buildingChunkFinished(clipboard, x, z, generator);
+            } else if (parcel != null) {
+                buildingFinished(parcel, generator);
             }
         }
+
+        Chunk chunk = world.getChunkAt(x, z);
+        Integer roadX = chunk.getPersistentDataContainer()
+                .get(this.portRoadXKey, PersistentDataType.INTEGER);
+        Integer roadZ = chunk.getPersistentDataContainer()
+                .get(this.portRoadZKey, PersistentDataType.INTEGER);
+        Byte connected = chunk.getPersistentDataContainer()
+                .get(this.portConnectedKey, PersistentDataType.BYTE);
+        if (roadX != null && roadZ != null && (connected == null || connected.byteValue() != 1)) {
+            enqueuePortWork(x, z, roadX, roadZ, generator);
+        }
+    }
+
+    private Parcel finishedParcel(World world, int chunkX, int chunkZ,
+                                  MetropolisGenerator generator) {
+        return finishedMarker(world, chunkX, chunkZ, generator) == null
+                ? null : parcelAt(generator, chunkX, chunkZ);
     }
 
     private void cutOnce(Parcel building, StreetParcel road, int buildingChunkX, int buildingChunkZ,
@@ -480,10 +501,11 @@ public final class PlacedParcels {
                                MetropolisGenerator generator, boolean force) {
         World world = generator.getWorld();
         if (world == null || building == null || road == null) return;
-        String pair = cutKey(road.getChunkX(), road.getChunkZ(), buildingChunkX, buildingChunkZ);
-        if (!force && this.cut.contains(pair)) return;
-        String queueKey = world.getUID() + ":parcel-cutout:" + pair + (force ? ":overflow" : "");
-        ParcelCutoutWork work = new ParcelCutoutWork(queueKey, pair, building, road,
+        int roadX = road.getChunkX(), roadZ = road.getChunkZ();
+        if (!force && isCutoutComplete(world, buildingChunkX, buildingChunkZ, roadX, roadZ)) return;
+        String queueKey = cutoutQueueKey(world, roadX, roadZ, buildingChunkX, buildingChunkZ, force);
+        ParcelCutoutWork work = new ParcelCutoutWork(queueKey,
+                building.getChunkX(), building.getChunkZ(), roadX, roadZ,
                 buildingChunkX, buildingChunkZ, generator, force);
         ParcelCutoutWork existing = pendingCutoutWork.putIfAbsent(queueKey, work);
         ensureCutoutWork(existing == null ? work : existing);
