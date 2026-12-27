@@ -89,7 +89,8 @@ assert "parcelAt(generator" in adjacent
 assert "cutOnce(" in adjacent
 assert "isCutoutComplete(" in adjacent
 # Both related chunks must have completed population before any cutout is applied.
-drain = method_body(parcels, "public PlacementWorkQueue.Result drain()")
+cutout_class = parcels[parcels.index("private final class ParcelCutoutWork"): ]
+drain = method_body(cutout_class, "public PlacementWorkQueue.Result drain()")
 assert "isPopulationComplete(world, roadX, roadZ)" in drain
 assert "isPopulationComplete(world, buildingChunkX, buildingChunkZ)" in drain
 assert "markCutoutComplete(" in drain
