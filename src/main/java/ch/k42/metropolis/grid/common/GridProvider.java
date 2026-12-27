@@ -73,6 +73,17 @@ public class GridProvider {
       }
    }
 
+   /** Release retained tiles at world/plugin shutdown; normal operation uses the bounded LRU. */
+   public void clearCachedGrids() {
+      this.grids.invalidateAll();
+      this.grids.cleanUp();
+   }
+
+   public long cachedGridCount() {
+      this.grids.cleanUp();
+      return this.grids.size();
+   }
+
    public Grid peekGrid(int chunkX, int chunkZ) {
       chunkX = getGridOrigin(chunkX);
       chunkZ = getGridOrigin(chunkZ);
