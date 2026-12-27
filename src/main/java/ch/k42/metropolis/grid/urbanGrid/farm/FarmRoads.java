@@ -177,7 +177,7 @@ final class FarmRoads {
               queryAlong, farmAlong, accessPoints, streetEnds, MAX_CONNECT_CHUNKS);
    }
 
-   static void clearCache() {
+   public static void clearCache() {
       ROUTE_CACHE.clear();
    }
 
