@@ -790,7 +790,6 @@ public class DecayProviderNormal extends DecayProvider {
    private Ctx thinStreetGrowthCandidates(Ctx source) {
       Ctx thinned = new Ctx();
       thinned.footprintChunks = source.footprintChunks;
-      thinned.grid = source.grid;
       thinned.world = source.world;
       thinned.sourceChunkMinX = source.sourceChunkMinX;
       thinned.sourceChunkMaxX = source.sourceChunkMaxX;
