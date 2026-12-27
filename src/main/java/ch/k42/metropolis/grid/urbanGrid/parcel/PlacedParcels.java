@@ -183,16 +183,11 @@ public final class PlacedParcels {
 
     private static int cutoutDirectionBit(int buildingX, int buildingZ,
                                           int roadX, int roadZ) {
-        int dx = roadX - buildingX, dz = roadZ - buildingZ;
-        if (dx == 0 && dz == -1) return 1;
-        if (dx == 1 && dz == 0) return 2;
-        if (dx == 0 && dz == 1) return 4;
-        if (dx == -1 && dz == 0) return 8;
-        return 0;
+        return ParcelCutoutDirectionMask.fromAdjacentChunks(buildingX, buildingZ, roadX, roadZ);
     }
 
     static int withCutoutDirection(int mask, int directionBit) {
-        return mask | directionBit;
+        return ParcelCutoutDirectionMask.withDirection(mask, directionBit);
     }
 
     private boolean isCutoutComplete(World world, int buildingX, int buildingZ,
@@ -201,7 +196,7 @@ public final class PlacedParcels {
         if (bit == 0 || world == null || !world.isChunkLoaded(buildingX, buildingZ)) return false;
         Byte mask = world.getChunkAt(buildingX, buildingZ).getPersistentDataContainer()
                 .get(this.cutoutMaskKey, PersistentDataType.BYTE);
-        return mask != null && (mask.byteValue() & bit) != 0;
+        return mask != null && ParcelCutoutDirectionMask.contains(Byte.toUnsignedInt(mask), bit);
     }
 
     private void markCutoutComplete(World world, int buildingX, int buildingZ,
