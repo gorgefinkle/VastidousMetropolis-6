@@ -7,6 +7,7 @@ import ch.k42.metropolis.grid.common.Grid;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
+import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
@@ -20,17 +21,12 @@ import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * R30ea behavioral-source recovery from the genuine 2026-10-31 Java source,
- * checked against R30ea PlacedParcels.class disassembly.
+ * Coordinate-based per-world cutout and port coordinator.
  *
- * IMPORTANT: This intentionally reproduces R30ea's UNBOUNDED live Parcel
- * reference maps and premature action acknowledgement. Do not ship this file
- * as a fix for the Chunky memory stall. A disk-backed replacement must follow
- * save-aware lifecycle integration and world/restart testing.
- *
- * The original tracker records completed *chunk* ownership; roads and buildings
- * can finish in either order. An onChunkLoaded callback retries only when both
- * relevant chunks are loaded.
+ * Completion roles and cutout idempotence are persisted in chunk PDC. The
+ * bounded in-memory marker cache is disposable; queued tasks retain only
+ * coordinates and re-resolve parcel objects after the required chunks have
+ * completed population. This allows GridProvider to evict and rebuild tiles.
  */
 public final class PlacedParcels {
     private static final Map<UUID, PlacedParcels> BY_WORLD = new ConcurrentHashMap<>();
@@ -42,6 +38,7 @@ public final class PlacedParcels {
     private record FinishedMarker(ParcelKind kind, int anchorX, int anchorZ) { }
 
     private final MetropolisPlugin plugin;
+    private final UUID worldId;
     private final NamespacedKey populationKey;
     private final NamespacedKey parcelKindKey;
     private final NamespacedKey parcelAnchorXKey;
@@ -58,8 +55,9 @@ public final class PlacedParcels {
     private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
     private final Set<String> warnedRegistrations = ConcurrentHashMap.newKeySet();
 
-    private PlacedParcels(MetropolisPlugin plugin) {
+    private PlacedParcels(MetropolisPlugin plugin, UUID worldId) {
         this.plugin = plugin;
+        this.worldId = worldId;
         this.populationKey = ChunkPopulationFlags.key(plugin);
         this.parcelKindKey = new NamespacedKey(plugin, "parcel-completion-kind-v1");
         this.parcelAnchorXKey = new NamespacedKey(plugin, "parcel-completion-anchor-x-v1");
@@ -77,7 +75,7 @@ public final class PlacedParcels {
         }
         return BY_WORLD.compute(world.getUID(), (uid, current) ->
                 current == null || current.plugin != generator.getPlugin()
-                        ? new PlacedParcels(generator.getPlugin()) : current);
+                        ? new PlacedParcels(generator.getPlugin(), world.getUID()) : current);
     }
 
     public static void shutdownNow(Plugin plugin) {
@@ -171,8 +169,19 @@ public final class PlacedParcels {
 
     /** True only after a road's full population lifecycle was published. */
     public boolean isRoadFinishedAt(int chunkX, int chunkZ) {
+        World world = Bukkit.getWorld(this.worldId);
+        if (world == null || !isPopulationComplete(world, chunkX, chunkZ)) return false;
         FinishedMarker marker = this.finished.get(key(chunkX, chunkZ));
-        return marker != null && marker.kind() == ParcelKind.ROAD;
+        if (marker != null) return marker.kind() == ParcelKind.ROAD;
+        if (!world.isChunkLoaded(chunkX, chunkZ)) return false;
+        Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+        Byte kind = chunk.getPersistentDataContainer().get(this.parcelKindKey, PersistentDataType.BYTE);
+        if (kind == null || kind.byteValue() != 1) return false;
+        Integer ax = chunk.getPersistentDataContainer().get(this.parcelAnchorXKey, PersistentDataType.INTEGER);
+        Integer az = chunk.getPersistentDataContainer().get(this.parcelAnchorZKey, PersistentDataType.INTEGER);
+        if (ax == null || az == null) return false;
+        rememberFinished(chunkX, chunkZ, new FinishedMarker(ParcelKind.ROAD, ax, az));
+        return true;
     }
 
     private static String cutKey(int roadX, int roadZ, int buildingX, int buildingZ) {
