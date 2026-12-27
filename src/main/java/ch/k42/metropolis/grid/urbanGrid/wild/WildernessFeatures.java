@@ -39,6 +39,12 @@ public final class WildernessFeatures implements WaterField.HydrologyLayer {
    // Keep lakes frequent enough to encounter in ordinary wilderness exploration.
    private static final Map<String, WildernessFeatures> CACHE = new HashMap<>();
    private static final Set<String> ANNOUNCED = ConcurrentHashMap.newKeySet();
+   /** Drop the plugin-session feature graph; all features are seed-derived. */
+   public static synchronized void clearAll() {
+      CACHE.clear();
+      ANNOUNCED.clear();
+   }
+
    private static final String[] ROOTS = {
       "Ash", "Brindle", "Clear", "Dun", "Elder", "Fair", "Glen", "Hart", "Iron", "Juniper", "Kings", "Lark",
       "Marl", "North", "Oak", "Pine", "Quarry", "Raven", "Silver", "Stone", "Thorn", "Vale", "West", "Willow",
