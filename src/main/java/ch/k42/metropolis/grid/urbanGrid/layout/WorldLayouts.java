@@ -29,6 +29,12 @@ public final class WorldLayouts {
    private WorldLayouts() {
    }
 
+   /** Drop JVM-wide plan roots after the owning Metropolis plugin shuts down. */
+   public static synchronized void clearAll() {
+      SHAPES.clear();
+      CACHE.clear();
+   }
+
    /** The road pieces of this seed's layout (see RoadShapes), or null when there is no layout. One per layout. */
    public static synchronized RoadShapes roadShapesFor(long seed) {
       WorldLayout layout = forSeed(seed);
