@@ -6,6 +6,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -38,8 +39,25 @@ public final class LodCompletionSync {
             public void onPluginEnabled(PluginEnableEvent event) {
                 if (LSS_PLUGIN.equals(event.getPlugin().getName())) flushPending(metropolis);
             }
+
+            @EventHandler
+            public void onWorldUnload(WorldUnloadEvent event) {
+                pending.remove(event.getWorld());
+            }
         }, metropolis);
         flushPending(metropolis);
+    }
+
+    public static void shutdownNow(Plugin metropolis) {
+        pending.clear();
+        synchronized (LodCompletionSync.class) {
+            if (boundPlugin == metropolis) {
+                boundPlugin = null;
+                boundTracker = null;
+                boundMark = null;
+                warned = false;
+            }
+        }
     }
 
     private static void queueIfStarting(World world, int x, int z) {
