@@ -11,7 +11,7 @@ import ch.k42.metropolis.grid.urbanGrid.districts.BlockPlans;
 import ch.k42.metropolis.grid.urbanGrid.farm.FarmCacheLifecycle;
 import ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcology;
 import ch.k42.metropolis.grid.urbanGrid.forest.WildDecor;
-import ch.k42.metropolis.grid.urbanGrid.forest.WildernessFeatures;
+import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
