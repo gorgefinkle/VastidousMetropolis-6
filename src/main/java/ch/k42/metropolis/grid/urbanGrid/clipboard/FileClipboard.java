@@ -113,6 +113,7 @@ public class FileClipboard implements Clipboard {
    public static void clearCache() {
       cacheGeneration++;
       schematicCache.clear();
+      deferredSources.clear();
    }
 
    /**
