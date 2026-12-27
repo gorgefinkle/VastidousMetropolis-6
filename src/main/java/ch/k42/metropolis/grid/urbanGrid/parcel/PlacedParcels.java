@@ -530,57 +530,83 @@ public final class PlacedParcels {
     private void ensurePortWork(PortApproachWork work) {
         World world = work.generator.getWorld();
         if (world == null) return;
-        long dependency = PlacementWorkQueue.chunkKey(work.road.getChunkX(), work.road.getChunkZ());
-        Set<Long> required = Set.of(dependency);
-        Set<Long> ready = world.isChunkLoaded(work.road.getChunkX(), work.road.getChunkZ())
-                ? required : Set.of();
+        Set<Long> required = Set.of(
+                PlacementWorkQueue.chunkKey(work.portX, work.portZ),
+                PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
+        Set<Long> ready = new HashSet<>();
+        if (isPopulationComplete(world, work.portX, work.portZ)) {
+            ready.add(PlacementWorkQueue.chunkKey(work.portX, work.portZ));
+        }
+        if (isPopulationComplete(world, work.roadX, work.roadZ)) {
+            ready.add(PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
+        }
         try {
-            PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
-                    work, required, ready, null);
+            PlacementWorkQueue.ensure(this.plugin, world, work.queueKey, work, required, ready,
+                    () -> pendingPortWork.remove(work.queueKey, work));
         } catch (RuntimeException rejected) {
-            work.generator.getPlugin().getLogger().warning("[PORT-APPROACH] Queue registration retained for recovery: "
-                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
+            warnRegistration("port:" + work.queueKey, "PORT-APPROACH", rejected);
         }
     }
 
     private void ensureCutoutWork(ParcelCutoutWork work) {
         World world = work.generator.getWorld();
         if (world == null) return;
-        int roadX = work.road.getChunkX(), roadZ = work.road.getChunkZ();
-        long roadDependency = PlacementWorkQueue.chunkKey(roadX, roadZ);
-        long buildingDependency = PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ);
-        Set<Long> required = new java.util.HashSet<>();
-        required.add(roadDependency);
-        required.add(buildingDependency);
-        Set<Long> ready = new java.util.HashSet<>();
-        if (world.isChunkLoaded(roadX, roadZ)) ready.add(roadDependency);
-        if (world.isChunkLoaded(work.buildingChunkX, work.buildingChunkZ)) ready.add(buildingDependency);
-        try {
-            PlacementWorkQueue.ensure(work.generator.getPlugin(), world, work.queueKey,
-                    work, required, ready, null);
-        } catch (RuntimeException rejected) {
-            work.generator.getPlugin().getLogger().warning("[PARCEL-CUTOUT] Queue registration retained for recovery: "
-                    + rejected.getClass().getSimpleName() + ": " + String.valueOf(rejected.getMessage()));
+        Set<Long> required = Set.of(
+                PlacementWorkQueue.chunkKey(work.roadX, work.roadZ),
+                PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ));
+        Set<Long> ready = new HashSet<>();
+        if (isPopulationComplete(world, work.roadX, work.roadZ)) {
+            ready.add(PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
         }
+        if (isPopulationComplete(world, work.buildingChunkX, work.buildingChunkZ)) {
+            ready.add(PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ));
+        }
+        try {
+            PlacementWorkQueue.ensure(this.plugin, world, work.queueKey, work, required, ready,
+                    () -> completeCutoutWork(work));
+        } catch (RuntimeException rejected) {
+            warnRegistration("cutout:" + work.queueKey, "PARCEL-CUTOUT", rejected);
+        }
+    }
+
+    private void completeCutoutWork(ParcelCutoutWork work) {
+        pendingCutoutWork.remove(work.queueKey, work);
+        try {
+            Parcel building = parcelAt(work.generator, work.buildingAnchorX, work.buildingAnchorZ);
+            Parcel road = parcelAt(work.generator, work.roadX, work.roadZ);
+            if (building != null) work.generator.getDecayProvider().onCutoutsCompleted(building);
+            if (road != null) work.generator.getDecayProvider().onCutoutsCompleted(road);
+        } catch (RuntimeException failure) {
+            this.plugin.getLogger().warning("[PARCEL-CUTOUT] Completion notification failed for "
+                    + work.queueKey + ": " + failure.getClass().getSimpleName()
+                    + ": " + String.valueOf(failure.getMessage()));
+        }
+    }
+
+    private void warnRegistration(String key, String label, RuntimeException failure) {
+        if (!warnedRegistrations.add(key)) return;
+        if (warnedRegistrations.size() > 4096) warnedRegistrations.clear();
+        this.plugin.getLogger().warning("[" + label + "] Queue registration retained for recovery: "
+                + failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()));
     }
 
     private final class ParcelCutoutWork implements PlacementWorkQueue.Work {
         private final String queueKey;
-        private final String pair;
-        private final Parcel building;
-        private final StreetParcel road;
-        private final int buildingChunkX;
-        private final int buildingChunkZ;
+        private final int buildingAnchorX, buildingAnchorZ;
+        private final int roadX, roadZ;
+        private final int buildingChunkX, buildingChunkZ;
         private final MetropolisGenerator generator;
         private final boolean force;
 
-        ParcelCutoutWork(String queueKey, String pair, Parcel building, StreetParcel road,
-                         int buildingChunkX, int buildingChunkZ,
+        ParcelCutoutWork(String queueKey,
+                         int buildingAnchorX, int buildingAnchorZ,
+                         int roadX, int roadZ, int buildingChunkX, int buildingChunkZ,
                          MetropolisGenerator generator, boolean force) {
             this.queueKey = queueKey;
-            this.pair = pair;
-            this.building = building;
-            this.road = road;
+            this.buildingAnchorX = buildingAnchorX;
+            this.buildingAnchorZ = buildingAnchorZ;
+            this.roadX = roadX;
+            this.roadZ = roadZ;
             this.buildingChunkX = buildingChunkX;
             this.buildingChunkZ = buildingChunkZ;
             this.generator = generator;
@@ -591,32 +617,36 @@ public final class PlacedParcels {
         public PlacementWorkQueue.Result drain() {
             World world = generator.getWorld();
             if (world == null) return PlacementWorkQueue.Result.retryAfter(20L);
-            int roadX = road.getChunkX(), roadZ = road.getChunkZ();
-            if (!world.isChunkLoaded(roadX, roadZ)
-                    || !world.isChunkLoaded(buildingChunkX, buildingChunkZ)) {
-                long roadDependency = PlacementWorkQueue.chunkKey(roadX, roadZ);
-                long buildingDependency = PlacementWorkQueue.chunkKey(buildingChunkX, buildingChunkZ);
-                return roadDependency == buildingDependency
-                        ? PlacementWorkQueue.Result.waitingFor(Set.of(roadDependency))
-                        : PlacementWorkQueue.Result.waitingFor(Set.of(roadDependency, buildingDependency));
+            Set<Long> unresolved = new HashSet<>();
+            if (!isPopulationComplete(world, roadX, roadZ)) {
+                unresolved.add(PlacementWorkQueue.chunkKey(roadX, roadZ));
             }
-            if (!force && cut.contains(pair)) {
-                pendingCutoutWork.remove(queueKey, this);
+            if (!isPopulationComplete(world, buildingChunkX, buildingChunkZ)) {
+                unresolved.add(PlacementWorkQueue.chunkKey(buildingChunkX, buildingChunkZ));
+            }
+            if (!unresolved.isEmpty()) return PlacementWorkQueue.Result.waitingFor(unresolved);
+
+            if (!force && isCutoutComplete(world, buildingChunkX, buildingChunkZ, roadX, roadZ)) {
                 return PlacementWorkQueue.Result.complete();
             }
             try {
+                Parcel building = parcelAt(generator, buildingAnchorX, buildingAnchorZ);
+                Parcel roadParcel = parcelAt(generator, roadX, roadZ);
+                if (!(roadParcel instanceof StreetParcel road)
+                        || !(building instanceof ClipboardParcel || building instanceof MorphomosParcel)) {
+                    return PlacementWorkQueue.Result.complete();
+                }
+                if (!hasCutoutsToward(building, road, generator)) {
+                    return PlacementWorkQueue.Result.complete();
+                }
                 if (building instanceof ClipboardParcel clipboard) {
                     clipboard.makeCutoutsToward(road, generator);
                 } else if (building instanceof MorphomosParcel morphomos) {
                     morphomos.makeCutoutsToward(road, generator);
                 }
-                // Publish dependent growth/LOD only after the cutout itself succeeds.
-                generator.getDecayProvider().onCutoutsCompleted(building);
-                generator.getDecayProvider().onCutoutsCompleted(road);
+                markCutoutComplete(world, buildingChunkX, buildingChunkZ, roadX, roadZ);
                 LodCompletionSync.changed(generator, buildingChunkX, buildingChunkZ);
                 LodCompletionSync.changed(generator, roadX, roadZ);
-                cut.add(pair);
-                pendingCutoutWork.remove(queueKey, this);
                 return PlacementWorkQueue.Result.complete();
             } catch (RuntimeException failure) {
                 generator.getPlugin().getLogger().warning("[PARCEL-CUTOUT] Cutout remains queued for road ["
