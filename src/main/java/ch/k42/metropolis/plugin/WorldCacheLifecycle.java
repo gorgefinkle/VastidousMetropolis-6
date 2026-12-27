@@ -14,6 +14,7 @@ import ch.k42.metropolis.grid.urbanGrid.forest.WildDecor;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
+import ch.k42.metropolis.grid.urbanGrid.layout.CityLayouts;
 import ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks;
 import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.signs.CityStreetRouteIndex;
@@ -51,6 +52,7 @@ public final class WorldCacheLifecycle {
         FarmCacheLifecycle.clearAll();
         WildDecor.clearCache();
         BiomeEcology.clearCaches();
+        CityLayouts.clearAll();
         WorldLayouts.clearAll();
         HighwayNetworks.clearAll();
         WaterFields.clearAll();
