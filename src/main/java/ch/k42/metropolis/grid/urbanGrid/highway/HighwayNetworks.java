@@ -16,6 +16,11 @@ public final class HighwayNetworks {
    private HighwayNetworks() {
    }
 
+   /** Drop seed/config roots when their owning plugin lifecycle ends. */
+   public static synchronized void clearAll() {
+      CACHE.clear();
+   }
+
    public static synchronized HighwayNetwork forSeed(long seed) {
       int spacing = PluginConfig.getCityRingsSpacing();
       int radius = PluginConfig.getCityRingsRadius();
