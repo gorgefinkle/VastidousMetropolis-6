@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.UUID;
+import ch.k42.metropolis.generator.PlacementWorkQueue;
 import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -56,6 +57,9 @@ public final class ChunkPopulationFlags implements Listener {
         // waiting for it. Wake those jobs on its natural reload; never request
         // the load from the branch queue itself.
         if (complete.byteValue() == 1) {
+            // Wake every exact chunk-dependent shared-queue job on reload.
+            // This covers reciprocal cutouts and port approaches as well as growth.
+            PlacementWorkQueue.dependencyCompleted(chunk.getWorld(), chunk.getX(), chunk.getZ());
             BranchGrowthDrain.notifyChunkPopulationComplete(
                     chunk.getWorld(), chunk.getX(), chunk.getZ());
         }
@@ -90,8 +94,11 @@ public final class ChunkPopulationFlags implements Listener {
         }
         if (!idle) return false;
         chunk.getPersistentDataContainer().set(key, PersistentDataType.BYTE, complete ? (byte) 1 : (byte) 0);
-        if (complete) BranchGrowthDrain.notifyChunkPopulationComplete(
-                chunk.getWorld(), chunk.getX(), chunk.getZ());
+        if (complete) {
+            PlacementWorkQueue.dependencyCompleted(chunk.getWorld(), chunk.getX(), chunk.getZ());
+            BranchGrowthDrain.notifyChunkPopulationComplete(
+                    chunk.getWorld(), chunk.getX(), chunk.getZ());
+        }
         return complete;
     }
 
