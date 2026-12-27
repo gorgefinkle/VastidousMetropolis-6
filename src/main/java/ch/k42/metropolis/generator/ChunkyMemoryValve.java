@@ -62,6 +62,20 @@ public final class ChunkyMemoryValve {
 
     private ChunkyMemoryValve() { }
 
+    /** Drop world-name counters and controller state when Metropolis disables. */
+    public static synchronized void shutdownNow() {
+        POPULATION_ACTIVE.clear();
+        POPULATION_WAITING.clear();
+        GROWTH_SUPPORT_HITS.clear();
+        GROWTH_SUPPORT_BYTES.clear();
+        STATES.clear();
+        STARTED.set(false);
+        missingServiceWarned = false;
+        lastIntegrationErrorNs = 0L;
+        lastDiagnosticNs = 0L;
+        CLOCK = System::nanoTime;
+    }
+
     public static void startFromPluginEnable() { startMonitorIfNeeded(); }
 
     /** Compatibility entry point; callers should report the explicit two-queue split. */
