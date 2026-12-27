@@ -55,6 +55,7 @@ public final class PlacedParcels {
     private final Map<String, ParcelCutoutWork> pendingCutoutWork = new ConcurrentHashMap<>();
     private final Map<String, PortApproachWork> pendingPortWork = new ConcurrentHashMap<>();
     private final Set<String> warnedRegistrations = ConcurrentHashMap.newKeySet();
+    private volatile boolean loadedStateRehydrated;
 
     private PlacedParcels(MetropolisPlugin plugin, UUID worldId, MetropolisGenerator generator) {
         this.plugin = plugin;
@@ -511,7 +512,24 @@ public final class PlacedParcels {
      * PlacementWorkQueue.
      */
     public void resumePendingPlacementWork(MetropolisGenerator generator) {
-        // The watchdog only repairs missing handles or satisfied chunk
+        // A server restart loses in-memory queue handles. Rehydrate durable,
+        // incomplete port and parcel-pair state from chunks already loaded
+        // before the plugin's first ChunkLoadEvent. This is one scan per world
+        // scope; later chunks are handled by onChunkLoaded().
+        World world = generator.getWorld();
+        if (world != null && !this.loadedStateRehydrated) {
+            synchronized (this) {
+                if (!this.loadedStateRehydrated) {
+                    this.loadedStateRehydrated = true;
+                    for (Chunk chunk : world.getLoadedChunks()) {
+                        if (isPopulationComplete(world, chunk.getX(), chunk.getZ())) {
+                            onChunkLoaded(chunk.getX(), chunk.getZ(), generator);
+                        }
+                    }
+                }
+            }
+        }
+        // The recurring watchdog only repairs missing handles or satisfied
         // dependencies. It must not restart a retry delay after a failed cutout.
         for (PortApproachWork work : pendingPortWork.values()) {
             ensurePortWork(work);
