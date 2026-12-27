@@ -90,7 +90,7 @@ public final class SchematicOverflowDrain {
                     int z = building.getChunkZ() + dz;
                     JobKey key = new JobKey(building.getChunkX(), building.getChunkZ(), x, z);
                     if (!scope.jobs.containsKey(key)) {
-                        Job job = new Job(scope, key, 0, false);
+                        Job job = new Job(scope, key, 0);
                         scope.jobs.put(key, job);
                         added.add(job);
                     }
@@ -100,7 +100,7 @@ public final class SchematicOverflowDrain {
         }
 
         for (Job job : added) scope.submit(job);
-        int outstanding = scope.count(building.getChunkX(), building.getChunkZ());
+        int outstanding = scope.countUncompleted(building.getChunkX(), building.getChunkZ());
         if (outstanding > 0) {
             Minions.i("[SCHEMATIC-OVERFLOW] %d pending slices for %s at [%d,%d] actual=%dx%d declared=%dx%d",
                     outstanding, file.getGroupId(), building.getChunkX(), building.getChunkZ(),
@@ -153,10 +153,14 @@ public final class SchematicOverflowDrain {
             this.queueFile = queuePath(generator);
         }
 
-        synchronized int count(int rootX, int rootZ) {
+        synchronized int countUncompleted(int rootX, int rootZ) {
             int count = 0;
             for (Job job : jobs.values()) {
-                if (job.key.rootX == rootX && job.key.rootZ == rootZ) count++;
+                if (job.key.rootX != rootX || job.key.rootZ != rootZ) continue;
+                if (!ClipboardParcel.overflowCallbackComplete(world, job.key.x, job.key.z,
+                        generator.getPlugin())) {
+                    count++;
+                }
             }
             return count;
         }
@@ -174,7 +178,7 @@ public final class SchematicOverflowDrain {
                             JobKey key = new JobKey(Integer.parseInt(fields[0]), Integer.parseInt(fields[1]),
                                     Integer.parseInt(fields[2]), Integer.parseInt(fields[3]));
                             int failures = Integer.parseInt(fields[4]);
-                            jobs.putIfAbsent(key, new Job(this, key, failures, true));
+                            jobs.putIfAbsent(key, new Job(this, key, failures));
                         } catch (RuntimeException malformed) {
                             malformedRecords.add(record);
                             PopulationFailureLog.recordWarning(generator.getPlugin(), world, -1, -1,
@@ -328,19 +332,16 @@ public final class SchematicOverflowDrain {
 
         final Scope scope;
         final JobKey key;
-        final boolean restoredFromLedger;
         int failures;
-        boolean restoredOwnerRegistered;
         boolean hasTicket;
         Chunk pinnedChunk;
         boolean placed;
         PlacementWorkQueue.Handle handle;
 
-        Job(Scope scope, JobKey key, int failures, boolean restoredFromLedger) {
+        Job(Scope scope, JobKey key, int failures) {
             this.scope = scope;
             this.key = key;
             this.failures = Math.max(0, failures);
-            this.restoredFromLedger = restoredFromLedger;
         }
 
         /**
@@ -355,10 +356,8 @@ public final class SchematicOverflowDrain {
             Parcel parcel = urban.getParcel(key.rootX, key.rootZ);
             if (!(parcel instanceof ClipboardParcel owner)
                     || !(owner.getClipboard() instanceof FileClipboard source)) return null;
-            if (restoredFromLedger && !restoredOwnerRegistered) {
-                owner.registerRestoredOverflow();
-                restoredOwnerRegistered = true;
-            }
+            owner.reconcileOutstandingOverflow(
+                    scope.countUncompleted(key.rootX, key.rootZ), scope.generator);
             return new ResolvedOwner(owner, source);
         }
 
@@ -390,10 +389,16 @@ public final class SchematicOverflowDrain {
                         hasTicket = chunk.addPluginChunkTicket(scope.generator.getPlugin());
                         if (hasTicket) pinnedChunk = chunk;
                     }
-                    resolved.file().pasteChunk(scope.generator, new Cartesian2D(key.rootX, key.rootZ),
-                            resolved.building().effectiveBuildHeight(), key.x, key.z);
-                    resolved.building().overflowCompleted(key.x, key.z, scope.generator);
-                    placed = true;
+                    if (ClipboardParcel.overflowCallbackComplete(world, key.x, key.z,
+                            scope.generator.getPlugin())) {
+                        // The callback marker survived but ledger acknowledgement did not.
+                        placed = true;
+                    } else {
+                        resolved.file().pasteChunk(scope.generator, new Cartesian2D(key.rootX, key.rootZ),
+                                resolved.building().effectiveBuildHeight(), key.x, key.z);
+                        resolved.building().overflowCompleted(key.x, key.z, scope.generator);
+                        placed = true;
+                    }
                 } catch (Throwable failure) {
                     fail("schematic overflow slice placement", failure);
                     return PlacementWorkQueue.Result.retryAfter(Math.min(200L, 10L + 10L * failures));
