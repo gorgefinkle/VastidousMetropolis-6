@@ -116,6 +116,9 @@ for item in ("CITY_CACHE_LIMIT = 8192", "LINK_CACHE_LIMIT = 16384", "DECISION_CA
 assert "candidateMemo" in highway and "candidateKnown" not in highway
 assert "removeEldestEntry" in highway
 assert "sameCity(link.from, city)" in highway and "sameCity(link.to, city)" in highway
+assert "linkKey(rival.from, rival.to) != linkKey(link.from, link.to)" in highway
+assert "linkKey(extra.from, extra.to) == requestedKey" in highway
+assert "rival != link" not in highway and "extras.get(i) == requested" not in highway
 
 # WorldLayout's conflict memo is bounded. Canonical domain ownership stays
 # persistent for the active plan session to preserve cross-tile consistency.
