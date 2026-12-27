@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.forest;
 
 import ch.k42.metropolis.plugin.PluginConfig;
+import ch.k42.metropolis.grid.urbanGrid.wild.SpatialCache;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,8 +46,10 @@ public final class WildernessTerrainProfile {
          relief=this.terrain.relief(x,z,forest);
       }
       int result=this.baseline+(int)Math.round(relief);
-      if(this.heightCache.size()>131072)this.heightCache.clear();
       Integer prior=this.heightCache.putIfAbsent(key,result);
+      if (this.heightCache.size() > 131072) {
+         SpatialCache.prune(this.heightCache, 131072, 98_304);
+      }
       return prior==null?result:prior;
    }
 
