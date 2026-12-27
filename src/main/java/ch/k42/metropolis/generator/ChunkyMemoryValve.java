@@ -414,39 +414,36 @@ public final class ChunkyMemoryValve {
         try {
             Map<?,?> highways = staticMap("ch.k42.metropolis.grid.urbanGrid.highway.HighwayNetworks", "CACHE");
             out.append(" highwayNetworks=").append(highways.size());
-            long cities = 0, candidates = 0, candidateKnown = 0, survives = 0, baseSurvives = 0;
+            long cities = 0, candidateMemos = 0, survives = 0, baseSurvives = 0;
             for (Object highway : highways.values()) {
                 cities += instanceMap(highway, "cities").size();
-                candidates += instanceMap(highway, "candidates").size();
-                candidateKnown += instanceMap(highway, "candidateKnown").size();
+                candidateMemos += instanceMap(highway, "candidateMemo").size();
                 survives += instanceMap(highway, "survives").size();
                 baseSurvives += instanceMap(highway, "baseSurvives").size();
             }
             out.append(" highwayCities=").append(cities)
-               .append(" candidateRoutes=").append(candidates)
-               .append(" candidateChecks=").append(candidateKnown)
-               .append(" survivingChecks=").append(survives)
-               .append(" baseSurvivingChecks=").append(baseSurvives);
+               .append(" highwayCandidateMemos=").append(candidateMemos)
+               .append(" highwaySurvivingChecks=").append(survives)
+               .append(" highwayBaseChecks=").append(baseSurvives);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             out.append(" highway=unavailable(").append(e.getClass().getSimpleName()).append(')');
         }
-        // The completed-parcel registry is not an LRU. It retains actual
-        // Parcel objects, and its footprint can grow with explored chunks.
-        // Observe it before considering any eviction that could break cutouts.
+        // The completion registry now stores bounded coordinate descriptors;
+        // deferred work stores coordinates rather than Parcel/UrbanGrid objects.
         try {
             Map<?,?> worlds = staticMap("ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels", "BY_WORLD");
-            long chunks = 0, cuts = 0, ports = 0, connections = 0;
+            long markers = 0, cuts = 0, ports = 0, warnings = 0;
             for (Object worldState : worlds.values()) {
-                chunks += instanceMap(worldState, "finished").size();
-                cuts += collectionSize(instanceField(worldState, "cut"));
-                ports += instanceMap(worldState, "finishedPorts").size();
-                connections += collectionSize(instanceField(worldState, "connectedPorts"));
+                markers += instanceMap(worldState, "finished").size();
+                cuts += instanceMap(worldState, "pendingCutoutWork").size();
+                ports += instanceMap(worldState, "pendingPortWork").size();
+                warnings += collectionSize(instanceField(worldState, "warnedRegistrations"));
             }
             out.append(" parcelWorlds=").append(worlds.size())
-               .append(" parcelChunkRefs=").append(chunks)
-               .append(" cutoutKeys=").append(cuts)
-               .append(" portRefs=").append(ports)
-               .append(" portConnections=").append(connections);
+               .append(" parcelMarkers=").append(markers)
+               .append(" pendingCutouts=").append(cuts)
+               .append(" pendingPorts=").append(ports)
+               .append(" registrationWarnings=").append(warnings);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             out.append(" parcels=unavailable(").append(e.getClass().getSimpleName()).append(')');
         }
@@ -454,6 +451,10 @@ public final class ChunkyMemoryValve {
         appendStaticCount(out, "blockPlans", "ch.k42.metropolis.grid.urbanGrid.districts.BlockPlans", "CACHE");
         appendStaticCount(out, "farmPlans", "ch.k42.metropolis.grid.urbanGrid.farm.FarmLayout", "CACHE");
         appendStaticCount(out, "windPlans", "ch.k42.metropolis.grid.urbanGrid.forest.WildDecor", "WIND_PLANS");
+        appendStaticCount(out, "cityRouteIndexes", "ch.k42.metropolis.grid.urbanGrid.signs.CityStreetRouteIndex", "CACHE");
+        appendStaticCount(out, "waterFields", "ch.k42.metropolis.grid.urbanGrid.layout.WaterFields", "CACHE");
+        appendStaticCount(out, "wildernessFeaturePlans", "ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures", "CACHE");
+        appendStaticCount(out, "populationFailureKeys", "ch.k42.metropolis.generator.PopulationFailureLog", "OCCURRENCES");
         try {
             String clips = "ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard";
             out.append(" schematicClipboards=").append(staticMap(clips, "schematicCache").size())
