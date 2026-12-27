@@ -899,8 +899,9 @@ public final class HighwayNetwork {
       int side = sideAt(link, city);
       for (City other : this.neighbours(city)) {
          Link rival = this.candidate(city, other);
-         if (rival != null && rival != link && sideAt(rival, city) == side
-                 && this.betterAtSide(rival, link)) {
+         if (rival != null
+                 && linkKey(rival.from, rival.to) != linkKey(link.from, link.to)
+                 && sideAt(rival, city) == side && this.betterAtSide(rival, link)) {
             return false;
          }
       }
@@ -944,8 +945,10 @@ public final class HighwayNetwork {
          return byDistance != 0 ? byDistance
                  : Long.compare(linkKey(one.from, one.to), linkKey(two.from, two.to));
       });
+      long requestedKey = linkKey(requested.from, requested.to);
       for (int i = 0; i < Math.min(needed, extras.size()); i++) {
-         if (extras.get(i) == requested) return true;
+         Link extra = extras.get(i);
+         if (linkKey(extra.from, extra.to) == requestedKey) return true;
       }
       return false;
    }
