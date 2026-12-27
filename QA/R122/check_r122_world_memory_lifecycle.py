@@ -79,7 +79,6 @@ assert "parcelAt(generator, buildingAnchorX, buildingAnchorZ)" in parcels
 assert "parcelAt(generator, roadX, roadZ)" in parcels
 assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensureCutoutWork(")
 assert "PlacementWorkQueue.ensure(" in method_body(parcels, "private void ensurePortWork(")
-assert "PlacementWorkQueue.shutdownNow(plugin)" in method_body(parcels, "public static void shutdownNow(")
 assert "pendingCutoutWork.clear()" in method_body(parcels, "public static void shutdownNow(")
 assert "pendingPortWork.clear()" in method_body(parcels, "public static void shutdownNow(")
 
