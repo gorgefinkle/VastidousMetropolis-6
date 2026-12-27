@@ -21,6 +21,7 @@ def method_body(source: str, signature: str) -> str:
     raise AssertionError(f"unterminated method: {signature}")
 
 parcels = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
+clipboard_parcel = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardParcel.java")
 flags = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/ChunkPopulationFlags.java")
 queue = read("src/main/java/ch/k42/metropolis/generator/PlacementWorkQueue.java")
 grid_provider = read("src/main/java/ch/k42/metropolis/grid/common/GridProvider.java")
@@ -66,9 +67,9 @@ assert "parcel-port-road-x-v1" in parcels and "parcel-port-road-z-v1" in parcels
 assert "parcel-port-approach-complete-v1" in parcels
 # Overflow jobs are coordinate-only; per-target PDC markers reconcile
 # outstanding slice counts after a GridProvider tile is evicted and rebuilt.
-assert "schematic-overflow-callback-v1" in parcels
-assert "overflowCallbackComplete(" in parcels
-assert "reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator)" in parcels
+assert "schematic-overflow-callback-v1" in clipboard_parcel
+assert "overflowCallbackComplete(" in clipboard_parcel
+assert "reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator)" in clipboard_parcel
 assert "scope.countUncompleted(key.rootX, key.rootZ)" in overflow
 assert "ClipboardParcel.overflowCallbackComplete(world, job.key.x, job.key.z" in overflow
 assert "ClipboardParcel.overflowCallbackComplete(world, key.x, key.z" in overflow
