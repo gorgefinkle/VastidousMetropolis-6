@@ -2,6 +2,7 @@ package ch.k42.metropolis.grid.urbanGrid.provider;
 
 import ch.k42.metropolis.generator.MetropolisGenerator;
 import ch.k42.metropolis.generator.LodCompletionSync;
+import ch.k42.metropolis.grid.common.Grid;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.districts.District;
 import ch.k42.metropolis.grid.urbanGrid.ocean.OceanConfig;
@@ -21,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -131,7 +131,8 @@ public class DecayProviderNormal extends DecayProvider {
    }
 
    private void removePendingBuild(Parcel build, PendingBuild pending) {
-      if (!this.pendingBuilds.remove(build, pending)) return;
+      BuildKey key = buildKeyFor(build);
+      if (key == null || !this.pendingBuilds.remove(key, pending)) return;
       this.clearGrowthWait(build, pending);
       this.retainedSupportHitCount = Math.max(0L,
               this.retainedSupportHitCount - pending.supportHits.size());
@@ -401,7 +402,6 @@ public class DecayProviderNormal extends DecayProvider {
       int chunkArea = 0;
       World world;
       DecayOption options;
-      UrbanGrid grid;
       int boundsMinX = Integer.MAX_VALUE, boundsMaxX = Integer.MIN_VALUE;
       int boundsMinY = Integer.MAX_VALUE, boundsMaxY = Integer.MIN_VALUE;
       int boundsMinZ = Integer.MAX_VALUE, boundsMaxZ = Integer.MIN_VALUE;
@@ -413,12 +413,30 @@ public class DecayProviderNormal extends DecayProvider {
       final Set<Long> waitingChunks = new HashSet<>();
    }
 
-   // IdentityHashMap-backed: Parcel doesn't override equals()/hashCode(),
-   // so a plain HashMap would behave the same today, but this makes the
-   // "one entry per actual Parcel OBJECT, not per coordinate" intent
-   // explicit -- see District.assignDistrictMembership()'s old note about
-   // exactly this hazard with multi-chunk buildings.
-   private final Map<Parcel, PendingBuild> pendingBuilds = new IdentityHashMap<>();
+   /** Stable identity for one parcel object in one deterministic 64x64 tile. */
+   record BuildKey(int tileX, int tileZ, int chunkX, int chunkZ) { }
+
+   // Deferred state contains only a stable tile/parcel identity plus primitive
+   // support and paint buffers. It never owns a Parcel or UrbanGrid reference.
+   private final Map<BuildKey, PendingBuild> pendingBuilds = new HashMap<>();
+
+   BuildKey buildKeyFor(Parcel build) {
+      if (build == null) return null;
+      UrbanGrid tile = build.getOwningGrid();
+      if (tile == null) return null;
+      return new BuildKey(tile.getGridOriginX(), tile.getGridOriginZ(),
+              build.getChunkX(), build.getChunkZ());
+   }
+
+   Parcel parcelForQueue(BuildKey key) {
+      if (key == null || this.generator == null || this.generator.getGridProvider() == null) return null;
+      Grid tile = this.generator.getGridProvider().getGrid(key.tileX(), key.tileZ());
+      return tile instanceof UrbanGrid urban ? urban.getParcel(key.chunkX(), key.chunkZ()) : null;
+   }
+
+   boolean isPendingBuildForQueue(BuildKey key, Object pending) {
+      return key != null && this.pendingBuilds.get(key) == pending;
+   }
 
    private static long growthChunkKey(int chunkX, int chunkZ) {
       return ((long) chunkX << 32) ^ ((long) chunkZ & 0xffffffffL);
@@ -445,7 +463,9 @@ public class DecayProviderNormal extends DecayProvider {
     */
    private void cacheBuildGrowth(Parcel build, Ctx ctx, World world, DecayOption options) {
       if (ctx.supportHits.isEmpty()) return;
-      PendingBuild acc = this.pendingBuilds.computeIfAbsent(build, b -> new PendingBuild());
+      BuildKey buildKey = buildKeyFor(build);
+      if (buildKey == null) return;
+      PendingBuild acc = this.pendingBuilds.computeIfAbsent(buildKey, ignored -> new PendingBuild());
       long oldBytes = acc.supportHits.retainedBytes();
       acc.supportHits.addAll(ctx.supportHits);
       this.retainedSupportHitCount += ctx.supportHits.size();
@@ -453,7 +473,6 @@ public class DecayProviderNormal extends DecayProvider {
       acc.chunkArea += ctx.footprintChunks;
       acc.world = world;
       acc.options = options;
-      acc.grid = ctx.grid;
       // Use the Parcel's full rectangular footprint, not only slices that
       // happened to yield support candidates. Multi-chunk buildings remain
       // one source object even when some slices contain no branchable blocks.
@@ -489,7 +508,8 @@ public class DecayProviderNormal extends DecayProvider {
    }
 
    private void tryFlushBuild(Parcel build) {
-      PendingBuild pending = this.pendingBuilds.get(build);
+      BuildKey key = buildKeyFor(build);
+      PendingBuild pending = key == null ? null : this.pendingBuilds.get(key);
       if (pending == null || !build.isPopulated()) return;
       if (!pending.growthReady) {
          // Exact dependencies are discovered by branch geometry's cached
@@ -527,14 +547,16 @@ public class DecayProviderNormal extends DecayProvider {
    @Override
    public void onCutoutsCompleted(Parcel parcel) {
       if (parcel == null) return;
-      PendingBuild pending = this.pendingBuilds.get(parcel);
+      BuildKey key = buildKeyFor(parcel);
+      PendingBuild pending = key == null ? null : this.pendingBuilds.get(key);
       if (pending == null || !pending.growthReady || pending.cutoutsReady) return;
       this.flushBuild(parcel, pending);
    }
 
-   /** Called by BranchGrowthDrain through reflection; restored R30ea semantics. */
-   private void flushBuildNow(Parcel build, PendingBuild pending) {
-      if (!pending.growthReady || !pending.cutoutsReady || pending.world == null) return;
+   /** Called by BranchGrowthDrain; resolve the current tile/parcel from stable coordinates. */
+   private void flushBuildNow(BuildKey key, PendingBuild pending) {
+      Parcel build = parcelForQueue(key);
+      if (build == null || !pending.growthReady || !pending.cutoutsReady || pending.world == null) return;
 
       if (pending.paintPlan == null) {
          Set<Long> incompleteSupport = missingGrowthChunks(
@@ -564,7 +586,6 @@ public class DecayProviderNormal extends DecayProvider {
          ctx.sourceChunkMaxZ = pending.sourceChunkMaxZ;
          ctx.supportHits = pending.supportHits;
          ctx.footprintChunks = Math.max(1, pending.chunkArea);
-         ctx.grid = pending.grid;
          ctx.boundsMinX = pending.boundsMinX;
          ctx.boundsMaxX = pending.boundsMaxX;
          ctx.boundsMinY = pending.boundsMinY;
