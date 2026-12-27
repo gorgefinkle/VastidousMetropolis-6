@@ -110,6 +110,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
    // Ordinary terrain/tree edge rules apply right up to these cells.
    private final Set<Long> portConstructionCells = new HashSet<>();
 
+   /** Stable tile-origin coordinates used by coordinate-only deferred work. */
+   public int getGridOriginX() { return this.root.X; }
+   public int getGridOriginZ() { return this.root.Y; }
+
    public void markPortConstructionCell(int chunkX, int chunkZ) {
       this.portConstructionCells.add(((long) chunkX << 32) ^ (chunkZ & 0xffffffffL));
    }
