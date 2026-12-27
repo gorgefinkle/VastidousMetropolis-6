@@ -15,13 +15,13 @@ public final class SpatialCache {
         return value ^ (value >>> 31);
     }
     /** Prune to a lower watermark without discarding the entire accumulated cache. */
-    public static <V> void prune(ConcurrentHashMap<Long, V> cache, int maximumEntries, int targetEntries) {
+    public static <K, V> void prune(ConcurrentHashMap<K, V> cache, int maximumEntries, int targetEntries) {
         if (cache.size() <= maximumEntries) return;
         synchronized (cache) {
             if (cache.size() <= maximumEntries) return;
             if (targetEntries < 0 || targetEntries >= maximumEntries)
                 throw new IllegalArgumentException("targetEntries must be between 0 and maximumEntries");
-            Iterator<Long> keys = cache.keySet().iterator();
+            Iterator<K> keys = cache.keySet().iterator();
             while (cache.size() > targetEntries && keys.hasNext()) cache.remove(keys.next());
         }
     }
