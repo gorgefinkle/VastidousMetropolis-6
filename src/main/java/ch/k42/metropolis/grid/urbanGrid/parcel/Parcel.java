@@ -120,6 +120,11 @@ public abstract class Parcel {
       this.grid = grid;
    }
 
+   /** Owning tile for short-lived generation logic; do not retain in queued work. */
+   public UrbanGrid getOwningGrid() {
+      return this.grid;
+   }
+
    public SchematicType getSchematicType() {
       return this.schematicType;
    }
