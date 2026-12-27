@@ -123,6 +123,16 @@ public class MetropolisPlugin extends JavaPlugin {
       for (MetropolisGenerator generator : this.generators) {
          generator.saveDeferredQueue();
       }
+      // Once durable population has been saved, release tile objects and all
+      // plugin-session static plan/cache roots. The canonical shared domain
+      // graph is retained during a live session, never evicted mid-generation.
+      for (MetropolisGenerator generator : this.generators) {
+         if (generator.getGridProvider() != null) {
+            generator.getGridProvider().clearCachedGrids();
+         }
+      }
+      WorldCacheLifecycle.shutdownNow(this);
+      this.generators.clear();
       if (this.cityNameExporter != null) this.cityNameExporter.flush();
       if (this.buildFlagExporter != null) this.buildFlagExporter.close();
       super.onDisable();
