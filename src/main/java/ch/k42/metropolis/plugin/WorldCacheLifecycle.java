@@ -7,7 +7,11 @@ import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.generator.PopulationFailureLog;
 import ch.k42.metropolis.grid.urbanGrid.UrbanGrid;
 import ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard;
-import ch.k42.metropolis.grid.urbanGrid.districts.MorphomosRegion;
+import ch.k42.metropolis.grid.urbanGrid.districts.BlockPlans;
+import ch.k42.metropolis.grid.urbanGrid.farm.FarmLayout;
+import ch.k42.metropolis.grid.urbanGrid.farm.FarmRoads;
+import ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcology;
+import ch.k42.metropolis.grid.urbanGrid.forest.WildDecor;
 import ch.k42.metropolis.grid.urbanGrid.forest.WildernessFeatures;
 import ch.k42.metropolis.grid.urbanGrid.layout.WaterFields;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayouts;
@@ -44,6 +48,11 @@ public final class WorldCacheLifecycle {
         // immutable plan is shared across every tile during the live session.
         WildernessFeatures.clearAll();
         CityStreetRouteIndex.clearCache();
+        BlockPlans.clearCache();
+        FarmLayout.clearCache();
+        FarmRoads.clearCache();
+        WildDecor.clearCache();
+        BiomeEcology.clearCaches();
         WorldLayouts.clearAll();
         HighwayNetworks.clearAll();
         WaterFields.clearAll();
