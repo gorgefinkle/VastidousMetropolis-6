@@ -90,7 +90,7 @@ public final class SchematicOverflowDrain {
                     int z = building.getChunkZ() + dz;
                     JobKey key = new JobKey(building.getChunkX(), building.getChunkZ(), x, z);
                     if (!scope.jobs.containsKey(key)) {
-                        Job job = new Job(scope, key, building, file, 0);
+                        Job job = new Job(scope, key, 0, false);
                         scope.jobs.put(key, job);
                         added.add(job);
                     }
@@ -174,7 +174,7 @@ public final class SchematicOverflowDrain {
                             JobKey key = new JobKey(Integer.parseInt(fields[0]), Integer.parseInt(fields[1]),
                                     Integer.parseInt(fields[2]), Integer.parseInt(fields[3]));
                             int failures = Integer.parseInt(fields[4]);
-                            jobs.putIfAbsent(key, new Job(this, key, null, null, failures));
+                            jobs.putIfAbsent(key, new Job(this, key, failures, true));
                         } catch (RuntimeException malformed) {
                             malformedRecords.add(record);
                             PopulationFailureLog.recordWarning(generator.getPlugin(), world, -1, -1,
@@ -324,36 +324,42 @@ public final class SchematicOverflowDrain {
     }
 
     private static final class Job implements PlacementWorkQueue.Work {
+        private record ResolvedOwner(ClipboardParcel building, FileClipboard file) { }
+
         final Scope scope;
         final JobKey key;
-        ClipboardParcel building;
-        FileClipboard file;
+        final boolean restoredFromLedger;
         int failures;
+        boolean restoredOwnerRegistered;
         boolean hasTicket;
         Chunk pinnedChunk;
         boolean placed;
         PlacementWorkQueue.Handle handle;
 
-        Job(Scope scope, JobKey key, ClipboardParcel building, FileClipboard file, int failures) {
+        Job(Scope scope, JobKey key, int failures, boolean restoredFromLedger) {
             this.scope = scope;
             this.key = key;
-            this.building = building;
-            this.file = file;
             this.failures = Math.max(0, failures);
+            this.restoredFromLedger = restoredFromLedger;
         }
 
-        private boolean resolveOwner() {
-            if (building != null && file != null) return true;
-            if (scope.generator.getGridProvider() == null) return false;
+        /**
+         * Resolve the owner from deterministic tile coordinates for this drain
+         * only. Never cache ClipboardParcel or UrbanGrid in a static queue job:
+         * the bounded GridProvider LRU must be able to release an old tile.
+         */
+        private ResolvedOwner resolveOwner() {
+            if (scope.generator.getGridProvider() == null) return null;
             Grid grid = scope.generator.getGridProvider().getGrid(key.rootX, key.rootZ);
-            if (!(grid instanceof UrbanGrid urban)) return false;
+            if (!(grid instanceof UrbanGrid urban)) return null;
             Parcel parcel = urban.getParcel(key.rootX, key.rootZ);
-            if (!(parcel instanceof ClipboardParcel owner)) return false;
-            if (!(owner.getClipboard() instanceof FileClipboard source)) return false;
-            building = owner;
-            file = source;
-            building.registerRestoredOverflow();
-            return true;
+            if (!(parcel instanceof ClipboardParcel owner)
+                    || !(owner.getClipboard() instanceof FileClipboard source)) return null;
+            if (restoredFromLedger && !restoredOwnerRegistered) {
+                owner.registerRestoredOverflow();
+                restoredOwnerRegistered = true;
+            }
+            return new ResolvedOwner(owner, source);
         }
 
         @Override
@@ -361,7 +367,8 @@ public final class SchematicOverflowDrain {
             if (scope.closed || shuttingDown || !scope.generator.getPlugin().isEnabled()) {
                 return PlacementWorkQueue.Result.retryAfter(100L);
             }
-            if (!resolveOwner()) return PlacementWorkQueue.Result.retryAfter(100L);
+            ResolvedOwner resolved = resolveOwner();
+            if (resolved == null) return PlacementWorkQueue.Result.retryAfter(100L);
 
             if (!placed) {
                 World world = scope.world;
@@ -383,9 +390,9 @@ public final class SchematicOverflowDrain {
                         hasTicket = chunk.addPluginChunkTicket(scope.generator.getPlugin());
                         if (hasTicket) pinnedChunk = chunk;
                     }
-                    file.pasteChunk(scope.generator, new Cartesian2D(key.rootX, key.rootZ),
-                            building.effectiveBuildHeight(), key.x, key.z);
-                    building.overflowCompleted(key.x, key.z, scope.generator);
+                    resolved.file().pasteChunk(scope.generator, new Cartesian2D(key.rootX, key.rootZ),
+                            resolved.building().effectiveBuildHeight(), key.x, key.z);
+                    resolved.building().overflowCompleted(key.x, key.z, scope.generator);
                     placed = true;
                 } catch (Throwable failure) {
                     fail("schematic overflow slice placement", failure);
@@ -404,8 +411,9 @@ public final class SchematicOverflowDrain {
         void fail(String stage, Throwable problem) {
             ++failures;
             PopulationFailureLog.recordFailure(scope.generator.getPlugin(), scope.world,
-                    key.x, key.z, stage, null, building, problem,
-                    "durable slice remains in the shared WAITING queue; failed attempts=" + failures);
+                    key.x, key.z, stage, null, null, problem,
+                    "durable slice for owner [" + key.rootX + "," + key.rootZ
+                            + "] remains in the shared WAITING queue; failed attempts=" + failures);
             if (failures == 1 || failures % 20 == 0) {
                 Minions.w("[SCHEMATIC-OVERFLOW] Slice [%d,%d] for root [%d,%d] remains queued after %d failed attempt(s); details saved to population-failures.log",
                         key.x, key.z, key.rootX, key.rootZ, failures);
