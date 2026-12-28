@@ -18,6 +18,7 @@ placed=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels
 signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 file_clip=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/FileClipboard.java")
 bounds=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java")
+loader=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardLoaderMkII.java")
 pom=read("pom.xml"); plugin=read("src/main/resources/plugin.yml")
 
 slice_index=method(clipboard,"private int sliceIndex(")
@@ -47,6 +48,10 @@ assert "final int firstX = chunkX == null ? 0 : Math.max(0, (chunkX - base.X) * 
 assert "final int lastX = chunkX == null ? width : Math.min(width, firstX + 16)" in paste
 assert "final int firstZ = chunkZ == null ? 0 : Math.max(0, (chunkZ - base.Y) * 16)" in paste
 assert "final int lastZ = chunkZ == null ? length : Math.min(length, firstZ + 16)" in paste
+build_loader=method(loader,"private List<Clipboard> loadBuilds(")
+cache_loader=method(loader,"private Clipboard loadFromCache(")
+assert "loadFromCache(" in build_loader
+assert "new FileClipboard(" in cache_loader
 assert "SchematicParcelBounds.clip(" in method(clipboard,"private synchronized void collectInteriorCandidates(")
 assert "Math.min(this.chunkSizeX" in method(clipboard,"private void collectLoadedFootprintInteriors(")
 export=method(clipboard,"private synchronized void exportCompletedBuild(")
