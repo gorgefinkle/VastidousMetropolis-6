@@ -1,4 +1,4 @@
-name: R126 bounded schematic ownership and persistent domains
+name: R126 correct creek-origin placement, ownership and persistent domains
 on:
   push:
     branches:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: r126-persistent-domains
+  group: r126-correct-creek-origin-placement
   cancel-in-progress: true
 
 permissions:
