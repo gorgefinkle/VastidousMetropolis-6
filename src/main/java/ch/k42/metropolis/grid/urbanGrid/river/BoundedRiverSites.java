@@ -227,7 +227,7 @@ public final class BoundedRiverSites {
 
             // A single schematic may declare multiple legal creek outlets.
             // Evaluate every declared side instead of silently taking only
-            // origins.get(0), which could reject a good park because its first
+            // only the first declared outlet, which could reject a good park because its first
             // outlet points away from the receiving river.
             List<ClipboardParcel.CreekOrigin> origins=ClipboardParcel.creekOriginsFor(
                     clipboard,variant.rotation,bx,bz);
