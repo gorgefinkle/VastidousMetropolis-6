@@ -3912,9 +3912,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
                return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.EAST_WEST)!=0;
             }
              @Override public int highwayClearanceChunks(int minX,int minZ,int width,int depth) {
-                int preferred=RiverConfig.getCreekOriginHighwayClearanceChunks();
-                if(preferred<=0)return Integer.MAX_VALUE;
-                int radius=preferred-1;
+                int minimum=RiverConfig.getCreekOriginHighwayClearanceChunks();
+                if(minimum<=0)return Integer.MAX_VALUE;
+                int radius=minimum-1;
                 HighwayNetwork.Snapshot nearby=highway.snapshot(minX-radius,minZ-radius,
                         minX+width-1+radius,minZ+depth-1+radius);
                 return ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicy
