@@ -492,6 +492,8 @@ public final class PlacedParcels {
         World world = generator.getWorld();
         if (world == null || building == null || road == null) return;
         int roadX = road.getChunkX(), roadZ = road.getChunkZ();
+        int direction = cutoutDirectionBit(buildingChunkX, buildingChunkZ, roadX, roadZ);
+        if (direction == 0) return; // A cutout is only valid across one real cardinal parcel boundary.
         if (!force && isCutoutComplete(world, buildingChunkX, buildingChunkZ, roadX, roadZ)) return;
         String queueKey = cutoutQueueKey(world, roadX, roadZ, buildingChunkX, buildingChunkZ, force);
         ParcelCutoutWork work = new ParcelCutoutWork(queueKey,
@@ -537,9 +539,9 @@ public final class PlacedParcels {
     private void ensurePortWork(PortApproachWork work) {
         World world = work.generator.getWorld();
         if (world == null) return;
-        Set<Long> required = Set.of(
-                PlacementWorkQueue.chunkKey(work.portX, work.portZ),
-                PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
+        Set<Long> required = new HashSet<>();
+        required.add(PlacementWorkQueue.chunkKey(work.portX, work.portZ));
+        required.add(PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
         Set<Long> ready = new HashSet<>();
         if (isPopulationComplete(world, work.portX, work.portZ)) {
             ready.add(PlacementWorkQueue.chunkKey(work.portX, work.portZ));
@@ -558,9 +560,9 @@ public final class PlacedParcels {
     private void ensureCutoutWork(ParcelCutoutWork work) {
         World world = work.generator.getWorld();
         if (world == null) return;
-        Set<Long> required = Set.of(
-                PlacementWorkQueue.chunkKey(work.roadX, work.roadZ),
-                PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ));
+        Set<Long> required = new HashSet<>();
+        required.add(PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
+        required.add(PlacementWorkQueue.chunkKey(work.buildingChunkX, work.buildingChunkZ));
         Set<Long> ready = new HashSet<>();
         if (isPopulationComplete(world, work.roadX, work.roadZ)) {
             ready.add(PlacementWorkQueue.chunkKey(work.roadX, work.roadZ));
