@@ -89,8 +89,8 @@ public final class MunicipalSignPlacer implements Listener {
     private static final int STOP_TEXT_LINE_WIDTH = 4096;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
-    private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
-    private static final double STOP_FACE_OFFSET = 0.006d; // Keep the text just beyond the authored red face.
+    private static final double STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d;
+    private static final double STOP_FACE_OFFSET = 0.006d; // Keep the text just beyond the authored red face plane.
     private static final double HIGHWAY_FACE_OFFSET = 0.506d; // Includes the CraftEngine renderer's 0.078125 block translation.
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
@@ -1283,7 +1283,7 @@ public final class MunicipalSignPlacer implements Listener {
                 blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
     }
 
-    /** Canonical centre of the authored red (+X) STOP face, before TextDisplay's pivot correction. */
+    /** Canonical front plane of the authored red (+X) STOP face, before TextDisplay's pivot correction. */
     private static Location stopLabelFace(Location blockLocation, int trafficDirection) {
         int dx = trafficDirection == PieceOpenness.E ? 1
                 : trafficDirection == PieceOpenness.W ? -1 : 0;
@@ -1293,10 +1293,10 @@ public final class MunicipalSignPlacer implements Listener {
         double normalZ = -dz;
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
-        double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        // Keep the overlay at the authored red-panel centre. Do not add an
-        // outward mast-relative displacement: it moves the text off the panel.
-        face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
+        double facePlaneOffset = STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
+        // The front plane is X=10.5, not the panel's X=10.0 centre. Anchor
+        // the text on the visible red surface, then add only a tiny clearance.
+        face.add(normalX * facePlaneOffset, 0.0d, normalZ * facePlaneOffset);
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return face;
     }
