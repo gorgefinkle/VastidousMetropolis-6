@@ -16,6 +16,19 @@ public final class CreekRouteDistrictFitPolicyProbe {
                 8.0,8.0,160.0,8.0,16.0,16.0);
         int required=5;
 
+        require(xBound.getAlongHiChunk()==9,
+                "an exact positive chunk-boundary endpoint must exclude the empty next chunk");
+        require(Double.isFinite(xBound.spineAcross(9))
+                        && Double.isNaN(xBound.spineAcross(10)),
+                "positive endpoint chunk sampling must match the half-open route span");
+        BoundedRiverSegment negativeBoundary=new BoundedRiverSegment(93L,false,
+                -200.0,8.0,-160.0,8.0,16.0,16.0);
+        require(negativeBoundary.getAlongHiChunk()==-11,
+                "an exact negative chunk-boundary endpoint must retain the preceding intersected chunk");
+        require(Double.isFinite(negativeBoundary.spineAcross(-11))
+                        && Double.isNaN(negativeBoundary.spineAcross(-10)),
+                "negative endpoint chunk sampling must match the half-open route span");
+
         int noRoad=CreekRouteDistrictFitPolicy.minimumParallelClearance(xBound,List.of(),required);
         require(noRoad==required+1,
                 "route with no nearby parallel highway must report the clear-space cap");
