@@ -154,10 +154,9 @@ public class RiverConfig {
       creekOriginSpacingChunks = Math.max(0, Math.min(512, value));
    }
 
-   // Preferred minimum chunk clearance from the creek-origin park's
-   // perimeter road to the nearest highway lane. This is a candidate
-   // preference, not a hard rejection: if no fully valid site reaches it,
-   // the best-clearance valid candidate is retained. 0 disables the preference.
+   // Hard minimum chunk clearance from the creek-origin park's perimeter
+   // road to the nearest highway lane. A candidate below this clearance is
+   // invalid; 0 disables the minimum.
    private static int creekOriginHighwayClearanceChunks = 20;
 
    public static int getCreekOriginHighwayClearanceChunks() {
