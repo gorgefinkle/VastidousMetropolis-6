@@ -151,8 +151,11 @@ public class ClipboardParcel extends Parcel {
       if (!this.interiorScannedChunks.add(key)) return;
 
       Cartesian3D dimensions = this.clipboard.getSize();
-      int minX = this.chunkX << 4, minZ = this.chunkZ << 4;
-      int maxX = minX + dimensions.X - 1, maxZ = minZ + dimensions.Z - 1;
+      SchematicParcelBounds.Footprint declared = SchematicParcelBounds.clip(
+              this.chunkX, this.chunkZ, this.chunkSizeX, this.chunkSizeZ,
+              dimensions.X, dimensions.Z);
+      int minX = declared.minX(), minZ = declared.minZ();
+      int maxX = declared.maxX(), maxZ = declared.maxZ();
       int chunkMinX = chunk.getX() << 4, chunkMinZ = chunk.getZ() << 4;
       if (chunkMinX > maxX || chunkMinX + 15 < minX
               || chunkMinZ > maxZ || chunkMinZ + 15 < minZ) return;
@@ -200,8 +203,8 @@ public class ClipboardParcel extends Parcel {
          return;
       }
       Cartesian3D size = this.clipboard.getSize();
-      int chunksX = Math.floorDiv(size.X + 15, 16);
-      int chunksZ = Math.floorDiv(size.Z + 15, 16);
+      int chunksX = Math.min(this.chunkSizeX, Math.floorDiv(size.X + 15, 16));
+      int chunksZ = Math.min(this.chunkSizeZ, Math.floorDiv(size.Z + 15, 16));
       World world = generator.getWorld();
       for (int dx = 0; dx < chunksX; dx++) for (int dz = 0; dz < chunksZ; dz++) {
          int cx = this.chunkX + dx, cz = this.chunkZ + dz;
@@ -263,15 +266,17 @@ public class ClipboardParcel extends Parcel {
               district == null ? this.getContextType() : district.getContext();
 
       Cartesian3D dimensions = this.clipboard.getSize();
-      int minX = this.chunkX << 4, minZ = this.chunkZ << 4;
+      SchematicParcelBounds.Footprint declared = SchematicParcelBounds.clip(
+              this.chunkX, this.chunkZ, this.chunkSizeX, this.chunkSizeZ,
+              dimensions.X, dimensions.Z);
+      int minX = declared.minX(), maxX = declared.maxX();
+      int minZ = declared.minZ(), maxZ = declared.maxZ();
       int minY = this.clipboard.getBottom(this.effectiveBuildHeight());
-      int maxX = minX + dimensions.X - 1;
       int maxY = minY + dimensions.Y - 1;
-      int maxZ = minZ + dimensions.Z - 1;
       MetropolisBuildFlagExporter.Footprint footprint = new MetropolisBuildFlagExporter.Footprint(
               minX, maxX, minY, maxY, minZ, maxZ);
-      int centerX = minX + (dimensions.X - 1) / 2;
-      int centerZ = minZ + (dimensions.Z - 1) / 2;
+      int centerX = minX + (maxX - minX) / 2;
+      int centerZ = minZ + (maxZ - minZ) / 2;
       String schematicId = this.clipboard.getGroupId() == null
               ? this.clipboard.getClass().getName() : this.clipboard.getGroupId();
       String id = MetropolisBuildFlagExporter.buildingId(generator.getWorld().getUID(),
@@ -279,6 +284,8 @@ public class ClipboardParcel extends Parcel {
 
       List<MetropolisBuildFlagExporter.InteriorCandidate> candidates =
               new ArrayList<>(this.interiorCandidates);
+      candidates.removeIf(candidate -> !declared.contains(candidate.x(), candidate.z())
+              || candidate.floorY() < minY || candidate.floorY() > maxY);
       candidates.sort(Comparator
               .comparingInt(MetropolisBuildFlagExporter.InteriorCandidate::z)
               .thenComparingInt(MetropolisBuildFlagExporter.InteriorCandidate::x)
