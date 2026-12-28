@@ -32,7 +32,31 @@ require("maven-antrun-plugin" in POM and "build-helper-maven-plugin" in POM,
 require(OVERLAY.is_file(), "R57 minimal silo source archive missing")
 with zipfile.ZipFile(OVERLAY) as archive:
     names = {name for name in archive.namelist() if name.endswith(".java")}
-    source = "\\n".join(archive.read(name).decode("utf-8") for name in sorted(names))
+    sources = {name: archive.read(name).decode("utf-8") for name in names}
+require(names == EXPECTED, "archive must contain the exact nine new R57 classes and no legacy silo replacement")
+
+farm_silo = sources["ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSilo.java"]
+geometry = sources["ch/k42/metropolis/grid/urbanGrid/farm/FarmMissileSiloGeometry.java"]
+require("FarmMissileSiloGeometry.HALF_FOOTPRINT" in farm_silo,
+        "farm parcel must use the silo geometry's declared footprint")
+require("return x >= this.cx - 48 && x <= this.cx + 47" in farm_silo,
+        "silo must reserve its complete six-by-six-chunk surface plot")
+require("painter.deepPaneScan = Math.max" in farm_silo,
+        "deep underground panes and bars must be included in seam connection scans")
+require("FarmMissileSiloGeometry.paint(" in farm_silo,
+        "farm feature must invoke the deterministic chunk-clipped silo painter")
+for marker in (
+    "HALF_FOOTPRINT = 46",
+    "SHAFT_DEPTH = 46",
+    "PANE_SCAN_DEPTH = 52",
+    "CONTROL_FLOOR = -31",
+    "enum Variant { DECOMMISSIONED, LABORATORY, SHELTER }",
+    "if (h - 50 < minY) return",
+    "facility.paint()",
+    "shaft.paint()",
+    "surface.structures()",
+):
+    require(marker in geometry, "current underground silo geometry missing: " + marker)
 require(names == EXPECTED, "archive must contain the exact nine new R57 classes and no legacy silo replacement")
 for marker in (
     "SHAFT_RADIUS = 20",
