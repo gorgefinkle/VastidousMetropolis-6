@@ -108,7 +108,6 @@ public class ClipboardParcel extends Parcel {
 
    private synchronized void reportSliceFinished(MetropolisGenerator generator) {
       if (this.finishedSlices.cardinality() >= this.chunkSizeX * this.chunkSizeZ
-              && this.outstandingOverflow == 0) {
          if (!this.isPopulated()) this.markPopulated();
          this.exportCompletedBuild(generator);
       }
@@ -123,10 +122,6 @@ public class ClipboardParcel extends Parcel {
                  generator,new Cartesian2D(this.chunkX,this.chunkZ),effectiveBuildHeight(),
                  chunk.getX(),chunk.getZ());
          pastedSlices.set(i);
-         if (!overflowRegistered) {
-             // Only close the guard after the durable queue write succeeds.
-             outstandingOverflow=SchematicOverflowDrain.register(this,generator);
-             overflowRegistered=true;
           }
          return;
       }
