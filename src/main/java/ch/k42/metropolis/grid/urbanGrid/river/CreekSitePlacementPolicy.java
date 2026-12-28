@@ -19,10 +19,15 @@ public final class CreekSitePlacementPolicy {
         return requiredChunks > 0 && availableChunks >= requiredChunks;
     }
 
+    /** The origin-park setback is also a hard requirement; zero disables it. */
+    public static boolean hasMinimumParkHighwayClearance(int availableChunks,int minimumChunks) {
+        return minimumChunks<=0 || availableChunks>=minimumChunks;
+    }
+
     /**
      * Higher is better. Route-side district room is the first priority; park
      * highway clearance is capped at its configured preference so a site is
-     * not pushed needlessly farther away once it already meets that preference.
+     * not pushed needlessly farther away once it already meets that minimum.
      * More matching district sides and a shorter connection break remaining ties.
      */
     public static long qualityRank(int parallelClearanceChunks, int requiredChunks,
