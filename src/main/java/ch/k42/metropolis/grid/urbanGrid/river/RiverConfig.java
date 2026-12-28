@@ -139,8 +139,9 @@ public class RiverConfig {
    // either provably reaches water or never exists.
    private static int creekMaxTraceChunks = 32;
 
-   // Percent chance, per 64x64 tile, that the tile hosts a creek site (a building that declares a
-   // riverStartBounds side, placed so its creek provably reaches a river).
+   // Percent chance, per generated city, that its single selected creek-origin
+   // candidate is accepted (a building with a declared riverStartBounds outlet
+   // whose creek is proven to reach the receiving river).
    private static int creekSiteChancePercent = 45;
    // How many (variant, position) draws a tile's site gets before it gives up for good.
    private static int creekSiteAttempts = 36;
