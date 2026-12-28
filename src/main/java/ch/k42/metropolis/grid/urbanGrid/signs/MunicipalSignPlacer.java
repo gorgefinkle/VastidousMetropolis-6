@@ -90,9 +90,6 @@ public final class MunicipalSignPlacer implements Listener {
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
     private static final double STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d;
-    // The label was sitting beside the mast. Move it a further five Blockbench
-    // pixels outward, in the same direction as the rendered STOP face.
-    private static final double STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS = 5.0d;
     private static final double STOP_FACE_OFFSET = 0.04125d; // Small clearance beyond the red panel.
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
@@ -1296,9 +1293,9 @@ public final class MunicipalSignPlacer implements Listener {
         Location face = blockLocation.clone().add(0.5,
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
         double boardCentreOffset = STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        double textOutwardOffset = STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        face.add(normalX * (boardCentreOffset + textOutwardOffset), 0.0d,
-                normalZ * (boardCentreOffset + textOutwardOffset));
+        // Keep the overlay at the authored red-panel centre. Do not add an
+        // outward mast-relative displacement: it moves the text off the panel.
+        face.add(normalX * boardCentreOffset, 0.0d, normalZ * boardCentreOffset);
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return face;
     }
