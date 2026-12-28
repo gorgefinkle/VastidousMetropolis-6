@@ -434,19 +434,6 @@ public final class PlacedParcels {
         }
     }
 
-    /** Overflow can add blocks after the first cutout; replay the same exact pair by coordinate. */
-    void afterOverflow(ClipboardParcel building, int x, int z,
-                       MetropolisGenerator generator) {
-        World world = generator.getWorld();
-        if (world == null) return;
-        FinishedMarker marker = finishedMarker(world, x, z, generator);
-        if (marker == null || marker.kind() != ParcelKind.ROAD) return;
-        Parcel road = parcelAt(generator, x, z);
-        if (road instanceof StreetParcel street) {
-            enqueueCutout(building, street, x, z, generator, true);
-        }
-    }
-
     /** Rehydrate old completion markers and retry only pairs touching this loaded chunk. */
     public void onChunkLoaded(int x, int z, MetropolisGenerator generator) {
         World world = generator.getWorld();
