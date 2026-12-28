@@ -35,7 +35,10 @@ public final class BoundedRiverSegment extends RiverProvider {
       this.lowAlong=Math.min(originAlong,endAlong);
       this.highAlong=Math.max(originAlong,endAlong);
       this.lowChunk=(int)Math.floor(lowAlong/CHUNK);
-      this.highChunk=(int)Math.floor(highAlong/CHUNK);
+      // intersectsAlongChunk() treats the upper endpoint as exclusive.
+      // A creek ending exactly on a chunk boundary therefore belongs to the
+      // preceding chunk, not the empty chunk beginning at that endpoint.
+      this.highChunk=(int)Math.ceil(highAlong/CHUNK)-1;
       this.bucketWidthBlocks=widthBlocks;
       this.bankMarginBlocks=bankBlocks;
       this.salt=seed^4779812634650497612L;
