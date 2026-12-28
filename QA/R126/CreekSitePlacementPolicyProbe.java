@@ -11,15 +11,22 @@ public final class CreekSitePlacementPolicyProbe {
         require(CreekSitePlacementPolicy.hasParallelDistrictClearance(5,5),
                 "an exactly complete district berth must pass");
 
+        require(!CreekSitePlacementPolicy.hasMinimumParkHighwayClearance(19,20),
+                "a park below its 20-chunk highway setback must be rejected");
+        require(CreekSitePlacementPolicy.hasMinimumParkHighwayClearance(20,20),
+                "a park exactly at its hard highway setback must pass");
+        require(CreekSitePlacementPolicy.hasMinimumParkHighwayClearance(0,0),
+                "zero must disable the park setback requirement");
+
         long weakRoute=CreekSitePlacementPolicy.qualityRank(5,5,20,20,4,20);
-        long strongRoute=CreekSitePlacementPolicy.qualityRank(7,5,1,20,2,80);
+        long strongRoute=CreekSitePlacementPolicy.qualityRank(7,5,20,20,2,80);
         require(strongRoute>weakRoute,
                 "complete route-side district room must outrank origin-park setback");
 
         long parkedAtPreference=CreekSitePlacementPolicy.qualityRank(7,5,20,20,4,20);
         long fartherThanNeeded=CreekSitePlacementPolicy.qualityRank(7,5,31,20,4,20);
         require(parkedAtPreference==fartherThanNeeded,
-                "park setback beyond the configured preference must not keep pushing placement");
+                "park clearance beyond the configured minimum must not keep pushing placement");
 
         require(CreekCityOriginPolicy.acceptsCity(1234L,5678L,45)
                         ==CreekCityOriginPolicy.acceptsCity(1234L,5678L,45),
