@@ -28,7 +28,7 @@ jobs:
           cache: maven
 
       - name: Audit world-memory ownership, cache bounds and shutdown lifecycle (R125)
-        run: python3 QA/R122/check_r122_world_memory_lifecycle.py
+        run: python3 QA/R125/check_r125_world_memory_lifecycle.py
 
       - name: Audit persistent world domains and bounded region caches (R125)
         run: python3 QA/R125/check_r125_persistent_domains.py
