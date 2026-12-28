@@ -24,12 +24,14 @@ final class HighwayOverheadSignPolicy {
         // HIGHWAY_T_* lane owns the through gantry and an adjoining road adds
         // its separate approach in incomingTrafficDirections().
         if (name.startsWith("HIGHWAY_T_")) return true;
-        // TIN/TINM are real T-intersection road pieces too. They must retain
-        // the same through approach and (when connected) the half-sign street
-        // approach; treating them only as bend evidence made some T junctions
-        // receive no overhead signs at all.
+        // TIN/TINM are the pieces RoadShapes assigns when a city street
+        // joins an otherwise straight highway lane. The underlying pure
+        // HighwayNetwork mask still reports STRAIGHT at that lane, so gating
+        // these pieces on Shape.T silently removes the sign assembly from
+        // the real street-joined T. The explicit streetJoins flag is the
+        // authoritative evidence for this piece family.
         if ((name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))
-                && shape == HighwayNetwork.Shape.T) return true;
+                && streetJoins) return true;
         // The four C quadrants retain their existing one-approach-per-quadrant
         // rule at a real four-way X. Bend ownership comes from bendInfo().
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
