@@ -364,7 +364,8 @@ public final class WaterField implements WorldLayout.Mask {
          // Only now is a creek reservation relevant. A creek at the query cell
          // itself retains its old priority over an interfluve assignment.
          CreekSource current=creeks;
-         if(current!=null&&current.reservedBankAt(x,z)) return false;
+         if(current!=null&&(current.reservedBankAt(x,z)||current.protectedDryParkAt(x,z)))
+            return false;
          int[] left=nearestCreekAwareOwner(x,z,-dx,-dz,leftBase[1]);
          int[] right=nearestCreekAwareOwner(x,z,dx,dz,rightBase[1]);
          if(left[1]>0&&right[1]>0&&left[1]+right[1]-1<=6
