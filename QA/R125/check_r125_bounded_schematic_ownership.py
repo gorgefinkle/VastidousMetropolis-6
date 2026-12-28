@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """R125 source audit: declared schematic bounds own all persistent work."""
 from pathlib import Path
+import json
 ROOT=Path(__file__).resolve().parents[2]
 def read(p): return (ROOT/p).read_text(encoding="utf-8")
 def method(s, signature):
@@ -16,6 +17,9 @@ clipboard=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardP
 overflow=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
 placed=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+sign_config=read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
+highway_model=json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
+stop_source=json.loads(read("QA/R96/stop_sign_source.bbmodel"))
 file_clip=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/FileClipboard.java")
 bounds=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java")
 loader=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardLoaderMkII.java")
@@ -62,6 +66,33 @@ assert "Math.min(parcelMaxX, schematicMaxX)" in bounds
 assert "Math.min(parcelMaxZ, schematicMaxZ)" in bounds
 assert "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in signs
 assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in signs
+assert "STOP_FACE_OFFSET = 0.006d" in signs
+assert "HIGHWAY_FACE_OFFSET = 0.506d" in signs
+assert "double faceOffset = HIGHWAY_FACE_OFFSET" in signs
+# Derive the highway text plane from both the exact model and CraftEngine's
+# per-facing item-renderer translation; model-local geometry alone is wrong.
+panel=next(e for e in highway_model["elements"]
+           if e.get("from")==[13.75,3,-12] and e.get("to")==[14.75,13.25,28])
+renderer_translation=0.578125-0.5
+model_face_offset=(panel["to"][0]-8.0)/16.0
+derived_highway_face=renderer_translation+model_face_offset+0.006
+assert abs(derived_highway_face-0.506)<1e-9
+assert "position: 0.578125,0.5,0.5" in sign_config
+# STOP's source face plane is two model units from the shaft centre.
+shaft=next(e for e in stop_source["elements"]
+           if e["from"]==[7,0,7] and e["to"]==[9,16,9])
+stop_panel=next(e for e in stop_source["elements"]
+                if e.get("color")==3 and e["from"]==[9.5,5,6])
+shaft_centre=(shaft["from"][0]+shaft["to"][0])/2.0
+stop_face_plane=stop_panel["to"][0]
+derived_stop_face=(stop_face_plane-shaft_centre)/16.0+0.006
+assert abs(derived_stop_face-0.131)<1e-9
+stop_model_facing=method(signs,"private static Direction stopModelFacing(")
+assert "PieceOpenness.N -> Direction.SOUTH" in stop_model_facing
+assert "PieceOpenness.E -> Direction.WEST" in stop_model_facing
+assert "PieceOpenness.S -> Direction.NORTH" in stop_model_facing
+assert "PieceOpenness.W -> Direction.EAST" in stop_model_facing
+
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
 face=method(signs,"private static Location stopLabelFace(")
 assert "face.add(normalX * boardCentreOffset" in face
