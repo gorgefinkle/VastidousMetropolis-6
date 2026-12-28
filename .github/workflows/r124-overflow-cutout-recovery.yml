@@ -1,4 +1,4 @@
-name: R124 persistent world domains and bounded region caches
+name: R124 overflow cutout recovery, persistent domains and bounded caches
 on:
   push:
     branches:
@@ -27,11 +27,11 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Audit world-memory ownership, cache bounds and shutdown lifecycle (R124)
-        run: python3 QA/R122/check_r122_world_memory_lifecycle.py
+      - name: Audit R124 world-memory ownership, cache bounds and shutdown lifecycle
+        run: python3 QA/R124/check_r124_world_memory_lifecycle.py
 
-      - name: Audit persistent world domains and bounded region caches (R124)
-        run: python3 QA/R123/check_r123_persistent_domains.py
+      - name: Audit inherited persistent world domains and bounded region caches (R124)
+        run: python3 QA/R124/check_r124_persistent_domains.py
 
       - name: Compile and package all production and test sources
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
