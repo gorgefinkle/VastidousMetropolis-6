@@ -108,7 +108,8 @@ assert "&& streetJoins" in method(highway_policy,"static boolean isCandidate(")
 check=method(valve,"static synchronized void check(")
 assert "ChunkyBackpressurePolicy.activeQueueSize(" in check
 assert "ChunkyBackpressurePolicy.waitingQueueSize(" in check
-assert "ChunkyBackpressurePolicy.shouldPauseForPlayers(usage, activeQueue, onlinePlayers)" in check
+assert "ChunkyBackpressurePolicy.shouldPauseForPlayers(" in check
+assert "usage, activeQueue, onlinePlayers" in check
 resume_call=check[check.index("ChunkyBackpressurePolicy.canResumeForPlayers("):]
 resume_call=resume_call[:resume_call.index(");")+2]
 assert "activeQueue, usage, remaining" in resume_call and "waitingQueue" not in resume_call
