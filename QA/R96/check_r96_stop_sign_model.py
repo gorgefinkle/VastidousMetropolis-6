@@ -109,8 +109,8 @@ require(item.get("ambientocclusion") is False and item.get("gui_light") == "fron
 placer = read(
     "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"
 ).decode("utf-8")
-require("STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in placer,
-        "STOP text overlay must align to the new board centre at X=10 against the post centre X=8")
+require("STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d" in placer,
+        "STOP text overlay must align to the red front plane at X=10.5 against the post centre X=8")
 require("STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in placer,
         "STOP text overlay must centre on the authored red panel (Y=5..13.3)")
 
@@ -120,10 +120,10 @@ shaft = next(e for e in source_elements
 panel = next(e for e in source_elements
              if e.get("color") == 3 and e["from"] == [9.5, 5, 6])
 shaft_centre_x = (shaft["from"][0] + shaft["to"][0]) / 2
-panel_centre_x = (panel["from"][0] + panel["to"][0]) / 2
+panel_front_x = panel["to"][0]
 panel_centre_y = (panel["from"][1] + panel["to"][1]) / 2
-require(panel_centre_x - shaft_centre_x == 2.0,
-        "source geometry no longer supports the 2.0 model-unit text offset")
+require(panel_front_x - shaft_centre_x == 2.5,
+        "source geometry no longer supports the 2.5 model-unit front-plane offset")
 require(abs(panel_centre_y - 9.15) < 1e-9,
         "source geometry no longer supports the 9.15 model-unit text height")
 
