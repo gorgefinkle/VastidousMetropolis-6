@@ -32,5 +32,17 @@ require("maven-antrun-plugin" in POM and "build-helper-maven-plugin" in POM,
 require(OVERLAY.is_file(), "R57 minimal silo source archive missing")
 with zipfile.ZipFile(OVERLAY) as archive:
     names = {name for name in archive.namelist() if name.endswith(".java")}
+    source = "\\n".join(archive.read(name).decode("utf-8") for name in sorted(names))
 require(names == EXPECTED, "archive must contain the exact nine new R57 classes and no legacy silo replacement")
+for marker in (
+    "SHAFT_RADIUS = 20",
+    "SHAFT_DEPTH = 82",
+    "super(cx - 22, cz - 22, cx + 22, cz + 22)",
+    "Eight substantial foundation piers transfer launch-table loads to bedrock.",
+    "this.block(p, dx, baseY, dz",
+    "for (int y = baseY + 1; y <= baseY + 3; y++)",
+    "clampLevels = {baseY + 10, baseY + 25, baseY + 39}",
+    "this.paintHoldDownGantry(p, bottom, baseY)",
+):
+    require(marker in source, "R57 underground missile silo geometry missing: " + marker)
 print("PASS R81 R57 minimal silo audit: exact nine-class overlay, 4% placement, 6x6 reserve and deep pane support.")
