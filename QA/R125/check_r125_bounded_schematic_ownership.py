@@ -17,6 +17,7 @@ overflow=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOv
 placed=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 file_clip=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/FileClipboard.java")
+bounds=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java")
 pom=read("pom.xml"); plugin=read("src/main/resources/plugin.yml")
 
 slice_index=method(clipboard,"private int sliceIndex(")
@@ -46,6 +47,14 @@ assert "final int firstX = chunkX == null ? 0 : Math.max(0, (chunkX - base.X) * 
 assert "final int lastX = chunkX == null ? width : Math.min(width, firstX + 16)" in paste
 assert "final int firstZ = chunkZ == null ? 0 : Math.max(0, (chunkZ - base.Y) * 16)" in paste
 assert "final int lastZ = chunkZ == null ? length : Math.min(length, firstZ + 16)" in paste
+assert "SchematicParcelBounds.clip(" in method(clipboard,"private synchronized void collectInteriorCandidates(")
+assert "Math.min(this.chunkSizeX" in method(clipboard,"private void collectLoadedFootprintInteriors(")
+export=method(clipboard,"private synchronized void exportCompletedBuild(")
+assert "SchematicParcelBounds.clip(" in export
+assert "candidates.removeIf(candidate -> !declared.contains(candidate.x(), candidate.z())" in export
+assert "parcelChunksX" in bounds and "parcelChunksZ" in bounds
+assert "Math.min(parcelMaxX, schematicMaxX)" in bounds
+assert "Math.min(parcelMaxZ, schematicMaxZ)" in bounds
 assert "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in signs
 assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in signs
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
