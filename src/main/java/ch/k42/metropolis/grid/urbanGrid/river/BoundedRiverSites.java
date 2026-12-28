@@ -203,7 +203,7 @@ public final class BoundedRiverSites {
         // configured full-check budget. The bounded raw budget prevents a
         // pathological or empty schematic pool from causing an unbounded scan.
         int rawProposalBudget=Math.max(256,Math.min(8192,fullCheckBudget*64));
-        int preferredParkClearance=RiverConfig.getCreekOriginHighwayClearanceChunks();
+        int minimumParkClearance=RiverConfig.getCreekOriginHighwayClearanceChunks();
         int requiredRouteClearance=CreekSitePlacementPolicy.requiredParallelDistrictClearance(
                 PluginConfig.getBlockSizeMin());
         int fullChecks=0;
@@ -289,11 +289,15 @@ public final class BoundedRiverSites {
                 if(!CreekSitePlacementPolicy.hasParallelDistrictClearance(
                         routeClearance,requiredRouteClearance))continue;
 
-                int parkClearance=preferredParkClearance<=0?Integer.MAX_VALUE
+                int parkClearance=minimumParkClearance<=0?Integer.MAX_VALUE
                         :rules.highwayClearanceChunks(bx-1,bz-1,w+2,h+2);
+                if(!CreekSitePlacementPolicy.hasMinimumParkHighwayClearance(
+                        parkClearance,minimumParkClearance)) continue;
                 int connectionLength=(int)Math.ceil(Math.abs(endAlong-startAlong)/16.0);
+                // The configured park setback is a hard floor. Once met,
+                // additional park distance does not outrank route-side fit.
                 long quality=CreekSitePlacementPolicy.qualityRank(routeClearance,
-                        requiredRouteClearance,parkClearance,preferredParkClearance,
+                        requiredRouteClearance,parkClearance,minimumParkClearance,
                         zoneSides,connectionLength);
                 long tieRank=mix(siteRank(tx,tz)^key(bx,bz)
                         ^((long)origin.outward.ordinal()<<56)
