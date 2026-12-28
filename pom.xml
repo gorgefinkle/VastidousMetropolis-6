@@ -9,7 +9,7 @@
     <version>R126</version>
     <packaging>jar</packaging>
     <name>Metropolis for Paper 26.2 (R126 correct creek-origin placement and bounded schematic ownership)</name>
-    <description>R126 confines schematic ownership and all durable population work to declared parcel bounds, and anchors STOP text on the authored red faceplate.</description>
+    <description>R126 selects creek-origin parks by complete route-side district clearance, city-level eligibility and deterministic fit, while retaining bounded schematic ownership and persistent population checks.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
