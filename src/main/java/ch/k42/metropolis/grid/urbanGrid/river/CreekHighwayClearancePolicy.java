@@ -17,7 +17,7 @@ public final class CreekHighwayClearancePolicy {
     /**
      * Return the nearest highway clearance up to radius. If no highway exists
      * within the searched rings, return radius + 1 (the minimum proven
-     * clearance needed by the candidate preference search).
+     * clearance available from this bounded search).
      */
     public static int nearestClearanceChunks(int minX, int minZ, int width, int depth,
                                              HighwayNetwork.Mask highways, int radius) {
