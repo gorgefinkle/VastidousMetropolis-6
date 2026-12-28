@@ -23,9 +23,9 @@ public final class CreekSitePlacementPolicyProbe {
         require(strongRoute>weakRoute,
                 "complete route-side district room must outrank origin-park setback");
 
-        long parkedAtPreference=CreekSitePlacementPolicy.qualityRank(7,5,20,20,4,20);
+        long parkedAtMinimum=CreekSitePlacementPolicy.qualityRank(7,5,20,20,4,20);
         long fartherThanNeeded=CreekSitePlacementPolicy.qualityRank(7,5,31,20,4,20);
-        require(parkedAtPreference==fartherThanNeeded,
+        require(parkedAtMinimum==fartherThanNeeded,
                 "park clearance beyond the configured minimum must not keep pushing placement");
 
         require(CreekCityOriginPolicy.acceptsCity(1234L,5678L,45)
