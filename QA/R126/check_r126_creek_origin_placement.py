@@ -78,6 +78,8 @@ interfluve = method(water, "private boolean computeNaturalInterfluve(")
 assert interfluve.index("baseZoneKind(x,z)") < interfluve.index("nearestBaseWater(")
 assert "if(leftBase[0]!=2&&rightBase[0]!=2) continue;" in interfluve
 assert interfluve.index("if(leftBase[0]!=2&&rightBase[0]!=2) continue;") < interfluve.index("current.reservedBankAt(x,z)")
+assert "current.protectedDryParkAt(x,z)" in interfluve
+assert interfluve.index("current.reservedBankAt(x,z)") < interfluve.index("current.protectedDryParkAt(x,z)")
 assert "interfluveOwnerAt(" not in water
 
 assert "creekSiteChancePercent = 45" in river_config
