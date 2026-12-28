@@ -2176,8 +2176,22 @@ public class PluginConfig {
       RiverConfig.setRiverWidthMedium(Math.max(1, cfg.getInt(pathRiverWidthMedium, RiverConfig.getRiverWidthMedium())));
       RiverConfig.setRiverWidthWide(Math.max(1, cfg.getInt(pathRiverWidthWide, RiverConfig.getRiverWidthWide())));
       RiverConfig.setCreekMaxTraceChunks(Math.max(1, cfg.getInt(pathCreekMaxTraceChunks, RiverConfig.getCreekMaxTraceChunks())));
-      RiverConfig.setCreekSiteChancePercent(Math.max(0, Math.min(100, cfg.getInt(pathCreekSiteChancePercent, RiverConfig.getCreekSiteChancePercent()))));
-      RiverConfig.setCreekSiteAttempts(Math.max(1, cfg.getInt(pathCreekSiteAttempts, RiverConfig.getCreekSiteAttempts())));
+      int creekChance = cfg.getInt(pathCreekSiteChancePercent, RiverConfig.getCreekSiteChancePercent());
+      // Migrate the old bundled 20% per-tile default to the current 45%
+      // per-city chance. Other explicit operator values remain untouched.
+      if (creekChance == 20) {
+         creekChance = 45;
+         cfg.set(pathCreekSiteChancePercent, creekChance);
+      }
+      RiverConfig.setCreekSiteChancePercent(Math.max(0, Math.min(100, creekChance)));
+      int creekAttempts = cfg.getInt(pathCreekSiteAttempts, RiverConfig.getCreekSiteAttempts());
+      // The old 24-draw default is migrated to 36 fully checked, zone-eligible
+      // proposals. Non-default operator budgets are preserved.
+      if (creekAttempts == 24) {
+         creekAttempts = 36;
+         cfg.set(pathCreekSiteAttempts, creekAttempts);
+      }
+      RiverConfig.setCreekSiteAttempts(Math.max(1, creekAttempts));
       RiverConfig.setCreekOriginSpacingChunks(Math.max(0, Math.min(512, cfg.getInt(pathCreekOriginSpacingChunks, RiverConfig.getCreekOriginSpacingChunks()))));
       int creekOriginClearance = cfg.getInt(pathCreekOriginHighwayClearanceChunks,
               RiverConfig.getCreekOriginHighwayClearanceChunks());
