@@ -87,8 +87,18 @@ jobs:
       - name: Run R14.21 Bloomlands understory negative-height probe
         run: bash QA/R14_21/run_bloom_understory_probe.sh
 
-      - name: Run R14.21 Mother Willow junction geometry probe
-        run: bash QA/R14_21/run_mother_willow_junction_probe.sh
+      - name: Run current Mother Willow geometry and live block-painter probes (R14.38/R14.40)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-willow-qa
+          javac --release 25 -d target/r14-willow-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowGeometry.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowBlockState.java \
+            QA/R14_38/MotherWillowGeometryProbe.java \
+            QA/R14_40/MotherWillowBlockPainterProbe.java
+          java -Xmx256m -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowGeometryProbe
+          java -Xmx256m -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowBlockPainterProbe
 
       - name: Run R14.22 smoothstone seam and buried fallback-cap probes
         run: bash QA/R14_22/run_smoothstone_seam_probe.sh
