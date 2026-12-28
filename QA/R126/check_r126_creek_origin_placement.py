@@ -75,8 +75,9 @@ park = method(rules, "public boolean parkAndRingAvailable(")
 assert "LandmarkZoneRule.allowsFootprint" not in park, "zoning belongs in the prefilter, not the full-check budget"
 
 interfluve = method(water, "private boolean computeNaturalInterfluve(")
-assert interfluve.index("baseZoneKind(x,z)") < interfluve.index("nearestCreekAwareOwner(")
+assert interfluve.index("baseZoneKind(x,z)") < interfluve.index("nearestBaseWater(")
 assert "if(leftBase[0]!=2&&rightBase[0]!=2) continue;" in interfluve
+assert interfluve.index("if(leftBase[0]!=2&&rightBase[0]!=2) continue;") < interfluve.index("current.reservedBankAt(x,z)")
 assert "interfluveOwnerAt(" not in water
 
 assert "creekSiteChancePercent = 45" in river_config
