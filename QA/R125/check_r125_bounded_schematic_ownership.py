@@ -27,6 +27,8 @@ file_clip=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/FileCli
 bounds=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java")
 loader=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/clipboard/ClipboardLoaderMkII.java")
 pom=read("pom.xml"); plugin=read("src/main/resources/plugin.yml")
+valve=read("src/main/java/ch/k42/metropolis/generator/ChunkyMemoryValve.java")
+policy=read("src/main/java/ch/k42/metropolis/generator/ChunkyBackpressurePolicy.java")
 
 slice_index=method(clipboard,"private int sliceIndex(")
 assert "chunkX < this.chunkX" in slice_index and "chunkX >= this.chunkX + this.chunkSizeX" in slice_index
@@ -81,7 +83,7 @@ model_face_offset=(panel["to"][0]-8.0)/16.0
 derived_highway_face=renderer_translation+model_face_offset+0.006
 assert abs(derived_highway_face-0.506)<1e-9
 assert "position: 0.578125,0.5,0.5" in sign_config
-# STOP's source face plane is two model units from the shaft centre.
+# STOP's source face plane is 2.5 model units from the shaft centre.
 shaft=next(e for e in stop_source["elements"]
            if e["from"]==[7,0,7] and e["to"]==[9,16,9])
 stop_panel=next(e for e in stop_source["elements"]
@@ -102,6 +104,19 @@ highway_place=method(highway_signs,"public static int placeIfJunction(")
 assert "HighwayOverheadSignPolicy.facingDirection(incomingDirection)" in highway_place
 assert "placeGeneratedHighwaySign(" in highway_place
 assert "&& streetJoins" in method(highway_policy,"static boolean isCandidate(")
+# Chunky must follow only the shared ACTIVE queue; WAITING is diagnostic only.
+check=method(valve,"static synchronized void check(")
+assert "ChunkyBackpressurePolicy.activeQueueSize(" in check
+assert "ChunkyBackpressurePolicy.waitingQueueSize(" in check
+assert "ChunkyBackpressurePolicy.shouldPauseForPlayers(usage, activeQueue, onlinePlayers)" in check
+resume_call=check[check.index("ChunkyBackpressurePolicy.canResumeForPlayers("):]
+resume_call=resume_call[:resume_call.index(");")+2]
+assert "activeQueue, usage, remaining" in resume_call and "waitingQueue" not in resume_call
+assert "QUEUE_PAUSE = 1024" in policy and "QUEUE_RESUME = 0" in policy
+assert "HARD_PAUSE = 0.92" in policy and "RESUME_HEAP = 0.80" in policy
+assert "MIN_FREE_RESUME_BYTES = 512L * 1024L * 1024L" in policy
+assert "MIN_QUEUE_STABLE_SAMPLES = 10" in policy
+
 
 
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
