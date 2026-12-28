@@ -34,8 +34,8 @@ public final class CreekSitePlacementPolicy {
                                    int matchingZoneSides, int connectionLengthChunks) {
         int route = Math.max(0, Math.min(parallelClearanceChunks,
                 Math.max(1, requiredChunks) + 4));
-        int park = preferredParkClearanceChunks <= 0 ? 0
-                : Math.max(0, Math.min(parkClearanceChunks, preferredParkClearanceChunks));
+        int park = minimumParkClearanceChunks <= 0 ? 0
+                : Math.max(0, Math.min(parkClearanceChunks, minimumParkClearanceChunks));
         int sides = Math.max(0, Math.min(4, matchingZoneSides));
         int length = 4096 - Math.max(0, Math.min(4096, connectionLengthChunks));
         return ((long) route << 48)
