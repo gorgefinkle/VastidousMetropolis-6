@@ -107,7 +107,7 @@ public class ClipboardParcel extends Parcel {
    }
 
    private synchronized void reportSliceFinished(MetropolisGenerator generator) {
-      if (this.finishedSlices.cardinality() >= this.chunkSizeX * this.chunkSizeZ
+      if (this.finishedSlices.cardinality() >= this.chunkSizeX * this.chunkSizeZ) {
          if (!this.isPopulated()) this.markPopulated();
          this.exportCompletedBuild(generator);
       }
@@ -116,13 +116,12 @@ public class ClipboardParcel extends Parcel {
    @Override
    public void populate(MetropolisGenerator generator, Chunk chunk) {
       if (isChunkSliced()) {
-         int i = sliceIndex(chunk.getX(),chunk.getZ());
+         int i = sliceIndex(chunk.getX(), chunk.getZ());
          if (i < 0 || pastedSlices.get(i)) return;
          ((ch.k42.metropolis.grid.urbanGrid.clipboard.FileClipboard) this.clipboard).pasteChunk(
-                 generator,new Cartesian2D(this.chunkX,this.chunkZ),effectiveBuildHeight(),
-                 chunk.getX(),chunk.getZ());
+                 generator, new Cartesian2D(this.chunkX, this.chunkZ), effectiveBuildHeight(),
+                 chunk.getX(), chunk.getZ());
          pastedSlices.set(i);
-          }
          return;
       }
       if (chunk.getX() == this.chunkX && chunk.getZ() == this.chunkZ) {
