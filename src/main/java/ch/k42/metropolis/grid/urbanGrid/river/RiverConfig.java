@@ -19,11 +19,16 @@ public class RiverConfig {
 
    // Bounded tributaries are the sole creek-site implementation.
    // The regular river enable switch still controls all river generation.
-   private static int boundedMaxLengthChunks = 192;
+   private static int boundedMaxLengthChunks = 208;
 
    public static int getBoundedMaxLengthChunks() { return boundedMaxLengthChunks; }
+
+   /** The creek connection cannot exceed either configured length control or the hard ceiling. */
+   public static int getEffectiveCreekMaxTraceChunks() {
+      return Math.min(boundedMaxLengthChunks, creekMaxTraceChunks);
+   }
    public static void setBoundedMaxLengthChunks(int value) {
-      boundedMaxLengthChunks = Math.max(16, Math.min(512, value));
+      boundedMaxLengthChunks = Math.max(16, Math.min(208, value));
    }
 
    // River/creek/riverbank street level, kept deliberately SEPARATE from
@@ -393,11 +398,11 @@ public class RiverConfig {
    }
 
    /**
-    * The longest a creek is ever allowed to be, whatever the config says: three 64-chunk grids. A creek
+    * The absolute longest a creek is ever allowed to be, whatever the config says: 208 chunks. A creek
     * is a short tributary of the water it flows into; a site whose creek would need to run further than
     * this to reach a river's water is simply not a site.
     */
-   public static final int CREEK_MAX_TRACE_LIMIT_CHUNKS = 192;
+   public static final int CREEK_MAX_TRACE_LIMIT_CHUNKS = 208;
 
    public static void setCreekMaxTraceChunks(int value) {
       creekMaxTraceChunks = Math.max(1, Math.min(CREEK_MAX_TRACE_LIMIT_CHUNKS, value));
