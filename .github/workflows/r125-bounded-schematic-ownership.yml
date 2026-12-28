@@ -47,6 +47,63 @@ jobs:
           javac --release 25 -cp target/classes -d target/r125-qa QA/R125/BoundedSchematicOwnershipProbe.java
           java -cp target/classes:target/r125-qa ch.k42.metropolis.grid.urbanGrid.parcel.BoundedSchematicOwnershipProbe
 
+      - name: Run carried-forward R124 cardinal cutout recovery probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r124-qa
+          javac --release 25 -cp target/classes -d target/r124-qa QA/R124/OverflowCutoutRecoveryProbe.java
+          java -cp target/classes:target/r124-qa ch.k42.metropolis.grid.urbanGrid.parcel.OverflowCutoutRecoveryProbe
+
+      - name: Run R14.8 Morphomos boundary-family probe
+        run: bash QA/R14_8/run_boundary_family_probe.sh
+
+      - name: Run R14.8 Bloomlands and rare-biome selection probe
+        run: bash QA/R14_8/run_wild_biome_appearance_probe.sh
+
+      - name: Run R14.8 Dead Streets BUILD JSONL export/restart probe
+        run: bash QA/R14_8/run_build_flag_exporter_probe.sh
+
+      - name: Run R14.8 karst coastal exclusion and inland fade probe
+        run: bash QA/R14_8/run_karst_coastal_exclusion_probe.sh
+
+      - name: Run R14.8 karst artificial-landbridge removal probe
+        run: bash QA/R14_8/run_karst_landbridge_clearance_probe.sh
+
+      - name: Run R14.14 Bloomlands province-size probe
+        run: bash QA/R14_14/run_bloomlands_province_size_probe.sh
+
+      - name: Run R14.20 mushroom ground-contact and negative-height probe
+        run: bash QA/R14_20/run_mushroom_ground_contact_probe.sh
+
+      - name: Run R14.21 Bloomlands understory negative-height probe
+        run: bash QA/R14_21/run_bloom_understory_probe.sh
+
+      - name: Run R14.21 Mother Willow junction geometry probe
+        run: bash QA/R14_21/run_mother_willow_junction_probe.sh
+
+      - name: Run R14.24 asynchronous deferred-population probe
+        run: bash QA/R14_24/run_deferred_population_async_probe.sh
+
+      - name: Run R14.24 underground farm sites and negative-height probe
+        run: bash QA/R14_24/run_farm_underground_sites_probe.sh
+
+      - name: Run R14.34 current Chunky backpressure policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-34-qa
+          javac --release 25 -cp target/classes -d target/r14-34-qa QA/R14_34/ChunkyBackpressurePolicyProbe.java
+          java -cp target/classes:target/r14-34-qa ch.k42.metropolis.generator.ChunkyBackpressurePolicyProbe
+
+      - name: Run R14.44 biome ecology and Karst world-seed probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-44-qa
+          javac --release 25 -cp target/classes -d target/r14-44-qa QA/R14_44/BiomeEcologySeedProbe.java
+          java -cp target/classes:target/r14-44-qa ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcologySeedProbe
+
       - name: Run exact STOP model and faceplate alignment audit
         run: python3 QA/R96/check_r96_stop_sign_model.py
 
