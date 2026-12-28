@@ -1,116 +1,97 @@
 package ch.k42.metropolis.generator;
 
-/** Regression tests for R14.34's R14.33-compatible Chunky recovery gate. */
+/** Regression tests for the current two-queue Chunky recovery gate. */
 public final class ChunkyBackpressurePolicyProbe {
     private static final long SECOND = 1_000_000_000L;
     private static final long MIB = 1024L * 1024L;
-    private static final long GIB = 1024L * MIB;
-    private static final long MAX_HEAP = 10L * GIB;
 
     private ChunkyBackpressurePolicyProbe() {}
 
     public static void main(String[] args) {
         int checks = 0;
         long now = 120L * SECOND;
-        long stableSince = 90L * SECOND;
-        long free40 = 6L * GIB;
-        long free67 = (long) (MAX_HEAP * 0.33);
-        long free80 = 2L * GIB;
-        long free83 = (long) (MAX_HEAP * 0.17);
+        long stableSince = now - 30L * SECOND;
+        long free = 1024L * MIB;
 
-        // A single healthy low-heap sample must not bypass the stable window.
-        require(!ready(0, 0.40, free40, stableSince, 1, false, 0L, now),
-                "low heap with one healthy sample resumed too early"); checks++;
+        require(ChunkyBackpressurePolicy.activeQueueSize(70, 80, 5) == 155,
+                "ACTIVE queue must combine population, placement/branch and metadata work"); checks++;
+        require(ChunkyBackpressurePolicy.activeQueueSize(Integer.MAX_VALUE, Integer.MAX_VALUE, 1)
+                        == Integer.MAX_VALUE,
+                "ACTIVE queue sum must saturate safely"); checks++;
+        require(ChunkyBackpressurePolicy.waitingQueueSize(70, 80) == 150,
+                "WAITING dependencies must remain separately accounted"); checks++;
+        require(ChunkyBackpressurePolicy.waitingQueueSize(Integer.MAX_VALUE, Integer.MAX_VALUE)
+                        == Integer.MAX_VALUE,
+                "WAITING queue sum must saturate safely"); checks++;
 
-        // The dwell time is insufficient without ten consecutive healthy samples.
-        require(!ready(0, 0.40, free40, stableSince, 9, false, 0L, now),
-                "recovery resumed with fewer than ten healthy samples"); checks++;
+        require(ChunkyBackpressurePolicy.queuesLowEnough(0),
+                "an empty ACTIVE queue must be low enough"); checks++;
+        require(ChunkyBackpressurePolicy.queuesLowEnough(0, 50_000),
+                "WAITING dependencies must not block an empty ACTIVE queue"); checks++;
+        require(!ChunkyBackpressurePolicy.queuesLowEnough(1, 0),
+                "one remaining ACTIVE item must block recovery"); checks++;
+        require(ChunkyBackpressurePolicy.queueRecoveryReady(0, stableSince, 10, now),
+                "empty ACTIVE queue with ten stable samples and ten seconds must recover"); checks++;
+        require(ChunkyBackpressurePolicy.queueRecoveryReady(0, 50_000, stableSince, 10, now),
+                "WAITING queue must not block recovery through the compatibility overload"); checks++;
+        require(!ChunkyBackpressurePolicy.queueRecoveryReady(1, stableSince, 10, now),
+                "non-empty ACTIVE queue must block recovery"); checks++;
+        require(!ChunkyBackpressurePolicy.queueRecoveryReady(0, stableSince, 9, now),
+                "fewer than ten stable samples must block recovery"); checks++;
+        require(!ChunkyBackpressurePolicy.queueRecoveryReady(0, now - 9L * SECOND, 10, now),
+                "less than ten seconds of stability must block recovery"); checks++;
 
-        // Samples alone do not bypass the full 30-second dwell period.
-        require(!ready(0, 0.40, free40, now - 29L * SECOND, 10, false, 0L, now),
-                "recovery resumed before the full dwell period"); checks++;
+        require(ChunkyBackpressurePolicy.hasEmergencyHeadroom(0.80, free),
+                "80% heap with ample free memory should pass the independent heap gate"); checks++;
+        require(!ChunkyBackpressurePolicy.hasEmergencyHeadroom(0.801, free),
+                "heap above the 80% resume ceiling must block recovery"); checks++;
+        require(!ChunkyBackpressurePolicy.hasEmergencyHeadroom(0.80, 511L * MIB),
+                "less than 512 MiB free must block recovery"); checks++;
 
-        // A low heap can resume after both the dwell period and sample count pass.
-        require(ready(0, 0.40, free40, stableSince, 10, false, 0L, now),
-                "stable 40% recovery was incorrectly blocked"); checks++;
+        require(ChunkyBackpressurePolicy.canResume(0, 50_000, 0.80, free,
+                        stableSince, 10, false, 0L, now),
+                "WAITING work must not block resume when ACTIVE is empty and heap is safe"); checks++;
+        require(!ChunkyBackpressurePolicy.canResume(1, 0.40, free,
+                        stableSince, 10, false, 0L, now),
+                "remaining ACTIVE work must block resume even with low heap"); checks++;
+        require(!ChunkyBackpressurePolicy.canResume(0, 0.80, free,
+                        stableSince, 10, true, now + SECOND, now),
+                "future recovery cooldown must block resume"); checks++;
+        require(ChunkyBackpressurePolicy.canResume(0, 0.80, free,
+                        stableSince, 10, true, now - SECOND, now),
+                "expired recovery cooldown must permit otherwise healthy resume"); checks++;
 
-        // The former 68% fast path is also required to complete the stable window.
-        require(!ready(0, 0.67, free67, stableSince, 1, false, 0L, now),
-                "former 68% shortcut bypassed stable recovery"); checks++;
+        require(!ChunkyBackpressurePolicy.shouldPause(0.91, 1023),
+                "queue pressure below 1024 and heap below 92% must not pause"); checks++;
+        require(ChunkyBackpressurePolicy.shouldPause(0.50, 1024),
+                "1024 ACTIVE items must trigger queue back-pressure"); checks++;
+        require(ChunkyBackpressurePolicy.shouldPause(0.92, 0),
+                "92% heap must remain an independent hard pause safeguard"); checks++;
+        require(!ChunkyBackpressurePolicy.shouldPause(0.50, 0, 50_000),
+                "WAITING dependencies must not trigger Chunky pause"); checks++;
+        require(ChunkyBackpressurePolicy.shouldPauseForPlayers(0.10, 0, 1),
+                "any live player must pause bulk pre-generation"); checks++;
+        require(!ChunkyBackpressurePolicy.canResumeForPlayers(0, 0.40, free,
+                        stableSince, 10, false, 0L, now, 1),
+                "Chunky must not resume bulk pre-generation while a player is online"); checks++;
+        require(ChunkyBackpressurePolicy.canResumeForPlayers(0, 0.40, free,
+                        stableSince, 10, false, 0L, now, 0),
+                "Chunky may resume after players leave and ACTIVE/heap gates pass"); checks++;
 
-        // A stable high retained set remains eligible when there is adequate headroom.
-        require(ready(0, 0.80, free80, stableSince, 10, false, 0L, now),
-                "stable 80% retained heap with 20% free headroom was blocked"); checks++;
-
-        // Above the 82% retained-heap ceiling is never resumable.
-        require(!ready(0, 0.83, free83, stableSince, 20, false, 0L, now),
-                "83% retained heap incorrectly passed the safety ceiling"); checks++;
-
-        // The combined deferred/growth queue must be at or below 128.
-        require(!ready(129, 0.40, free40, stableSince, 20, false, 0L, now),
-                "queue above low-water mark did not block recovery"); checks++;
-
-        // An active repeat-pause cooldown blocks otherwise healthy recovery.
-        require(!ready(0, 0.40, free40, stableSince, 20, true, now + SECOND, now),
-                "repeat-pause cooldown was ignored"); checks++;
-        require(ready(0, 0.40, free40, stableSince, 20, true, now, now),
-                "recovery remained blocked after cooldown expiry"); checks++;
-
-        // Both absolute and percentage headroom guards remain active.
-        require(!ready(0, 0.80, 700L * MIB, stableSince, 20, false, 0L, now),
-                "recovery passed with less than 8% free headroom"); checks++;
-        long smallMax = 2L * GIB;
-        require(!ChunkyBackpressurePolicy.canResume(0, 0.80, 400L * MIB, smallMax,
-                        stableSince, 20, false, 0L, now),
-                "recovery passed with less than 512 MiB free"); checks++;
-
-        // The repeat-pause window is 15 seconds, with a 60-second backoff.
         require(ChunkyBackpressurePolicy.shouldApplyRapidRePauseCooldown(
                         true, 10L * SECOND, 22L * SECOND),
-                "12-second rapid re-pause did not trigger cooldown"); checks++;
+                "12-second rapid re-pause must trigger cooldown"); checks++;
         require(ChunkyBackpressurePolicy.shouldApplyRapidRePauseCooldown(
                         true, 10L * SECOND, 25L * SECOND),
-                "15-second boundary should trigger cooldown"); checks++;
+                "15-second rapid re-pause boundary must trigger cooldown"); checks++;
         require(!ChunkyBackpressurePolicy.shouldApplyRapidRePauseCooldown(
                         true, 10L * SECOND, 25L * SECOND + 1L),
-                "pause outside the repeat window incorrectly triggered cooldown"); checks++;
+                "pause outside the rapid re-pause window must not trigger cooldown"); checks++;
         require(!ChunkyBackpressurePolicy.shouldApplyRapidRePauseCooldown(
                         false, 10L * SECOND, 11L * SECOND),
-                "first-ever pause incorrectly triggered repeat cooldown"); checks++;
-
-        // The sample counter, not a timestamp sentinel, supports negative nanoTime origins.
-        long negativeNow = -60L * SECOND;
-        long negativeStableSince = negativeNow - 30L * SECOND;
-        require(ChunkyBackpressurePolicy.stableRecoveryReady(0.70, free80, MAX_HEAP,
-                        negativeStableSince, 10, negativeNow),
-                "negative monotonic clock origin disabled stable recovery"); checks++;
-
-        require(ChunkyBackpressurePolicy.combinedQueueSize(70, 80) == 150,
-                "deferred and growth queue counts were not combined"); checks++;
-        require(ChunkyBackpressurePolicy.combinedQueueSize(Integer.MAX_VALUE, Integer.MAX_VALUE)
-                        == Integer.MAX_VALUE,
-                "combined queue count did not saturate safely"); checks++;
-
-        require(ChunkyBackpressurePolicy.shouldKeepStableMode(0.80, free80, MAX_HEAP),
-                "healthy retained heap should keep bounded stable mode"); checks++;
-        require(ChunkyBackpressurePolicy.shouldPause(0.91, 0.80, free80, MAX_HEAP,
-                        0, true, false) == false,
-                "temporary high instantaneous usage should not eject a safe retained-heap mode"); checks++;
-        require(ChunkyBackpressurePolicy.shouldPause(0.75, 0.70, (long)(MAX_HEAP * 0.25),
-                        MAX_HEAP, 0, false, false),
-                "ordinary 74% soft pause changed outside stable mode"); checks++;
-        require(ChunkyBackpressurePolicy.shouldPause(0.86, 0.70, (long)(MAX_HEAP * 0.14),
-                        MAX_HEAP, 0, false, false),
-                "86% hard pause changed outside stable mode"); checks++;
+                "first pause must not trigger rapid re-pause cooldown"); checks++;
 
         System.out.println("R14.34 ChunkyBackpressurePolicyProbe: " + checks + "/" + checks + " PASS");
-    }
-
-    private static boolean ready(int pending, double retainedUsage, long remaining,
-                                 long stableSince, int stableSamples,
-                                 boolean cooldownActive, long cooldownUntil, long now) {
-        return ChunkyBackpressurePolicy.canResume(pending, retainedUsage, remaining, MAX_HEAP,
-                stableSince, stableSamples, cooldownActive, cooldownUntil, now);
     }
 
     private static void require(boolean condition, String message) {
