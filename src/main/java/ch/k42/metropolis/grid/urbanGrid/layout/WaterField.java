@@ -353,10 +353,6 @@ public final class WaterField implements WorldLayout.Mask {
       // Main-river/ocean cells cannot be dry interfluves. This cheap,
       // creek-independent test must happen before any site lookup.
       if(baseZoneKind(x,z)!=Kind.NONE) return false;
-      // Preserve the original owner priority: an already-reserved creek
-      // channel or bank is never reclassified as a dry natural interfluve.
-      CreekSource current=creeks;
-      if(current!=null&&current.reservedBankAt(x,z)) return false;
       for(int axis=0;axis<2;axis++) {
          int dx=axis==0?1:0,dz=axis==0?0:1;
          int[] leftBase=nearestBaseWater(x,z,-dx,-dz);
@@ -365,6 +361,10 @@ public final class WaterField implements WorldLayout.Mask {
          // interfluve here. Do not ask the creek planner to enumerate origin
          // sites in ordinary inland wilderness.
          if(leftBase[0]!=2&&rightBase[0]!=2) continue;
+         // Only now is a creek reservation relevant. A creek at the query cell
+         // itself retains its old priority over an interfluve assignment.
+         CreekSource current=creeks;
+         if(current!=null&&current.reservedBankAt(x,z)) return false;
          int[] left=nearestCreekAwareOwner(x,z,-dx,-dz,leftBase[1]);
          int[] right=nearestCreekAwareOwner(x,z,dx,dz,rightBase[1]);
          if(left[1]>0&&right[1]>0&&left[1]+right[1]-1<=6
