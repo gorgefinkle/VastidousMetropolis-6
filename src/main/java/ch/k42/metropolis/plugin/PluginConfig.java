@@ -2221,7 +2221,7 @@ public class PluginConfig {
       RiverConfig.setRiverMeanderFastAmplitude(cfg.getDouble(pathRiverMeanderFastAmplitude, RiverConfig.getRiverMeanderFastAmplitude()));
       RiverConfig.setRiverMeanderIntensityFrequency(cfg.getDouble(pathRiverMeanderIntensityFrequency, RiverConfig.getRiverMeanderIntensityFrequency()));
       RiverConfig.setRiverMeanderIntensityMin(cfg.getDouble(pathRiverMeanderIntensityMin, RiverConfig.getRiverMeanderIntensityMin()));
-      RiverConfig.setBoundedMaxLengthChunks(cfg.getInt(pathBoundedMaxLengthChunks, 192));
+      RiverConfig.setBoundedMaxLengthChunks(cfg.getInt(pathBoundedMaxLengthChunks, 208));
       RiverConfig.setRiverWaterColumnDepth(Math.max(1, cfg.getInt(pathRiverWaterColumnDepth, RiverConfig.getRiverWaterColumnDepth())));
       // Riverside trees / ground cover (RiverParcel.populateVegetation()).
       // Both off unless the config turns them on; chances are clamped to
