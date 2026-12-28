@@ -251,7 +251,7 @@ public final class BoundedRiverSites {
                 double startAlong=zBound?along:across,endAlong=zBound?endpointZ:endpointX;
                 int dir=(exit==BoundedRiverReservation.Exit.NORTH||exit==BoundedRiverReservation.Exit.WEST)?-1:1;
                 if((endAlong-startAlong)*dir<16.0
-                        ||Math.abs(endAlong-startAlong)>RiverConfig.getBoundedMaxLengthChunks()*16.0)continue;
+                        ||Math.abs(endAlong-startAlong)>RiverConfig.getEffectiveCreekMaxTraceChunks()*16.0)continue;
 
                 long riverSeed=mix(seed^((long)bx<<32)^bz^((long)origin.outward.ordinal()<<56));
                 BoundedRiverSegment river;
