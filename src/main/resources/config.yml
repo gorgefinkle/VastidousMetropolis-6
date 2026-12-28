@@ -328,7 +328,7 @@ generator:
     creekSiteChancePercent: 45 # 0..100 deterministic chance per city after its best fully valid origin is selected
     creekSiteAttempts: 36      # full validation budget per host tile; zone-ineligible proposals do not consume it; candidate search continues through all declared creek outlets
     creekOriginSpacingChunks: 120 # minimum straight-line berth between accepted creek origins, including origins in different nearby cities; 0 disables
-    creekOriginHighwayClearanceChunks: 20 # preferred gap from the origin park's perimeter road to the nearest highway; prioritizes space for full rectangular districts; retains the best otherwise-valid origin if none meet this gap; 0 disables
+    creekOriginHighwayClearanceChunks: 20 # hard minimum gap from the origin park's perimeter road to the nearest highway lane; sites below this gap are rejected; 0 disables the requirement
     peelMaxDimension: 20       # rectangles wider/taller than this bisect first instead of peeling a road at the river's edge (prevents a staircase of many thin roads near a diagonal river)
     bankMaxRunChunks: 2        # 0 = the bank's elevation ramp runs the whole way from the water to the reclaimed district's edge. Set a chunk count to finish the rise early and leave the rest flat (same height either way -- only the slope's length changes).
 
