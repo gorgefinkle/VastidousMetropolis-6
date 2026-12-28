@@ -43,6 +43,20 @@ public final class CreekRouteDistrictFitPolicyProbe {
         require(crossingOnly==required+1,
                 "a perpendicular crossing must not be mistaken for a parallel frontage obstruction");
 
+        int[] districtLineClearance={-1};
+        CreekRouteDistrictFitPolicy.AdditionalRoadAxis districtStreet=(x,z)->{
+            double outer=Math.max(0.0,xBound.getEnvelopeHalfWidth()-1.0);
+            for(int at=xBound.getAlongLoChunk();at<=xBound.getAlongHiChunk();at++) {
+                int roadZ=(int)Math.floor(xBound.spineAcross(at)+outer+1.5);
+                if(x==at&&z==roadZ) return BoundedHighwayAxis.EAST_WEST;
+            }
+            return 0;
+        };
+        int boundaryStreet=CreekRouteDistrictFitPolicy.minimumParallelClearance(
+                xBound,List.of(),required,districtStreet);
+        require(boundaryStreet==1,
+                "a planned district-boundary street must count as a parallel obstruction");
+
         BoundedRiverSegment zBound=new BoundedRiverSegment(92L,true,
                 8.0,8.0,8.0,160.0,16.0,16.0);
         List<HighwayNetwork.Rect> zOneGap=new ArrayList<>();
