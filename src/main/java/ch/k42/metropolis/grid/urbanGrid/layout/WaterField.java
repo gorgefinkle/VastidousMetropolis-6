@@ -319,39 +319,58 @@ public final class WaterField implements WorldLayout.Mask {
       return natural;
    }
 
-   private int interfluveOwnerAt(int x, int z) {
-      CreekSource src = creeks;
-      if (src != null && src.reservedBankAt(x, z)) return 1;
-      Kind kind = baseZoneKind(x, z);
-      if (kind == Kind.RIVER) return 2;
-      if (kind == Kind.OCEAN) return 3;
-      return -1;
+   /** Nearest base river/ocean on one side, without invoking creek-site planning. */
+   private int[] nearestBaseWater(int x,int z,int dx,int dz) {
+      for(int distance=1;distance<=7;distance++) {
+         Kind kind=baseZoneKind(x+distance*dx,z+distance*dz);
+         if(kind==Kind.RIVER) return new int[]{2,distance};
+         if(kind==Kind.OCEAN) return new int[]{3,distance};
+      }
+      return new int[]{-1,0};
+   }
+
+   /**
+    * Resolve one side's nearest interfluve owner only after the first pass
+    * proves that the opposite side contains a main-river bank. This avoids
+    * doing expensive bounded-creek site lookups for every wilderness chunk
+    * merely to discover that no main river is anywhere nearby.
+    */
+   private int[] nearestCreekAwareOwner(int x,int z,int dx,int dz,int baseDistance) {
+      CreekSource src=creeks;
+      int limit=baseDistance>0?baseDistance:7;
+      for(int distance=1;distance<=limit;distance++) {
+         int px=x+distance*dx,pz=z+distance*dz;
+         if(src!=null&&src.reservedBankAt(px,pz)) return new int[]{1,distance};
+         Kind kind=baseZoneKind(px,pz);
+         if(kind==Kind.RIVER) return new int[]{2,distance};
+         if(kind==Kind.OCEAN) return new int[]{3,distance};
+      }
+      return new int[]{-1,0};
    }
 
    /** Preserve short dry natural channels between genuine river and creek banks. */
    private boolean computeNaturalInterfluve(int x, int z) {
-      if (creeks.reservedBankAt(x, z) || baseZoneKind(x, z) != Kind.NONE) return false;
-      for (int axis = 0; axis < 2; axis++) {
-         int dx = axis == 0 ? 1 : 0, dz = axis == 0 ? 0 : 1;
-         int left = -1, right = -1, distLeft = 0, distRight = 0;
-         for (int dist = 1; dist <= 7; dist++) {
-            if (left < 0) {
-               int owner = interfluveOwnerAt(x - dist * dx, z - dist * dz);
-               if (owner >= 0) { left = owner; distLeft = dist; }
-            }
-            if (right < 0) {
-               int owner = interfluveOwnerAt(x + dist * dx, z + dist * dz);
-               if (owner >= 0) { right = owner; distRight = dist; }
-            }
-            if (left >= 0 && right >= 0) break;
-         }
-         if (distLeft > 0 && distRight > 0 && distLeft + distRight - 1 <= 6
-                 && ((left == 1 && right == 2) || (left == 2 && right == 1))) return true;
+      // Main-river/ocean cells cannot be dry interfluves. This cheap,
+      // creek-independent test must happen before any site lookup.
+      if(baseZoneKind(x,z)!=Kind.NONE) return false;
+      for(int axis=0;axis<2;axis++) {
+         int dx=axis==0?1:0,dz=axis==0?0:1;
+         int[] leftBase=nearestBaseWater(x,z,-dx,-dz);
+         int[] rightBase=nearestBaseWater(x,z,dx,dz);
+         // No main river on either side means there can be no creek/main-river
+         // interfluve here. Do not ask the creek planner to enumerate origin
+         // sites in ordinary inland wilderness.
+         if(leftBase[0]!=2&&rightBase[0]!=2) continue;
+         int[] left=nearestCreekAwareOwner(x,z,-dx,-dz,leftBase[1]);
+         int[] right=nearestCreekAwareOwner(x,z,dx,dz,rightBase[1]);
+         if(left[1]>0&&right[1]>0&&left[1]+right[1]-1<=6
+                 &&((left[0]==1&&right[0]==2)||(left[0]==2&&right[0]==1)))
+            return true;
       }
       return false;
    }
 
-   /** The zone: every chunk of any lattice cell that holds water. */
+/** The zone: every chunk of any lattice cell that holds water. */
    @Override
    public boolean at(int x, int z) {
       return this.zoneKind(x, z) != Kind.NONE || plannedNaturalInterfluveAt(x, z);
