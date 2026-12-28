@@ -72,18 +72,12 @@ assert "static boolean contains(int mask, int directionBit)" in cutout_mask
 assert "static int withDirection(int mask, int directionBit)" in cutout_mask
 assert "parcel-port-road-x-v1" in parcels and "parcel-port-road-z-v1" in parcels
 assert "parcel-port-approach-complete-v1" in parcels
-# Overflow jobs are coordinate-only; per-target PDC markers reconcile
-# outstanding slice counts after a GridProvider tile is evicted and rebuilt.
-assert "schematic-overflow-callback-v1" in clipboard_parcel
-assert "overflowCallbackComplete(" in clipboard_parcel
-assert "reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator)" in clipboard_parcel
-assert "scope.countUncompleted(key.rootX, key.rootZ)" in overflow
-assert "ClipboardParcel.overflowCallbackComplete(world, job.key.x, job.key.z" in overflow
-assert "ClipboardParcel.overflowCallbackComplete(world, key.x, key.z" in overflow
-assert "ClipboardParcel building;" not in overflow and "FileClipboard file;" not in overflow
-job_section = overflow[overflow.index("private static final class Job"): ]
-job_fields = job_section[job_section.index("final Scope scope;"):job_section.index("Job(Scope scope")]
-assert "ClipboardParcel" not in job_fields and "FileClipboard" not in job_fields and "Parcel " not in job_fields
+# R125 deliberately removes overflow jobs: spill chunks are not parcel-owned work.
+assert "schematic-overflow-callback-v1" not in clipboard_parcel
+assert "overflowCallbackComplete(" not in clipboard_parcel
+assert "reconcileOutstandingOverflow(" not in clipboard_parcel
+assert "PlacementWorkQueue" not in overflow
+assert "private static final class Job" not in overflow
 
 # Branch work keeps only a stable tile/parcel key and support/paint payload.
 normal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/provider/DecayProviderNormal.java")
