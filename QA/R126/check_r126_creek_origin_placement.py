@@ -40,6 +40,7 @@ assert "for(ClipboardParcel.CreekOrigin origin:origins)" in derive
 assert "origins.get(0)" not in derive
 assert "parallelHighwayClearanceChunks(river)" in derive
 assert "hasParallelDistrictClearance(" in derive
+assert "hasMinimumParkHighwayClearance(" in derive
 assert "nextInt(100)" not in derive, "chance must not be rolled per host tile"
 assert "return bestSite;" in derive
 
@@ -58,8 +59,8 @@ assert "other.placementQuality" in winner and "other.placementTieRank" in winner
 assert "CreekCityOriginPolicy.winnerTileKey(cityKey,ck,qk,rk,tk)" in winner
 
 assert "requiredParallelDistrictClearance" in fit
-assert "preferredParkClearanceChunks" in fit
-assert "Math.min(parkClearanceChunks, preferredParkClearanceChunks)" in fit
+assert "minimumParkClearanceChunks" in fit
+assert "Math.min(parkClearanceChunks, minimumParkClearanceChunks)" in fit
 assert "parallelMask" in route_fit
 assert "BoundedHighwayAxis.NORTH_SOUTH" in route_fit
 assert "BoundedHighwayAxis.EAST_WEST" in route_fit
