@@ -2,10 +2,9 @@ package ch.k42.metropolis.grid.urbanGrid.river;
 
 /**
  * Acceptance and deterministic quality ordering for creek-origin placements.
- * A candidate is eligible only after it leaves enough clear cross-axis space
- * for a complete district and its street beside the creek. Highway proximity
- * is a bounded preference among eligible placements, never a substitute for
- * the district-fit check.
+ * A candidate is eligible only after the complete creek route leaves enough
+ * clear cross-axis space for a district and its frontage road, and its origin
+ * park meets the configured hard highway setback.
  */
 public final class CreekSitePlacementPolicy {
     private CreekSitePlacementPolicy() { }
@@ -26,12 +25,12 @@ public final class CreekSitePlacementPolicy {
 
     /**
      * Higher is better. Route-side district room is the first priority; park
-     * highway clearance is capped at its configured preference so a site is
+     * highway clearance is capped at its configured minimum so a site is
      * not pushed needlessly farther away once it already meets that minimum.
      * More matching district sides and a shorter connection break remaining ties.
      */
     public static long qualityRank(int parallelClearanceChunks, int requiredChunks,
-                                   int parkClearanceChunks, int preferredParkClearanceChunks,
+                                   int parkClearanceChunks, int minimumParkClearanceChunks,
                                    int matchingZoneSides, int connectionLengthChunks) {
         int route = Math.max(0, Math.min(parallelClearanceChunks,
                 Math.max(1, requiredChunks) + 4));
