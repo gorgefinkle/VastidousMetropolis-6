@@ -25,6 +25,7 @@ city = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekCityOrigi
 fit = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekSitePlacementPolicy.java")
 route_fit = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekRouteDistrictFitPolicy.java")
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WorldLayout.java")
 water = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/WaterField.java")
 river_config = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/RiverConfig.java")
 plugin_config = read("src/main/java/ch/k42/metropolis/plugin/PluginConfig.java")
@@ -58,9 +59,12 @@ assert "Math.min(parkClearanceChunks, preferredParkClearanceChunks)" in fit
 assert "parallelMask" in route_fit
 assert "BoundedHighwayAxis.NORTH_SOUTH" in route_fit
 assert "BoundedHighwayAxis.EAST_WEST" in route_fit
+assert "AdditionalRoadAxis" in route_fit
+assert "plannedBoundaryStreetAxisAtIgnoringWater" in layout
 
 rules = method(urban, "public static BoundedRiverSites boundedSitesFor(")
 assert "CreekRouteDistrictFitPolicy.minimumParallelClearance(" in rules
+assert "layout::plannedBoundaryStreetAxisAtIgnoringWater" in rules
 assert "creekRouteHighwayRects" in rules
 assert "LandmarkZoneRule.allowsFootprint" in rules
 park = method(rules, "public boolean parkAndRingAvailable(")
