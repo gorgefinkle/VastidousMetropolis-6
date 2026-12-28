@@ -422,29 +422,39 @@ public final class PlacedParcels {
                 || z < building.getChunkZ() || z >= building.getChunkZ() + building.getChunkSizeZ()) {
             throw new IllegalArgumentException("Building chunk is outside schematic footprint");
         }
+        queueAdjacentRoadCutouts(building, x, z, generator, false);
+    }
+
+    /**
+     * Publish one completed clipboard slice as BUILDING, then reconcile only
+     * its four cardinal neighbors. This is shared by ordinary parcel slices
+     * and oversized-schematic overflow slices.
+     */
+    private void queueAdjacentRoadCutouts(Parcel building, int buildingChunkX, int buildingChunkZ,
+                                          MetropolisGenerator generator, boolean force) {
         World world = generator.getWorld();
-        if (world == null) return;
-        if (world.isChunkLoaded(x, z)) persistFinished(world.getChunkAt(x, z), building);
-        for (int d = 0; d < DX.length; d++) {
-            int rx = x + DX[d], rz = z + DZ[d];
-            FinishedMarker marker = finishedMarker(world, rx, rz, generator);
+        if (world == null || building == null
+                || !world.isChunkLoaded(buildingChunkX, buildingChunkZ)) return;
+
+        // An overflow slice may previously have carried a ROAD marker. The
+        // pasted schematic now owns that chunk, so replace the old role first.
+        persistFinished(world.getChunkAt(buildingChunkX, buildingChunkZ), building);
+
+        for (ParcelCutoutDirectionMask.CutoutPair pair
+                : ParcelCutoutDirectionMask.adjacentRoadPairs(buildingChunkX, buildingChunkZ)) {
+            FinishedMarker marker = finishedMarker(world, pair.roadX(), pair.roadZ(), generator);
             if (marker == null || marker.kind() != ParcelKind.ROAD) continue;
-            Parcel road = parcelAt(generator, rx, rz);
-            if (road instanceof StreetParcel street) cutOnce(building, street, x, z, generator);
+            Parcel road = parcelAt(generator, pair.roadX(), pair.roadZ());
+            if (road instanceof StreetParcel street) {
+                enqueueCutout(building, street, pair.buildingX(), pair.buildingZ(), generator, force);
+            }
         }
     }
 
-    /** Overflow can add blocks after the first cutout; replay the same exact pair by coordinate. */
+    /** Overflow slices are BUILDING chunks; replay their adjacent road pairs after the paste. */
     void afterOverflow(ClipboardParcel building, int x, int z,
                        MetropolisGenerator generator) {
-        World world = generator.getWorld();
-        if (world == null) return;
-        FinishedMarker marker = finishedMarker(world, x, z, generator);
-        if (marker == null || marker.kind() != ParcelKind.ROAD) return;
-        Parcel road = parcelAt(generator, x, z);
-        if (road instanceof StreetParcel street) {
-            enqueueCutout(building, street, x, z, generator, true);
-        }
+        queueAdjacentRoadCutouts(building, x, z, generator, true);
     }
 
     /** Rehydrate old completion markers and retry only pairs touching this loaded chunk. */
@@ -455,12 +465,24 @@ public final class PlacedParcels {
         FinishedMarker marker = finishedMarker(world, x, z, generator);
         if (marker != null) {
             Parcel parcel = parcelAt(generator, x, z);
-            if (parcel instanceof StreetParcel road) {
-                roadFinished(road, generator);
-            } else if (parcel instanceof ClipboardParcel clipboard) {
-                buildingChunkFinished(clipboard, x, z, generator);
-            } else if (parcel != null) {
-                buildingFinished(parcel, generator);
+            if (marker.kind() == ParcelKind.ROAD) {
+                if (parcel instanceof StreetParcel road) roadFinished(road, generator);
+            } else if (marker.kind() == ParcelKind.BUILDING) {
+                // Overflow slices are outside their owner's declared parcel
+                // rectangle, so resolve the durable owner anchor instead of
+                // trusting parcelAt(x,z), which still describes the old plan.
+                Parcel owner = parcelAt(generator, marker.anchorX(), marker.anchorZ());
+                if (owner == null) owner = parcel;
+                if (owner instanceof ClipboardParcel clipboard) {
+                    boolean declaredSlice = x >= clipboard.getChunkX()
+                            && x < clipboard.getChunkX() + clipboard.getChunkSizeX()
+                            && z >= clipboard.getChunkZ()
+                            && z < clipboard.getChunkZ() + clipboard.getChunkSizeZ();
+                    if (declaredSlice) buildingChunkFinished(clipboard, x, z, generator);
+                    else queueAdjacentRoadCutouts(clipboard, x, z, generator, false);
+                } else if (owner != null && !(owner instanceof StreetParcel)) {
+                    buildingFinished(owner, generator);
+                }
             }
         }
 
@@ -492,6 +514,13 @@ public final class PlacedParcels {
         World world = generator.getWorld();
         if (world == null || building == null || road == null) return;
         int roadX = road.getChunkX(), roadZ = road.getChunkZ();
+        String pairKey = cutKey(roadX, roadZ, buildingChunkX, buildingChunkZ);
+        if (cutoutDirectionBit(buildingChunkX, buildingChunkZ, roadX, roadZ) == 0) {
+            warnRegistration("invalid-cutout:" + pairKey, "PARCEL-CUTOUT",
+                    new IllegalArgumentException("Refusing non-adjacent building/road pair: building ["
+                            + buildingChunkX + "," + buildingChunkZ + "], road [" + roadX + "," + roadZ + "]"));
+            return;
+        }
         if (!force && isCutoutComplete(world, buildingChunkX, buildingChunkZ, roadX, roadZ)) return;
         String queueKey = cutoutQueueKey(world, roadX, roadZ, buildingChunkX, buildingChunkZ, force);
         ParcelCutoutWork work = new ParcelCutoutWork(queueKey,
