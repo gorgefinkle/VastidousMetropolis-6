@@ -2197,7 +2197,7 @@ public class PluginConfig {
               RiverConfig.getCreekOriginHighwayClearanceChunks());
       // 3 was the previous bundled default. Migrate it so existing
       // installations receive the wider district clearance; preserve other
-      // deliberate operator values, including 0 to disable the preference.
+      // deliberate operator values, including 0 to disable the hard minimum.
       if (creekOriginClearance == 3) {
          creekOriginClearance = 20;
          cfg.set(pathCreekOriginHighwayClearanceChunks, creekOriginClearance);
