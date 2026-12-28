@@ -47,12 +47,11 @@ jobs:
           git apply /tmp/r123.patch
           rm -f r123.patch.gz.b64 r123.patch.part1 r123.patch.part2 r123.patch.part3
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+actions@users.noreply.github.com"
           git add -A
+          git reset HEAD -- .github/workflows/r123-persistent-domains.yml
           git commit -m "R123: persistent world domains and stable region identity"
-          git push origin HEAD:refs/heads/fix/r123-persistent-domains || {
-            echo "::warning::Could not publish the generated source commit; validation and release artifacts still use the committed R123 workspace."
-          }
+          git push origin HEAD:refs/heads/fix/r123-persistent-domains
 
       - name: Audit bounded world memory and persistent domain invariants
         run: |
@@ -116,6 +115,7 @@ jobs:
       - name: Run R122 persistent parcel marker and cache pruning regression probe
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p target/r122-qa
           javac --release 25 -cp target/classes -d target/r122-qa QA/R122/WorldMemoryLifecycleProbe.java
           java -cp target/classes:target/r122-qa ch.k42.metropolis.grid.urbanGrid.parcel.WorldMemoryLifecycleProbe
@@ -123,6 +123,7 @@ jobs:
       - name: Run R123 persistent domain snapshot and identity regression probe
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p target/r123-qa
           javac --release 25 -cp target/classes -d target/r123-qa QA/R123/PersistentDomainStoreProbe.java
           java -cp target/classes:target/r123-qa ch.k42.metropolis.grid.urbanGrid.layout.PersistentDomainStoreProbe
@@ -153,6 +154,10 @@ jobs:
           test "$(unzip -Z1 target/Metropolis_R123_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R123_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R123_Source/ HEAD -o target/Metropolis_R123_Source.zip
+          zip -d target/Metropolis_R123_Source.zip .github/workflows/r123-apply-and-build.yml
+          mkdir -p /tmp/r123-extra/.github/workflows
+          cp .github/workflows/r123-persistent-domains.yml /tmp/r123-extra/.github/workflows/
+          (cd /tmp/r123-extra && zip -q -u "$GITHUB_WORKSPACE/target/Metropolis_R123_Source.zip" .github/workflows/r123-persistent-domains.yml)
           test -s target/Metropolis_R123_Source.zip
           unzip -t target/Metropolis_R123_Source.zip
           (cd target && sha256sum Metropolis_R123_DEV.jar Metropolis_R123_DEV_Install.zip Metropolis_R123_Source.zip > Metropolis_R123_SHA256SUMS.txt)
