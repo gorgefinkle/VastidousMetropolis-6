@@ -39,6 +39,7 @@ assert "ParcelCutoutDirectionMask.adjacentRoadPairs(buildingChunkX, buildingChun
 assert "pair.roadX()" in adjacent and "pair.roadZ()" in adjacent
 assert "pair.buildingX()" in adjacent and "pair.buildingZ()" in adjacent
 assert "marker.kind() != ParcelKind.ROAD" in adjacent
+assert "hasCutoutsToward(building, street, generator)" in adjacent
 
 enqueue = method(placed, "private void enqueueCutout(")
 assert "cutoutDirectionBit(buildingChunkX, buildingChunkZ, roadX, roadZ) == 0" in enqueue
