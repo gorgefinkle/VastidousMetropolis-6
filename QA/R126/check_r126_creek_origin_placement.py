@@ -38,6 +38,9 @@ assert "rawProposalBudget" in derive and "fullCheckBudget" in derive
 assert derive.index("rules.zoneAllows(") < derive.index("fullChecks++")
 assert "for(ClipboardParcel.CreekOrigin origin:origins)" in derive
 assert "origins.get(0)" not in derive
+assert "getEffectiveCreekMaxTraceChunks()" in derive
+assert "getEffectiveCreekMaxTraceChunks()" in river_config
+assert "CREEK_MAX_TRACE_LIMIT_CHUNKS = 208" in river_config
 assert "parallelHighwayClearanceChunks(river)" in derive
 assert "hasParallelDistrictClearance(" in derive
 assert "hasMinimumParkHighwayClearance(" in derive
