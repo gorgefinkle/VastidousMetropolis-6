@@ -147,6 +147,22 @@ jobs:
           javac --release 25 -cp target/classes -d target/r120-qa QA/R117/CreekHighwayClearancePolicyProbe.java
           java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
 
+      - name: Run R99 highway X, T and bend approach/facing policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r99-qa
+          javac --release 25 -cp target/classes -d target/r99-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+
+      - name: Run R102 highway support and driver's-right signpost layout probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r102-qa
+          javac --release 25 -cp target/classes -d target/r102-qa QA/R102/HighwaySignpostLayoutProbe.java
+          java -cp target/classes:target/r102-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
+
       - name: Run highway T and driver's-right half-sign regression probe
         shell: bash
         run: |
