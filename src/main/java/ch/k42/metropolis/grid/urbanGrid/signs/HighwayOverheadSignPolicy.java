@@ -31,7 +31,7 @@ final class HighwayOverheadSignPolicy {
         // the real street-joined T. The explicit streetJoins flag is the
         // authoritative evidence for this piece family.
         if ((name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))
-                && streetJoins) return true;
+                && streetJoins && shape != HighwayNetwork.Shape.BEND) return true;
         // The four C quadrants retain their existing one-approach-per-quadrant
         // rule at a real four-way X. Bend ownership comes from bendInfo().
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
