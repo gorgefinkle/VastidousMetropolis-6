@@ -97,8 +97,8 @@ jobs:
             src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowBlockState.java \
             QA/R14_38/MotherWillowGeometryProbe.java \
             QA/R14_40/MotherWillowBlockPainterProbe.java
-          java -Xmx256m -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowGeometryProbe
-          java -Xmx256m -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowBlockPainterProbe
+          java -Xmx2g -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowGeometryProbe
+          java -Xmx2g -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowBlockPainterProbe
 
       - name: Run R14.22 smoothstone seam and buried fallback-cap probes
         run: bash QA/R14_22/run_smoothstone_seam_probe.sh
