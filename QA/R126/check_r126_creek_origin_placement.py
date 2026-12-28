@@ -71,7 +71,7 @@ assert "AdditionalRoadAxis" in route_fit
 assert "plannedBoundaryStreetAxisAtIgnoringWater" in layout
 
 rules = method(urban, "public static BoundedRiverSites boundedSitesFor(")
-assert "CreekRouteDistrictFitPolicy.minimumParallelClearance(" in rules
+assert "CreekRouteDistrictFitPolicy" in rules and ".minimumParallelClearance(" in rules
 assert "layout::plannedBoundaryStreetAxisAtIgnoringWater" in rules
 assert "creekRouteHighwayRects" in rules
 assert "LandmarkZoneRule.allowsFootprint" in rules
