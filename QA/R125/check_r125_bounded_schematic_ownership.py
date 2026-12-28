@@ -17,6 +17,9 @@ clipboard=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardP
 overflow=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
 placed=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+highway_signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+highway_policy=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
+highway_parcel=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
 sign_config=read("src/main/resources/craftengine/metropolis_signs/configuration/blocks/municipal_signs.yml")
 highway_model=json.loads(read("src/main/resources/craftengine/metropolis_signs/assets/metropolis/models/item/highway_sign.json"))
 stop_source=json.loads(read("QA/R96/stop_sign_source.bbmodel"))
@@ -92,6 +95,13 @@ assert "PieceOpenness.N -> Direction.SOUTH" in stop_model_facing
 assert "PieceOpenness.E -> Direction.WEST" in stop_model_facing
 assert "PieceOpenness.S -> Direction.NORTH" in stop_model_facing
 assert "PieceOpenness.W -> Direction.EAST" in stop_model_facing
+highway_post=method(highway_parcel,"public void postPopulate(")
+assert "HighwayOverheadSignPlacer.placeIfJunction(" in highway_post
+highway_place=method(highway_signs,"public static int placeIfJunction(")
+assert "HighwayOverheadSignPolicy.facingDirection(incomingDirection)" in highway_place
+assert "placeGeneratedHighwaySign(" in highway_place
+assert "&& streetJoins" in method(highway_policy,"static boolean isCandidate(")
+
 
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
 face=method(signs,"private static Location stopLabelFace(")
