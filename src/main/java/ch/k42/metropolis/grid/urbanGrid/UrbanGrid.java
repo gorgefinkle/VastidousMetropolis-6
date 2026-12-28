@@ -3901,7 +3901,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   creekRouteHighwayRects.put(key,rectangles);
                }
                return ch.k42.metropolis.grid.urbanGrid.river.CreekRouteDistrictFitPolicy
-                       .minimumParallelClearance(river,rectangles,required);
+                       .minimumParallelClearance(river,rectangles,required,
+                               layout::plannedBoundaryStreetAxisAtIgnoringWater);
             }
             @Override public boolean northSouthHighwayAt(int x,int z) {
                return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.NORTH_SOUTH)!=0;
