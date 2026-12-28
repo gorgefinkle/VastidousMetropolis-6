@@ -30,8 +30,6 @@ import org.bukkit.block.Block;
 public class ClipboardParcel extends Parcel {
    private Clipboard clipboard;
    private Direction direction;
-   private boolean overflowRegistered;
-   private int outstandingOverflow;
    private final BitSet pastedSlices = new BitSet();
    private final BitSet finishedSlices = new BitSet();
    private final Set<Long> interiorScannedChunks = new HashSet<>();
@@ -114,28 +112,6 @@ public class ClipboardParcel extends Parcel {
          if (!this.isPopulated()) this.markPopulated();
          this.exportCompletedBuild(generator);
       }
-   }
-
-   /** Overflow is a separate set of slices; the building is complete only after both finish. */
-   synchronized void overflowCompleted(int chunkX, int chunkZ, MetropolisGenerator generator) {
-      World world = generator.getWorld();
-      if (world == null || !world.isChunkLoaded(chunkX, chunkZ)) {
-         throw new IllegalStateException("Overflow callback chunk is not loaded: [" + chunkX + "," + chunkZ + "]");
-      }
-      Chunk chunk = world.getChunkAt(chunkX, chunkZ);
-      NamespacedKey callbackKey = overflowCallbackKey(generator.getPlugin());
-      Byte marker = chunk.getPersistentDataContainer().get(callbackKey, PersistentDataType.BYTE);
-      if (marker == null || marker.byteValue() != 1) {
-         if (outstandingOverflow <= 0) throw new IllegalStateException(
-                 "Unexpected overflow completion at " + chunkX + "," + chunkZ);
-         collectInteriorCandidates(generator, chunk);
-         PlacedParcels.of(generator).afterOverflow(this, chunkX, chunkZ, generator);
-         // Publish idempotence before final export/reporting, which may itself
-         // fail and be retried after the owner tile has been evicted.
-         chunk.getPersistentDataContainer().set(callbackKey, PersistentDataType.BYTE, (byte) 1);
-         --outstandingOverflow;
-      }
-      reportSliceFinished(generator);
    }
 
    @Override
@@ -322,27 +298,6 @@ public class ClipboardParcel extends Parcel {
 
    public Clipboard getClipboard() {
       return this.clipboard;
-   }
-
-   /** Durable per-slice marker: survives tile eviction and a server restart. */
-   private static NamespacedKey overflowCallbackKey(Plugin plugin) {
-      return new NamespacedKey(plugin, "schematic-overflow-callback-v1");
-   }
-
-   static boolean overflowCallbackComplete(World world, int chunkX, int chunkZ, Plugin plugin) {
-      if (world == null || plugin == null || !world.isChunkLoaded(chunkX, chunkZ)) return false;
-      Byte marker = world.getChunkAt(chunkX, chunkZ).getPersistentDataContainer()
-              .get(overflowCallbackKey(plugin), PersistentDataType.BYTE);
-      return marker != null && marker.byteValue() == 1;
-   }
-
-   /** Reconcile from the durable overflow ledger whenever a tile is reconstructed. */
-   synchronized void reconcileOutstandingOverflow(int unresolvedSlices, MetropolisGenerator generator) {
-      this.overflowRegistered = true;
-      this.outstandingOverflow = Math.max(0, unresolvedSlices);
-      // Tile eviction rebuilds this object. Retry final completion reporting
-      // from the durable slice ledger whenever a job rebinds to it.
-      reportSliceFinished(generator);
    }
 
    public void postPopulate(MetropolisGenerator generator, Chunk chunk) {
