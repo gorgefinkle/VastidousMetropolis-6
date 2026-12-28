@@ -67,7 +67,7 @@ assert "candidates.removeIf(candidate -> !declared.contains(candidate.x(), candi
 assert "parcelChunksX" in bounds and "parcelChunksZ" in bounds
 assert "Math.min(parcelMaxX, schematicMaxX)" in bounds
 assert "Math.min(parcelMaxZ, schematicMaxZ)" in bounds
-assert "STOP_FACE_CENTER_X_OFFSET_MODEL_UNITS = 2.0d" in signs
+assert "STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d" in signs
 assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in signs
 assert "STOP_FACE_OFFSET = 0.006d" in signs
 assert "HIGHWAY_FACE_OFFSET = 0.506d" in signs
@@ -89,7 +89,8 @@ stop_panel=next(e for e in stop_source["elements"]
 shaft_centre=(shaft["from"][0]+shaft["to"][0])/2.0
 stop_face_plane=stop_panel["to"][0]
 derived_stop_face=(stop_face_plane-shaft_centre)/16.0+0.006
-assert abs(derived_stop_face-0.131)<1e-9
+assert abs(derived_stop_face-0.16225)<1e-9
+assert abs((stop_panel["from"][0]+stop_panel["to"][0])/2.0-shaft_centre-2.0)<1e-9
 stop_model_facing=method(signs,"private static Direction stopModelFacing(")
 assert "PieceOpenness.N -> Direction.SOUTH" in stop_model_facing
 assert "PieceOpenness.E -> Direction.WEST" in stop_model_facing
@@ -105,7 +106,7 @@ assert "&& streetJoins" in method(highway_policy,"static boolean isCandidate(")
 
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
 face=method(signs,"private static Location stopLabelFace(")
-assert "face.add(normalX * boardCentreOffset" in face
+assert "face.add(normalX * facePlaneOffset" in face
 assert "textOutwardOffset" not in face
 assert "<version>R125</version>" in pom
 assert "<finalName>Metropolis_R125_DEV</finalName>" in pom
