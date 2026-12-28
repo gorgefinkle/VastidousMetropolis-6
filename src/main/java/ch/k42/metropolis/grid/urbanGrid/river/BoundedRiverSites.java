@@ -43,6 +43,12 @@ public final class BoundedRiverSites {
         default int highwayClearanceChunks(int minX,int minZ,int width,int depth) { return Integer.MAX_VALUE; }
         /** Highway city containing the origin park centre, or null outside all present city boxes. */
         default CityBounds cityAt(int chunkX,int chunkZ) { return null; }
+        /** Cheap zoning prefilter. A miss does not consume the full proposal-check budget. */
+        default boolean zoneAllows(int x,int z,int w,int h,Clipboard clipboard,Direction direction) { return true; }
+        /** Number of the four footprint sides whose surrounding districts match the schematic. */
+        default int matchingZoneSides(int x,int z,int w,int h,Clipboard clipboard,Direction direction) { return 4; }
+        /** Minimum same-axis highway clearance along the complete creek course, in chunks. */
+        default int parallelHighwayClearanceChunks(BoundedRiverSegment river) { return Integer.MAX_VALUE; }
     }
 
     /** Immutable city identity and inclusive box used to enumerate every potential origin tile. */
@@ -75,18 +81,32 @@ public final class BoundedRiverSites {
         public final int minX,minZ,maxX,maxZ;
         /** Null only when the origin park is outside all generated highway city boxes. */
         public final CityBounds city;
+        /** Minimum cross-axis room left beside the entire creek for a district and its frontage road. */
+        public final int parallelDistrictClearanceChunks;
+        /** Park-plus-perimeter highway clearance of this candidate. */
+        public final int parkHighwayClearanceChunks;
+        public final int matchingZoneSides;
+        /** Deterministic fit-first candidate ordering, followed by a stable tie rank. */
+        public final long placementQuality;
+        public final long placementTieRank;
         private final String id;
 
         private Site(long seed,long carrierSeed,int tileX,int tileZ,int x,int z,int w,int h,
                      Clipboard clipboard,Direction direction,ClipboardParcel.CreekOrigin origin,
                      BoundedRiverSegment river,BoundedRiverOwnershipPlan ownership,int dry,
-                     BoundedRiverReservation.Exit exit,CityBounds city) {
+                     BoundedRiverReservation.Exit exit,CityBounds city,
+                     int routeClearance,int parkClearance,int zoneSides,long quality,long tieRank) {
             this.seed=seed;this.carrierSeed=carrierSeed;
             this.hostTileX=tileX;this.hostTileZ=tileZ;
             this.lotBaseX=x;this.lotBaseZ=z;this.lotSizeX=w;this.lotSizeZ=h;
             this.clipboard=clipboard;this.direction=direction;this.origin=origin;
             this.river=river;this.ownership=ownership;
             this.dryCandidatesBeforeResolution=dry;this.exit=exit;this.city=city;
+            this.parallelDistrictClearanceChunks=routeClearance;
+            this.parkHighwayClearanceChunks=parkClearance;
+            this.matchingZoneSides=zoneSides;
+            this.placementQuality=quality;
+            this.placementTieRank=tieRank;
             int low=river.getAlongLoChunk(), high=river.getAlongHiChunk();
             int half=(int)Math.ceil(river.getEnvelopeHalfWidth())+2;
             int min=Integer.MAX_VALUE,max=Integer.MIN_VALUE;
@@ -178,12 +198,20 @@ public final class BoundedRiverSites {
         List<Variant> pool=variants();if(pool.isEmpty())return null;
         int left=tx*64,top=tz*64;
         Random rng=new Random(siteRank(tx,tz)^18667844570074444L);
-        int attempts=Math.max(1,RiverConfig.getCreekSiteAttempts());
-        int preferredClearance=RiverConfig.getCreekOriginHighwayClearanceChunks();
+        int fullCheckBudget=Math.max(1,RiverConfig.getCreekSiteAttempts());
+        // Zone-ineligible draws are a cheap prefilter and do not consume the
+        // configured full-check budget. The bounded raw budget prevents a
+        // pathological or empty schematic pool from causing an unbounded scan.
+        int rawProposalBudget=Math.max(256,Math.min(8192,fullCheckBudget*64));
+        int preferredParkClearance=RiverConfig.getCreekOriginHighwayClearanceChunks();
+        int requiredRouteClearance=CreekSitePlacementPolicy.requiredParallelDistrictClearance(
+                PluginConfig.getBlockSizeMin());
+        int fullChecks=0;
         Site bestSite=null;
-        int bestClearance=-1;
-        for(int attempt=0;attempt<attempts;attempt++){
-            Variant variant=pool.get(rng.nextInt(pool.size()));
+        Set<Long> seenProposals=new HashSet<>();
+        for(int proposal=0;proposal<rawProposalBudget&&fullChecks<fullCheckBudget;proposal++){
+            int variantIndex=rng.nextInt(pool.size());
+            Variant variant=pool.get(variantIndex);
             Clipboard clipboard=variant.clipboard;
             int w=clipboard.getSize().X>>4,h=clipboard.getSize().Z>>4;
             if(w<1||h<1||w>58||h>58)continue;
@@ -192,66 +220,92 @@ public final class BoundedRiverSites {
             if(aligned==null||aligned.length!=2)continue;
             bx=aligned[0];bz=aligned[1];
             if(bx<left+3||bz<top+3||bx+w>left+60||bz+h>top+60)continue;
-            List<ClipboardParcel.CreekOrigin> origins=ClipboardParcel.creekOriginsFor(clipboard,variant.rotation,bx,bz);
-            if(origins.isEmpty())continue;
-            ClipboardParcel.CreekOrigin origin=origins.get(0);
-            BoundedRiverReservation.Exit exit=exitOf(origin.outward);
-            if(exit==null||origin.widthBlocks<=0||origin.widthBlocks>64)continue;
-            boolean zBound=exit==BoundedRiverReservation.Exit.NORTH||exit==BoundedRiverReservation.Exit.SOUTH;
-            RiverProvider receiver=zBound?westEast:northSouth;
-            if(receiver==null||!receiver.isEnabled())continue;
-            double across=zBound?origin.acrossBlock:origin.alongBlock;
-            double along=zBound?origin.alongBlock:origin.acrossBlock;
-            double endpointX=zBound?across:receiver.spineXBlock(along);
-            double endpointZ=zBound?receiver.spineZBlock(across):along;
-            if(!Double.isFinite(endpointX)||!Double.isFinite(endpointZ))continue;
-            double start=zBound?along:across,end=zBound?endpointZ:endpointX;
-            int dir=(exit==BoundedRiverReservation.Exit.NORTH||exit==BoundedRiverReservation.Exit.WEST)?-1:1;
-            if((end-start)*dir<16.0||Math.abs(end-start)>RiverConfig.getBoundedMaxLengthChunks()*16.0)continue;
-            if(!rules.parkAndRingAvailable(bx,bz,w,h,clipboard,variant.rotation))continue;
-            long riverSeed=mix(seed^((long)bx<<32)^bz);
-            BoundedRiverSegment river;
-            try{river=new BoundedRiverSegment(riverSeed,zBound,across,along,endpointX,endpointZ,
-                    origin.widthBlocks,RiverConfig.getRiverBankMargin()*16.0);}
-            catch(IllegalArgumentException ex){continue;}
-            BoundedRiverReservation.ChunkOwnership chunkOwnership=new BoundedRiverReservation.ChunkOwnership(){
-                public boolean northSouthRoadAt(int x,int z){return rules.northSouthHighwayAt(x,z);}
-                public boolean eastWestRoadAt(int x,int z){return rules.eastWestHighwayAt(x,z);}
-                public boolean protectedWaterAt(int x,int z){return rules.unrelatedWaterAt(x,z,receiver);}
-                public boolean perpendicularBridgeableAt(int x,int z,boolean zb){return rules.bridgeableHighwayCrossingAt(x,z,river);}
-            };
-            BoundedRiverReservation reservation=new BoundedRiverReservation(river,bx,bz,bx+w-1,bz+h-1,exit,receiver,null,chunkOwnership);
-            if(reservation.check()!=BoundedRiverReservation.Reject.NONE)continue;
-            BoundedRiverOwnershipPlan ownership;
-            int dry;
-            try{
-                ownership=reservation.ownershipProposal(new BoundedRiverOwnershipPlan.BaseWater(){
-                    public boolean openWater(int x,int z){return rules.existingWaterAt(x,z);}
-                    public boolean intendedReceiverAt(int x,int z){return receiver.isRiverOrBank(x,z);}
-                });
-                dry=ownership.count(BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE);
-            }catch(IllegalArgumentException ex){continue;}
-            if(!ownership.audit().isEmpty())continue;
+            long proposalKey=key(bx,bz)^((long)variantIndex*0x9E3779B97F4A7C15L);
+            if(!seenProposals.add(proposalKey))continue;
+            if(!rules.zoneAllows(bx,bz,w,h,clipboard,variant.rotation))continue;
+            fullChecks++;
 
-            // Treat clearance as a preference, not another way to discard a
-            // valid creek. The perimeter road is included in the measured
-            // rectangle, so a one-chunk forest strip between that road and a
-            // highway does not count as adequate separation.
-            int clearance=preferredClearance<=0?Integer.MAX_VALUE
-                    :rules.highwayClearanceChunks(bx-1,bz-1,w+2,h+2);
+            // A single schematic may declare multiple legal creek outlets.
+            // Evaluate every declared side instead of silently taking only
+            // origins.get(0), which could reject a good park because its first
+            // outlet points away from the receiving river.
+            List<ClipboardParcel.CreekOrigin> origins=ClipboardParcel.creekOriginsFor(
+                    clipboard,variant.rotation,bx,bz);
+            if(origins.isEmpty())continue;
+            if(!rules.parkAndRingAvailable(bx,bz,w,h,clipboard,variant.rotation))continue;
+
             CityBounds city=rules.cityAt(bx+w/2,bz+h/2);
-            Site candidate=new Site(seed,riverSeed,tx,tz,bx,bz,w,h,clipboard,variant.rotation,
-                    origin,river,ownership,dry,exit,city);
-            if(clearance>=preferredClearance){
-                if(rng.nextInt(100)>=RiverConfig.getCreekSiteChancePercent())return null;
-                return candidate;
-            }
-            if(clearance>bestClearance){
-                bestSite=candidate;
-                bestClearance=clearance;
+            int zoneSides=Math.max(0,Math.min(4,
+                    rules.matchingZoneSides(bx,bz,w,h,clipboard,variant.rotation)));
+            for(ClipboardParcel.CreekOrigin origin:origins){
+                BoundedRiverReservation.Exit exit=exitOf(origin.outward);
+                if(exit==null||origin.widthBlocks<=0||origin.widthBlocks>64)continue;
+                boolean zBound=exit==BoundedRiverReservation.Exit.NORTH||exit==BoundedRiverReservation.Exit.SOUTH;
+                RiverProvider receiver=zBound?westEast:northSouth;
+                if(receiver==null||!receiver.isEnabled())continue;
+                double across=zBound?origin.acrossBlock:origin.alongBlock;
+                double along=zBound?origin.alongBlock:origin.acrossBlock;
+                double endpointX=zBound?across:receiver.spineXBlock(along);
+                double endpointZ=zBound?receiver.spineZBlock(across):along;
+                if(!Double.isFinite(endpointX)||!Double.isFinite(endpointZ))continue;
+                double startAlong=zBound?along:across,endAlong=zBound?endpointZ:endpointX;
+                int dir=(exit==BoundedRiverReservation.Exit.NORTH||exit==BoundedRiverReservation.Exit.WEST)?-1:1;
+                if((endAlong-startAlong)*dir<16.0
+                        ||Math.abs(endAlong-startAlong)>RiverConfig.getBoundedMaxLengthChunks()*16.0)continue;
+
+                long riverSeed=mix(seed^((long)bx<<32)^bz^((long)origin.outward.ordinal()<<56));
+                BoundedRiverSegment river;
+                try{
+                    river=new BoundedRiverSegment(riverSeed,zBound,across,along,endpointX,endpointZ,
+                            origin.widthBlocks,RiverConfig.getRiverBankMargin()*16.0);
+                }catch(IllegalArgumentException ex){continue;}
+                BoundedRiverReservation.ChunkOwnership chunkOwnership=new BoundedRiverReservation.ChunkOwnership(){
+                    public boolean northSouthRoadAt(int x,int z){return rules.northSouthHighwayAt(x,z);}
+                    public boolean eastWestRoadAt(int x,int z){return rules.eastWestHighwayAt(x,z);}
+                    public boolean protectedWaterAt(int x,int z){return rules.unrelatedWaterAt(x,z,receiver);}
+                    public boolean perpendicularBridgeableAt(int x,int z,boolean zb){
+                        return rules.bridgeableHighwayCrossingAt(x,z,river);
+                    }
+                };
+                BoundedRiverReservation reservation=new BoundedRiverReservation(river,bx,bz,
+                        bx+w-1,bz+h-1,exit,receiver,null,chunkOwnership);
+                if(reservation.check()!=BoundedRiverReservation.Reject.NONE)continue;
+
+                BoundedRiverOwnershipPlan ownership;
+                int dry;
+                try{
+                    ownership=reservation.ownershipProposal(new BoundedRiverOwnershipPlan.BaseWater(){
+                        public boolean openWater(int x,int z){return rules.existingWaterAt(x,z);}
+                        public boolean intendedReceiverAt(int x,int z){return receiver.isRiverOrBank(x,z);}
+                    });
+                    dry=ownership.count(BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE);
+                }catch(IllegalArgumentException ex){continue;}
+                if(!ownership.audit().isEmpty())continue;
+
+                // This is a hard route-wide fit condition, not a preference:
+                // every point along the creek must leave room for a complete
+                // district and its one-chunk frontage road on both sides.
+                int routeClearance=rules.parallelHighwayClearanceChunks(river);
+                if(!CreekSitePlacementPolicy.hasParallelDistrictClearance(
+                        routeClearance,requiredRouteClearance))continue;
+
+                int parkClearance=preferredParkClearance<=0?Integer.MAX_VALUE
+                        :rules.highwayClearanceChunks(bx-1,bz-1,w+2,h+2);
+                int connectionLength=(int)Math.ceil(Math.abs(endAlong-startAlong)/16.0);
+                long quality=CreekSitePlacementPolicy.qualityRank(routeClearance,
+                        requiredRouteClearance,parkClearance,preferredParkClearance,
+                        zoneSides,connectionLength);
+                long tieRank=mix(siteRank(tx,tz)^key(bx,bz)
+                        ^((long)origin.outward.ordinal()<<56)
+                        ^((long)variantIndex*0xD6E8FEB86659FD93L));
+                Site candidate=new Site(seed,riverSeed,tx,tz,bx,bz,w,h,clipboard,variant.rotation,
+                        origin,river,ownership,dry,exit,city,routeClearance,parkClearance,
+                        zoneSides,quality,tieRank);
+                if(bestSite==null||CreekSitePlacementPolicy.better(candidate.placementQuality,
+                        candidate.placementTieRank,bestSite.placementQuality,bestSite.placementTieRank))
+                    bestSite=candidate;
             }
         }
-        if(bestSite==null||rng.nextInt(100)>=RiverConfig.getCreekSiteChancePercent())return null;
         return bestSite;
     }
     private static BoundedRiverReservation.Exit exitOf(Direction d){
@@ -296,6 +350,15 @@ public final class BoundedRiverSites {
         // Resolve all viable candidate tiles in this city and keep exactly one
         // deterministic winner, regardless of which tile is requested first.
         if(choice.city!=null && !isCityWinner(x,z,choice)) {
+            accepted.put(k,null);
+            return null;
+        }
+        // The 45% policy is a city-level decision, not a per-host-tile
+        // lottery. Every tile belonging to the same city therefore agrees.
+        long chanceKey=choice.city!=null?choice.city.key
+                :CreekCityOriginPolicy.tileKey(x,z);
+        if(!CreekCityOriginPolicy.acceptsCity(seed,chanceKey,
+                RiverConfig.getCreekSiteChancePercent())) {
             accepted.put(k,null);
             return null;
         }
@@ -364,6 +427,7 @@ public final class BoundedRiverSites {
         if(winner==null && !cityWinners.containsKey(cityKey)) {
             List<Long> tileKeys=new ArrayList<>();
             List<Long> ranks=new ArrayList<>();
+            List<Long> qualities=new ArrayList<>();
             List<Long> cityKeys=new ArrayList<>();
             int minTileX=Math.floorDiv(site.city.minX,TILE);
             int maxTileX=Math.floorDiv(site.city.maxX,TILE);
@@ -373,18 +437,23 @@ public final class BoundedRiverSites {
                 for(int tz=minTileZ;tz<=maxTileZ;tz++) {
                     Site other=candidate(tx,tz);
                     if(other==null || other.city==null || other.city.key!=cityKey) continue;
-                    tileKeys.add(key(tx,tz));
-                    ranks.add(siteRank(tx,tz));
+                    tileKeys.add(CreekCityOriginPolicy.tileKey(tx,tz));
+                    ranks.add(other.placementTieRank);
+                    qualities.add(other.placementQuality);
                     cityKeys.add(other.city.key);
                 }
             }
-            long[] tk=new long[tileKeys.size()],rk=new long[ranks.size()],ck=new long[cityKeys.size()];
-            for(int i=0;i<tk.length;i++){tk[i]=tileKeys.get(i);rk[i]=ranks.get(i);ck[i]=cityKeys.get(i);}
-            long selected=CreekCityOriginPolicy.winnerTileKey(cityKey,ck,rk,tk);
+            long[] tk=new long[tileKeys.size()],rk=new long[ranks.size()],
+                    qk=new long[qualities.size()],ck=new long[cityKeys.size()];
+            for(int i=0;i<tk.length;i++){
+                tk[i]=tileKeys.get(i);rk[i]=ranks.get(i);
+                qk[i]=qualities.get(i);ck[i]=cityKeys.get(i);
+            }
+            long selected=CreekCityOriginPolicy.winnerTileKey(cityKey,ck,qk,rk,tk);
             cityWinners.put(cityKey,selected);
             winner=selected;
         }
-        return winner!=null && winner.longValue()==key(tileX,tileZ);
+        return winner!=null && winner.longValue()==CreekCityOriginPolicy.tileKey(tileX,tileZ);
     }
 
     private static boolean rectOverlap(int ax,int az,int bx,int bz,int cx,int cz,int dx,int dz){
