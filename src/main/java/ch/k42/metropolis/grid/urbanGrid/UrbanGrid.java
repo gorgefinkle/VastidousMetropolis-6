@@ -3817,6 +3817,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (layout == null || highway == null || water == null) {
             throw new IllegalStateException("Bounded sites require a world layout and highway plan before domain solving");
          }
+         // Several candidate parks in one host tile query the same broad
+         // highway neighbourhood. Cache its rectangle set once per host tile;
+         // each individual route then rasterizes only its own narrow corridor.
+         final Map<Long,List<HighwayNetwork.Rect>> creekRouteHighwayRects =
+                 new LinkedHashMap<Long,List<HighwayNetwork.Rect>>(32,0.75f,true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Long,List<HighwayNetwork.Rect>> eldest) {
+               return size()>128;
+            }
+         };
          BoundedRiverSites sites = new BoundedRiverSites(seed, water.mainRiver(), water.zBoundRiver(),
                  generator.getClipboardProvider(), new BoundedRiverSites.Rules() {
             private boolean roadAt(HighwayNetwork.Snapshot lanes, int x, int z, int minX, int minZ) {
@@ -3875,34 +3884,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
                if(river==null) return 0;
                int required=ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicy
                        .requiredParallelDistrictClearance(PluginConfig.getBlockSizeMin());
-               double outerExtent=Math.max(0.0,river.getEnvelopeHalfWidth()-1.0);
-               int best=required+1;
-               int parallelMask=river.isZBound()
-                       ?BoundedHighwayAxis.NORTH_SOUTH:BoundedHighwayAxis.EAST_WEST;
-               // Sample every along-axis chunk and both sides of the complete
-               // route. A crossing highway with the perpendicular axis is
-               // deliberately ignored; it is validated separately by the
-               // bounded-river reservation's complete-crossing predicate.
-               for(int along=river.getAlongLoChunk();along<=river.getAlongHiChunk();along++) {
-                  double spine=river.spineAcross(along);
-                  if(!Double.isFinite(spine)) return 0;
-                  for(int side:new int[]{-1,1}) {
-                     int nearest=required+1;
-                     for(int step=1;step<=required+1;step++) {
-                        int across=(int)Math.floor(spine+side*(outerExtent+step+0.5));
-                        int x=river.isZBound()?across:along;
-                        int z=river.isZBound()?along:across;
-                        int axis=BoundedHighwayAxis.at(highway,x,z);
-                        if((axis&parallelMask)!=0) {
-                           nearest=step-1;
-                           break;
-                        }
-                     }
-                     best=Math.min(best,nearest);
-                     if(best<required) return best;
-                  }
+               boolean zBound=river.isZBound();
+               int originX=(int)Math.floor((zBound?river.originAcrossBlock():river.originAlongBlock())/16.0);
+               int originZ=(int)Math.floor((zBound?river.originAlongBlock():river.originAcrossBlock())/16.0);
+               int tileX=Math.floorDiv(originX,64),tileZ=Math.floorDiv(originZ,64);
+               long key=((long)tileX<<32)^(tileZ&0xffffffffL);
+               List<HighwayNetwork.Rect> rectangles=creekRouteHighwayRects.get(key);
+               if(rectangles==null) {
+                  // The connection hard limit is 192 chunks. A 208-chunk
+                  // square halo also contains its bounded meander and district
+                  // clearance probes, regardless of which way it exits.
+                  int minX=tileX*64-208,minZ=tileZ*64-208;
+                  int maxX=(tileX+1)*64-1+208,maxZ=(tileZ+1)*64-1+208;
+                  rectangles=java.util.Collections.unmodifiableList(
+                          highway.rectsIn(minX,minZ,maxX,maxZ));
+                  creekRouteHighwayRects.put(key,rectangles);
                }
-               return best;
+               return ch.k42.metropolis.grid.urbanGrid.river.CreekRouteDistrictFitPolicy
+                       .minimumParallelClearance(river,rectangles,required);
             }
             @Override public boolean northSouthHighwayAt(int x,int z) {
                return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.NORTH_SOUTH)!=0;
