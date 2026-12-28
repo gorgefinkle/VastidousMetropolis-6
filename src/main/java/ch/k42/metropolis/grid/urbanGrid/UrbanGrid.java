@@ -3846,10 +3846,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   Math.floorDiv(bz-offZ,pitch)!=Math.floorDiv(maxZ-offZ,pitch) ||
                   Math.floorMod(bx-offX,pitch)==0 || Math.floorMod(bz-offZ,pitch)==0)
                   return false;
-               if(PluginConfig.isLandmarkZoneMatchEnabled() &&
-                  !LandmarkZoneRule.allowsFootprint(clipboard,
-                      UrbanGrid.zonesAround(contexts,new Cartesian2D(bx,bz),new Cartesian2D(w,h))))
-                  return false;
                HighwayNetwork.Snapshot lanes=highway.snapshot(bx-2,bz-2,maxX+2,maxZ+2);
                if(FixedParkRingRoads.parallelsNewRing(bx,bz,w,h,
                        (px,pz)->roadAt(lanes,px,pz,bx,bz))) return false;
@@ -3859,6 +3855,54 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   if(water.baseZoneKind(px,pz)!=WaterField.Kind.NONE) return false;
                }
                return true;
+            }
+            @Override public boolean zoneAllows(int bx,int bz,int w,int h,
+                    Clipboard clipboard,Direction direction) {
+               if(!PluginConfig.isLandmarkZoneMatchEnabled()) return true;
+               LandmarkZoneRule.Footprint footprint=UrbanGrid.zonesAround(contexts,
+                       new Cartesian2D(bx,bz),new Cartesian2D(w,h));
+               return LandmarkZoneRule.allowsFootprint(clipboard,footprint);
+            }
+            @Override public int matchingZoneSides(int bx,int bz,int w,int h,
+                    Clipboard clipboard,Direction direction) {
+               if(!PluginConfig.isLandmarkZoneMatchEnabled()) return 4;
+               LandmarkZoneRule.Footprint footprint=UrbanGrid.zonesAround(contexts,
+                       new Cartesian2D(bx,bz),new Cartesian2D(w,h));
+               return LandmarkZoneRule.sidesMatching(clipboard,footprint);
+            }
+            @Override public int parallelHighwayClearanceChunks(
+                    ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverSegment river) {
+               if(river==null) return 0;
+               int required=ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicy
+                       .requiredParallelDistrictClearance(PluginConfig.getBlockSizeMin());
+               double outerExtent=Math.max(0.0,river.getEnvelopeHalfWidth()-1.0);
+               int best=required+1;
+               int parallelMask=river.isZBound()
+                       ?BoundedHighwayAxis.NORTH_SOUTH:BoundedHighwayAxis.EAST_WEST;
+               // Sample every along-axis chunk and both sides of the complete
+               // route. A crossing highway with the perpendicular axis is
+               // deliberately ignored; it is validated separately by the
+               // bounded-river reservation's complete-crossing predicate.
+               for(int along=river.getAlongLoChunk();along<=river.getAlongHiChunk();along++) {
+                  double spine=river.spineAcross(along);
+                  if(!Double.isFinite(spine)) return 0;
+                  for(int side:new int[]{-1,1}) {
+                     int nearest=required+1;
+                     for(int step=1;step<=required+1;step++) {
+                        int across=(int)Math.floor(spine+side*(outerExtent+step+0.5));
+                        int x=river.isZBound()?across:along;
+                        int z=river.isZBound()?along:across;
+                        int axis=BoundedHighwayAxis.at(highway,x,z);
+                        if((axis&parallelMask)!=0) {
+                           nearest=step-1;
+                           break;
+                        }
+                     }
+                     best=Math.min(best,nearest);
+                     if(best<required) return best;
+                  }
+               }
+               return best;
             }
             @Override public boolean northSouthHighwayAt(int x,int z) {
                return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.NORTH_SOUTH)!=0;
