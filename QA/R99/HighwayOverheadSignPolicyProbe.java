@@ -68,6 +68,15 @@ public final class HighwayOverheadSignPolicyProbe {
                 HighwayNetwork.Shape.STRAIGHT), "incoming T lane owns its highway sign");
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, false,
                 HighwayNetwork.Shape.T), "parallel TIN lane must not receive a duplicate T gantry");
+        require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
+                HighwayNetwork.Shape.STRAIGHT),
+                "street-joined TIN must retain its sign even when the pure highway mask reports STRAIGHT");
+        require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TINM_S, true,
+                HighwayNetwork.Shape.STRAIGHT),
+                "mirrored street-joined TIN must retain its sign on the straight-mask lane");
+        require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, false,
+                HighwayNetwork.Shape.STRAIGHT),
+                "unjoined TIN must not invent a highway T sign");
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
                 HighwayNetwork.Shape.BEND), "bend TIN schematic alone must not own a phantom sign");
 
