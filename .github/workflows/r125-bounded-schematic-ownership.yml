@@ -125,8 +125,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r14-44-qa
-          javac --release 25 -cp target/classes -d target/r14-44-qa QA/R14_44/BiomeEcologySeedProbe.java
-          java -cp target/classes:target/r14-44-qa ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcologySeedProbe
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/r14-44-classpath.txt
+          CP="target/classes:target/r14-44-qa:$(cat target/r14-44-classpath.txt)"
+          javac --release 25 -cp "$CP" -d target/r14-44-qa QA/R14_44/BiomeEcologySeedProbe.java
+          java -cp "$CP" ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcologySeedProbe
 
       - name: Run exact STOP model and faceplate alignment audit
         run: python3 QA/R96/check_r96_stop_sign_model.py
