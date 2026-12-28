@@ -23,7 +23,7 @@ slice_index=method(clipboard,"private int sliceIndex(")
 assert "chunkX < this.chunkX" in slice_index and "chunkX >= this.chunkX + this.chunkSizeX" in slice_index
 assert "chunkZ < this.chunkZ" in slice_index and "chunkZ >= this.chunkZ + this.chunkSizeZ" in slice_index
 populate=method(clipboard,"public void populate(")
-assert "int i = sliceIndex(chunk.getX(),chunk.getZ())" in populate
+assert "int i = sliceIndex(chunk.getX(), chunk.getZ())" in populate
 assert "SchematicOverflowDrain.register" not in populate
 assert "overflowRegistered" not in clipboard and "outstandingOverflow" not in clipboard
 assert "overflowCompleted(" not in clipboard and "overflowCallbackKey(" not in clipboard
