@@ -143,6 +143,7 @@ public final class HighwayOverheadSignPolicyProbe {
         bendCells[5][4] = true; // south straight arm
         bendCells[4][6] = true; // east-arm continuation
         bendCells[6][4] = true; // south-arm continuation
+        bendCells[3][6] = true; // keep the east continuation a straight, not a false turn
         bendCells[5][6] = true; // inner east neighbour
         bendCells[6][5] = true; // inner south neighbour
         HighwayNetwork.Mask actualBend = (a,b) ->
