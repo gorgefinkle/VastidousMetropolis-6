@@ -44,10 +44,14 @@ assert "nextInt(100)" not in derive, "chance must not be rolled per host tile"
 assert "return bestSite;" in derive
 
 accept = method(sites, "public synchronized Site acceptedSite(")
-assert "isCityWinner(" in accept
-assert "acceptsCity(seed,chanceKey" in accept
-assert accept.index("isCityWinner(") < accept.index("acceptsCity(")
+assert "cityWinnerAndChanceAllows(x,z,choice)" in accept
 assert "isSpacingWinner(" in accept, "the hard cross-city berth must remain"
+eligibility = method(sites, "private boolean cityWinnerAndChanceAllows(")
+assert "isCityWinner(tileX,tileZ,site)" in eligibility
+assert "acceptsCity(seed,chanceKey" in eligibility
+spacing = method(sites, "private boolean isSpacingWinner(")
+assert "cityWinnerAndChanceAllows(otherTileX,otherTileZ,other)" in spacing
+assert "cityWinnerAndChanceAllows(otherX,otherZ,other)" in accept
 
 winner = method(sites, "private boolean isCityWinner(")
 assert "other.placementQuality" in winner and "other.placementTieRank" in winner
