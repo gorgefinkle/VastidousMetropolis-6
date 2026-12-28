@@ -349,16 +349,7 @@ public final class BoundedRiverSites {
         // LandmarkPlanner they previously bypassed the one-per-city decision.
         // Resolve all viable candidate tiles in this city and keep exactly one
         // deterministic winner, regardless of which tile is requested first.
-        if(choice.city!=null && !isCityWinner(x,z,choice)) {
-            accepted.put(k,null);
-            return null;
-        }
-        // The 45% policy is a city-level decision, not a per-host-tile
-        // lottery. Every tile belonging to the same city therefore agrees.
-        long chanceKey=choice.city!=null?choice.city.key
-                :CreekCityOriginPolicy.tileKey(x,z);
-        if(!CreekCityOriginPolicy.acceptsCity(seed,chanceKey,
-                RiverConfig.getCreekSiteChancePercent())) {
+        if(!cityWinnerAndChanceAllows(x,z,choice)) {
             accepted.put(k,null);
             return null;
         }
@@ -372,8 +363,10 @@ public final class BoundedRiverSites {
         int radius=Math.max(1,Math.min(6,PluginConfig.getLandmarkCloneRadius()));
         for(int dx=-radius;dx<=radius;dx++)for(int dz=-radius;dz<=radius;dz++){
             if(dx==0&&dz==0)continue;
-            Site other=candidate(x+dx,z+dz);
-            if(other==null||Long.compareUnsigned(siteRank(x,z),siteRank(x+dx,z+dz))<0)continue;
+            int otherX=x+dx,otherZ=z+dz;
+            Site other=candidate(otherX,otherZ);
+            if(other==null||!cityWinnerAndChanceAllows(otherX,otherZ,other)
+                    ||Long.compareUnsigned(siteRank(x,z),siteRank(otherX,otherZ))<0)continue;
             if(rectOverlap(choice.minX,choice.minZ,choice.maxX,choice.maxZ,
                     other.minX,other.minZ,other.maxX,other.maxZ)
                     ||rectOverlap(choice.lotBaseX-1,choice.lotBaseZ-1,
@@ -406,8 +399,7 @@ public final class BoundedRiverSites {
                 int otherTileX = tileX + dx;
                 int otherTileZ = tileZ + dz;
                 Site other = candidate(otherTileX, otherTileZ);
-                if (other == null) continue;
-                if (other.city != null && !isCityWinner(otherTileX, otherTileZ, other)) continue;
+                if (other == null || !cityWinnerAndChanceAllows(otherTileX,otherTileZ,other)) continue;
                 long otherRank = siteRank(otherTileX, otherTileZ);
                 long otherTileKey = CreekCityOriginPolicy.tileKey(otherTileX, otherTileZ);
                 if (!CreekOriginSpacingPolicy.winsAgainst(
@@ -419,6 +411,20 @@ public final class BoundedRiverSites {
             }
         }
         return true;
+    }
+
+    /**
+     * Only an actually selected city winner whose stable city-level chance
+     * passed is allowed to suppress another origin through spacing or overlap.
+     * Failed-city candidates remain inert proposals, not phantom obstacles.
+     */
+    private boolean cityWinnerAndChanceAllows(int tileX,int tileZ,Site site) {
+        if(site==null) return false;
+        if(site.city!=null && !isCityWinner(tileX,tileZ,site)) return false;
+        long chanceKey=site.city!=null?site.city.key
+                :CreekCityOriginPolicy.tileKey(tileX,tileZ);
+        return CreekCityOriginPolicy.acceptsCity(seed,chanceKey,
+                RiverConfig.getCreekSiteChancePercent());
     }
 
     private boolean isCityWinner(int tileX,int tileZ,Site site) {
