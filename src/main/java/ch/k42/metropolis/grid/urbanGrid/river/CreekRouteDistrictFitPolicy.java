@@ -8,6 +8,11 @@ import java.util.List;
 public final class CreekRouteDistrictFitPolicy {
     private CreekRouteDistrictFitPolicy() { }
 
+    @FunctionalInterface
+    public interface AdditionalRoadAxis {
+        int axesAt(int x,int z);
+    }
+
     /**
      * Returns the minimum number of fully clear chunk columns between the
      * outer creek-bank envelope and any same-axis highway along the entire
@@ -20,6 +25,13 @@ public final class CreekRouteDistrictFitPolicy {
     public static int minimumParallelClearance(RiverProvider river,
                                                List<HighwayNetwork.Rect> rectangles,
                                                int requiredChunks) {
+        return minimumParallelClearance(river,rectangles,requiredChunks,null);
+    }
+
+    public static int minimumParallelClearance(RiverProvider river,
+                                               List<HighwayNetwork.Rect> rectangles,
+                                               int requiredChunks,
+                                               AdditionalRoadAxis additionalRoads) {
         if (river == null || rectangles == null || requiredChunks < 0)
             throw new IllegalArgumentException("River, highway rectangles and non-negative clearance are required");
 
@@ -76,8 +88,10 @@ public final class CreekRouteDistrictFitPolicy {
                     int x = river.isZBound() ? across : along;
                     int z = river.isZBound() ? along : across;
                     if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
-                    if (((axes[(z - minZ) * width + x - minX] & 0xff) & parallelMask) != 0) {
-                        clearance = step;
+                    int axisMask=axes[(z-minZ)*width+x-minX]&0xff;
+                    if(additionalRoads!=null) axisMask|=additionalRoads.axesAt(x,z);
+                    if((axisMask&parallelMask)!=0) {
+                        clearance=step;
                         break;
                     }
                 }
