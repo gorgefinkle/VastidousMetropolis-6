@@ -68,11 +68,27 @@ public final class LandmarkPlans implements WorldLayout.LandmarkPlanner {
    private final ClipboardProvider clips;
    private final ContextProvider contexts;
    private final int blockSize;
-   private final Map<Long, Object> memo = new HashMap<Long, Object>();
+   private static final int SITE_MEMO_LIMIT = 8_192;
+   private static final int PRIORITY_GROUP_LIMIT = 128;
+   private static <K, V> Map<K, V> boundedMap(int limit) {
+      return new java.util.LinkedHashMap<K, V>(256, 0.75f, true) {
+         @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+            return size() > limit;
+         }
+      };
+   }
+   private final Map<Long, Object> memo = boundedMap(SITE_MEMO_LIMIT);
    // Unfiltered one-hop proposals prevent neighbor checks from recursively expanding the whole site graph.
-   private final Map<Long, Object> rawMemo = new HashMap<Long, Object>();
-   private final Map<String, List<PriorityClip>> priorityCache = new HashMap<>();
-   private final Set<String> missingPriorityWarned = new HashSet<>();
+   // Both caches are pure functions of (seed, settings, coordinates), so cold entries can be rebuilt.
+   private final Map<Long, Object> rawMemo = boundedMap(SITE_MEMO_LIMIT);
+   private final Map<String, List<PriorityClip>> priorityCache = boundedMap(PRIORITY_GROUP_LIMIT);
+   private final Set<String> missingPriorityWarned = new java.util.LinkedHashSet<String>() {
+      @Override public boolean add(String value) {
+         boolean added = super.add(value);
+         while (size() > PRIORITY_GROUP_LIMIT) remove(iterator().next());
+         return added;
+      }
+   };
 
    /** Preserve the reference's unrotated size per getAll(direction) entry. */
    private static final class PriorityClip {

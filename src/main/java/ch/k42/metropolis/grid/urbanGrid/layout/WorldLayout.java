@@ -127,6 +127,23 @@ public final class WorldLayout {
       }
 
       @Override
+      public boolean equals(Object other) {
+         if (this == other) return true;
+         if (!(other instanceof Rect)) return false;
+         Rect r = (Rect) other;
+         return minX == r.minX && minZ == r.minZ && maxX == r.maxX && maxZ == r.maxZ;
+      }
+
+      @Override
+      public int hashCode() {
+         int result = minX;
+         result = 31 * result + minZ;
+         result = 31 * result + maxX;
+         result = 31 * result + maxZ;
+         return result;
+      }
+
+      @Override
       public String toString() {
          return "[" + minX + ".." + maxX + "," + minZ + ".." + maxZ + "]";
       }
@@ -134,6 +151,9 @@ public final class WorldLayout {
 
    /** One domain: its cells, and the finished carve of them. */
    public static final class Domain {
+      /** Stable identity of the connected super-cell component; unlike the diagnostic id it is collision-free. */
+      public final long stableKey;
+      public final int anchorCellX, anchorCellZ;
       public final int id;
       public final int minX, minZ, maxX, maxZ;      // bounding box in chunks
       final byte[][] kind;                           // [x - minX][z - minZ]
@@ -147,6 +167,8 @@ public final class WorldLayout {
       int ringSkipped;                               // how many: a shortfall the flexible blocks try to remove
       final List<Rect> blocks = new ArrayList<Rect>();
       public boolean solved;
+      boolean snapshotPersisted;
+      boolean snapshotAttempted;
       // A boundary fringe can depend on the neighbour's completed zoning.
       // Domains are published before solve finishes, so defer this check
       // until a caller actually retrieves the completed world plan.
@@ -172,7 +194,7 @@ public final class WorldLayout {
 
       public int attempts;
       public String failNote = "";
-      final java.util.Map<Rect, ContextType> contexts = new java.util.IdentityHashMap<Rect, ContextType>();
+      final java.util.Map<Rect, ContextType> contexts = new java.util.HashMap<Rect, ContextType>();
       // Hard frontage roads of developed districts (and other previously reserved
       // boundaries). Rural-only seams are not permanently urban infrastructure.
       final java.util.Set<Long> urbanBoundaryRoads = new java.util.HashSet<Long>();
@@ -182,14 +204,22 @@ public final class WorldLayout {
       // Recovered-lot frames are provisional during subdivision, not
       // automatically immutable CITY frontage after zoning.
       final java.util.Set<Long> provisionalRecoveredFrameRoads = new java.util.HashSet<Long>();
-      final java.util.Map<Rect, Landmark> landmarks = new java.util.IdentityHashMap<Rect, Landmark>();   // the blocks reserved for landmarks
+      final java.util.Map<Rect, Landmark> landmarks = new java.util.HashMap<Rect, Landmark>();   // the blocks reserved for landmarks
       // Only fixed-creek-origin perimeter cells that require a planned creek crossing.
       final java.util.Map<Long, Integer> creekOutletRing = new java.util.HashMap<Long, Integer>();
       // Only these validated district-side road segments may override an overly broad water/shore mask.
       public final int superCells;
 
       Domain(int id, int minX, int minZ, int maxX, int maxZ, int superCells) {
+         this(id, minX, minZ, minX, minZ, maxX, maxZ, superCells);
+      }
+
+      Domain(int id, int anchorCellX, int anchorCellZ, int minX, int minZ,
+             int maxX, int maxZ, int superCells) {
          this.id = id;
+         this.anchorCellX = anchorCellX;
+         this.anchorCellZ = anchorCellZ;
+         this.stableKey = key(anchorCellX, anchorCellZ);
          this.minX = minX;
          this.minZ = minZ;
          this.maxX = maxX;
@@ -232,18 +262,28 @@ public final class WorldLayout {
    private volatile LandmarkPlanner landmarkPlanner;
    private volatile FixedPlanner fixedPlanner;
    private final int lattice;
-   private final Map<Long, Domain> byCell = new HashMap<Long, Domain>();
+   // Only compact cell -> stable-domain-key hints are retained here. The actual
+   // Domain graphs live in a byte-bounded LRU and are recoverable from the
+   // versioned on-disk snapshot store after a completed domain has been finalized.
+   private static final int CELL_OWNER_CACHE_LIMIT = 16_384;
+   private static final int DOMAIN_CACHE_LIMIT = 96;
+   private static final long DOMAIN_CACHE_BYTES_LIMIT = 48L * 1024L * 1024L;
+   private final Map<Long, Long> cellOwners = new LinkedHashMap<Long, Long>(4096, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
+         return size() > CELL_OWNER_CACHE_LIMIT;
+      }
+   };
+   private final Map<Long, Domain> domainsByKey = new LinkedHashMap<Long, Domain>(64, 0.75f, true);
+   private long domainCacheBytes;
+   private WorldLayoutDomainStore snapshotStore;
+   private String planFingerprint = "";
    // A conflict answer is a pure function of seed/settings and can be recomputed.
-   // Keep this acceleration cache bounded; byCell/byId remain the canonical
-   // immutable domain graph because neighboring tiles share its ownership decisions.
    private static final int CONFLICT_CACHE_LIMIT = 65_536;
    private final Map<Long, Boolean> conflicts = new LinkedHashMap<Long, Boolean>(8192, 0.75f, true) {
       @Override protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
          return size() > CONFLICT_CACHE_LIMIT;
       }
    };
-   private final Map<Integer, Domain> byId = new LinkedHashMap<Integer, Domain>();
-   private int nextId = 1;
    public int largestDomain = 0, failedDomains = 0, totalDomains = 0, retries = 0, shoreCells = 0, searched = 0;
 
    /**
@@ -254,7 +294,7 @@ public final class WorldLayout {
     */
    /** A creek may not be attached to a layout with already solved domains. */
    public synchronized boolean hasSolvedDomains() {
-      return !byId.isEmpty();
+      return !domainsByKey.isEmpty() || !cellOwners.isEmpty();
    }
 
    public synchronized void setBlockSlack(int slack) {
@@ -264,7 +304,7 @@ public final class WorldLayout {
    /** Failed domains, for the checker and for logging. */
    public synchronized List<Domain> failures() {
       List<Domain> out = new ArrayList<Domain>();
-      for (Domain d : byId.values()) {
+      for (Domain d : domainsByKey.values()) {
          if (!d.solved) {
             out.add(d);
          }
@@ -357,10 +397,17 @@ public final class WorldLayout {
          // are already carved, so solve() won't run zoneBlocks() again.
          // Retroactively assign their contexts once, without re-solving
          // geometry or modifying any street, highway or reserved footprint.
+         // A late zoner changes the meaning of committed domains. Invalidate
+         // every persisted snapshot before re-zoning the resident working set;
+         // evicted components will then be solved with the new callback.
+         if (snapshotStore != null) snapshotStore.clear();
          java.util.Set<Domain> seen = java.util.Collections.newSetFromMap(
                  new java.util.IdentityHashMap<Domain, Boolean>());
-         for (Domain d : this.byCell.values()) {
+         for (Domain d : this.domainsByKey.values()) {
             if (seen.add(d) && !d.blocks.isEmpty()) {
+               if (snapshotStore != null) snapshotStore.delete(d.stableKey);
+               d.snapshotPersisted = false;
+               d.snapshotAttempted = false;
                zoneBlocks(d);
                // Early domain queries before the zoner was installed may have
                // conservatively kept boundary fringe streets. Re-evaluate
@@ -625,10 +672,11 @@ public final class WorldLayout {
    }
 
    /** Does this exact chunk belong to a domain, not just its rectangular bounding box?
-    * Reading byCell directly avoids accidentally solving a foreign domain while
-    * Morphomos constructs region objects for the current one. */
+    * Reading the domain's compact ownership mask avoids accidentally solving a
+    * foreign component while Morphomos constructs region objects for the current one. */
    synchronized boolean ownedByDomain(Domain d, int x, int z) {
-      return byCell.get(key(fd(x - offX, pitch), fd(z - offZ, pitch))) == d;
+      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
+      return d.owned[x - d.minX][z - d.minZ];
    }
 
    /** The domain's blocks and the id of the domain, for region work (see PlanRegions). */
@@ -655,47 +703,87 @@ public final class WorldLayout {
    public synchronized Domain domainAt(int x, int z) {
       Domain d = domainOfCell(fd(x - offX, pitch), fd(z - offZ, pitch));
       finalizeBendFringe(d);
+      if (snapshotStore != null && d.bendFringeFinalized && !d.snapshotAttempted) {
+         d.snapshotAttempted = true;
+         d.snapshotPersisted = snapshotStore.save(d, pitch, offX, offZ, baseMin, baseMax, blockSlack);
+      }
       return d;
    }
 
    private Domain domainOfCell(int ca, int cb) {
-      Domain d = byCell.get(key(ca, cb));
-      if (d != null) {
-         return d;
+      long cellKey = key(ca, cb);
+      Long knownKey = cellOwners.get(cellKey);
+      if (knownKey != null) {
+         Domain hot = domainsByKey.get(knownKey);
+         if (hot != null && ownsCell(hot, ca, cb)) return hot;
+         if (snapshotStore != null) {
+            Domain restored = snapshotStore.load(knownKey.longValue(), pitch, offX, offZ,
+                    baseMin, baseMax, blockSlack);
+            if (restored != null && ownsCell(restored, ca, cb)) {
+               registerDomain(restored, null);
+               return restored;
+            }
+            if (restored != null) snapshotStore.delete(knownKey.longValue());
+         }
+         // A domain containing a fixed/landmark reservation is deliberately
+         // re-solved rather than deserializing planner-owned object identities.
+         // Remove this hint so the deterministic component walk below can
+         // rebuild its complete membership and re-solve it safely.
+         cellOwners.remove(cellKey);
       }
-      // grow the set of super-cells across every boundary line that has no street (a highway runs beside it)
+
+      // Grow the set of super-cells across every boundary line that has no
+      // street (a highway runs beside it). This walk is deterministic and is
+      // also the membership proof used to validate a persisted snapshot.
       Map<Long, int[]> members = new LinkedHashMap<Long, int[]>();
       List<int[]> queue = new ArrayList<int[]>();
-      members.put(key(ca, cb), new int[]{ca, cb});
+      members.put(cellKey, new int[]{ca, cb});
       queue.add(new int[]{ca, cb});
       for (int qi = 0; qi < queue.size(); qi++) {
          int a = queue.get(qi)[0], b = queue.get(qi)[1];
          int[][] nb = {{a - 1, b, 0}, {a + 1, b, 1}, {a, b - 1, 2}, {a, b + 1, 3}};
          for (int[] n : nb) {
-            if (members.containsKey(key(n[0], n[1]))) {
-               continue;
-            }
-            boolean vertical = n[2] < 2;                                   // the shared line runs north-south
+            long nk = key(n[0], n[1]);
+            if (members.containsKey(nk)) continue;
+            boolean vertical = n[2] < 2;
             int line = n[2] == 0 ? a : n[2] == 1 ? a + 1 : n[2] == 2 ? b : b + 1;
             int seg = vertical ? b : a;
             if (lineConflicts(vertical, line, seg)) {
-               members.put(key(n[0], n[1]), n);
-               queue.add(n);
+               members.put(nk, n);
+               queue.add(new int[]{n[0], n[1]});
             }
          }
       }
-      int id = nextId++;
+
+      int anchorA = Integer.MAX_VALUE, anchorB = Integer.MAX_VALUE;
       int amin = Integer.MAX_VALUE, bmin = Integer.MAX_VALUE, amax = Integer.MIN_VALUE, bmax = Integer.MIN_VALUE;
       for (int[] m : members.values()) {
+         if (m[0] < anchorA || (m[0] == anchorA && m[1] < anchorB)) {
+            anchorA = m[0]; anchorB = m[1];
+         }
          amin = Math.min(amin, m[0]);
          amax = Math.max(amax, m[0]);
          bmin = Math.min(bmin, m[1]);
          bmax = Math.max(bmax, m[1]);
       }
-      d = new Domain(id, amin * pitch + offX, bmin * pitch + offZ, (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
+      long stableKey = key(anchorA, anchorB);
+      int stableId = (int) (stableKey ^ (stableKey >>> 32));
+      if (snapshotStore != null) {
+         Domain restored = snapshotStore.load(stableKey, pitch, offX, offZ,
+                 baseMin, baseMax, blockSlack, members.keySet());
+         if (restored != null) {
+            registerDomain(restored, members.keySet());
+            return restored;
+         }
+      }
+
+      Domain d = new Domain(stableId, anchorA, anchorB,
+              amin * pitch + offX, bmin * pitch + offZ,
+              (amax + 1) * pitch + offX - 1, (bmax + 1) * pitch + offZ - 1, members.size());
       for (boolean[] row : d.owned) java.util.Arrays.fill(row, false);
       for (int[] m : members.values()) {
-         byCell.put(key(m[0], m[1]), d);
+         long memberKey = key(m[0], m[1]);
+         cellOwners.put(memberKey, stableKey);
          int cellMinX = m[0] * pitch + offX;
          int cellMinZ = m[1] * pitch + offZ;
          for (int x = cellMinX; x < cellMinX + pitch; x++) {
@@ -704,12 +792,105 @@ public final class WorldLayout {
             }
          }
       }
-      byId.put(id, d);
-      totalDomains++;
-      largestDomain = Math.max(largestDomain, members.size());
       solve(d, members);
       d.planBuildComplete = true;
+      totalDomains++;
+      largestDomain = Math.max(largestDomain, members.size());
+      cacheDomain(d);
       return d;
+   }
+
+   private boolean ownsCell(Domain d, int cellX, int cellZ) {
+      int x = cellX * pitch + offX, z = cellZ * pitch + offZ;
+      return x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ
+              && d.owned[x - d.minX][z - d.minZ];
+   }
+
+   private void registerDomain(Domain d, java.util.Set<Long> members) {
+      if (members != null) {
+         for (Long member : members) cellOwners.put(member, d.stableKey);
+      } else {
+         int a0 = fd(d.minX - offX, pitch), a1 = fd(d.maxX - offX, pitch);
+         int b0 = fd(d.minZ - offZ, pitch), b1 = fd(d.maxZ - offZ, pitch);
+         for (int a = a0; a <= a1; a++) for (int b = b0; b <= b1; b++) {
+            int x = a * pitch + offX, z = b * pitch + offZ;
+            if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ
+                    && d.owned[x - d.minX][z - d.minZ]) cellOwners.put(key(a, b), d.stableKey);
+         }
+      }
+      cacheDomain(d);
+   }
+
+   private void cacheDomain(Domain d) {
+      Domain previous = domainsByKey.put(d.stableKey, d);
+      if (previous != null) domainCacheBytes -= estimateDomainBytes(previous);
+      domainCacheBytes += estimateDomainBytes(d);
+      java.util.Iterator<Map.Entry<Long, Domain>> it = domainsByKey.entrySet().iterator();
+      while (it.hasNext() && (domainsByKey.size() > DOMAIN_CACHE_LIMIT
+              || domainCacheBytes > DOMAIN_CACHE_BYTES_LIMIT)) {
+         Map.Entry<Long, Domain> eldest = it.next();
+         domainCacheBytes -= estimateDomainBytes(eldest.getValue());
+         it.remove();
+      }
+   }
+
+   private static long estimateDomainBytes(Domain d) {
+      long cells = (long) (d.maxX - d.minX + 1) * (long) (d.maxZ - d.minZ + 1);
+      // Include row arrays, references, hash-table/node overhead and boxed
+      // coordinate entries. This deliberately overestimates rather than
+      // allowing a collection of small object-heavy domains to exceed the
+      // advertised live-cache budget.
+      long width = (long) d.maxX - d.minX + 1L;
+      long bytes = cells * 3L + width * 96L + 2_048L + (long) d.blocks.size() * 192L;
+      if (d.shoreRoad != null) bytes += cells + width * 32L;
+      if (d.noRing != null) bytes += cells + width * 32L;
+      if (d.fixedRoadBeforeCarve != null) bytes += cells + width * 32L;
+      bytes += (long) (d.urbanBoundaryRoads.size() + d.ruralBoundaryRoads.size()
+              + d.provisionalRecoveredFrameRoads.size()) * 80L;
+      bytes += (long) d.contexts.size() * 96L + (long) d.landmarks.size() * 128L
+              + (long) d.creekOutletRing.size() * 64L;
+      return bytes;
+   }
+
+   /** Stable identity shared by equivalent world plans across tile eviction and server restart. */
+   public synchronized long stablePlanIdentity() {
+      long h = seed ^ 0x6A09E667F3BCC909L;
+      h = mixIdentity(h ^ pitch);
+      h = mixIdentity(h ^ ((long) offX << 32) ^ (offZ & 0xffffffffL));
+      h = mixIdentity(h ^ ((long) baseMin << 32) ^ (baseMax & 0xffffffffL));
+      h = mixIdentity(h ^ blockSlack);
+      for (int i = 0; i < planFingerprint.length(); i++) {
+         h = mixIdentity(h ^ planFingerprint.charAt(i));
+      }
+      return h;
+   }
+
+   private static long mixIdentity(long value) {
+      value ^= value >>> 30;
+      value *= 0xBF58476D1CE4E5B9L;
+      value ^= value >>> 27;
+      value *= 0x94D049BB133111EBL;
+      return value ^ (value >>> 31);
+   }
+
+   /** Attach the plan fingerprint before any domain is solved. */
+   public synchronized void setPlanFingerprint(String fingerprint) {
+      String value = fingerprint == null ? "" : fingerprint;
+      if (this.planFingerprint.equals(value)) return;
+      if (!domainsByKey.isEmpty() || !cellOwners.isEmpty()) {
+         throw new IllegalStateException("World-plan identity must be configured before the first domain lookup");
+      }
+      this.planFingerprint = value;
+   }
+
+   /** Attach the versioned disk store before the first domain is solved. */
+   public synchronized void setSnapshotDirectory(java.nio.file.Path directory, String configFingerprint) {
+      if (this.snapshotStore != null) return;
+      if (!domainsByKey.isEmpty() || !cellOwners.isEmpty()) {
+         throw new IllegalStateException("World-layout snapshots must be configured before the first domain lookup");
+      }
+      this.snapshotStore = new WorldLayoutDomainStore(directory, seed, pitch, offX, offZ,
+              baseMin, baseMax, blockSlack, configFingerprint);
    }
 
    /**
@@ -1098,7 +1279,7 @@ public final class WorldLayout {
                // Do not interpret the edge of this domain as a dead end.
                // Its adjacent domain can own a valid street independently.
                if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ
-                       || byCell.get(key(fd(x - offX, pitch), fd(z - offZ, pitch))) != d) {
+                       || !ownedByDomain(d, x, z)) {
                   external++;
                   continue;
                }
@@ -2794,11 +2975,11 @@ public final class WorldLayout {
    /** The blocks that touch the window, each exactly once. */
    public synchronized List<Rect> blocksIn(int minX, int minZ, int maxX, int maxZ) {
       List<Rect> out = new ArrayList<Rect>();
-      Map<Integer, Boolean> seen = new HashMap<Integer, Boolean>();
+      Map<Long, Boolean> seen = new HashMap<Long, Boolean>();
       for (int a = fd(minX - offX, pitch); a <= fd(maxX - offX, pitch); a++) {
          for (int b = fd(minZ - offZ, pitch); b <= fd(maxZ - offZ, pitch); b++) {
             Domain d = domainAt(a*pitch+offX, b*pitch+offZ);
-            if (seen.put(d.id, true) != null) {
+            if (seen.put(d.stableKey, true) != null) {
                continue;
             }
             for (Rect r : d.blocks) {

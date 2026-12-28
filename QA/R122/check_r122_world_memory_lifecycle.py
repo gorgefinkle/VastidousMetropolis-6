@@ -166,14 +166,17 @@ assert "removeEldestEntry" in city_layout
 assert "cachedLayoutCount()" in city_layout
 assert "CityLayouts.clearAll()" in world_lifecycle
 
-# WorldLayout's conflict memo is bounded. Canonical domain ownership stays
-# persistent for the active plan session to preserve cross-tile consistency.
+# WorldLayout's conflict memo, compact cell-owner hints, and live Domain graph
+# are bounded. Completed domains are restored from fingerprinted disk records.
 assert "CONFLICT_CACHE_LIMIT = 65_536" in world_layout
 assert "removeEldestEntry" in world_layout
-assert "private final Map<Long, Domain> byCell" in world_layout
-assert "private final Map<Integer, Domain> byId" in world_layout
-assert "byCell.put(key(m[0], m[1]), d)" in world_layout
-assert "Their lifetime is the plugin/world-plan session" in world_lifecycle
+assert "CELL_OWNER_CACHE_LIMIT = 16_384" in world_layout
+assert "Map<Long, Long> cellOwners" in world_layout
+assert "DOMAIN_CACHE_LIMIT = 96" in world_layout
+assert "DOMAIN_CACHE_BYTES_LIMIT = 48L * 1024L * 1024L" in world_layout
+assert "domainsByKey" in world_layout and "WorldLayoutDomainStore" in world_layout
+assert "setSnapshotDirectory" in world_layout
+assert "byCell" not in world_layout and "byId" not in world_layout
 assert "byCell.clear()" not in world_lifecycle and "byId.clear()" not in world_lifecycle
 
 # Additional coordinate caches are bounded or prune to a lower watermark.
@@ -215,16 +218,16 @@ for token in (
 ):
     assert token in world_lifecycle
 
-# One new Java 25 release identity; no R121 jar may be emitted.
-assert "<version>R122</version>" in pom
-assert "<finalName>Metropolis_R122_DEV</finalName>" in pom
+# One new Java 25 release identity; no earlier-revision JAR may be emitted.
+assert "<version>R123</version>" in pom
+assert "<finalName>Metropolis_R123_DEV</finalName>" in pom
 assert "<maven.compiler.release>25</maven.compiler.release>" in pom
-assert "version: R122" in descriptor
-assert "Metropolis_R121_DEV.jar" not in pom
+assert "version: R123" in descriptor
+assert "Metropolis_R121_DEV.jar" not in pom and "Metropolis_R122_DEV.jar" not in pom
 
 # Runtime diagnostic still reports the canonical graph and current bounded caches.
 assert "layoutCells=" in chunky and "layoutDomains=" in chunky
 assert "highwayCandidateMemos=" in chunky and "parcelMarkers=" in chunky
 assert "pendingCutouts=" in chunky and "pendingPorts=" in chunky
 
-print("R122 world-memory lifecycle, bounded caches, and durable parcel-state audit: PASS")
+print("R123 world-memory lifecycle, bounded caches, and durable parcel-state audit: PASS")

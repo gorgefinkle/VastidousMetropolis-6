@@ -7,14 +7,15 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Objects;
 
 /**
  * One connected morphomos area (forest or farm) of the world plan: every block of that context that touches another
  * through a dissolved street, plus the dissolved street chunks themselves (see PlanRegions, which builds them). This is
  * the "full usable area" a generator should work on as a whole -- it is just the map, nothing is generated here.
  *
- * A region belongs to the plan, not to a tile: it is the same object whichever tile asks for it, so generators can
- * compare regions by identity across tile edges.
+ * Planned regions have a coordinate-derived logical identity, so a disk-backed plan can evict and rebuild
+ * their Java objects without splitting ownership across tiles. Synthetic/local regions retain reference identity.
  *
  * Cells are chunk coordinates. Only world-chunk coordinates are stored, so the region can be queried without knowing
  * any tile root.
@@ -22,6 +23,8 @@ import java.util.Set;
 public class MorphomosRegion {
    private final int id;
    private final ContextType context;
+   private final StableIdentity stableIdentity;
+   private record StableIdentity(long planIdentity, int minX, int minZ, int maxX, int maxZ, ContextType context) { }
    private final List<int[]> rects = new ArrayList<int[]>();          // {minX, minZ, maxX, maxZ}, inclusive
    private final List<int[]> bridgeCells = new ArrayList<int[]>();
    private final Set<Long> bridgeSet = new HashSet<Long>();
@@ -34,6 +37,25 @@ public class MorphomosRegion {
    public MorphomosRegion(int id, ContextType context) {
       this.id = id;
       this.context = context;
+      this.stableIdentity = null;
+   }
+
+   /** Constructor for a region rooted in the immutable world layout. */
+   public MorphomosRegion(int id, long planIdentity, ContextType context,
+                          int rootMinX, int rootMinZ, int rootMaxX, int rootMaxZ) {
+      this.id = id;
+      this.context = context;
+      this.stableIdentity = new StableIdentity(planIdentity, rootMinX, rootMinZ, rootMaxX, rootMaxZ, context);
+   }
+
+   @Override public boolean equals(Object other) {
+      if (this == other) return true;
+      if (!(other instanceof MorphomosRegion r)) return false;
+      return stableIdentity != null && r.stableIdentity != null && stableIdentity.equals(r.stableIdentity);
+   }
+
+   @Override public int hashCode() {
+      return stableIdentity == null ? System.identityHashCode(this) : stableIdentity.hashCode();
    }
 
    /** A block of the plan (inclusive chunk bounds). */

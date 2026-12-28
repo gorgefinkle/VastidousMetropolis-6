@@ -3931,6 +3931,25 @@ public class UrbanGrid extends Grid implements DistrictHost {
       long seed = generator.getWorldSeed();
       WorldLayout layout = WorldLayouts.forSeed(seed);
       if (layout == null) return;
+      // Domain snapshots are attached before registering any planners and before
+      // any chunk/site probe can trigger the first connected-domain solve.
+      try {
+         java.nio.file.Path dataFolder = generator.getPlugin().getDataFolder().toPath();
+         java.nio.file.Path configFile = dataFolder.resolve("config.yml");
+         byte[] configBytes = java.nio.file.Files.isRegularFile(configFile)
+                 ? java.nio.file.Files.readAllBytes(configFile) : new byte[0];
+         byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(configBytes);
+         StringBuilder fingerprint = new StringBuilder();
+         for (byte value : digest) fingerprint.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+         String seedKey = Long.toUnsignedString(seed, 16);
+         layout.setPlanFingerprint(fingerprint.toString());
+         java.nio.file.Path store = dataFolder.resolve("world-layout-cache").resolve("r123")
+                 .resolve(seedKey + "-" + fingerprint.substring(0, 24));
+         layout.setSnapshotDirectory(store, fingerprint.toString());
+      } catch (Throwable failure) {
+         Minions.w("[R123-DOMAIN-CACHE] persistent snapshots unavailable; deterministic in-memory planning remains enabled (%s)",
+                 failure.getClass().getSimpleName());
+      }
       ContextProvider contexts = generator.getContextProvider();
       if (contexts instanceof ContextProviderSimplex) {
          final DistrictContextAssigner assigner = ((ContextProviderSimplex) contexts).getDistrictAssigner();

@@ -30,10 +30,21 @@ import java.util.Map;
  */
 public final class PlanRegions {
    private final WorldLayout layout;
-   private final Map<Long, Boolean> dissolved = new HashMap<Long, Boolean>();
-   private final Map<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, WorldLayout.Rect>>();
+   private static final int COOREINATE_CACHE_LIMIT = 32_768;
+   private static final int DOMAIN_CACHE_LIMIT = 32;
 
-   private final Map<Integer, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = new HashMap<Integer, Map<WorldLayout.Rect, MorphomosRegion>>();
+   private static <K, V> Map<K, V> boundedMap(int limit) {
+      return new java.util.LinkedHashMap<K, V>(256, 0.75f, true) {
+         @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+            return size() > limit;
+         }
+      };
+   }
+
+   private final Map<Long, Boolean> dissolved = boundedMap(COOREINATE_CACHE_LIMIT);
+   private final Map<Long, Map<WorldLayout.Rect, WorldLayout.Rect>> rootsByDomain = boundedMap(DOMAIN_CACHE_LIMIT);
+
+   private final Map<Long, Map<WorldLayout.Rect, MorphomosRegion>> regionsByDomain = boundedMap(DOMAIN_CACHE_LIMIT);
 
    public PlanRegions(WorldLayout layout) {
       this.layout = layout;
@@ -82,17 +93,17 @@ public final class PlanRegions {
    private static final int PASSES = 3;
    private static final int CHAIN = 256;                      // a dangling chain longer than this is taken to be anchored
    private static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
-   private final Map<Long, Boolean> ruled = new HashMap<Long, Boolean>();
-   private final Map<Long, Boolean> mixedCache = new HashMap<Long, Boolean>();
+   private final Map<Long, Boolean> ruled = boundedMap(COOREINATE_CACHE_LIMIT);
+   private final Map<Long, Boolean> mixedCache = boundedMap(COOREINATE_CACHE_LIMIT);
    // Exact structural FARM exterior road frames; calculated from the immutable
    // domain block plan, never inferred from current tile population.
-   private final Map<Integer, Set<Long>> exteriorFarmFrameByDomain = new HashMap<Integer, Set<Long>>();
+   private final Map<Long, Set<Long>> exteriorFarmFrameByDomain = boundedMap(DOMAIN_CACHE_LIMIT);
    @SuppressWarnings("unchecked")
    private final Map<Long, Boolean>[] keptCache = new Map[PASSES + 1];
 
    {
       for (int i = 0; i < this.keptCache.length; i++) {
-         this.keptCache[i] = new HashMap<Long, Boolean>();
+         this.keptCache[i] = boundedMap(COOREINATE_CACHE_LIMIT);
       }
    }
 
@@ -325,7 +336,7 @@ public final class PlanRegions {
    private boolean structuralFarmExterior(int x, int z) {
       WorldLayout.Domain domain=this.layout.domainOf(x,z);
       if(domain==null)return false;
-      Set<Long> frame=this.exteriorFarmFrameByDomain.get(domain.id);
+      Set<Long> frame=this.exteriorFarmFrameByDomain.get(domain.stableKey);
       if(frame==null) {
          frame=new HashSet<Long>();
          for(WorldLayout.Rect block:domain.blocks) {
@@ -357,7 +368,7 @@ public final class PlanRegions {
                }
             }
          }
-         this.exteriorFarmFrameByDomain.put(domain.id,frame);
+         this.exteriorFarmFrameByDomain.put(domain.stableKey,frame);
       }
       return domain.kindAt(x,z)==WorldLayout.STREET && frame.contains(key(x,z));
    }
@@ -666,17 +677,18 @@ public final class PlanRegions {
 
    /** The region objects of a domain, built once: blocks as rectangles, dissolved streets as bridge cells. */
    private Map<WorldLayout.Rect, MorphomosRegion> regionsOf(WorldLayout.Domain d) {
-      Map<WorldLayout.Rect, MorphomosRegion> done = this.regionsByDomain.get(d.id);
+      Map<WorldLayout.Rect, MorphomosRegion> done = this.regionsByDomain.get(d.stableKey);
       if (done != null) {
          return done;
       }
       Map<WorldLayout.Rect, WorldLayout.Rect> roots = this.rootsOf(d);
-      Map<WorldLayout.Rect, MorphomosRegion> out = new java.util.IdentityHashMap<WorldLayout.Rect, MorphomosRegion>();
+      Map<WorldLayout.Rect, MorphomosRegion> out = new HashMap<WorldLayout.Rect, MorphomosRegion>();
       for (Map.Entry<WorldLayout.Rect, WorldLayout.Rect> e : roots.entrySet()) {
          WorldLayout.Rect root = e.getValue();
          MorphomosRegion region = out.get(root);
          if (region == null) {
-            region = new MorphomosRegion(root.minX * 31 + root.minZ, this.layout.contextOf(root));
+            region = new MorphomosRegion(root.minX * 31 + root.minZ, this.layout.stablePlanIdentity(),
+                    this.layout.contextOf(root), root.minX, root.minZ, root.maxX, root.maxZ);
             out.put(root, region);
          }
          WorldLayout.Rect r = e.getKey();
@@ -700,17 +712,17 @@ public final class PlanRegions {
             region.addBridgeCell(x, z);
          }
       }
-      this.regionsByDomain.put(d.id, out);
+      this.regionsByDomain.put(d.stableKey, out);
       return out;
    }
 
    /** The region of a countryside block of the domain, by union-find over the domain's blocks joined by dissolved streets. */
    private Map<WorldLayout.Rect, WorldLayout.Rect> rootsOf(WorldLayout.Domain d) {
-      Map<WorldLayout.Rect, WorldLayout.Rect> done = this.rootsByDomain.get(d.id);
+      Map<WorldLayout.Rect, WorldLayout.Rect> done = this.rootsByDomain.get(d.stableKey);
       if (done != null) {
          return done;
       }
-      final Map<WorldLayout.Rect, WorldLayout.Rect> parent = new java.util.IdentityHashMap<WorldLayout.Rect, WorldLayout.Rect>();
+      final Map<WorldLayout.Rect, WorldLayout.Rect> parent = new HashMap<WorldLayout.Rect, WorldLayout.Rect>();
       for (WorldLayout.Rect r : d.blocks()) {
          ContextType c = this.layout.contextOf(r);
          if (c != null && c.isMorphomos()) {
@@ -742,7 +754,7 @@ public final class PlanRegions {
          }
       }
       // the representative of a region is its block with the smallest corner, so it does not depend on the order of the search
-      Map<WorldLayout.Rect, WorldLayout.Rect> best = new java.util.IdentityHashMap<WorldLayout.Rect, WorldLayout.Rect>();
+      Map<WorldLayout.Rect, WorldLayout.Rect> best = new HashMap<WorldLayout.Rect, WorldLayout.Rect>();
       for (WorldLayout.Rect r : parent.keySet()) {
          WorldLayout.Rect root = find(parent, r);
          WorldLayout.Rect cur = best.get(root);
@@ -750,11 +762,11 @@ public final class PlanRegions {
             best.put(root, r);
          }
       }
-      Map<WorldLayout.Rect, WorldLayout.Rect> out = new java.util.IdentityHashMap<WorldLayout.Rect, WorldLayout.Rect>();
+      Map<WorldLayout.Rect, WorldLayout.Rect> out = new HashMap<WorldLayout.Rect, WorldLayout.Rect>();
       for (WorldLayout.Rect r : parent.keySet()) {
          out.put(r, best.get(find(parent, r)));
       }
-      this.rootsByDomain.put(d.id, out);
+      this.rootsByDomain.put(d.stableKey, out);
       return out;
    }
 

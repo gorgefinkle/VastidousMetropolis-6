@@ -134,12 +134,13 @@ final class FarmLayout {
             return false;
          }
          Key k = (Key) o;
-         return k.region == this.region && k.seed == this.seed && k.cellX == this.cellX && k.cellZ == this.cellZ;
+         return java.util.Objects.equals(k.region, this.region)
+                 && k.seed == this.seed && k.cellX == this.cellX && k.cellZ == this.cellZ;
       }
 
       @Override
       public int hashCode() {
-         return ((System.identityHashCode(this.region) * 31 + (int) (this.seed ^ (this.seed >>> 32))) * 31 + this.cellX) * 31 + this.cellZ;
+         return ((java.util.Objects.hashCode(this.region) * 31 + (int) (this.seed ^ (this.seed >>> 32))) * 31 + this.cellX) * 31 + this.cellZ;
       }
    }
 

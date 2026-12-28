@@ -45,7 +45,7 @@ final class FarmContext {
       int h = Integer.MIN_VALUE;
       for (int cx = cx0; cx <= cx1; cx++) {
          for (int cz = cz0; cz <= cz1; cz++) {
-            if (this.grid.getMorphomosRegionAt(cx, cz) != this.region) {
+            if (!this.region.equals(this.grid.getMorphomosRegionAt(cx, cz))) {
                return -1;
             }
             int g = this.groundY(cx, cz);
@@ -69,7 +69,7 @@ final class FarmContext {
    // parallel lanes or empty road stubs.
 
    boolean inRegion(int cx, int cz) {
-      return this.grid.getMorphomosRegionAt(cx, cz) == this.region;
+      return this.region.equals(this.grid.getMorphomosRegionAt(cx, cz));
    }
 
    /**

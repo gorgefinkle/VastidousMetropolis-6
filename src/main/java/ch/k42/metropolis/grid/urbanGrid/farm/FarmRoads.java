@@ -48,14 +48,14 @@ final class FarmRoads {
       public boolean equals(Object other) {
          if (!(other instanceof RouteKey)) return false;
          RouteKey k = (RouteKey) other;
-         return this.region == k.region && this.seed == k.seed
+         return java.util.Objects.equals(this.region, k.region) && this.seed == k.seed
                  && this.vertical == k.vertical && this.line == k.line
                  && this.along == k.along;
       }
 
       @Override
       public int hashCode() {
-         int h = System.identityHashCode(this.region);
+         int h = java.util.Objects.hashCode(this.region);
          h = 31 * h + (int)(this.seed ^ (this.seed >>> 32));
          h = 31 * h + (this.vertical ? 1 : 0);
          h = 31 * h + this.line;

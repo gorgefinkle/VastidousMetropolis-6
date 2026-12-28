@@ -489,7 +489,7 @@ public final class VanillaWilderness {
          for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
                MorphomosRegion r = grid.getMorphomosRegionAt(cx + dx, cz + dz);
-               boolean wilderness = r == region || (r != null && r.getContext() == ContextType.FOREST);
+               boolean wilderness = (region != null && region.equals(r)) || (r != null && r.getContext() == ContextType.FOREST);
                if (!wilderness) {
                   this.cells.add(new int[]{(cx + dx) << 4, (cz + dz) << 4});
                }

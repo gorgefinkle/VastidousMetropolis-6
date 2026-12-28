@@ -632,7 +632,7 @@ public final class ForestGenerator {
                return null;
             }
             Map<MorphomosRegion, Ctx> contexts = byOwner.computeIfAbsent(
-                    grid, ignored -> new java.util.IdentityHashMap<>());
+                    grid, ignored -> new HashMap<>());
             Ctx context = contexts.get(region);
             if (context == null) {
                context = new Ctx(generator, grid, region, terrain, plannedNatural);
@@ -845,7 +845,7 @@ public final class ForestGenerator {
       // Several NATURAL cells and creek-interfluve cells share one logical
       // owner. Reuse one site per region instead of allocating a ShoreCells
       // field for every probed trunk/crown chunk.
-      private final Map<MorphomosRegion, Ctx> forestContextByOwner = new java.util.IdentityHashMap<>();
+      private final Map<MorphomosRegion, Ctx> forestContextByOwner = new HashMap<>();
       private final Map<Long, Integer> ownerCellCache = new HashMap<>();
       private final Map<Long, Integer> ownerCache = new HashMap<>();
       private final Map<Long, Boolean> allowedCache = new HashMap<>();
@@ -2579,9 +2579,10 @@ public final class ForestGenerator {
             // CreekReclaim's natural forest has its own tile-local MorphomosRegion,
             // not a PlanRegions region. This region owns some cells explicitly;
             // globally planned dry creek forest also continues beyond tile edges.
-            boolean same = r == this.region
-                    || (this.wild != null && r != null && r.getContext() == this.region.getContext())
-                    || this.region.contains(cx, cz)
+            boolean same = (this.region != null && this.region.equals(r))
+                    || (this.wild != null && this.region != null && r != null
+                        && r.getContext() == this.region.getContext())
+                    || (this.region != null && this.region.contains(cx, cz))
                     || (this.grid.isCreekNaturalForestRegion(this.region)
                             && this.grid.isPlannedCreekNaturalForestAt(cx, cz))
                     || ((this.wild != null || this.plannedNaturalRoot

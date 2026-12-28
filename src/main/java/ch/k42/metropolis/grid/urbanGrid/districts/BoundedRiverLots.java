@@ -23,8 +23,18 @@ import java.util.Map;
 public final class BoundedRiverLots implements WorldLayout.FixedPlanner {
     private final BoundedRiverSites sites;
     private final ContextProvider contexts;
-    private final Map<String, WorldLayout.Landmark> memo = new HashMap<>();
-    private final Map<WorldLayout.Landmark, BoundedRiverSites.Site> origins = new IdentityHashMap<>();
+    private static final int SITE_MEMO_LIMIT = 4_096;
+    private static <K, V> Map<K, V> boundedMap(int limit) {
+        return new java.util.LinkedHashMap<K, V>(256, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > limit;
+            }
+        };
+    }
+    private final Map<String, WorldLayout.Landmark> memo = boundedMap(SITE_MEMO_LIMIT);
+    // Landmark uses reference equality; access-order eviction mirrors the memo and
+    // avoids retaining every planner result from every visited region forever.
+    private final Map<WorldLayout.Landmark, BoundedRiverSites.Site> origins = boundedMap(SITE_MEMO_LIMIT);
 
     public BoundedRiverLots(BoundedRiverSites sites, ContextProvider contexts) {
         this.sites = sites;
