@@ -324,7 +324,7 @@ generator:
     widthNarrow: 2             # open-water width in CHUNKS for the narrowest noise band (was hardcoded to 3/5/7 -- these three replace that)
     widthMedium: 3             # open-water width in CHUNKS for the middle noise band
     widthWide: 4               # open-water width in CHUNKS for the widest noise band
-    creekMaxTraceChunks: 320    # actual maximum creek-to-river trace (CHUNKS). No hidden cap. 192=old effective max; 320 allows more reach; 920 is valid but can be very expensive in tile planning
+    creekMaxTraceChunks: 320    # requested maximum creek-to-river trace (CHUNKS); hard effective ceiling is 208 (a modest increase from the former 192); both creekMaxTraceChunks and boundedMaxLengthChunks are honored
     creekSiteChancePercent: 45 # 0..100 deterministic chance per city after its best fully valid origin is selected
     creekSiteAttempts: 36      # full validation budget per host tile; zone-ineligible proposals do not consume it; candidate search continues through all declared creek outlets
     creekOriginSpacingChunks: 120 # minimum straight-line berth between accepted creek origins, including origins in different nearby cities; 0 disables
