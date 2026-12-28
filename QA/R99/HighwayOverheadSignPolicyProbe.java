@@ -132,6 +132,47 @@ public final class HighwayOverheadSignPolicyProbe {
                 "the outer bend street approach must face back toward its road");
         requireNoApproachOverlap(bendStraight, "bend straight arm");
         requireNoApproachOverlap(outerTurn, "outer turn");
+
+        // Exercise bendInfo() on an actual 2x2 highway-bend mask, not only
+        // synthetic role arrays. The two straight approaches must be placed
+        // on their entry edges and face back away from the turn.
+        boolean[][] bendCells = new boolean[9][9];
+        bendCells[4][4] = true; // outer turn
+        bendCells[5][5] = true; // inner turn
+        bendCells[4][5] = true; // east straight arm
+        bendCells[5][4] = true; // south straight arm
+        bendCells[4][6] = true; // east-arm continuation
+        bendCells[6][4] = true; // south-arm continuation
+        bendCells[5][6] = true; // inner east neighbour
+        bendCells[6][5] = true; // inner south neighbour
+        HighwayNetwork.Mask actualBend = (a,b) ->
+                a < 0 || b < 0 || a >= 9 || b >= 9 ? false : bendCells[b][a];
+        int[] outerInfo = HighwayNetwork.bendInfo(actualBend,4,4);
+        int[] innerInfo = HighwayNetwork.bendInfo(actualBend,5,5);
+        int[] eastArmInfo = HighwayNetwork.bendInfo(actualBend,5,4);
+        int[] southArmInfo = HighwayNetwork.bendInfo(actualBend,4,5);
+        require(outerInfo != null && outerInfo[0] == HighwayNetwork.BEND_OUTER,
+                "actual outer turn must be classified as BEND_OUTER");
+        require(innerInfo != null && innerInfo[0] == HighwayNetwork.BEND_INNER,
+                "actual inner turn must be classified as BEND_INNER");
+        require(eastArmInfo != null && eastArmInfo[0] == HighwayNetwork.BEND_STRAIGHT,
+                "actual east straight arm must be classified as BEND_STRAIGHT");
+        require(southArmInfo != null && southArmInfo[0] == HighwayNetwork.BEND_STRAIGHT,
+                "actual south straight arm must be classified as BEND_STRAIGHT");
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0).equals(
+                        java.util.List.of(new HighwayOverheadSignPolicy.Approach(
+                                HighwaySignpostLayout.WEST,false))),
+                "east straight arm sign must face east, away from the turn");
+        require(HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0).equals(
+                        java.util.List.of(new HighwayOverheadSignPolicy.Approach(
+                                HighwaySignpostLayout.NORTH,false))),
+                "south straight arm sign must face south, away from the turn");
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1).equals(
+                        java.util.List.of(
+                                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST,false),
+                                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH,true))),
+                "the real side-road approach must be the driver's-right half-sign approach");
+
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
                 == HighwaySignpostLayout.NORTH, "east-side T lane is northbound");
