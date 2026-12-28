@@ -141,9 +141,9 @@ public class RiverConfig {
 
    // Percent chance, per 64x64 tile, that the tile hosts a creek site (a building that declares a
    // riverStartBounds side, placed so its creek provably reaches a river).
-   private static int creekSiteChancePercent = 20;
+   private static int creekSiteChancePercent = 45;
    // How many (variant, position) draws a tile's site gets before it gives up for good.
-   private static int creekSiteAttempts = 24;
+   private static int creekSiteAttempts = 36;
 
    // Minimum straight-line separation between accepted creek origins, in world chunks.
    // This is global across city boundaries; 0 disables the spacing arbitration.
