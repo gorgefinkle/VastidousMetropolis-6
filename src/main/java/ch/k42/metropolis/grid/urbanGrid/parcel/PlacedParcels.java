@@ -445,7 +445,8 @@ public final class PlacedParcels {
             FinishedMarker marker = finishedMarker(world, pair.roadX(), pair.roadZ(), generator);
             if (marker == null || marker.kind() != ParcelKind.ROAD) continue;
             Parcel road = parcelAt(generator, pair.roadX(), pair.roadZ());
-            if (road instanceof StreetParcel street) {
+            if (road instanceof StreetParcel street
+                    && hasCutoutsToward(building, street, generator)) {
                 enqueueCutout(building, street, pair.buildingX(), pair.buildingZ(), generator, force);
             }
         }
