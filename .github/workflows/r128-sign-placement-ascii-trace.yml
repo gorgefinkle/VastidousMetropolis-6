@@ -1,0 +1,332 @@
+name: R128 model-aligned sign text and ASCII placement trace
+on:
+  push:
+    branches:
+      - fix/r128-sign-placement-ascii-trace
+  workflow_dispatch:
+
+concurrency:
+  group: r128-sign-placement-ascii-trace
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Audit R127 exact planning reuse and durable population invariants
+        run: python3 QA/R127/check_r127_hotpath_durable_population.py
+
+      - name: Audit world-memory ownership, cache bounds and shutdown lifecycle (R127)
+        run: python3 QA/R127/check_r127_world_memory_lifecycle.py
+
+      - name: Audit persistent world domains and bounded region caches (R127)
+        run: python3 QA/R127/check_r127_persistent_domains.py
+
+      - name: Compile and package all production and test sources
+        run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Audit R127 declared schematic bounds, creek placement and STOP faceplate anchoring
+        run: python3 QA/R127/check_r127_bounded_schematic_ownership.py
+
+      - name: Audit correct creek-origin placement policy (R127)
+        run: python3 QA/R127/check_r127_creek_origin_placement.py
+
+      - name: Run exact creek-bank spatial bucket search probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-spatial-qa
+          javac --release 25 -d target/r127-spatial-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekBankSpatialSearch.java \
+            QA/R127/CreekBankSpatialSearchProbe.java
+          java -cp target/r127-spatial-qa ch.k42.metropolis.grid.urbanGrid.river.CreekBankSpatialSearchProbe
+
+      - name: Run exact cached common-biome CDF equivalence probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-wild-qa
+          javac --release 25 -d target/r127-wild-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildBiome.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/Noise2D.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/wild/WildLayers.java \
+            QA/R127/WildLayerStartCdfProbe.java
+          java -cp target/r127-wild-qa ch.k42.metropolis.grid.urbanGrid.wild.WildLayerStartCdfProbe
+
+      - name: Run durable deferred-population duplicate and restart probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-queue-qa
+          javac --release 25 -d target/r127-queue-qa \
+            src/main/java/ch/k42/metropolis/generator/DiskDeferredChunkQueue.java \
+            QA/R127/DiskDeferredChunkQueuePersistenceProbe.java
+          java -cp target/r127-queue-qa ch.k42.metropolis.generator.DiskDeferredChunkQueuePersistenceProbe
+
+      - name: Run R127 city chance and route-fit policy probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekSitePlacementPolicy.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekCityOriginPolicy.java \
+            QA/R126/CreekSitePlacementPolicyProbe.java
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicyProbe
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath \
+            -Dmdep.includeScope=test -Dmdep.outputFile=target/r127-classpath.txt
+          CP="target/classes:target/r127-qa:$(cat target/r127-classpath.txt)"
+          javac --release 25 -cp "$CP" -d target/r127-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekRouteDistrictFitPolicy.java \
+            QA/R126/CreekRouteDistrictFitPolicyProbe.java
+          java -cp "$CP" ch.k42.metropolis.grid.urbanGrid.river.CreekRouteDistrictFitPolicyProbe
+
+      - name: Run R127 bounded schematic ownership regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa QA/R126/BoundedSchematicOwnershipProbe.java
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.parcel.BoundedSchematicOwnershipProbe
+
+      - name: Run declared parcel footprint clipping probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-qa
+          javac --release 25 -d target/r127-qa src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java QA/R126/SchematicParcelBoundsProbe.java
+          java -cp target/r127-qa ch.k42.metropolis.grid.urbanGrid.parcel.SchematicParcelBoundsProbe
+
+      - name: Run carried-forward R124 cardinal cutout recovery probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r124-qa
+          javac --release 25 -cp target/classes -d target/r124-qa QA/R124/OverflowCutoutRecoveryProbe.java
+          java -cp target/classes:target/r124-qa ch.k42.metropolis.grid.urbanGrid.parcel.OverflowCutoutRecoveryProbe
+
+      - name: Run R14.8 Morphomos boundary-family probe
+        run: bash QA/R14_8/run_boundary_family_probe.sh
+
+      - name: Run R14.8 Bloomlands and rare-biome selection probe
+        run: bash QA/R14_8/run_wild_biome_appearance_probe.sh
+
+      - name: Run R14.8 Dead Streets BUILD JSONL export/restart probe
+        run: bash QA/R14_8/run_build_flag_exporter_probe.sh
+
+      - name: Run R14.8 karst coastal exclusion and inland fade probe
+        run: bash QA/R14_8/run_karst_coastal_exclusion_probe.sh
+
+      - name: Run R14.8 karst artificial-landbridge removal probe
+        run: bash QA/R14_8/run_karst_landbridge_clearance_probe.sh
+
+      - name: Run R14.14 Bloomlands province-size probe
+        run: bash QA/R14_14/run_bloomlands_province_size_probe.sh
+
+      - name: Run R14.20 mushroom ground-contact and negative-height probe
+        run: bash QA/R14_20/run_mushroom_ground_contact_probe.sh
+
+      - name: Run R14.21 Bloomlands understory negative-height probe
+        run: bash QA/R14_21/run_bloom_understory_probe.sh
+
+      - name: Run current Mother Willow geometry and live block-painter probes (R14.38/R14.40)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-willow-qa
+          javac --release 25 -d target/r14-willow-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowGeometry.java \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/forest/MotherWillowBlockState.java \
+            QA/R14_38/MotherWillowGeometryProbe.java \
+            QA/R14_40/MotherWillowBlockPainterProbe.java
+          java -Xmx2g -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowGeometryProbe
+          java -Xmx2g -cp target/r14-willow-qa ch.k42.metropolis.grid.urbanGrid.forest.MotherWillowBlockPainterProbe
+
+      - name: Run R14.22 smoothstone seam and buried fallback-cap probes
+        run: bash QA/R14_22/run_smoothstone_seam_probe.sh
+
+      - name: Run R14.23 farm road route-policy probe
+        run: bash QA/R14_23/run_farm_road_route_policy_probe.sh
+
+      - name: Run R14.24 asynchronous deferred-population probe
+        run: bash QA/R14_24/run_deferred_population_async_probe.sh
+
+      - name: Run R14.24 underground farm sites and negative-height probe
+        run: bash QA/R14_24/run_farm_underground_sites_probe.sh
+
+      - name: Run R14.34 current Chunky backpressure policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-34-qa
+          javac --release 25 -cp target/classes -d target/r14-34-qa QA/R14_34/ChunkyBackpressurePolicyProbe.java
+          java -cp target/classes:target/r14-34-qa ch.k42.metropolis.generator.ChunkyBackpressurePolicyProbe
+
+      - name: Run R14.44 biome ecology and Karst world-seed probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r14-44-qa
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/r14-44-classpath.txt
+          CP="target/classes:target/r14-44-qa:$(cat target/r14-44-classpath.txt)"
+          javac --release 25 -cp "$CP" -d target/r14-44-qa QA/R14_44/BiomeEcologySeedProbe.java
+          java -cp "$CP" ch.k42.metropolis.grid.urbanGrid.forest.BiomeEcologySeedProbe
+
+      - name: Run exact STOP model and faceplate alignment audit
+        run: python3 QA/R96/check_r96_stop_sign_model.py
+
+      - name: Verify model-face transforms and per-tile ASCII sign traces (R128)
+        run: python3 QA/R128/check_r128_sign_face_geometry_and_ascii_trace.py
+
+      - name: Run Chunky live-player safety policy regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R119/ChunkyPlayerSafetyProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.generator.ChunkyPlayerSafetyProbe
+
+      - name: Run strict ACTIVE queue drain regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R120/ActiveQueueDrainProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.generator.ActiveQueueDrainProbe
+
+      - name: Run R121 placement watchdog retry/dependency-state regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r121-qa
+          javac --release 25 -cp target/classes -d target/r121-qa QA/R121/PlacementWatchdogRecoveryProbe.java
+          java -cp target/classes:target/r121-qa ch.k42.metropolis.generator.PlacementWatchdogRecoveryProbe
+
+      - name: Run creek-origin highway clearance regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R117/CreekHighwayClearancePolicyProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicyProbe
+
+      - name: Run R99 highway X, T and bend approach/facing policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r99-qa
+          javac --release 25 -cp target/classes -d target/r99-qa QA/R99/HighwayOverheadSignPolicyProbe.java
+          java -cp target/classes:target/r99-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwayOverheadSignPolicyProbe
+
+      - name: Run R102 highway support and driver's-right signpost layout probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r102-qa
+          javac --release 25 -cp target/classes -d target/r102-qa QA/R102/HighwaySignpostLayoutProbe.java
+          java -cp target/classes:target/r102-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignpostLayoutProbe
+
+      - name: Run highway T and driver's-right half-sign regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R118/HighwaySignCorrectionProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignCorrectionProbe
+
+      - name: Run city-ring creek-sliver fallback regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R118/CreekSliverRingFallbackProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSliverRingFallbackProbe
+
+      - name: Run R120 street-corner width regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r120-qa
+          javac --release 25 -cp target/classes -d target/r120-qa QA/R119/StreetCornerWidthProbe.java
+          java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.layout.StreetCornerWidthProbe
+
+      - name: Run R122 persistent parcel marker and cache-pruning regression probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r122-qa
+          javac --release 25 -cp target/classes -d target/r122-qa QA/R122/WorldMemoryLifecycleProbe.java
+          java -cp target/classes:target/r122-qa ch.k42.metropolis.grid.urbanGrid.parcel.WorldMemoryLifecycleProbe
+
+      - name: Run inherited R123 persistent domain snapshot and region identity probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa QA/R123/PersistentDomainStoreProbe.java
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.layout.PersistentDomainStoreProbe
+
+      - name: Verify one versioned R128 JAR, sign geometry classes and required shared scheduler classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=target/Metropolis_R128_DEV.jar
+          test -s "$JAR"
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/SignAsciiTrace.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/signs/SignFaceGeometry.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/PlacementWorkQueue.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/generator/ChunkyBackpressurePolicy.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/provider/BranchGrowthDrain.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/clipboard/DeferredSchematicMetadata.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/ParcelCutoutDirectionMask.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/parcel/MetropolisBuildFlagExporter.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/plugin/WorldCacheLifecycle.class'
+          jar tf "$JAR" | grep -q 'ch/k42/metropolis/grid/urbanGrid/farm/FarmCacheLifecycle.class'
+          unzip -p "$JAR" plugin.yml | grep -q 'version: R128'
+          unzip -p "$JAR" config.yml | grep -q 'creekOriginHighwayClearanceChunks: 20'
+          if jar tf "$JAR" | grep -q '^net/momirealms/craftengine/'; then
+            echo "CraftEngine API classes were bundled; they must remain provided by the server plugin."
+            exit 1
+          fi
+
+      - name: Create one-JAR R128 install ZIP and complete source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r128-install
+          cp target/Metropolis_R128_DEV.jar target/r127-install/
+          (cd target/r127-install && zip -q ../Metropolis_R128_DEV_Install.zip Metropolis_R127_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R127_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
+          unzip -t target/Metropolis_R127_DEV_Install.zip
+          git archive --format=zip --prefix=Metropolis_R127_Source/ HEAD -o target/Metropolis_R128_Source.zip
+          test -s target/Metropolis_R127_Source.zip
+          unzip -t target/Metropolis_R127_Source.zip
+          (cd target && sha256sum Metropolis_R127_DEV.jar Metropolis_R127_DEV_Install.zip Metropolis_R127_Source.zip > Metropolis_R128_SHA256SUMS.txt)
+
+      - name: Upload R128 validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metropolis_R128_Validation
+          path: |
+            target/Metropolis_R127_DEV.jar
+            target/Metropolis_R127_DEV_Install.zip
+            target/Metropolis_R127_Source.zip
+            target/Metropolis_R127_SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
