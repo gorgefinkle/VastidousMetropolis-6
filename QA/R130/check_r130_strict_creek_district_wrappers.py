@@ -147,8 +147,11 @@ assert "HighwayOverheadSignPlacer.placeSupportCells(" in highway_sign_work
 assert highway_sign_work.index("placeSupportCells(") < highway_sign_work.index("processPendingHighwaySign(key)")
 assert "intersectionFacingPlacement()" in highway_sign_work
 assert "boolean intersectionFacingPlacement" in sign_municipal
+assert "placeSupportCells(world, approachChunkX" not in sign_placer, "support painting must not run before the owner chunk finishes"
+assert "if (mount.getType() != Material.SMOOTH_QUARTZ" not in sign_placer, "mount validation happens after queued support placement"
 ensure_sign_work = method(sign_municipal, "private void ensurePendingPlacementWork(")
 assert "case HIGHWAY_SIGN ->" in ensure_sign_work
+assert "ChunkPopulationFlags.isComplete(" in ensure_sign_work
 assert "if (ownerComplete) ready.add(mountKey);" in ensure_sign_work
 assert "road.anchorOffsetX() == dx[side]" in sign_probe
 assert "mapAtIntersectionEdge(" in sign_probe
