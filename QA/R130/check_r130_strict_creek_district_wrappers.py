@@ -24,6 +24,7 @@ urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 sign_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
 sign_placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
 sign_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.java")
+sign_municipal = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
 sign_probe = read("QA/R99/HighwayOverheadSignPolicyProbe.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
@@ -118,7 +119,7 @@ for token in (
 ):
     assert token in edge_map, "intersection-facing edge mapping missing: " + token
 assert "mapAtIntersectionEdge(incoming, cell.lateral())" in method(
-    sign_placer, "private static void placeSupportCells(")
+    sign_placer, "static void placeSupportCells(")
 assert "mapAtIntersectionEdge(incomingDirection, laterals[later])" in sign_placer
 assert "boolean intersectionFacingPlacement = pureTApproach != null || approach.streetApproach();" in sign_placer
 
@@ -132,8 +133,23 @@ assert "DX[side], DZ[side]" in method(sign_policy, "static List<Approach> bendAp
 assert "chunkX + approach.anchorOffsetX()" in sign_placer
 assert "chunkZ + approach.anchorOffsetZ()" in sign_placer
 assert "removePreviousDisplays(approachChunk, assembly)" in sign_placer
-assert "approachChunkX, approachChunkZ, incomingDirection" in sign_placer
+assert "(approachChunkX << 4) + local.x()" in sign_placer
+assert "(approachChunkZ << 4) + local.z()" in sign_placer
+assert "placeGeneratedHighwaySign(" in sign_placer and "intersectionFacingPlacement);" in sign_placer
 assert "ownerChunk=(" in sign_placer and "anchorOffset=(" in sign_placer
+
+# Road chunks can still be written after the highway chunk discovers the join.
+# The shared queue must therefore wait for the mount owner chunk's durable
+# ChunkPopulationFlags completion before writing any signpost support blocks.
+highway_sign_work = method(sign_municipal, "private PlacementWorkQueue.Result drainHighwaySign(")
+assert "ChunkPopulationFlags.isComplete(" in highway_sign_work
+assert "HighwayOverheadSignPlacer.placeSupportCells(" in highway_sign_work
+assert highway_sign_work.index("placeSupportCells(") < highway_sign_work.index("processPendingHighwaySign(key)")
+assert "intersectionFacingPlacement()" in highway_sign_work
+assert "boolean intersectionFacingPlacement" in sign_municipal
+ensure_sign_work = method(sign_municipal, "private void ensurePendingPlacementWork(")
+assert "case HIGHWAY_SIGN ->" in ensure_sign_work
+assert "if (ownerComplete) ready.add(mountKey);" in ensure_sign_work
 assert "road.anchorOffsetX() == dx[side]" in sign_probe
 assert "mapAtIntersectionEdge(" in sign_probe
 
