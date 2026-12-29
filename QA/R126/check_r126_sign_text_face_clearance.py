@@ -18,7 +18,7 @@ source = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/Municipal
 )
 
 require(
-    re.search(r"TEXT_FACE_CLEARANCE_BLOCKS\\s*=\\s*0\\.025d", source) is not None,
+    re.search(r"TEXT_FACE_CLEARANCE_BLOCKS\s*=\s*0\.025d", source) is not None,
     "the shared clearance must remain exactly 0.025 blocks, copied from the municipal sign reference",
 )
 require(
