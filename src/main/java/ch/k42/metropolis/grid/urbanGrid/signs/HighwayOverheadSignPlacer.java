@@ -200,7 +200,7 @@ public final class HighwayOverheadSignPlacer {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
             int incomingDirection = approach.incomingDirection();
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
-                    + ":" + incomingDirection + ":" + signStyleName(approach.signStyle());
+                    + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
             HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
             String signStyleName = signStyleName(signStyle);
