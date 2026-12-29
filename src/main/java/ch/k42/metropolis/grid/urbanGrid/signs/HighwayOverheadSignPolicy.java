@@ -16,11 +16,19 @@ final class HighwayOverheadSignPolicy {
 
     enum SignStyle { FULL, HALF_LEFT, HALF_RIGHT }
 
-    /** One entering approach; streetApproach selects its route-label source. */
-    record Approach(int incomingDirection, boolean streetApproach, SignStyle signStyle) {
+    /**
+     * One entering approach and the chunk that owns its gantry. A joining
+     * municipal road owns its own roadside gantry, so it is offset from the
+     * highway piece that detected the connection.
+     */
+    record Approach(int incomingDirection, boolean streetApproach, SignStyle signStyle,
+                    int anchorOffsetX, int anchorOffsetZ) {
         Approach(int incomingDirection, boolean streetApproach) {
             this(incomingDirection, streetApproach,
-                    streetApproach ? SignStyle.HALF_RIGHT : SignStyle.FULL);
+                    streetApproach ? SignStyle.HALF_RIGHT : SignStyle.FULL, 0, 0);
+        }
+        Approach(int incomingDirection, boolean streetApproach, SignStyle signStyle) {
+            this(incomingDirection, streetApproach, signStyle, 0, 0);
         }
     }
 
@@ -120,7 +128,7 @@ final class HighwayOverheadSignPolicy {
         addApproach(result, incomingDirection, false, highwayStyle);
         for (int side = 0; side < 4; side++) {
             if ((streetJoinMask & (1 << side)) != 0) {
-                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
+                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT, DX[side], DZ[side]);
             }
         }
         return List.copyOf(result);
@@ -137,7 +145,7 @@ final class HighwayOverheadSignPolicy {
         addApproach(result, incoming, false, halfStyleForJoin(incoming, firstJoin));
         for (int side = 0; side < 4; side++) {
             if ((streetJoinMask & (1 << side)) != 0) {
-                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
+                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT, DX[side], DZ[side]);
             }
         }
         return List.copyOf(result);
@@ -234,7 +242,8 @@ final class HighwayOverheadSignPolicy {
             // through-lane classification; road-adjoinment rules are unchanged.
             for (int side = 0; side < 4; side++) {
                 if ((streetJoinMask & (1 << side)) != 0) {
-                    addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
+                    addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT,
+                            DX[side], DZ[side]);
                 }
             }
         } else if (role == HighwayNetwork.BEND_OUTER) {
@@ -243,10 +252,12 @@ final class HighwayOverheadSignPolicy {
             int outwardA = (a + 2) & 3;
             int outwardB = (b + 2) & 3;
             if ((streetJoinMask & (1 << outwardA)) != 0) {
-                addApproach(result, (outwardA + 2) & 3, true, SignStyle.HALF_RIGHT);
+                addApproach(result, (outwardA + 2) & 3, true, SignStyle.HALF_RIGHT,
+                        DX[outwardA], DZ[outwardA]);
             }
             if ((streetJoinMask & (1 << outwardB)) != 0) {
-                addApproach(result, (outwardB + 2) & 3, true, SignStyle.HALF_RIGHT);
+                addApproach(result, (outwardB + 2) & 3, true, SignStyle.HALF_RIGHT,
+                        DX[outwardB], DZ[outwardB]);
             }
         }
         return List.copyOf(result);
@@ -271,16 +282,25 @@ final class HighwayOverheadSignPolicy {
 
     private static void addApproach(List<Approach> approaches, int incoming,
                                     boolean street, SignStyle signStyle) {
+        addApproach(approaches, incoming, street, signStyle, 0, 0);
+    }
+
+    private static void addApproach(List<Approach> approaches, int incoming,
+                                    boolean street, SignStyle signStyle,
+                                    int anchorOffsetX, int anchorOffsetZ) {
         for (int i = 0; i < approaches.size(); i++) {
             Approach existing = approaches.get(i);
-            if (existing.incomingDirection() == incoming) {
+            if (existing.incomingDirection() == incoming
+                    && existing.anchorOffsetX() == anchorOffsetX
+                    && existing.anchorOffsetZ() == anchorOffsetZ) {
                 if (existing.signStyle() == SignStyle.FULL && signStyle != SignStyle.FULL) {
-                    approaches.set(i, new Approach(incoming, existing.streetApproach(), signStyle));
+                    approaches.set(i, new Approach(incoming, existing.streetApproach(), signStyle,
+                            anchorOffsetX, anchorOffsetZ));
                 }
                 return;
             }
         }
-        approaches.add(new Approach(incoming, street, signStyle));
+        approaches.add(new Approach(incoming, street, signStyle, anchorOffsetX, anchorOffsetZ));
     }
 
     static Axis axis(HighwayNetwork.Mask mask, int x, int z,
