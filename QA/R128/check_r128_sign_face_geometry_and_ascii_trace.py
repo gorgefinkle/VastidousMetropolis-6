@@ -117,6 +117,16 @@ require("HIGHWAY_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK" in geometry,
         "highway face anchor must use the model-derived vertical center, not the block's .5 midpoint")
 require("SignFaceGeometry.highwayTextFace(block.getLocation(), dx, dz)" in municipal,
         "highway TextDisplay must use the shared model-face transform, not a free-standing offset")
+require("HIGHWAY_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK" in geometry,
+        "highway text anchor must use the actual yellow-panel vertical center")
+require("add(normalX * TEXT_CLEARANCE_BLOCKS" in geometry,
+        "highway lettering must sit 0.025 blocks beyond the transformed yellow face")
+for normal in (-1, 1):
+    highway_text_plane = normal * (highway_model_offset + (0.5 - 0.421875)) + normal * 0.025
+    require(abs(abs(highway_text_plane) - 0.525) < 1e-12,
+            "highway text plane must remain 0.025 blocks beyond the rendered yellow face")
+require(abs(0.5 + (yellow_center_y - 8.0) / 16.0 - 0.509375) < 1e-12,
+        "highway text center height must be block Y+0.509375 from the actual Blockbench face center")
 require("TEXT_CLEARANCE_BLOCKS = 0.025d" in geometry,
         "highway/STOP text must keep the 0.025-block clearance outside the actual model face")
 
@@ -147,6 +157,12 @@ require(re.search(r"STOP_MODEL_FACE_FROM_ITEM_ORIGIN\s*=\s*2\.5d\s*/\s*16\.0d", 
         "Java STOP model-face offset no longer matches the red face geometry")
 require("SignFaceGeometry.stopTextFace(blockLocation, -dx, -dz)" in municipal,
         "STOP TextDisplay must use the shared model-face transform")
+require("add(normalX * TEXT_CLEARANCE_BLOCKS" in geometry,
+        "STOP lettering must remain 0.025 blocks outside the authored red face")
+for normal in (-1, 1):
+    stop_text_plane = normal * (stop_model_offset + 0.025)
+    require(abs(abs(stop_text_plane) - 0.18125) < 1e-12,
+            "STOP text plane must be 0.025 blocks beyond the rendered red face")
 require("SignFaceGeometry.stopTextFace(signBlock.getLocation()" in municipal,
         "STOP placement trace must report the same geometry used for text placement")
 
