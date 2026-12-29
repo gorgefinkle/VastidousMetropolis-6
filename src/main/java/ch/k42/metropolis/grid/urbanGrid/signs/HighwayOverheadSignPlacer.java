@@ -98,13 +98,23 @@ public final class HighwayOverheadSignPlacer {
                 }
             }
         }
-        int pureTIncoming = bendCell ? -1
-                : HighwayOverheadSignPolicy.pureHighwayTIncomingDirection(mask, chunkX, chunkZ);
+        HighwayOverheadSignPolicy.TApproach pureTApproach = bendCell ? null
+                : HighwayOverheadSignPolicy.pureHighwayTApproachForChunk(mask, chunkX, chunkZ);
+        boolean pureTCoreCell = !bendCell
+                && HighwayOverheadSignPolicy.isPureHighwayTCoreCell(mask, chunkX, chunkZ);
         SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_TOPOLOGY",
                 "piece=" + piece + " bend=" + bendCell
-                        + " pureTIncoming=" + directionName(pureTIncoming)
+                        + " pureTApproach=" + pureTApproach
+                        + " pureTCoreCell=" + pureTCoreCell
                         + " streetJoinMask=" + streetJoinMask
                         + " streetJoinSides=" + joinDirections(streetJoinMask));
+
+        if (pureTCoreCell) {
+            SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_CORE_SUPPRESSED",
+                    "signType=HIGHWAY reason=pure-T-intersection-core"
+                            + " piece=" + piece + " noSupportOrBoardsInCore=true");
+            return 0;
+        }
 
         List<HighwayOverheadSignPolicy.Approach> approaches;
         if (bendCell) {
@@ -117,11 +127,19 @@ public final class HighwayOverheadSignPlacer {
                                 + " streetJoinMask=" + streetJoinMask);
                 return 0;
             }
-        } else if (pureTIncoming >= 0) {
-            // Three full/half approach owners are selected directly from the
-            // 2x2 highway T core. With no street joins, all three are FULL.
+        } else if (pureTApproach != null) {
+            // The approach chunk immediately outside the 2x2 T core owns the
+            // gantry. This keeps its complete support/board footprint out of
+            // the intersection center while preserving the entering lane.
             approaches = HighwayOverheadSignPolicy.tCoreApproaches(
-                    pureTIncoming, streetJoinMask);
+                    pureTApproach.incomingDirection(), streetJoinMask);
+            SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_T_APPROACH",
+                    "signType=HIGHWAY signStyle=FULL defaultStyle=true"
+                            + " core=(" + pureTApproach.coreX() + "," + pureTApproach.coreZ() + ")"
+                            + " missingArm=" + directionName(pureTApproach.missingArm())
+                            + " approachArm=" + directionName(pureTApproach.armSide())
+                            + " incomingTravel=" + directionName(pureTApproach.incomingDirection())
+                            + " anchorChunk=(" + chunkX + "," + chunkZ + ")");
         } else {
             if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoinMask != 0, shape)) {
                 SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
@@ -157,16 +175,15 @@ public final class HighwayOverheadSignPlacer {
             return 0;
         }
 
-        // Each entering traffic lane owns a separate entry-edge sign gantry.
-        // Bend lane orientation filters out the opposing exit chunk; only
-        // physically connected side-street approaches are added separately.
-        // The straight-T and X branches retain their established direction rules.
+        // Each eligible approach owns its sign assembly in this chunk. Pure
+        // T anchors have already been moved to the upstream chunks; core chunks
+        // return above without writing supports, boards, or text entities.
         int queued = 0;
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
             int incomingDirection = approach.incomingDirection();
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
-                    + ":" + incomingDirection;
+                    + ":" + incomingDirection + ":" + signStyleName(approach.signStyle());
             removePreviousDisplays(chunk, assembly);
             HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
             String signStyleName = signStyleName(signStyle);
