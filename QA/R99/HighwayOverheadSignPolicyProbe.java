@@ -83,6 +83,8 @@ public final class HighwayOverheadSignPolicyProbe {
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
                 HighwayNetwork.Shape.BEND), "bend TIN schematic alone must not own a phantom sign");
 
+        verifyBendEntryLaneOrientations();
+
         // Bend signage follows the actual lane direction encoded by the
         // base HIGHWAY_SIDE_* piece. Only the right-hand entering lane gets
         // a through sign; an opposing lane exiting the bend gets none.
@@ -258,6 +260,44 @@ public final class HighwayOverheadSignPolicyProbe {
                 "SE X signpost must occupy its incoming edge");
 
         System.out.println("PASS HighwayOverheadSignPolicy: independent NW/NE/SW/SE incoming approaches, T-lane ownership and signpost edges.");
+    }
+
+
+
+    /** Verify entering-versus-exiting lane ownership for every cardinal bend orientation. */
+    private static void verifyBendEntryLaneOrientations() {
+        int[] dx = {0, 1, 0, -1};
+        int[] dz = {-1, 0, 1, 0};
+        RoadType[] enteringLaneByDirection = {
+            RoadType.HIGHWAY_SIDE_E, RoadType.HIGHWAY_SIDE_S,
+            RoadType.HIGHWAY_SIDE_W, RoadType.HIGHWAY_SIDE_N
+        };
+        RoadType[] exitingLaneByDirection = {
+            RoadType.HIGHWAY_SIDE_W, RoadType.HIGHWAY_SIDE_N,
+            RoadType.HIGHWAY_SIDE_E, RoadType.HIGHWAY_SIDE_S
+        };
+        for (int travel = 0; travel < 4; travel++) {
+            int arm = (travel + 2) & 3;
+            int[] bend = {
+                HighwayNetwork.BEND_STRAIGHT, 10, 10, arm, (arm + 1) & 3
+            };
+            int x = 10 + dx[arm];
+            int z = 10 + dz[arm];
+            java.util.List<HighwayOverheadSignPolicy.Approach> entering =
+                    HighwayOverheadSignPolicy.bendApproaches(
+                            bend, x, z, 0, enteringLaneByDirection[travel]);
+            require(entering.equals(java.util.List.of(
+                            new HighwayOverheadSignPolicy.Approach(travel, false))),
+                    "cardinal bend entering lane " + travel + " must own the approach sign");
+            java.util.List<HighwayOverheadSignPolicy.Approach> exiting =
+                    HighwayOverheadSignPolicy.bendApproaches(
+                            bend, x, z, 0, exitingLaneByDirection[travel]);
+            require(exiting.isEmpty(),
+                    "cardinal bend exiting lane " + travel + " must not own an approach sign");
+            int facing = HighwayOverheadSignPolicy.facingDirection(travel);
+            require(facing == ((travel + 2) & 3),
+                    "bend sign must face back toward traffic entering from direction " + travel);
+        }
     }
 
 
