@@ -32,9 +32,11 @@ final class HighwayOverheadSignPolicy {
         // authoritative evidence for this piece family.
         if ((name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))
                 && streetJoins && shape != HighwayNetwork.Shape.BEND) return true;
-        // The four C quadrants retain their existing one-approach-per-quadrant
-        // rule at a real four-way X. Bend ownership comes from bendInfo().
-        return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
+        // C cells own the entry-lane gantry in both real T and X intersection cores.
+        // Their quadrant name identifies the incoming lane; the parallel exit lane
+        // is a HIGHWAY_SIDE_* cell and is deliberately not a candidate.
+        return name.startsWith("HIGHWAY_C_")
+                && (shape == HighwayNetwork.Shape.X || shape == HighwayNetwork.Shape.T);
     }
 
     /**
@@ -45,7 +47,8 @@ final class HighwayOverheadSignPolicy {
      *
      * streetJoinMask uses one bit per N/E/S/W side (1 << direction).
      */
-    static List<Approach> bendApproaches(int[] bend, int x, int z, int streetJoinMask) {
+    static List<Approach> bendApproaches(int[] bend, int x, int z, int streetJoinMask,
+                                         RoadType baseLanePiece) {
         if (bend == null || bend.length < 5) return List.of();
         int role = bend[0];
         int outerX = bend[1];
@@ -55,14 +58,24 @@ final class HighwayOverheadSignPolicy {
         List<Approach> result = new ArrayList<>(3);
 
         if (role == HighwayNetwork.BEND_STRAIGHT) {
-            // The straight cell sits one chunk out along one of the two arms.
-            // Vehicles enter the bend heading back toward the outer turn.
+            // The two straight chunks beside a bend carry opposing traffic.
+            // Use the base network lane's outward side to derive its actual
+            // direction: the lane's right-hand side is its outward edge, so
+            // travel direction is three cardinal steps clockwise from that edge.
+            // Only the chunk whose actual travel direction heads into the outer
+            // turn owns a highway approach sign. The other chunk is the exit lane.
+            int laneDirection = straightLaneTravelDirection(baseLanePiece);
             for (int arm : new int[]{a, b}) {
                 if (x == outerX + DX[arm] && z == outerZ + DZ[arm]) {
-                    addApproach(result, (arm + 2) & 3, false);
+                    int directionIntoTurn = (arm + 2) & 3;
+                    if (laneDirection == directionIntoTurn) {
+                        addApproach(result, laneDirection, false);
+                    }
                     break;
                 }
             }
+            // Keep real side-street approaches independent of the highway
+            // through-lane classification; road-adjoinment rules are unchanged.
             for (int side = 0; side < 4; side++) {
                 if ((streetJoinMask & (1 << side)) != 0) {
                     addApproach(result, (side + 2) & 3, true);
@@ -81,6 +94,18 @@ final class HighwayOverheadSignPolicy {
             }
         }
         return List.copyOf(result);
+    }
+
+    private static int straightLaneTravelDirection(RoadType baseLanePiece) {
+        if (baseLanePiece == null) return -1;
+        int outwardSide = switch (baseLanePiece) {
+            case HIGHWAY_SIDE_N -> 0;
+            case HIGHWAY_SIDE_E -> 1;
+            case HIGHWAY_SIDE_S -> 2;
+            case HIGHWAY_SIDE_W -> 3;
+            default -> -1;
+        };
+        return outwardSide < 0 ? -1 : (outwardSide + 3) & 3;
     }
 
     private static void addApproach(List<Approach> approaches, int incoming, boolean street) {
