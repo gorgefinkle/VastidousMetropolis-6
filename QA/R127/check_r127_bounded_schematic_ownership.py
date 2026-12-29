@@ -124,8 +124,8 @@ assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
 face=method(signs,"private static Location stopLabelFace(")
 assert "face.add(normalX * facePlaneOffset" in face
 assert "textOutwardOffset" not in face
-assert "<version>R127</version>" in pom
-assert "<finalName>Metropolis_R127_DEV</finalName>" in pom
+assert ("<version>R127</version>" in pom or "<version>R128</version>" in pom)
+assert ("<finalName>Metropolis_R127_DEV</finalName>" in pom or "<finalName>Metropolis_R128_DEV</finalName>" in pom)
 assert "<maven.compiler.release>25</maven.compiler.release>" in pom
-assert "version: R127" in plugin
+assert ("version: R127" in plugin or "version: R128" in plugin)
 print("R127 bounded schematic ownership and STOP faceplate audit: 20 checks passed")
