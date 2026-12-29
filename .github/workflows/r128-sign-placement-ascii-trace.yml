@@ -310,23 +310,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r128-install
-          cp target/Metropolis_R128_DEV.jar target/r127-install/
-          (cd target/r127-install && zip -q ../Metropolis_R128_DEV_Install.zip Metropolis_R127_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R127_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
-          unzip -t target/Metropolis_R127_DEV_Install.zip
-          git archive --format=zip --prefix=Metropolis_R127_Source/ HEAD -o target/Metropolis_R128_Source.zip
-          test -s target/Metropolis_R127_Source.zip
-          unzip -t target/Metropolis_R127_Source.zip
-          (cd target && sha256sum Metropolis_R127_DEV.jar Metropolis_R127_DEV_Install.zip Metropolis_R127_Source.zip > Metropolis_R128_SHA256SUMS.txt)
+          cp target/Metropolis_R128_DEV.jar target/r128-install/
+          (cd target/r128-install && zip -q ../Metropolis_R128_DEV_Install.zip Metropolis_R128_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R128_DEV_Install.zip | grep -v '/
+ | wc -l)" -eq 1
+          unzip -t target/Metropolis_R128_DEV_Install.zip
+          git archive --format=zip --prefix=Metropolis_R128_Source/ HEAD -o target/Metropolis_R128_Source.zip
+          test -s target/Metropolis_R128_Source.zip
+          unzip -t target/Metropolis_R128_Source.zip
+          (cd target && sha256sum Metropolis_R128_DEV.jar Metropolis_R128_DEV_Install.zip Metropolis_R128_Source.zip > Metropolis_R128_SHA256SUMS.txt)
 
       - name: Upload R128 validation artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_R128_Validation
           path: |
-            target/Metropolis_R127_DEV.jar
-            target/Metropolis_R127_DEV_Install.zip
-            target/Metropolis_R127_Source.zip
-            target/Metropolis_R127_SHA256SUMS.txt
+            target/Metropolis_R128_DEV.jar
+            target/Metropolis_R128_DEV_Install.zip
+            target/Metropolis_R128_Source.zip
+            target/Metropolis_R128_SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
