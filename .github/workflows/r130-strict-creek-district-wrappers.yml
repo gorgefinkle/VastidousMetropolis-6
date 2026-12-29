@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - fix/r130-highway-t-sign-ownership-ascii
+      - fix/r130-strict-creek-district-wrappers
 
 concurrency:
-  group: r130-sign-placement-ascii-trace-retired
+  group: r130-strict-creek-district-wrappers
   cancel-in-progress: true
 
 permissions:
