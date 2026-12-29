@@ -186,11 +186,11 @@ public final class HighwayOverheadSignPolicyProbe {
                 HighwayOverheadSignPolicy.bendApproaches(outerInfo,4,4,0,null);
         require(actualCornerPosts.equals(java.util.List.of(
                         new HighwayOverheadSignPolicy.Approach(
-                                HighwaySignpostLayout.SOUTH,false,
-                                HighwayOverheadSignPolicy.SignStyle.FULL,0,-1),
-                        new HighwayOverheadSignPolicy.Approach(
                                 HighwaySignpostLayout.WEST,false,
-                                HighwayOverheadSignPolicy.SignStyle.FULL,1,0))),
+                                HighwayOverheadSignPolicy.SignStyle.FULL,1,0),
+                        new HighwayOverheadSignPolicy.Approach(
+                                HighwaySignpostLayout.NORTH,false,
+                                HighwayOverheadSignPolicy.SignStyle.FULL,0,1))),
                 "actual generated 2x2 bend must own both directional highway posts");
         require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0,eastBase).isEmpty()
                         && HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0,southBase).isEmpty(),
