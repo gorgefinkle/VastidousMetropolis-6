@@ -485,10 +485,23 @@ public final class MunicipalSignPlacer implements Listener {
     public int placeGeneratedHighwaySign(Block mount, int faceDirection, String routeText) {
         if (mount == null || mount.getWorld() == null || !this.plugin.isEnabled()) return 0;
         if (faceDirection < HighwaySignpostLayout.NORTH || faceDirection > HighwaySignpostLayout.WEST) return 0;
+        int dx = faceDirection == HighwaySignpostLayout.EAST ? 1
+                : faceDirection == HighwaySignpostLayout.WEST ? -1 : 0;
+        int dz = faceDirection == HighwaySignpostLayout.SOUTH ? 1
+                : faceDirection == HighwaySignpostLayout.NORTH ? -1 : 0;
+        int targetX = mount.getX() + dx;
+        int targetZ = mount.getZ() + dz;
+        String safeText = boundedText(routeText, SignKind.HIGHWAY.defaultText);
+        SignAsciiTrace.record(this.plugin, mount.getWorld(),
+                Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
+                "HIGHWAY_QUEUED", "mount=(" + mount.getX() + "," + mount.getY() + "," + mount.getZ()
+                        + ") targetBlock=(" + targetX + "," + mount.getY() + "," + targetZ + ")"
+                        + " face=" + highwayDirectionName(faceDirection)
+                        + " modelFacing=" + highwayDirectionName(faceDirection)
+                        + " text=" + safeText);
         String key = highwaySignKey(mount.getWorld(), mount.getX(), mount.getY(), mount.getZ());
         this.pendingHighwaySigns.put(key, new PendingHighwaySign(mount.getWorld(),
-                mount.getX(), mount.getY(), mount.getZ(), faceDirection,
-                boundedText(routeText, SignKind.HIGHWAY.defaultText)));
+                mount.getX(), mount.getY(), mount.getZ(), faceDirection, safeText));
         enqueuePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, mount.getWorld());
         return 1; // one exact highway-sign placement request was accepted by the shared queue
     }
@@ -515,17 +528,33 @@ public final class MunicipalSignPlacer implements Listener {
                 || !request.world().isChunkLoaded(boardChunkX, boardChunkZ)) return 0;
         Block mount = request.world().getBlockAt(request.worldX(), request.worldY(), request.worldZ());
         Block board = request.world().getBlockAt(boardX, request.worldY(), boardZ);
+        Location expectedTextFace = SignFaceGeometry.highwayTextFace(board.getLocation(), dx, dz);
+        SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                "HIGHWAY_ATTEMPT", "mount=(" + request.worldX() + "," + request.worldY() + "," + request.worldZ()
+                        + ") board=(" + boardX + "," + request.worldY() + "," + boardZ + ")"
+                        + " face=" + highwayDirectionName(request.faceDirection())
+                        + " modelTextFace=(" + fmt(expectedTextFace.getX()) + ","
+                        + fmt(expectedTextFace.getY()) + "," + fmt(expectedTextFace.getZ()) + ")"
+                        + " route=" + request.text());
         boolean legacyAtMount = isSignBlockOfKind(mount, SignKind.HIGHWAY);
         boolean existing = isSignBlockOfKind(board, SignKind.HIGHWAY);
         // Keep the quartz support. Migrate an older block-at-mount assembly
         // only after the new target block and its front text have succeeded.
         if (!legacyAtMount && mount.getType() != Material.SMOOTH_QUARTZ) {
+            SignAsciiTrace.record(this.plugin, request.world(), mountChunkX, mountChunkZ,
+                    "HIGHWAY_REJECTED", "reason=missing-mount expected=SMOOTH_QUARTZ actual="
+                            + mount.getType() + " at=(" + mount.getX() + "," + mount.getY() + "," + mount.getZ()
+                            + ") face=" + highwayDirectionName(request.faceDirection()));
             warnPlacementOnce("generated-highway-mount:" + key,
                     "Generated highway sign quartz mount is missing at " + locationString(mount)
                     + " (found " + mount.getType() + "); retaining the request.");
             return 0;
         }
         if (!existing && !board.getType().isAir()) {
+            SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                    "HIGHWAY_REJECTED", "reason=target-occupied at=(" + boardX + "," + request.worldY() + ","
+                            + boardZ + ") actual=" + board.getType()
+                            + " face=" + highwayDirectionName(request.faceDirection()));
             warnPlacementOnce("generated-highway-target:" + key,
                     "Generated highway sign target is occupied at " + locationString(board)
                     + " (found " + board.getType()
@@ -552,6 +581,10 @@ public final class MunicipalSignPlacer implements Listener {
             boolean placed = isSignBlockOfKind(board, SignKind.HIGHWAY)
                     && isHighwaySignBlockFacing(board, wantedFacing);
             if (!placed) {
+                SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                        "HIGHWAY_REJECTED", "reason=CraftEngine-place-refused block=(" + boardX + ","
+                                + request.worldY() + "," + boardZ + ") wantedFacing="
+                                + highwayDirectionName(request.faceDirection()));
                 warnPlacementOnce("generated-highway-place:" + key,
                         "CraftEngine refused the correctly-facing offset highway sign at " + locationString(board)
                         + "; the exact request remains queued.");
@@ -561,6 +594,11 @@ public final class MunicipalSignPlacer implements Listener {
             int labels = spawnHighwayLabelDisplays(board, request.faceDirection(),
                     request.text(), assembly);
             if (labels != 1) {
+                SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                        "HIGHWAY_TEXT_PENDING", "block=(" + boardX + "," + request.worldY() + "," + boardZ
+                                + ") face=" + highwayDirectionName(request.faceDirection())
+                                + " expectedFace=(" + fmt(expectedTextFace.getX()) + ","
+                                + fmt(expectedTextFace.getY()) + "," + fmt(expectedTextFace.getZ()) + ")");
                 warnPlacementOnce("generated-highway-labels:" + key,
                         "The offset highway block is present but its single front text face is pending at "
                         + locationString(board) + ".");
@@ -570,9 +608,22 @@ public final class MunicipalSignPlacer implements Listener {
                 removeLabels(mount, assemblyId(mount));
                 mount.setType(Material.SMOOTH_QUARTZ, false);
             }
+            List<TextDisplay> placedLabels = ownedLabels(board.getChunk(), assembly);
+            Location actualLabel = placedLabels.isEmpty() ? null : placedLabels.get(0).getLocation();
+            SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                    "HIGHWAY_PLACED", "block=(" + boardX + "," + request.worldY() + "," + boardZ + ")"
+                            + " face=" + highwayDirectionName(request.faceDirection())
+                            + " yaw=" + (actualLabel == null ? "missing" : fmt(actualLabel.getYaw()))
+                            + " textEntity=(" + (actualLabel == null ? "missing" :
+                                    fmt(actualLabel.getX()) + "," + fmt(actualLabel.getY()) + "," + fmt(actualLabel.getZ()))
+                            + ") text=" + request.text());
             this.pendingHighwaySigns.remove(key, request);
             return 1;
         } catch (RuntimeException failure) {
+            SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                    "HIGHWAY_REJECTED", "reason=exception class=" + failure.getClass().getSimpleName()
+                            + " message=" + String.valueOf(failure.getMessage())
+                            + " block=(" + boardX + "," + request.worldY() + "," + boardZ + ")");
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Generated highway sign failed at "
                     + locationString(board) + ": " + failure.getClass().getSimpleName() + ": "
                     + String.valueOf(failure.getMessage()) + "; retained for retry.");
@@ -606,14 +657,11 @@ public final class MunicipalSignPlacer implements Listener {
             default -> throw new IllegalArgumentException("invalid highway sign face");
         };
         float textScale = highwayTextScale(normalized);
-        // The model face is 6.75/16 blocks beyond its item origin, and
-        // CraftEngine translates that origin 0.078125 blocks outward so the
-        // rendered yellow face lands on the block boundary. The text therefore
-        // belongs at 0.5 + 0.025 blocks from the board-block centre, copying
-        // the proven municipal-sign clearance beyond the rendered yellow face.
-        double faceOffset = HIGHWAY_FACE_OFFSET;
-        Location face = block.getLocation().add(0.5d, 0.5d, 0.5d)
-                .add(dx * faceOffset, 0.0d, dz * faceOffset);
+        // Use the same derived model-face transform validated against the
+        // Blockbench geometry and the four CraftEngine item-renderer variants.
+        // The yellow plane is exactly on the sign block's outward boundary;
+        // only the 0.025-block lettering clearance is added beyond it.
+        Location face = SignFaceGeometry.highwayTextFace(block.getLocation(), dx, dz);
         Location expectedOrigin = face.clone().subtract(0.0d,
                 DEFAULT_FONT_LINE_HEIGHT_PIXELS * (double) textScale
                         / (2.0d * FONT_PIXELS_PER_BLOCK), 0.0d);
@@ -637,12 +685,31 @@ public final class MunicipalSignPlacer implements Listener {
                     && hasTransparentShadowlessAppearance(display)
                     && positionMatches && scaleMatches
                     && Math.abs(wrapDegrees(actual.getYaw() - frontYaw)) < 1.0f;
-            if (exact) return 1;
+            if (exact) {
+                SignAsciiTrace.record(this.plugin, block.getWorld(),
+                        block.getX() >> 4, block.getZ() >> 4,
+                        "HIGHWAY_TEXT_VERIFIED", "block=(" + block.getX() + "," + block.getY() + ","
+                                + block.getZ() + ") face=" + highwayDirectionName(faceDirection)
+                                + " facePoint=(" + fmt(face.getX()) + "," + fmt(face.getY()) + ","
+                                + fmt(face.getZ()) + ") entity=(" + fmt(actual.getX()) + ","
+                                + fmt(actual.getY()) + "," + fmt(actual.getZ()) + ") yaw="
+                                + fmt(actual.getYaw()) + " text=" + normalized);
+                return 1;
+            }
         }
         removeLabels(block, assembly);
         try {
-            spawnLabel(face, frontYaw, normalized, assembly, block.getLocation(),
+            TextDisplay created = spawnLabel(face, frontYaw, normalized, assembly, block.getLocation(),
                     STOP_TEXT_LINE_WIDTH, textScale);
+            Location actual = created.getLocation();
+            SignAsciiTrace.record(this.plugin, block.getWorld(),
+                    block.getX() >> 4, block.getZ() >> 4,
+                    "HIGHWAY_TEXT_PLACED", "block=(" + block.getX() + "," + block.getY() + ","
+                            + block.getZ() + ") face=" + highwayDirectionName(faceDirection)
+                            + " modelFacePoint=(" + fmt(face.getX()) + "," + fmt(face.getY()) + ","
+                            + fmt(face.getZ()) + ") entity=(" + fmt(actual.getX()) + ","
+                            + fmt(actual.getY()) + "," + fmt(actual.getZ()) + ") yaw="
+                            + fmt(actual.getYaw()) + " text=" + normalized);
             return 1;
         } catch (RuntimeException failure) {
             removeLabels(block, assembly);
@@ -1094,6 +1161,10 @@ public final class MunicipalSignPlacer implements Listener {
         // STOP signs remain exclusive to city-street approaches and are
         // deliberately independent of street-name post corner selection.
         for (int direction : streetHighwayApproaches) {
+            SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                    "STOP_APPROACH_FOUND", "streetPiece=" + piece
+                            + " traffic=" + trafficDirectionName(direction)
+                            + " connectedHighway=" + true);
             placed += placeStopSign(chunk, direction);
         }
 
@@ -1103,6 +1174,10 @@ public final class MunicipalSignPlacer implements Listener {
                 ? List.of()
                 : signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
         if (plans.isEmpty()) {
+            SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                    "STREET_NAME_PLAN_EMPTY", "piece=" + piece
+                            + " policyCorners=" + StreetSignCornerPolicy.cornersFor(piece)
+                            + " reason=no-route-labels-or-highway-approach");
             if (!StreetSignCornerPolicy.cornersFor(piece).isEmpty()) {
                 warnPlacementOnce("missing-route-street",
                         "A planned street junction has no route-name labels in the deterministic route index; "
@@ -1124,8 +1199,32 @@ public final class MunicipalSignPlacer implements Listener {
             int worldZ = (chunkZ << 4) + localZ;
             String assembly = autoAssemblyId(chunk.getWorld(), chunkX, chunkZ,
                     plan.corner(), localX, localZ, -1);
-            placed += ensureGeneratedPost(chunk, worldX, baseY, worldZ,
+            SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                    "STREET_NAME_POST_INTENT", "corner=" + plan.corner()
+                            + " support=(" + worldX + "," + (baseY - 1) + "," + worldZ + ")"
+                            + " mast=(" + worldX + "," + baseY + ".." + (baseY + 1) + "," + worldZ + ")"
+                            + " labels=" + plan.labels().stream().map(label ->
+                                    label.name() + "@" + (label.axisX() ? "axisX/faces=N,S" : "axisZ/faces=E,W")
+                                            + "/routeDirection=" + directionName(label.direction()))
+                                    .toList());
+            ensureGeneratedPost(chunk, worldX, baseY, worldZ,
                     assembly, SignKind.ROAD, plan.labels());
+            for (int i = 0; i < plan.labels().size(); i++) {
+                RouteLabel route = plan.labels().get(i);
+                int boardY = baseY + 2 + i;
+                Block board = world.getBlockAt(worldX, boardY, worldZ);
+                MunicipalSignAxis.Axis axis = route.axisX()
+                        ? MunicipalSignAxis.Axis.X : MunicipalSignAxis.Axis.Z;
+                boolean verified = isSignBlockOfKind(board, SignKind.ROAD)
+                        && streetFacesMatch(board, SignKind.ROAD, axis, route.name(),
+                                assembly + ":board:" + i);
+                SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                        verified ? "STREET_NAME_PLACED" : "STREET_NAME_REJECTED",
+                        "block=(" + worldX + "," + boardY + "," + worldZ + ")"
+                                + " axis=" + axis + " faces=" + (route.axisX() ? "N/S" : "E/W")
+                                + " routeDirection=" + directionName(route.direction())
+                                + " route=" + route.name() + " verified=" + verified);
+            }
         }
 
         int streetNamesPlacedOrRepaired = placed - beforeStreetNames;
@@ -1175,6 +1274,11 @@ public final class MunicipalSignPlacer implements Listener {
         int worldZ = (chunk.getZ() << 4) + localZ;
         String assembly = world.getUID() + ":auto-stop:" + chunk.getX() + ":" + chunk.getZ()
                 + ":" + trafficDirection + ":" + localX + ":" + localZ;
+        SignAsciiTrace.record(this.plugin, world, chunk.getX(), chunk.getZ(),
+                "STOP_CANDIDATE", "traffic=" + trafficDirectionName(trafficDirection)
+                        + " rightSideBlock=(" + worldX + "," + (StreetParcel.ROAD_SURFACE_Y + 3)
+                        + "," + worldZ + ") local=(" + localX + "," + localZ + ")"
+                        + " assembly=" + assembly);
         return placeStopSignAt(world, worldX, worldZ, trafficDirection, assembly, false);
     }
 
@@ -1193,6 +1297,23 @@ public final class MunicipalSignPlacer implements Listener {
         Block postBlock = world.getBlockAt(worldX, postY, worldZ);
         Block signBlock = world.getBlockAt(worldX, signY, worldZ);
         Block upperClearance = world.getBlockAt(worldX, signY + 1, worldZ);
+        int trafficDx = trafficDirection == PieceOpenness.E ? 1
+                : trafficDirection == PieceOpenness.W ? -1 : 0;
+        int trafficDz = trafficDirection == PieceOpenness.S ? 1
+                : trafficDirection == PieceOpenness.N ? -1 : 0;
+        Location expectedFace = SignFaceGeometry.stopTextFace(signBlock.getLocation(),
+                -trafficDx, -trafficDz);
+        SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                "STOP_ATTEMPT", "traffic=" + trafficDirectionName(trafficDirection)
+                        + " cutout=" + cutoutStop
+                        + " support=(" + worldX + "," + baseY + "," + worldZ + ")"
+                        + " post=(" + worldX + "," + postY + "," + worldZ + ")"
+                        + " board=(" + worldX + "," + signY + "," + worldZ + ")"
+                        + " modelFacing=" + stopModelFacing(trafficDirection)
+                        + " textFacing=" + trafficDirectionName(stopTextFacingDirection(trafficDirection, cutoutStop))
+                        + " redFacePlusClearance=(" + fmt(expectedFace.getX()) + ","
+                        + fmt(expectedFace.getY()) + "," + fmt(expectedFace.getZ()) + ")"
+                        + " existing=" + isSignBlockOfKind(signBlock, SignKind.STOP));
 
         // R96 put the custom board at postY. Migrate only that reserved STOP
         // block and its owned text entity into the now-visible physical post.
@@ -1229,9 +1350,17 @@ public final class MunicipalSignPlacer implements Listener {
 
         if (!placed && !existingStop) {
             if (label != null) label.remove();
+            SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                    "STOP_REJECTED", "reason=CraftEngine-place-refused board=(" + worldX + ","
+                            + signY + "," + worldZ + ") traffic=" + trafficDirectionName(trafficDirection));
             return 0;
         }
-        if (existingStop) return repairStopSignLabel(signBlock, trafficDirection, assembly, cutoutStop);
+        if (existingStop) {
+            int repaired = repairStopSignLabel(signBlock, trafficDirection, assembly, cutoutStop);
+            recordStopPlacement(world, signBlock, trafficDirection, cutoutStop, assembly, "REPAIRED");
+            return repaired;
+        }
+        recordStopPlacement(world, signBlock, trafficDirection, cutoutStop, assembly, "PLACED");
         return 1;
     }
 
@@ -1285,22 +1414,13 @@ public final class MunicipalSignPlacer implements Listener {
                 blockLocation, STOP_TEXT_LINE_WIDTH, STOP_TEXT_SCALE);
     }
 
-    /** Canonical front plane of the authored red (+X) STOP face, before TextDisplay's pivot correction. */
+    /** Canonical red-face plane plus lettering clearance, derived from the STOP Blockbench model. */
     private static Location stopLabelFace(Location blockLocation, int trafficDirection) {
         int dx = trafficDirection == PieceOpenness.E ? 1
                 : trafficDirection == PieceOpenness.W ? -1 : 0;
         int dz = trafficDirection == PieceOpenness.S ? 1
                 : trafficDirection == PieceOpenness.N ? -1 : 0;
-        double normalX = -dx;
-        double normalZ = -dz;
-        Location face = blockLocation.clone().add(0.5,
-                STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
-        double facePlaneOffset = STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
-        // The front plane is X=10.5, not the panel's X=10.0 centre. Anchor
-        // the text on the visible red surface, then add the shared 0.025-block clearance.
-        face.add(normalX * facePlaneOffset, 0.0d, normalZ * facePlaneOffset);
-        face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
-        return face;
+        return SignFaceGeometry.stopTextFace(blockLocation, -dx, -dz);
     }
 
     /** Exact world anchor after the same bottom-centre pivot correction used by spawnLabel(). */
@@ -1396,6 +1516,59 @@ public final class MunicipalSignPlacer implements Listener {
         if (route == null) return null;
         return new RouteLabel(route.id(), route.name(),
                 route.axis() == CityStreetRouteIndex.Axis.X, direction);
+    }
+
+
+    private void recordStopPlacement(World world, Block board, int trafficDirection,
+                                     boolean cutoutStop, String assembly, String result) {
+        List<TextDisplay> labels = ownedLabels(board.getChunk(), assembly);
+        Location expected = stopLabelRenderOrigin(board.getLocation(), trafficDirection);
+        Location actual = labels.isEmpty() ? null : labels.get(0).getLocation();
+        String labelPoint = actual == null ? "missing"
+                : "(" + fmt(actual.getX()) + "," + fmt(actual.getY()) + "," + fmt(actual.getZ()) + ")";
+        float yaw = actual == null ? Float.NaN : actual.getYaw();
+        SignAsciiTrace.record(this.plugin, world, board.getX() >> 4, board.getZ() >> 4,
+                "STOP_" + result, "board=(" + board.getX() + "," + board.getY() + "," + board.getZ() + ")"
+                        + " traffic=" + trafficDirectionName(trafficDirection)
+                        + " modelFacing=" + stopModelFacing(trafficDirection)
+                        + " textFacing=" + trafficDirectionName(stopTextFacingDirection(trafficDirection, cutoutStop))
+                        + " textEntity=" + labelPoint + " yaw=" + fmt(yaw)
+                        + " expectedEntity=(" + fmt(expected.getX()) + "," + fmt(expected.getY()) + ","
+                        + fmt(expected.getZ()) + ") text=STOP");
+    }
+
+    private static String highwayDirectionName(int direction) {
+        return switch (direction) {
+            case HighwaySignpostLayout.NORTH -> "N";
+            case HighwaySignpostLayout.EAST -> "E";
+            case HighwaySignpostLayout.SOUTH -> "S";
+            case HighwaySignpostLayout.WEST -> "W";
+            default -> "INVALID(" + direction + ")";
+        };
+    }
+
+    private static String trafficDirectionName(int direction) {
+        return switch (direction) {
+            case PieceOpenness.N -> "N";
+            case PieceOpenness.E -> "E";
+            case PieceOpenness.S -> "S";
+            case PieceOpenness.W -> "W";
+            default -> "INVALID(" + direction + ")";
+        };
+    }
+
+    private static String fmt(double value) {
+        return Double.isFinite(value) ? String.format(Locale.ROOT, "%.4f", value) : "nan";
+    }
+
+    private static String directionName(int direction) {
+        return switch (direction) {
+            case PieceOpenness.N -> "N";
+            case PieceOpenness.E -> "E";
+            case PieceOpenness.S -> "S";
+            case PieceOpenness.W -> "W";
+            default -> "INVALID(" + direction + ")";
+        };
     }
 
     private static int directionIndex(int side) {
