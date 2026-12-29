@@ -143,6 +143,21 @@ final class HighwayOverheadSignPolicy {
         return List.copyOf(result);
     }
 
+    /**
+     * Select the visible text blade for one approach. A vehicle entering
+     * from the joining road at a highway-road T must always be directed to
+     * its RIGHT-hand highway exit. That is the right-arrow label (index 1),
+     * regardless of the physical half-board needed by the through approach.
+     */
+    static int[] labelIndexesForApproach(boolean streetApproach, SignStyle signStyle) {
+        if (streetApproach) return new int[]{1};
+        return switch (signStyle) {
+            case FULL -> new int[]{0, 1};
+            case HALF_LEFT -> new int[]{0};
+            case HALF_RIGHT -> new int[]{1};
+        };
+    }
+
     private static int firstSetDirection(int mask) {
         for (int direction = 0; direction < 4; direction++) {
             if ((mask & (1 << direction)) != 0) return direction;
