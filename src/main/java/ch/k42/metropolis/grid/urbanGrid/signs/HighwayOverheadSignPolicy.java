@@ -172,9 +172,8 @@ final class HighwayOverheadSignPolicy {
         if ((name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))
                 && streetJoins && shape != HighwayNetwork.Shape.BEND) return true;
         // C quadrants own their individual approach only at a full X. A T core
-        // is handled as one 2x2 object by pureHighwayTIncomingDirection(), which
-        // selects all three entering lanes (including the otherwise-TIN side cell)
-        // and excludes the lane facing the missing arm.
+        // is handled by pureHighwayTApproachForChunk(), which assigns each of the
+        // three approaches to its own upstream chunk and never to a core cell.
         return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
     }
 
