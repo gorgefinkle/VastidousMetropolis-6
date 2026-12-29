@@ -1521,6 +1521,20 @@ public final class MunicipalSignPlacer implements Listener {
         List<Integer> selectedCorners = StreetSignCornerPolicy.cornersFor(piece);
         SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
                 "STREET_NAME_CORNER_POLICY", "piece=" + piece + " selectedCorners=" + selectedCorners);
+        int supportY = StreetParcel.ROAD_SURFACE_Y + 1;
+        int boardY = StreetParcel.ROAD_SURFACE_Y + 4;
+        for (int slot = 0; slot < CORNER_X.length; slot++) {
+            int slotX = (chunkX << 4) + CORNER_X[slot];
+            int slotZ = (chunkZ << 4) + CORNER_Z[slot];
+            int[] slotDirections = CORNER_DIRECTIONS[slot];
+            SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
+                    "STREET_NAME_CORNER_SLOT", "piece=" + piece + " corner=" + slot
+                            + " selected=" + selectedCorners.contains(slot)
+                            + " support=(" + slotX + "," + supportY + "," + slotZ + ")"
+                            + " firstBoard=(" + slotX + "," + boardY + "," + slotZ + ")"
+                            + " adjacentSides=" + directionName(slotDirections[0]) + "/"
+                            + directionName(slotDirections[1]));
+        }
         for (int cornerIndex : selectedCorners) {
             int[] pair = CORNER_DIRECTIONS[cornerIndex];
             Map<String, RouteLabel> labels = new LinkedHashMap<>();
