@@ -121,7 +121,7 @@ for token in (
 assert "mapAtIntersectionEdge(incoming, cell.lateral())" in method(
     sign_placer, "static void placeSupportCells(")
 assert "mapAtIntersectionEdge(incomingDirection, laterals[later])" in sign_placer
-assert "boolean intersectionFacingPlacement = pureTApproach != null || approach.streetApproach();" in sign_placer
+assert "boolean intersectionFacingPlacement = bendCell || pureTApproach != null || approach.streetApproach();" in sign_placer
 
 # A joined municipal approach owns its own adjacent street chunk; it cannot
 # be placed in the highway lane chunk that discovered the join.
