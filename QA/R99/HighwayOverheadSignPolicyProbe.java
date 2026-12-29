@@ -93,9 +93,13 @@ public final class HighwayOverheadSignPolicyProbe {
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
                         10, 9, 1 << 1, RoadType.HIGHWAY_SIDE_W);
         require(bendStraight.equals(java.util.List.of(
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false),
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST, true))),
-                "entering bend lane keeps its sign and real side-street approach");
+                new HighwayOverheadSignPolicy.Approach(
+                        HighwaySignpostLayout.SOUTH, false,
+                        HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
+                new HighwayOverheadSignPolicy.Approach(
+                        HighwaySignpostLayout.WEST, true,
+                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT))),
+                "both the highway and joining-road approaches use their correct half-signs");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> bendWithoutStreet =
                 HighwayOverheadSignPolicy.bendApproaches(
