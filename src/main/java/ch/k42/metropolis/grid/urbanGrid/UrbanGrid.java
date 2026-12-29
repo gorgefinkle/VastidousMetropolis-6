@@ -664,6 +664,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (this.morphomosDistricts.contains(district)) {
             continue;
          }
+         // Final safety gate: no creek-sensitive District reaches either the
+         // tile filler path or BlockPlans unless its complete wrapper was
+         // accepted by placeCityBlocks (original or committed replacement).
+         if (district instanceof District
+                 && !this.hasAcceptedCreekDistrictWrapper((District) district)) {
+            continue;
+         }
          // The block is filled whole, from the block alone, and this tile keeps its chunks of it (see fillBlockWhole).
          if (district instanceof District && ((District) district).isCreekReclaimSchematicFill()) {
             district.fillDistrict();
@@ -1134,17 +1141,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // Active plan path: only accept creek-neighboring blocks with a genuinely
       // continuous public street ring. Validate globally from the plan so a
       // block straddling two 64-chunk tiles has the same answer in both tiles.
-      java.util.Set<WorldLayout.Rect> rejectedCreekBlocks = new java.util.HashSet<WorldLayout.Rect>();
       int rejectedCreekBlockCount = 0;
       for (WorldLayout.Rect block : blocks) {
-         if (creekSensitivePlanBlock(water, block) && !creekOriginPlanBlock(block)
+         if (creekSensitivePlanBlock(water, block)
                  && !creekPlanBlockFullyWrapped(layout, water, block)) {
             Minions.dRiver("%s", "[METROPOLIS-CREEK-REJECT-BOUNDS-07] tile=("+this.root.X+","+this.root.Y+") rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") area="+((block.maxX-block.minX+1)*(block.maxZ-block.minZ+1)));
             // Audit only: preserve the original buildable district rather than
             // destroying it and painting a flat forest rectangle.  A missing
             // road side remains a reported defect, never a license to erase
             // the entire block and keep its streets.
-            this.rejectedActiveCreekBlocks.add(block);
             rejectedCreekBlockCount++;
          }
       }
@@ -1163,8 +1168,12 @@ public class UrbanGrid extends Grid implements DistrictHost {
       java.util.Set<Long> ringReservations = new java.util.LinkedHashSet<Long>();
       int completedRings=0, blockedRings=0;
       for (WorldLayout.Rect block : blocks) {
-         if (!creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block)) continue;
-         if (creekPlanBlockFullyWrapped(layout,water,block)) continue;
+         if (!creekSensitivePlanBlock(water,block)
+                 || creekPlanBlockFullyWrapped(layout,water,block)) continue;
+         // The authored creek-origin landmark cannot be inset without cutting
+         // its fixed schematic. It receives no exemption: if its own complete
+         // road ring is absent, the final district gate below suppresses it.
+         if (creekOriginPlanBlock(block)) continue;
          WorldLayout.Rect chosen=null;
          java.util.Set<Long> chosenRing=null;
          String blocker="none";
@@ -1287,18 +1296,22 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
 
       for (WorldLayout.Rect originalBlock : blocks) {
-         // IMPORTANT: A failed creek road-ring repair must NEVER erase the
-         // entire planned BUILD district. The old `continue` here silently
-         // omitted the rectangle; its cells later became unresolved / forest
-         // although the world plan still classified them as city BLOCK.
-         // Preserve the full block and report the frontage defect instead.
-         if (rejectedCreekBlocks.contains(originalBlock) && !adjustedCreekBlocks.containsKey(originalBlock)) {
-            Minions.dDistrict("CREEK BLOCK RETAINED (perimeter incomplete) rect=(%d,%d..%d,%d)",
-                    originalBlock.minX, originalBlock.minZ, originalBlock.maxX, originalBlock.maxZ);
+         boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock);
+         boolean originalWrapped = creekPlanBlockFullyWrapped(layout, water, originalBlock);
+         boolean adjusted = adjustedCreekBlocks.containsKey(originalBlock);
+         if (creekSensitive && !originalWrapped && !adjusted) {
+            // Fail closed. Never create a District (and therefore never run
+            // BUILD/FILLER placement) for creek-side land without a complete
+            // four-sided road wrapper. The original plan remains visible in
+            // the unresolved-owner audit; it is not silently filled.
+            this.rejectedActiveCreekBlocks.add(originalBlock);
+            Minions.w("[R130-CREEK-DISTRICT-GATE] DISTRICT_SUPPRESSED_UNWRAPPED rect=(%d,%d..%d,%d) origin=%s",
+                    originalBlock.minX, originalBlock.minZ, originalBlock.maxX, originalBlock.maxZ,
+                    creekOriginPlanBlock(originalBlock));
+            continue;
          }
-         WorldLayout.Rect block=adjustedCreekBlocks.containsKey(originalBlock)
-               ? adjustedCreekBlocks.get(originalBlock) : originalBlock;
-         if (creekSensitivePlanBlock(water, originalBlock)) acceptedActiveCreekBlocks.add(block);
+         WorldLayout.Rect block=adjusted ? adjustedCreekBlocks.get(originalBlock) : originalBlock;
+         if (creekSensitive) acceptedActiveCreekBlocks.add(block);
          int x0 = Math.max(block.minX, exMinX);
          int x1 = Math.min(block.maxX, exMaxX);
          int z0 = Math.max(block.minZ, exMinZ);
@@ -1315,7 +1328,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // represented in the immutable WorldLayout. Evaluate actual streets
          // for its frontage flags, or the schematics will incorrectly face
          // away from the new perimeter.
-         boolean adjusted=adjustedCreekBlocks.containsKey(originalBlock);
          boolean north = adjusted ? creekRoadOnEdge(x0,x1,z0-1,true) : plannedRoadOnEdge(layout,x0,x1,z0-1,true);
          boolean south = adjusted ? creekRoadOnEdge(x0,x1,z1+1,true) : plannedRoadOnEdge(layout,x0,x1,z1+1,true);
          boolean west = adjusted ? creekRoadOnEdge(z0,z1,x0-1,false) : plannedRoadOnEdge(layout,z0,z1,x0-1,false);
@@ -1522,6 +1534,41 @@ public class UrbanGrid extends Grid implements DistrictHost {
       for (int i = from; i <= through; i++) {
          if (alongX ? layout.isCityRoadCell(i, fixed) : layout.isCityRoadCell(fixed, i)) return true;
       }
+      return false;
+   }
+
+   /**
+    * Final fail-closed check immediately before a District can place any
+    * BUILD or FILLER schematic. Creek-sensitive plan blocks must be present
+    * in acceptedActiveCreekBlocks, which contains only complete original
+    * wrappers or successfully committed replacement wrappers. The creek
+    * origin landmark is subject to this same test; it has no exemption.
+    */
+   private boolean hasAcceptedCreekDistrictWrapper(District district) {
+      long seed = this.generator.getWorldSeed();
+      WorldLayout layout = WorldLayouts.forSeed(seed);
+      if (layout == null) return true;
+      WaterField water = WorldLayouts.waterFor(seed);
+      if (water == null) return true;
+      Cartesian2D base = district.getBase();
+      Cartesian2D size = district.getSize();
+      if (base == null || size == null || size.X <= 0 || size.Y <= 0) return false;
+      WorldLayout.Rect plannedBlock = layout.blockAt(base.X, base.Y);
+      boolean creekSensitive = plannedBlock != null
+              ? creekSensitivePlanBlock(water, plannedBlock)
+              : creekSensitivePlanBlock(water,
+                      new WorldLayout.Rect(base.X, base.Y,
+                              base.X + size.X - 1, base.Y + size.Y - 1));
+      if (!creekSensitive) return true;
+      int maxX = base.X + size.X - 1;
+      int maxZ = base.Y + size.Y - 1;
+      for (WorldLayout.Rect accepted : this.acceptedActiveCreekBlocks) {
+         if (base.X >= accepted.minX && maxX <= accepted.maxX
+                 && base.Y >= accepted.minZ && maxZ <= accepted.maxZ) return true;
+      }
+      Minions.w("[R130-CREEK-DISTRICT-GATE] FILL_BLOCKED_UNWRAPPED tile=(%d,%d) base=(%d,%d) size=(%d,%d) plannedBlock=%s",
+              this.root.X, this.root.Y, base.X, base.Y, size.X, size.Y,
+              plannedBlock == null ? "none" : ("("+plannedBlock.minX+","+plannedBlock.minZ+".."+plannedBlock.maxX+","+plannedBlock.maxZ+")"));
       return false;
    }
 
