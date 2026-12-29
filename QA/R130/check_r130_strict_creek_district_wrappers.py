@@ -74,6 +74,9 @@ full_ring = method(urban, "private boolean creekPlanBlockFullyWrapped(")
 assert "b.minZ-1" in full_ring and "b.maxZ+1" in full_ring
 assert "b.minX-1" in full_ring and "b.maxX+1" in full_ring
 assert "creekPlannedDryRoad" in full_ring
+planned_road = method(urban, "private boolean creekPlannedDryRoad(")
+assert "isDissolvedPlannedStreet(x,z)" in planned_road
+assert "outletBridgeAxis == 0" in planned_road, "only an explicitly reserved creek outlet bridge may occupy wet frontage"
 
 # The last-resort ground path must not manufacture district schematics for
 # unclaimed city BLOCK cells after the fail-closed gate rejects their owner.
