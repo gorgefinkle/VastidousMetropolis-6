@@ -212,43 +212,21 @@ final class HighwayOverheadSignPolicy {
                                          RoadType baseLanePiece) {
         if (bend == null || bend.length < 5) return List.of();
         int role = bend[0];
-        int outerX = bend[1];
-        int outerZ = bend[2];
         int a = bend[3];
         int b = bend[4];
-        List<Approach> result = new ArrayList<>(3);
+        List<Approach> result = new ArrayList<>(4);
 
-        if (role == HighwayNetwork.BEND_STRAIGHT) {
-            // The two straight chunks beside a bend carry opposing traffic.
-            // Use the base network lane's outward side to derive its actual
-            // direction: the lane's right-hand side is its outward edge, so
-            // travel direction is three cardinal steps clockwise from that edge.
-            // Only the chunk whose actual travel direction heads into the outer
-            // turn owns a highway approach sign. The other chunk is the exit lane.
-            int laneDirection = straightLaneTravelDirection(baseLanePiece);
-            for (int arm : new int[]{a, b}) {
-                if (x == outerX + DX[arm] && z == outerZ + DZ[arm]) {
-                    int directionIntoTurn = (arm + 2) & 3;
-                    if (laneDirection == directionIntoTurn) {
-                        SignStyle style = streetJoinMask == 0
-                            ? SignStyle.FULL
-                            : halfStyleForJoin(laneDirection, firstSetDirection(streetJoinMask));
-                    addApproach(result, laneDirection, false, style);
-                    }
-                    break;
-                }
-            }
-            // Keep real side-street approaches independent of the highway
-            // through-lane classification; road-adjoinment rules are unchanged.
-            for (int side = 0; side < 4; side++) {
-                if ((streetJoinMask & (1 << side)) != 0) {
-                    addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT,
-                            DX[side], DZ[side]);
-                }
-            }
-        } else if (role == HighwayNetwork.BEND_OUTER) {
-            // A street can join the bend only on the two sides away from
-            // the highway arms; the connected arms themselves are not entries.
+        if (role == HighwayNetwork.BEND_OUTER) {
+            // The outer-corner parcel owns the two highway approaches through
+            // the bend. Each arm is a real incoming direction on a two-way
+            // highway. Anchor its sign in the adjacent arm chunk, on that
+            // chunk's edge facing this corner. Do not infer the required count
+            // from whether the two BEND_STRAIGHT parcels happen to run first.
+            addApproach(result, (a + 2) & 3, false, SignStyle.FULL, DX[a], DZ[a]);
+            addApproach(result, (b + 2) & 3, false, SignStyle.FULL, DX[b], DZ[b]);
+
+            // An actual municipal street can also join on either outward
+            // face. It owns a separate right-half post in that street chunk.
             int outwardA = (a + 2) & 3;
             int outwardB = (b + 2) & 3;
             if ((streetJoinMask & (1 << outwardA)) != 0) {
@@ -258,6 +236,17 @@ final class HighwayOverheadSignPolicy {
             if ((streetJoinMask & (1 << outwardB)) != 0) {
                 addApproach(result, (outwardB + 2) & 3, true, SignStyle.HALF_RIGHT,
                         DX[outwardB], DZ[outwardB]);
+            }
+        } else if (role == HighwayNetwork.BEND_STRAIGHT) {
+            // Through-highway approaches are centrally owned by BEND_OUTER
+            // above. Keep only real street approaches here, preventing the
+            // per-lane entering/exiting classifier from silently dropping
+            // one of the two mandatory bend signs.
+            for (int side = 0; side < 4; side++) {
+                if ((streetJoinMask & (1 << side)) != 0) {
+                    addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT,
+                            DX[side], DZ[side]);
+                }
             }
         }
         return List.copyOf(result);
