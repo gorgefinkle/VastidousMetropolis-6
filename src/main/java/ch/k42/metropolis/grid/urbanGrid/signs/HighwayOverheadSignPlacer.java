@@ -151,8 +151,24 @@ public final class HighwayOverheadSignPlacer {
             }
             HighwayOverheadSignPolicy.Axis axis =
                     HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-            approaches = HighwayOverheadSignPolicy.approachesForChunk(
-                    piece, axis, streetJoinMask);
+            if (shape == HighwayNetwork.Shape.X) {
+                // Preserve the proven X-quadrant path verbatim. The new T
+                // anchor/suppression rule must never relocate or multiply X
+                // signs; each C quadrant continues to own its established
+                // incoming direction only.
+                List<Integer> existingApproaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
+                        piece, axis, streetJoins);
+                List<HighwayOverheadSignPolicy.Approach> unchanged =
+                        new ArrayList<>(existingApproaches.size());
+                for (int i = 0; i < existingApproaches.size(); i++) {
+                    unchanged.add(new HighwayOverheadSignPolicy.Approach(
+                            existingApproaches.get(i), i > 0));
+                }
+                approaches = List.copyOf(unchanged);
+            } else {
+                approaches = HighwayOverheadSignPolicy.approachesForChunk(
+                        piece, axis, streetJoinMask);
+            }
             if (approaches.isEmpty()) {
                 SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
                         "reason=no-owned-approach piece=" + piece + " shape=" + shape);
