@@ -34,6 +34,11 @@ final class WildLayers {
    private final long seed;
    private final int n;
    private final double[] prior;
+   // Cached exact weighted-source CDF. Rebuilt only when calibration changes
+   // priors, instead of summing every biome share for every recursive level-0 read.
+   private double[] commonCumulative;
+   private double commonTotal;
+   private int commonFallback = WildBiome.FOREST.ordinal();
    private final int[][] rules;
    private final double cellFinal;
    private final int rareCellDivisor;
@@ -278,6 +283,7 @@ final class WildLayers {
          goal[i] /= total;
          this.prior[i] = goal[i];
       }
+      this.rebuildCommonStartDistribution();
       // Calibrate the exact final map, not level 2 of the zoom stack. The
       // old intermediate-level estimate could report the requested rare-biome
       // share even when the final zoom, domain warp and 3x3 region protection
@@ -319,6 +325,7 @@ final class WildLayers {
          for (int b = 0; b < this.n; b++) {
             this.prior[b] /= sum;
          }
+         this.rebuildCommonStartDistribution();
       }
       this.memo.clear();
    }
@@ -368,31 +375,58 @@ final class WildLayers {
       return ((long) (level * 8 + step) << 56) ^ ((long) (x & 0xFFFFFFF) << 28) ^ (long) (z & 0xFFFFFFF);
    }
 
-   /** Level 0: a random biome per coarse cell, by the (calibrated) priors. */
-   private int start(int x, int z) {
-      // Karstlands and Bloomlands are assigned by the dedicated rare-province
-      // planner after this common weighted source grid is complete.
-      double commonTotal = 0.0;
-      for (int k = 0; k < this.n; k++) {
+   /**
+    * Cumulative weighted-source probabilities, preserving the exact biome
+    * order and floating-point addition order used by the original level-0 picker.
+    * Special Karst/Bloomlands provinces are excluded exactly as before.
+    */
+   static double[] cumulativeCommonPriors(double[] priors) {
+      double[] cumulative = new double[priors.length];
+      double sum = 0.0;
+      for (int k = 0; k < priors.length; k++) {
          if (k != WildBiome.VOLCANIC_BARRENS.ordinal()
-                 && k != WildBiome.BLOOMLANDS.ordinal()) {
-            commonTotal += Math.max(0.0, this.prior[k]);
+                 && k != WildBiome.BLOOMLANDS.ordinal() && priors[k] > 0.0) {
+            sum += priors[k];
          }
+         cumulative[k] = sum;
       }
-      if (commonTotal <= 0.0) return WildBiome.FOREST.ordinal();
-      double u = (hash(0, x, z) >>> 11) * (1.0 / (1L << 53)) * commonTotal;
-      double acc = 0.0;
+      return cumulative;
+   }
+
+   static int commonFallbackBiome(double[] priors) {
       int last = WildBiome.FOREST.ordinal();
-      for (int k = 0; k < this.n; k++) {
-         if (k == WildBiome.VOLCANIC_BARRENS.ordinal()
-                 || k == WildBiome.BLOOMLANDS.ordinal()) continue;
-         if (this.prior[k] > 0.0) {
-            last = k;
-            acc += this.prior[k];
-            if (u < acc) return k;
-         }
+      for (int k = 0; k < priors.length; k++) {
+         if (k != WildBiome.VOLCANIC_BARRENS.ordinal()
+                 && k != WildBiome.BLOOMLANDS.ordinal() && priors[k] > 0.0) last = k;
       }
       return last;
+   }
+
+   /** Exact equivalent of the old ordered linear scan, using its cached CDF. */
+   static int selectCommonBiome(double unit, double total, double[] cumulative, int fallback) {
+      if (total <= 0.0) return WildBiome.FOREST.ordinal();
+      double threshold = unit * total;
+      int low = 0, high = cumulative.length;
+      while (low < high) {
+         int mid = (low + high) >>> 1;
+         if (threshold < cumulative[mid]) high = mid;
+         else low = mid + 1;
+      }
+      return low < cumulative.length ? low : fallback;
+   }
+
+   private void rebuildCommonStartDistribution() {
+      this.commonCumulative = cumulativeCommonPriors(this.prior);
+      this.commonTotal = this.commonCumulative[this.commonCumulative.length - 1];
+      this.commonFallback = commonFallbackBiome(this.prior);
+   }
+
+   /** Level 0: a random biome per coarse cell, by the (calibrated) priors. */
+   private int start(int x, int z) {
+      // The source probabilities change only during calibration. Keeping their
+      // exact CDF avoids a full share sum at every recursive source-grid lookup.
+      double unit = (hash(0, x, z) >>> 11) * (1.0 / (1L << 53));
+      return selectCommonBiome(unit, this.commonTotal, this.commonCumulative, this.commonFallback);
    }
 
    /** One cell of the zoom: the four cells of a parent block copy their parent, or the parents' majority, or one of them by coin flip. */

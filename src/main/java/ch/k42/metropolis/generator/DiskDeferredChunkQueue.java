@@ -132,12 +132,60 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         return result;
     }
 
-    /** Returns false if this coordinate was already pending. */
+    /** True when the durable marker for this exact coordinate exists. */
+    public synchronized boolean contains(int x, int z) throws IOException {
+        checkOpen();
+        return Files.isRegularFile(marker(key(x, z)));
+    }
+
+    /**
+     * Recover counters if an existing marker contradicts an empty in-memory
+     * ledger. This exceptional reconciliation is intentionally only triggered
+     * when pending==0; normal queue operations remain O(1).
+     */
+    private void reconcileCountsIfEmpty() throws IOException {
+        if (pending != 0L || !Files.isDirectory(base)) return;
+        long foundPending = 0L;
+        long foundWaiting = 0L;
+        long earliest = 0L;
+        long now = System.currentTimeMillis();
+        for (int shard = 0; shard < SHARDS; shard++) {
+            Path folder = shardDir(shard);
+            if (!Files.isDirectory(folder)) continue;
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.job")) {
+                for (Path file : files) {
+                    parseName(file);
+                    foundPending++;
+                    long retryAt = retryAfterMillis(file);
+                    if (retryAt > now) {
+                        foundWaiting++;
+                        if (earliest == 0L || retryAt < earliest) earliest = retryAt;
+                    }
+                }
+            }
+        }
+        pending = foundPending;
+        waiting = foundWaiting;
+        earliestRetryAtMillis = earliest;
+    }
+
+    /**
+     * Idempotently create and fsync a population marker. A duplicate is not a
+     * failed write: it is re-fsynced and returned as already pending. Counters
+     * are updated as soon as the marker exists, even if a subsequent fsync
+     * reports an I/O error, so diagnostics never report an existing job as 0.
+     */
     public synchronized boolean enqueue(int x, int z) throws IOException {
         checkOpen();
-        long key = key(x, z);
-        Path record = marker(key);
+        long id = key(x, z);
+        Path record = marker(id);
         if (Files.exists(record)) {
+            if (!Files.isRegularFile(record)) {
+                throw new IOException("Deferred population marker path is not a regular file: " + record);
+            }
+            reconcileCountsIfEmpty();
+            forceFile(record);
+            forceDirectory(record.getParent());
             nextScanAtMillis = 0L;
             return false;
         }
@@ -146,8 +194,14 @@ public final class DiskDeferredChunkQueue implements AutoCloseable {
         try {
             Files.createFile(record);
         } catch (java.nio.file.FileAlreadyExistsException duplicate) {
+            reconcileCountsIfEmpty();
+            forceFile(record);
+            forceDirectory(record.getParent());
+            nextScanAtMillis = 0L;
             return false;
         }
+        // Count the marker before fsync. If fsync fails, the runtime still
+        // knows the job exists and the shared scheduler keeps retrying it.
         pending++;
         nextScanAtMillis = 0L;
         forceFile(record);

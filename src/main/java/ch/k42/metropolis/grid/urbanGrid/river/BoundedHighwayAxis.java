@@ -32,15 +32,26 @@ public final class BoundedHighwayAxis {
     }
 
     public static boolean completeCrossing(HighwayNetwork highway, RiverProvider river, int x, int z) {
-        if (highway == null || river == null || !river.isRiver(x, z)) return false;
+        if (highway == null) return false;
+        return completeCrossing(highway.rectsIn(x - 12, z - 12, x + 12, z + 12), river, x, z);
+    }
+
+    /**
+     * Same crossing test against an already-built superset of the required
+     * highway rectangles. Rectangles not containing a queried cell contribute
+     * nothing, so this is exactly equivalent to the per-cell rectsIn() form.
+     */
+    public static boolean completeCrossing(Iterable<HighwayNetwork.Rect> rectangles,
+                                            RiverProvider river, int x, int z) {
+        if (rectangles == null || river == null || !river.isRiver(x, z)) return false;
         boolean axisZ = river.isZBound();
-        if (!perpendicular(at(highway, x, z), axisZ)) return false;
+        if (!perpendicular(classify(rectangles, x, z), axisZ)) return false;
         for (int sign : new int[]{-1, 1}) {
             boolean reachedBank = false;
             for (int distance = 1; distance <= 12; distance++) {
                 int nx = x + (axisZ ? sign * distance : 0);
                 int nz = z + (axisZ ? 0 : sign * distance);
-                if (!perpendicular(at(highway, nx, nz), axisZ)) return false;
+                if (!perpendicular(classify(rectangles, nx, nz), axisZ)) return false;
                 if (!river.isRiver(nx, nz)) { reachedBank = true; break; }
             }
             if (!reachedBank) return false;

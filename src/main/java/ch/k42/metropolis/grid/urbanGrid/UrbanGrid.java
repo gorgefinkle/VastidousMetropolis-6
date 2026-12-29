@@ -3827,8 +3827,80 @@ public class UrbanGrid extends Grid implements DistrictHost {
                return size()>128;
             }
          };
+         // Exact per-host-tile lane masks. A single mask covers every possible
+         // aligned park, perimeter ring and configured highway-clearance test
+         // for that tile, including their required neighbouring chunks.
+         final Map<Long,HighwayNetwork.Snapshot> creekSiteHighwaySnapshots =
+                 new LinkedHashMap<Long,HighwayNetwork.Snapshot>(32,0.75f,true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Long,HighwayNetwork.Snapshot> eldest) {
+               return size()>128;
+            }
+         };
          BoundedRiverSites sites = new BoundedRiverSites(seed, water.mainRiver(), water.zBoundRiver(),
                  generator.getClipboardProvider(), new BoundedRiverSites.Rules() {
+            private HighwayNetwork.Snapshot candidateTileSnapshot;
+            private List<HighwayNetwork.Rect> candidateRouteRectangles;
+            private long candidateTileKey = Long.MIN_VALUE;
+
+            private HighwayNetwork.Snapshot siteSnapshot(int tileX,int tileZ) {
+               long key=((long)tileX<<32)^(tileZ&0xffffffffL);
+               HighwayNetwork.Snapshot cached=creekSiteHighwaySnapshots.get(key);
+               if(cached!=null)return cached;
+               int routeClearance=Math.max(0,RiverConfig.getCreekOriginHighwayClearanceChunks()-1);
+               // BoundedParkAlignment can move a proposal by at most the
+               // configured minimum block size; FixedParkRingRoads adds one.
+               int alignmentMargin=Math.max(8,PluginConfig.getBlockSizeMin()+8);
+               int margin=routeClearance+alignmentMargin;
+               int minX=tileX*64-margin,minZ=tileZ*64-margin;
+               int maxX=(tileX+1)*64-1+margin,maxZ=(tileZ+1)*64-1+margin;
+               HighwayNetwork.Snapshot made=highway.snapshot(minX,minZ,maxX,maxZ);
+               creekSiteHighwaySnapshots.put(key,made);
+               return made;
+            }
+
+            private HighwayNetwork.Snapshot candidateLanes() {
+               if(candidateTileSnapshot==null)
+                  throw new IllegalStateException("Creek candidate highway snapshot was not prepared");
+               return candidateTileSnapshot;
+            }
+
+            private List<HighwayNetwork.Rect> routeRectangles(BoundedRiverSegment river) {
+               if(river==null)return List.of();
+               boolean zBound=river.isZBound();
+               int originX=(int)Math.floor((zBound?river.originAcrossBlock():river.originAlongBlock())/16.0);
+               int originZ=(int)Math.floor((zBound?river.originAlongBlock():river.originAcrossBlock())/16.0);
+               int tileX=Math.floorDiv(originX,64),tileZ=Math.floorDiv(originZ,64);
+               long key=((long)tileX<<32)^(tileZ&0xffffffffL);
+               List<HighwayNetwork.Rect> rectangles=creekRouteHighwayRects.get(key);
+               if(rectangles==null) {
+                  // The connection hard limit is 192 chunks. A 208-chunk
+                  // square halo also contains its bounded meander and district
+                  // clearance probes, regardless of which way it exits.
+                  int minX=tileX*64-208,minZ=tileZ*64-208;
+                  int maxX=(tileX+1)*64-1+208,maxZ=(tileZ+1)*64-1+208;
+                  rectangles=java.util.Collections.unmodifiableList(
+                          highway.rectsIn(minX,minZ,maxX,maxZ));
+                  creekRouteHighwayRects.put(key,rectangles);
+               }
+               return rectangles;
+            }
+
+            @Override public void beginCandidateTile(int tileX,int tileZ) {
+               candidateTileKey=((long)tileX<<32)^(tileZ&0xffffffffL);
+               candidateTileSnapshot=siteSnapshot(tileX,tileZ);
+               candidateRouteRectangles=null;
+            }
+
+            @Override public void beginCandidateRoute(BoundedRiverSegment river) {
+               candidateRouteRectangles=routeRectangles(river);
+            }
+
+            private int candidateHighwayAxes(int x,int z) {
+               List<HighwayNetwork.Rect> rectangles=candidateRouteRectangles;
+               return rectangles==null?BoundedHighwayAxis.at(highway,x,z)
+                       :BoundedHighwayAxis.classify(rectangles,x,z);
+            }
+
             private boolean roadAt(HighwayNetwork.Snapshot lanes, int x, int z, int minX, int minZ) {
                // Use the exact segment and conflict predicate the layout solver
                // uses for this individual ring cell. The previous same-segment-
@@ -3841,7 +3913,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                int[] a = BoundedParkAlignment.align(x,z,w,h,layout.pitch(),layout.offX(),layout.offZ(),
                        PluginConfig.getBlockSizeMin());
                final int bx=a[0], bz=a[1];
-               HighwayNetwork.Snapshot lanes = highway.snapshot(bx-3,bz-3,bx+w+3,bz+h+3);
+               HighwayNetwork.Snapshot lanes = candidateLanes();
                return FixedParkRingRoads.alignToExistingRoad(bx,bz,w,h,
                        (px,pz) -> roadAt(lanes,px,pz,bx,bz));
             }
@@ -3856,7 +3928,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
                   Math.floorDiv(bz-offZ,pitch)!=Math.floorDiv(maxZ-offZ,pitch) ||
                   Math.floorMod(bx-offX,pitch)==0 || Math.floorMod(bz-offZ,pitch)==0)
                   return false;
-               HighwayNetwork.Snapshot lanes=highway.snapshot(bx-2,bz-2,maxX+2,maxZ+2);
+               HighwayNetwork.Snapshot lanes=candidateLanes();
                if(FixedParkRingRoads.parallelsNewRing(bx,bz,w,h,
                        (px,pz)->roadAt(lanes,px,pz,bx,bz))) return false;
                for(int px=bx-1;px<=maxX+1;px++) for(int pz=bz-1;pz<=maxZ+1;pz++) {
@@ -3885,43 +3957,29 @@ public class UrbanGrid extends Grid implements DistrictHost {
                if(river==null) return 0;
                int required=ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicy
                        .requiredParallelDistrictClearance(PluginConfig.getBlockSizeMin());
-               boolean zBound=river.isZBound();
-               int originX=(int)Math.floor((zBound?river.originAcrossBlock():river.originAlongBlock())/16.0);
-               int originZ=(int)Math.floor((zBound?river.originAlongBlock():river.originAcrossBlock())/16.0);
-               int tileX=Math.floorDiv(originX,64),tileZ=Math.floorDiv(originZ,64);
-               long key=((long)tileX<<32)^(tileZ&0xffffffffL);
-               List<HighwayNetwork.Rect> rectangles=creekRouteHighwayRects.get(key);
-               if(rectangles==null) {
-                  // The connection hard limit is 192 chunks. A 208-chunk
-                  // square halo also contains its bounded meander and district
-                  // clearance probes, regardless of which way it exits.
-                  int minX=tileX*64-208,minZ=tileZ*64-208;
-                  int maxX=(tileX+1)*64-1+208,maxZ=(tileZ+1)*64-1+208;
-                  rectangles=java.util.Collections.unmodifiableList(
-                          highway.rectsIn(minX,minZ,maxX,maxZ));
-                  creekRouteHighwayRects.put(key,rectangles);
-               }
+               List<HighwayNetwork.Rect> rectangles=routeRectangles(river);
                return ch.k42.metropolis.grid.urbanGrid.river.CreekRouteDistrictFitPolicy
                        .minimumParallelClearance(river,rectangles,required,
                                layout::plannedBoundaryStreetAxisAtIgnoringWater);
             }
             @Override public boolean northSouthHighwayAt(int x,int z) {
-               return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.NORTH_SOUTH)!=0;
+               return (candidateHighwayAxes(x,z)&BoundedHighwayAxis.NORTH_SOUTH)!=0;
             }
             @Override public boolean eastWestHighwayAt(int x,int z) {
-               return (BoundedHighwayAxis.at(highway,x,z)&BoundedHighwayAxis.EAST_WEST)!=0;
+               return (candidateHighwayAxes(x,z)&BoundedHighwayAxis.EAST_WEST)!=0;
             }
              @Override public int highwayClearanceChunks(int minX,int minZ,int width,int depth) {
                 int minimum=RiverConfig.getCreekOriginHighwayClearanceChunks();
                 if(minimum<=0)return Integer.MAX_VALUE;
                 int radius=minimum-1;
-                HighwayNetwork.Snapshot nearby=highway.snapshot(minX-radius,minZ-radius,
-                        minX+width-1+radius,minZ+depth-1+radius);
                 return ch.k42.metropolis.grid.urbanGrid.river.CreekHighwayClearancePolicy
-                        .nearestClearanceChunks(minX,minZ,width,depth,nearby,radius);
+                        .nearestClearanceChunks(minX,minZ,width,depth,candidateLanes(),radius);
              }
             @Override public boolean bridgeableHighwayCrossingAt(int x,int z,BoundedRiverSegment river) {
-               return BoundedHighwayAxis.completeCrossing(highway,river,x,z);
+               List<HighwayNetwork.Rect> rectangles=candidateRouteRectangles;
+               return rectangles==null
+                       ? BoundedHighwayAxis.completeCrossing(highway,river,x,z)
+                       : BoundedHighwayAxis.completeCrossing(rectangles,river,x,z);
             }
             @Override public boolean existingWaterAt(int x,int z) {
                return water.riverAt(x,z)!=null || water.baseZoneKind(x,z)==WaterField.Kind.OCEAN;

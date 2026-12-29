@@ -634,26 +634,54 @@ public class MetropolisGenerator extends ChunkGenerator {
          } catch (Throwable failure) {
             this.failedTotal.incrementAndGet();
             boolean queued = false;
+            boolean durableMarkerConfirmed = false;
+            Throwable queueFailure = null;
             try {
                queued = this.deferred.enqueue(chunk.getX(), chunk.getZ());
+               // enqueue() returns only after the marker and its shard directory
+               // have been forced. false means a pre-existing marker was verified,
+               // not that the write failed.
+               durableMarkerConfirmed = true;
                if (queued) this.deferredTotal.incrementAndGet();
-               this.maxQueue = (int) Math.min(Integer.MAX_VALUE, Math.max(this.maxQueue, this.deferred.pending()));
-               this.trackDeferredPopulation(chunk.getX(), chunk.getZ(), false, 20L, false);
-               this.reportPending();
-            } catch (Throwable queueFailure) {
-               failure.addSuppressed(queueFailure);
+            } catch (Throwable persistenceFailure) {
+               queueFailure = persistenceFailure;
+               failure.addSuppressed(persistenceFailure);
             }
-            String retryStatus = queued ? "durably queued"
-                    : "already queued or queue-write-failed";
+            this.maxQueue = (int) Math.min(Integer.MAX_VALUE,
+                    Math.max(this.maxQueue, this.deferred.pending()));
+            try {
+               // Never drop a retry because the disk ledger was temporarily
+               // unavailable. Keep the same shared scheduler handle ACTIVE until
+               // its first successful marker fsync; that work will not paste
+               // anything until the durable marker has been confirmed.
+               this.trackDeferredPopulation(chunk.getX(), chunk.getZ(),
+                       !durableMarkerConfirmed, durableMarkerConfirmed ? 20L : 1L,
+                       !durableMarkerConfirmed);
+               this.reportPending();
+            } catch (Throwable trackingFailure) {
+               failure.addSuppressed(trackingFailure);
+            }
+            String retryStatus = durableMarkerConfirmed
+                    ? (queued ? "durably queued" : "already durably queued")
+                    : "DURABLE-WRITE-FAILED; ACTIVE retry retained until marker fsync succeeds";
             PopulationFailureLog.recordFailure(MetropolisGenerator.this.plugin, aWorld,
                     chunk.getX(), chunk.getZ(), stage, grid, parcel, failure,
-                    retryStatus + "; pending deferred chunks=" + this.deferred.pending());
+                    retryStatus + "; pending deferred chunks=" + this.deferred.pending()
+                            + (queueFailure == null ? "" : "; queueWrite=" + queueFailure));
             Minions.w("[POPULATION-FAILURE] world=%s chunk=[%d,%d] stage=%s parcel=%s retry=%s pending=%d; full details saved to %s",
                     this.owner.getName(), chunk.getX(), chunk.getZ(), stage,
                     parcel == null ? "<unresolved>" : parcel.getClass().getSimpleName(),
                     retryStatus, this.deferred.pending(),
                     MetropolisGenerator.this.plugin.getDataFolder().toPath().resolve("population-failures.log"));
             if (failure instanceof Error error) throw error;
+            if (!durableMarkerConfirmed) {
+               // Fail closed: a chunk whose failed population cannot yet be
+               // durably represented must not silently pass as an ordinary
+               // retry. The ACTIVE handle remains registered and keeps trying.
+               throw new IllegalStateException("Cannot durably record failed population for chunk ["
+                       + chunk.getX() + "," + chunk.getZ() + "]; generation aborted until persistence recovers",
+                       failure);
+            }
          } finally {
             if (populationFlagStarted) {
                ChunkPopulationFlags.finish(chunk, MetropolisGenerator.this.chunkPopulationCompleteKey, populationSucceeded);
@@ -862,6 +890,7 @@ public class MetropolisGenerator extends ChunkGenerator {
       private final class DeferredPopulationWork implements PlacementWorkQueue.Work {
          private final int chunkX;
          private final int chunkZ;
+         private boolean durableMarkerConfirmed;
 
          DeferredPopulationWork(int chunkX, int chunkZ) {
             this.chunkX = chunkX;
@@ -873,6 +902,18 @@ public class MetropolisGenerator extends ChunkGenerator {
             long key = PlacementWorkQueue.chunkKey(this.chunkX, this.chunkZ);
             if (!MetropolisGenerator.this.plugin.isEnabled()) {
                return PlacementWorkQueue.Result.retryAfter(100L);
+            }
+            try {
+               if (!this.durableMarkerConfirmed || !deferred.contains(this.chunkX, this.chunkZ)) {
+                  deferred.enqueue(this.chunkX, this.chunkZ);
+                  this.durableMarkerConfirmed = true;
+               }
+            } catch (IOException persistenceFailure) {
+               PopulationFailureLog.recordWarning(MetropolisGenerator.this.plugin, owner,
+                       this.chunkX, this.chunkZ, "deferred population marker persistence",
+                       null, null, persistenceFailure,
+                       "shared placement job retained; no chunk placement attempted until marker fsync succeeds");
+               return PlacementWorkQueue.Result.retryAfter(20L);
             }
             if (!owner.isChunkLoaded(this.chunkX, this.chunkZ)) {
                if (!requestDeferredChunkLoad(this.chunkX, this.chunkZ)) {

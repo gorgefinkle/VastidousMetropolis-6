@@ -218,37 +218,10 @@ public final class ForestGenerator {
          WorldLayout layout = cap > 0 ? WorldLayouts.forSeed(seed) : null;
          this.civil = layout != null ? new CityDistance(layout, cap) : null;
 
-         // Report the distribution after blur, habitat bias, keep-away,
-         // sharpening and the production picker. The old WildLayers
-         // calibration only measured an intermediate zoom level and could
-         // conceal a rare-biome collapse later in the actual field pipeline.
-         if (reportToServerLog) {
-            final int sampleSide = 96;
-            final int sampleStep = 128;
-            int[] picked = new int[WildBiome.ALL.length];
-            for (int sx = 0; sx < sampleSide; sx++) {
-               for (int sz = 0; sz < sampleSide; sz++) {
-                  int x = (sx - sampleSide / 2) * sampleStep;
-                  int z = (sz - sampleSide / 2) * sampleStep;
-                  // Match populateChunk exactly: ForestTerrain salts the world seed before hashing its per-column picker roll.
-                  double roll = ForestTerrain.unit(ForestTerrain.hash(seed ^ 0x464F52455354L, x, z, 41));
-                  picked[this.pick(x, z, roll).ordinal()]++;
-               }
-            }
-            StringBuilder finalField = new StringBuilder();
-            for (WildBiome biome : WildBiome.ALL) {
-               int count = picked[biome.ordinal()];
-               if (count == 0 && biome != WildBiome.BLOOMLANDS) continue;
-               finalField.append(finalField.length() == 0 ? "" : ", ")
-                       .append(biome.key()).append(' ')
-                       .append(String.format(java.util.Locale.ROOT, "%.2f%%", 100.0 * count / (sampleSide * sampleSide)));
-            }
-            Minions.i("Wilderness final picker sample (" + (sampleSide * sampleSide)
-                    + " points): " + finalField);
-         }
-         // Do not instantiate/query thousands of world-grid tiles during the
-         // constructor's diagnostic sample; enable the live water policy only
-         // after that report is complete.
+         // The full production-picker distribution survey is an explicit QA
+         // operation (sampleFinalPicker below), never a side effect of the first
+         // chunk decoration. It used to make 9,216 synchronous suitability
+         // queries, each potentially searching the full creek-bank radius.
          this.waterSetbackReady = this.generatorRef != null;
       }
 
@@ -436,6 +409,25 @@ public final class ForestGenerator {
          double[] w = this.sharp(x, z);
          WildBiome b = WildBiomes.pick(w, u);
          return b.is(WildBiome.DESERT) || b.is(WildBiome.MESA) ? this.mesaOrDesert(x, z, w) : b;
+      }
+
+      /**
+       * Exact production-picker survey retained for deterministic QA. The returned
+       * counts use the original sample lattice and the same per-column random roll.
+       */
+      int[] sampleFinalPicker(long seed, int sampleSide, int sampleStep) {
+         if (sampleSide < 1 || sampleStep < 1)
+            throw new IllegalArgumentException("Positive picker sample dimensions are required");
+         int[] picked = new int[WildBiome.ALL.length];
+         for (int sx = 0; sx < sampleSide; sx++) {
+            for (int sz = 0; sz < sampleSide; sz++) {
+               int x = (sx - sampleSide / 2) * sampleStep;
+               int z = (sz - sampleSide / 2) * sampleStep;
+               double roll = ForestTerrain.unit(ForestTerrain.hash(seed ^ 0x464F52455354L, x, z, 41));
+               picked[this.pick(x, z, roll).ordinal()]++;
+            }
+         }
+         return picked;
       }
 
       /**

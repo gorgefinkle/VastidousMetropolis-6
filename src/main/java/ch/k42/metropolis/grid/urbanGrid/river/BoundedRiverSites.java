@@ -49,6 +49,10 @@ public final class BoundedRiverSites {
         default int matchingZoneSides(int x,int z,int w,int h,Clipboard clipboard,Direction direction) { return 4; }
         /** Minimum same-axis highway clearance along the complete creek course, in chunks. */
         default int parallelHighwayClearanceChunks(BoundedRiverSegment river) { return Integer.MAX_VALUE; }
+        /** Begin one deterministic host-tile candidate batch so exact geometry can be reused. */
+        default void beginCandidateTile(int tileX, int tileZ) { }
+        /** Bind the exact route's immutable highway rectangle snapshot for all reservation checks. */
+        default void beginCandidateRoute(BoundedRiverSegment river) { }
     }
 
     /** Immutable city identity and inclusive box used to enumerate every potential origin tile. */
@@ -209,6 +213,9 @@ public final class BoundedRiverSites {
         int fullChecks=0;
         Site bestSite=null;
         Set<Long> seenProposals=new HashSet<>();
+        // Every proposal in this 64x64-chunk host tile reads the same immutable
+        // highway view. Implementations can build that exact view once and reuse it.
+        rules.beginCandidateTile(tx,tz);
         for(int proposal=0;proposal<rawProposalBudget&&fullChecks<fullCheckBudget;proposal++){
             int variantIndex=rng.nextInt(pool.size());
             Variant variant=pool.get(variantIndex);
@@ -269,6 +276,10 @@ public final class BoundedRiverSites {
                 };
                 BoundedRiverReservation reservation=new BoundedRiverReservation(river,bx,bz,
                         bx+w-1,bz+h-1,exit,receiver,null,chunkOwnership);
+                // Highway geometry is a pure world-seed function. Bind one exact
+                // bounded rectangle set for this route; reservation crossing tests
+                // and route-clearance scoring must not rebuild rectsIn() per cell.
+                rules.beginCandidateRoute(river);
                 if(reservation.check()!=BoundedRiverReservation.Reject.NONE)continue;
 
                 BoundedRiverOwnershipPlan ownership;
@@ -527,12 +538,24 @@ public final class BoundedRiverSites {
             return Double.NaN;
         int chunkX=(int)Math.floor(blockX/16.0), chunkZ=(int)Math.floor(blockZ/16.0);
         int tileX=Math.floorDiv(chunkX,TILE), tileZ=Math.floorDiv(chunkZ,TILE);
-        int rings=Math.max(1,Math.min(8,(int)Math.ceil(maxDistanceBlocks/(TILE*16.0))+1));
+        // Visit only 64x64-chunk buckets whose actual bounds intersect the
+        // search circle, nearest first. A square scan caused corner buckets
+        // outside the Karst radius to run full city/site arbitration.
+        List<CreekBankSpatialSearch.TileProbe> probes =
+                CreekBankSpatialSearch.tilesWithinRadius(blockX,blockZ,tileX,tileZ,TILE,
+                        maxDistanceBlocks,8);
         Set<Site> seen=new HashSet<>();
         double best=Double.POSITIVE_INFINITY;
-        for(int dx=-rings;dx<=rings;dx++) for(int dz=-rings;dz<=rings;dz++) {
-            for(Site site:sitesCovering(tileX+dx,tileZ+dz)) {
+        for(CreekBankSpatialSearch.TileProbe probe:probes) {
+            // Every bank inside the search radius lies in one of these buckets.
+            // Once the next bucket's lower bound exceeds the best exact bank
+            // distance, no unseen site can improve the answer.
+            if(probe.lowerBoundBlocks()>=best) break;
+            for(Site site:sitesCovering(probe.tileX(),probe.tileZ())) {
                 if(!seen.add(site)) continue;
+                double envelopeLowerBound=CreekBankSpatialSearch.distanceToChunkEnvelope(
+                        blockX,blockZ,site.minX,site.minZ,site.maxX,site.maxZ);
+                if(envelopeLowerBound>=best || envelopeLowerBound>maxDistanceBlocks) continue;
                 double along=site.river.isZBound()?blockZ:blockX;
                 double across=site.river.distanceFromCenterBlock(blockX,blockZ);
                 double width=site.river.widthAtBlock(along);
