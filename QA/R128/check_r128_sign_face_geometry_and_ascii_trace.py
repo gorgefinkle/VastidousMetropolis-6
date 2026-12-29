@@ -108,7 +108,7 @@ require(re.search(r"HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE\s*=\s*1\.25d\s*/\s*16
 require("HIGHWAY_FACE_FROM_BLOCK_CENTER =" in geometry
         and "HIGHWAY_MODEL_FACE_FROM_ITEM_ORIGIN + HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE" in geometry,
         "highway visible-face position must be derived from both model and renderer transforms")
-require(re.search(r"HIGHWAY_FACE_CENTER_Y_MODEL_UNITS\\s*=\\s*8\\.15d", geometry),
+require(re.search(r"HIGHWAY_FACE_CENTER_Y_MODEL_UNITS\s*=\s*8\.15d", geometry),
         "highway text center Y must match the actual outer yellow face center derived from model Y=3.0..13.3")
 require("HIGHWAY_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK" in geometry,
         "highway face anchor must use the model-derived vertical center, not the block's .5 midpoint")
