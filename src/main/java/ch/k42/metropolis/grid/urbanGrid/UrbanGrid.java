@@ -1553,18 +1553,28 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private boolean hasAcceptedCreekDistrictWrapper(District district) {
       long seed = this.generator.getWorldSeed();
       WorldLayout layout = WorldLayouts.forSeed(seed);
-      if (layout == null) return true;
       WaterField water = WorldLayouts.waterFor(seed);
-      if (water == null) return true;
+      if (layout == null || water == null) {
+         // If creek carriers or bounded origins are already registered, a
+         // missing world-plan/water view is not permission to fill a district
+         // blindly. Fail closed on creek-bearing tiles.
+         if (!this.creekBands.isEmpty() || !this.boundedSitesOf.isEmpty()) {
+            Minions.w("[R130-CREEK-DISTRICT-GATE] FILL_BLOCKED_MISSING_WORLD_PLAN tile=(%d,%d)",
+                    this.root.X, this.root.Y);
+            return false;
+         }
+         return true;
+      }
       Cartesian2D base = district.getBase();
       Cartesian2D size = district.getSize();
       if (base == null || size == null || size.X <= 0 || size.Y <= 0) return false;
       WorldLayout.Rect plannedBlock = layout.blockAt(base.X, base.Y);
-      boolean creekSensitive = plannedBlock != null
-              ? creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)
-              : creekSensitivePlanBlock(water,
-                      new WorldLayout.Rect(base.X, base.Y,
-                              base.X + size.X - 1, base.Y + size.Y - 1));
+      WorldLayout.Rect districtFootprint = new WorldLayout.Rect(base.X, base.Y,
+              base.X + size.X - 1, base.Y + size.Y - 1);
+      boolean creekSensitive = creekSensitivePlanBlock(water, districtFootprint)
+              || creekOriginPlanBlock(districtFootprint)
+              || (plannedBlock != null && (creekSensitivePlanBlock(water, plannedBlock)
+                      || creekOriginPlanBlock(plannedBlock)));
       if (!creekSensitive) return true;
       int maxX = base.X + size.X - 1;
       int maxZ = base.Y + size.Y - 1;
