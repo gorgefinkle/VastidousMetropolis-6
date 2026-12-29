@@ -77,6 +77,10 @@ assert "acceptedActiveCreekBlocks" in final_guard
 assert "return false;" in final_guard
 assert "creekOriginPlanBlock(plannedBlock)" in final_guard, "the origin park must pass the same wrapper registry"
 
+sensitivity = method(urban, "private boolean creekSensitivePlanBlock(")
+assert "water.isCreek(x,z)" in sensitivity, "creek sensitivity must survive overlapping main-river precedence"
+assert "water.zoneKind(x,z)==WaterField.Kind.CREEK" in sensitivity
+
 full_ring = method(urban, "private boolean creekPlanBlockFullyWrapped(")
 assert "b.minZ-1" in full_ring and "b.maxZ+1" in full_ring
 assert "b.minX-1" in full_ring and "b.maxX+1" in full_ring
