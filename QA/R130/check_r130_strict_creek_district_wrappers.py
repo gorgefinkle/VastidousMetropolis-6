@@ -70,6 +70,9 @@ assert guard < fill.index("this.fillBlockWhole(district)")
 
 final_guard = method(urban, "private boolean hasAcceptedCreekDistrictWrapper(")
 assert "creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)" in final_guard
+assert "creekSensitivePlanBlock(water, districtFootprint)" in final_guard
+assert "!this.creekBands.isEmpty() || !this.boundedSitesOf.isEmpty()" in final_guard
+assert "FILL_BLOCKED_MISSING_WORLD_PLAN" in final_guard
 assert "acceptedActiveCreekBlocks" in final_guard
 assert "return false;" in final_guard
 assert "creekOriginPlanBlock(plannedBlock)" in final_guard, "the origin park must pass the same wrapper registry"
