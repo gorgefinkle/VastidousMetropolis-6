@@ -87,14 +87,8 @@ public final class MunicipalSignPlacer implements Listener {
     private static final float HIGHWAY_TEXT_MAX_SCALE = 0.60f;
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 4096;
-    // All sign lettering uses the proven municipal-sign clearance beyond its physical face.
-    private static final double TEXT_FACE_CLEARANCE_BLOCKS = 0.025d;
-    private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
-    // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
-    private static final double STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d;
-    private static final double STOP_FACE_OFFSET = TEXT_FACE_CLEARANCE_BLOCKS;
-    // CraftEngine places the yellow highway face flush at 0.5 blocks from the board-block centre.
-    private static final double HIGHWAY_FACE_OFFSET = 0.5d + TEXT_FACE_CLEARANCE_BLOCKS;
+    // Shared with the rendered highway and STOP item-model face geometry.
+    private static final double TEXT_FACE_CLEARANCE_BLOCKS = SignFaceGeometry.TEXT_CLEARANCE_BLOCKS;
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
@@ -1170,6 +1164,13 @@ public final class MunicipalSignPlacer implements Listener {
 
         // A road-to-highway approach is signed by the highway's own
         // directional sign assembly. Do not substitute a city street-name post.
+        if (streetHighwayApproaches.length > 0) {
+            SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                    "STREET_NAME_SUPPRESSED", "piece=" + piece
+                            + " reason=highway-approach-sign-owns-entry"
+                            + " approaches=" + java.util.Arrays.stream(streetHighwayApproaches)
+                                    .mapToObj(MunicipalSignPlacer::trafficDirectionName).toList());
+        }
         List<SignPlan> plans = streetHighwayApproaches.length > 0
                 ? List.of()
                 : signPlans(chunk.getWorld(), chunkX, chunkZ, piece);
@@ -1192,6 +1193,7 @@ public final class MunicipalSignPlacer implements Listener {
         int baseY = StreetParcel.ROAD_SURFACE_Y + 2;
         int plannedPosts = plans.size();
         int beforeStreetNames = placed;
+        World world = chunk.getWorld();
         for (SignPlan plan : plans) {
             int localX = CORNER_X[plan.corner()];
             int localZ = CORNER_Z[plan.corner()];
@@ -1207,7 +1209,7 @@ public final class MunicipalSignPlacer implements Listener {
                                     label.name() + "@" + (label.axisX() ? "axisX/faces=N,S" : "axisZ/faces=E,W")
                                             + "/routeDirection=" + directionName(label.direction()))
                                     .toList());
-            ensureGeneratedPost(chunk, worldX, baseY, worldZ,
+            placed += ensureGeneratedPost(chunk, worldX, baseY, worldZ,
                     assembly, SignKind.ROAD, plan.labels());
             for (int i = 0; i < plan.labels().size(); i++) {
                 RouteLabel route = plan.labels().get(i);
