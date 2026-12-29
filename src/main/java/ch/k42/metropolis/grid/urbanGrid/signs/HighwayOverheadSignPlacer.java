@@ -284,7 +284,7 @@ public final class HighwayOverheadSignPlacer {
                         mount, faceDirection, routeText, signStyleName, intersectionFacingPlacement);
                 SignAsciiTrace.record(plugin, world,
                         Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
-                        accepted > 0 ? "HIGHWAY_SIGN_QUEUED" : "HIGHWAY_SIGN_NOT_QUEUED",
+                        accepted > 0 ? "HIGHWAY_SIGN_QUEUED" : "HIGHWAY_SIGN_REJECTED",
                         "signType=HIGHWAY signStyle=" + signStyleName
                                 + " incomingTravel=" + directionName(incomingDirection)
                                 + " facing=" + directionName(faceDirection)
