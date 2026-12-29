@@ -478,6 +478,12 @@ public final class MunicipalSignPlacer implements Listener {
                 this.pendingCutoutStopSigns.replace(key, request, completed);
             }
             ensurePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, request.world());
+            SignAsciiTrace.record(this.plugin, request.world(),
+                    Math.floorDiv(request.worldX(), 16), Math.floorDiv(request.worldZ(), 16),
+                    "STOP_CUTOUT_DEPENDENCY_READY", "block=(" + request.worldX() + ","
+                            + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + request.worldZ() + ")"
+                            + " traffic=" + trafficDirectionName(request.trafficDirection())
+                            + " roadChunk=(" + chunk.getX() + "," + chunk.getZ() + ")");
             woken++;
         }
         return woken;
