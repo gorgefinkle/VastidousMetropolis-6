@@ -198,12 +198,13 @@ public final class HighwayOverheadSignPolicyProbe {
         require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1).equals(
                         java.util.List.of(
                                 new HighwayOverheadSignPolicy.Approach(
-                                        HighwaySignpostLayout.WEST, false,
-                                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT),
-                                new HighwayOverheadSignPolicy.Approach(
                                         HighwaySignpostLayout.SOUTH, true,
                                         HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 0, -1))),
-                "keep both the highway-side and real side-road half signs at the bend join");
+                "the BEND_STRAIGHT arm adds its real street post; the outer-corner owner retains the highway through post");
+        require(HighwayOverheadSignPolicy.mainHighwayApproachStyle(
+                        HighwaySignpostLayout.WEST, 1 << 0)
+                        == HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT,
+                "the separate east-arm road join must still choose the highway post's correct physical half");
 
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
