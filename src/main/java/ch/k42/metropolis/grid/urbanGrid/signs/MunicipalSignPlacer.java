@@ -518,8 +518,16 @@ public final class MunicipalSignPlacer implements Listener {
         int boardZ = request.worldZ() + dz;
         int boardChunkX = Math.floorDiv(boardX, 16);
         int boardChunkZ = Math.floorDiv(boardZ, 16);
-        if (!request.world().isChunkLoaded(mountChunkX, mountChunkZ)
-                || !request.world().isChunkLoaded(boardChunkX, boardChunkZ)) return 0;
+        boolean mountChunkLoaded = request.world().isChunkLoaded(mountChunkX, mountChunkZ);
+        boolean boardChunkLoaded = request.world().isChunkLoaded(boardChunkX, boardChunkZ);
+        if (!mountChunkLoaded || !boardChunkLoaded) {
+            SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
+                    "HIGHWAY_WAITING_CHUNKS", "mountChunk=(" + mountChunkX + "," + mountChunkZ + ")"
+                            + " boardChunk=(" + boardChunkX + "," + boardChunkZ + ")"
+                            + " mountLoaded=" + mountChunkLoaded + " boardLoaded=" + boardChunkLoaded
+                            + " face=" + highwayDirectionName(request.faceDirection()));
+            return 0;
+        }
         Block mount = request.world().getBlockAt(request.worldX(), request.worldY(), request.worldZ());
         Block board = request.world().getBlockAt(boardX, request.worldY(), boardZ);
         Location expectedTextFace = SignFaceGeometry.highwayTextFace(board.getLocation(), dx, dz);
