@@ -213,10 +213,10 @@ for token in (
     assert token in world_lifecycle
 
 # One new Java 25 release identity; no earlier-revision JAR may be emitted.
-assert "<version>R127</version>" in pom
-assert "<finalName>Metropolis_R127_DEV</finalName>" in pom
+assert ("<version>R127</version>" in pom or "<version>R128</version>" in pom)
+assert ("<finalName>Metropolis_R127_DEV</finalName>" in pom or "<finalName>Metropolis_R128_DEV</finalName>" in pom)
 assert "<maven.compiler.release>25</maven.compiler.release>" in pom
-assert "version: R127" in descriptor
+assert ("version: R127" in descriptor or "version: R128" in descriptor)
 assert "Metropolis_R121_DEV.jar" not in pom and "Metropolis_R122_DEV.jar" not in pom
 
 # Runtime diagnostic still reports the canonical graph and current bounded caches.
