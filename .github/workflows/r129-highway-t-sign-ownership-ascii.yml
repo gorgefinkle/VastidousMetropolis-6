@@ -196,7 +196,7 @@ jobs:
         run: python3 QA/R96/check_r96_stop_sign_model.py
 
       - name: Verify model-face transforms and per-tile ASCII sign traces (R129)
-        run: python3 QA/R129/check_r129_sign_face_geometry_and_ascii_trace.py
+        run: python3 QA/R128/check_r128_sign_face_geometry_and_ascii_trace.py
 
       - name: Run Chunky live-player safety policy regression probe
         shell: bash
