@@ -429,6 +429,11 @@ public final class MunicipalSignPlacer implements Listener {
         PendingCutoutStopSign effective = request;
         if (previous != null) {
             if (previous.trafficDirection() != trafficDirection) {
+                SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                        "STOP_CUTOUT_REJECTED", "reason=anchor-direction-conflict"
+                                + " newTraffic=" + trafficDirectionName(trafficDirection)
+                                + " retainedTraffic=" + trafficDirectionName(previous.trafficDirection())
+                                + " block=(" + worldX + "," + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + worldZ + ")");
                 warnPlacementOnce("cutout-stop-anchor-conflict:" + key,
                         "Two schematic cutouts requested different STOP-facing directions at "
                         + world.getName() + " " + worldX + "," + worldZ
@@ -444,6 +449,13 @@ public final class MunicipalSignPlacer implements Listener {
                 effective = previous;
             }
         }
+        SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                "STOP_CUTOUT_QUEUED", "block=(" + worldX + "," + (StreetParcel.ROAD_SURFACE_Y + 3)
+                        + "," + worldZ + ") traffic=" + trafficDirectionName(trafficDirection)
+                        + " roadChunk=(" + effective.roadChunkX() + "," + effective.roadChunkZ() + ")"
+                        + " roadFinished=" + effective.roadChunkFinished()
+                        + " assembly=" + effective.assembly()
+                        + " reusedExisting=" + (previous != null));
         enqueuePendingPlacementWork(PendingPlacementKind.CUTOUT_STOP, key, effective.world());
         return 0;
     }
@@ -951,7 +963,15 @@ public final class MunicipalSignPlacer implements Listener {
             int anchorZ = Math.floorDiv(request.worldZ(), 16);
             long roadKey = PlacementWorkQueue.chunkKey(request.roadChunkX(), request.roadChunkZ());
             long anchorKey = PlacementWorkQueue.chunkKey(anchorX, anchorZ);
-            if (!request.roadChunkFinished() || !request.world().isChunkLoaded(anchorX, anchorZ)) {
+            boolean anchorLoaded = request.world().isChunkLoaded(anchorX, anchorZ);
+            if (!request.roadChunkFinished() || !anchorLoaded) {
+                SignAsciiTrace.record(plugin, request.world(), anchorX, anchorZ,
+                        "STOP_CUTOUT_WAITING", "block=(" + request.worldX() + ","
+                                + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + request.worldZ() + ")"
+                                + " traffic=" + trafficDirectionName(request.trafficDirection())
+                                + " roadChunk=(" + request.roadChunkX() + "," + request.roadChunkZ() + ")"
+                                + " roadFinished=" + request.roadChunkFinished()
+                                + " anchorChunk=(" + anchorX + "," + anchorZ + ") anchorLoaded=" + anchorLoaded);
                 return roadKey == anchorKey
                         ? PlacementWorkQueue.Result.waitingFor(Set.of(roadKey))
                         : PlacementWorkQueue.Result.waitingFor(Set.of(roadKey, anchorKey));
@@ -961,6 +981,12 @@ public final class MunicipalSignPlacer implements Listener {
                         request.trafficDirection(), request.assembly(), true);
                 if (!stopSignAssemblyComplete(request.world(), request.worldX(), request.worldZ(),
                         request.trafficDirection(), request.assembly(), true)) {
+                    SignAsciiTrace.record(plugin, request.world(), anchorX, anchorZ,
+                            "STOP_CUTOUT_INCOMPLETE", "block=(" + request.worldX() + ","
+                                    + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + request.worldZ() + ")"
+                                    + " traffic=" + trafficDirectionName(request.trafficDirection())
+                                    + " assembly=" + request.assembly()
+                                    + " reason=physical-or-text-assembly-failed-verification");
                     warnPlacementOnce("cutout-stop-placement-retry:" + key,
                             "Cutout STOP sign remains pending at " + request.world().getName()
                             + " " + request.worldX() + "," + request.worldZ()
@@ -970,6 +996,12 @@ public final class MunicipalSignPlacer implements Listener {
                 pendingCutoutStopSigns.remove(key, request);
                 return PlacementWorkQueue.Result.complete();
             } catch (RuntimeException failure) {
+                SignAsciiTrace.record(plugin, request.world(), anchorX, anchorZ,
+                        "STOP_CUTOUT_EXCEPTION", "block=(" + request.worldX() + ","
+                                + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + request.worldZ() + ")"
+                                + " traffic=" + trafficDirectionName(request.trafficDirection())
+                                + " class=" + failure.getClass().getSimpleName()
+                                + " message=" + String.valueOf(failure.getMessage()));
                 plugin.getLogger().warning("[MUNICIPAL-SIGNS] Cutout STOP placement remains queued at "
                         + request.world().getName() + " " + request.worldX() + "," + request.worldZ()
                         + ": " + failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()));
