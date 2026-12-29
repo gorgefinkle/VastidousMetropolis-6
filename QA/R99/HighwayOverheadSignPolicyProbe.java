@@ -63,7 +63,10 @@ public final class HighwayOverheadSignPolicyProbe {
                     piece + " face direction was wrong");
         }
 
-        // T: only its incoming directional lane receives the highway gantry.
+        // True highway T intersections: only their two incoming C lanes own signs.
+        // The other two HIGHWAY_SIDE_* cells are the exiting lanes and must stay unsigned.
+        verifyTIntersectionCores();
+        // Highway T offshoots remain on the established T/TIN/TINM path.
         require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_T_N, true,
                 HighwayNetwork.Shape.STRAIGHT), "incoming T lane owns its highway sign");
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, false,
@@ -80,30 +83,30 @@ public final class HighwayOverheadSignPolicyProbe {
         require(!HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_TIN_N, true,
                 HighwayNetwork.Shape.BEND), "bend TIN schematic alone must not own a phantom sign");
 
-        // A bend straight arm gets its highway approach independent of its
-        // resolved TIN schematic, and only an actual physical street join adds
-        // the extra approach. This is deliberately separate from straight-T.
+        // Bend signage follows the actual lane direction encoded by the
+        // base HIGHWAY_SIDE_* piece. Only the right-hand entering lane gets
+        // a through sign; an opposing lane exiting the bend gets none.
         java.util.List<HighwayOverheadSignPolicy.Approach> bendStraight =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        10, 9, 1 << 1);
+                        10, 9, 1 << 1, RoadType.HIGHWAY_SIDE_W);
         require(bendStraight.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false),
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST, true))),
-                "bend arm must own one highway approach and its real side-street approach");
+                "entering bend lane keeps its sign and real side-street approach");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> bendWithoutStreet =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        10, 9, 0);
+                        10, 9, 0, RoadType.HIGHWAY_SIDE_W);
         require(bendWithoutStreet.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false))),
-                "ordinary bend arm must not invent a street approach");
+                "the actual entering lane owns the bend approach sign");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> outerTurn =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
-                        10, 10, (1 << 2) | (1 << 3));
+                        10, 10, (1 << 2) | (1 << 3), null);
         require(outerTurn.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true),
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.EAST, true))),
@@ -111,25 +114,30 @@ public final class HighwayOverheadSignPolicyProbe {
 
         require(HighwayOverheadSignPolicy.bendApproaches(
                 new int[]{HighwayNetwork.BEND_INNER, 10, 10, 0, 1},
-                11, 11, PieceOpenness.ALL).isEmpty(),
+                11, 11, PieceOpenness.ALL, null).isEmpty(),
                 "inner bend must not add duplicate overhead gantries");
 
-        java.util.List<HighwayOverheadSignPolicy.Approach> otherBendArm =
+        java.util.List<HighwayOverheadSignPolicy.Approach> exitingBendArm =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        11, 10, 0);
+                        11, 10, 0, RoadType.HIGHWAY_SIDE_W);
+        require(exitingBendArm.isEmpty(),
+                "the opposing bend chunk is the exit lane in this direction and must not get an entry sign");
+
+        java.util.List<HighwayOverheadSignPolicy.Approach> streetOnExitLane =
+                HighwayOverheadSignPolicy.bendApproaches(
+                        new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
+                        11, 10, 1 << 0, RoadType.HIGHWAY_SIDE_W);
+        require(streetOnExitLane.equals(java.util.List.of(
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, true))),
+                "preserve a real side-street approach even when the highway lane exits the bend");
+
         java.util.List<HighwayOverheadSignPolicy.Approach> singleOuterStreet =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
-                        10, 10, 1 << 2);
-        require(bendWithoutStreet.size() + otherBendArm.size() + singleOuterStreet.size() == 3,
-                "a bend with one adjoining road must own exactly three separate approach gantries");
-        require(otherBendArm.equals(java.util.List.of(
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST, false))),
-                "the second bend arm must face its incoming traffic");
-        require(singleOuterStreet.equals(java.util.List.of(
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true))),
-                "the outer bend street approach must face back toward its road");
+                        10, 10, 1 << 2, null);
+        require(bendWithoutStreet.size() + exitingBendArm.size() + singleOuterStreet.size() == 2,
+                "bend owns only its entering highway lane plus actual street approaches");
         requireNoApproachOverlap(bendStraight, "bend straight arm");
         requireNoApproachOverlap(outerTurn, "outer turn");
 
@@ -160,19 +168,21 @@ public final class HighwayOverheadSignPolicyProbe {
                 "actual east straight arm must be classified as BEND_STRAIGHT");
         require(southArmInfo != null && southArmInfo[0] == HighwayNetwork.BEND_STRAIGHT,
                 "actual south straight arm must be classified as BEND_STRAIGHT");
-        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0).equals(
+        RoadType eastBase = HighwayNetwork.pieceOrFallback(actualBend,5,4);
+        RoadType southBase = HighwayNetwork.pieceOrFallback(actualBend,4,5);
+        require(eastBase == RoadType.HIGHWAY_SIDE_N && southBase == RoadType.HIGHWAY_SIDE_W,
+                "actual bend's base pieces must identify its opposing lane directions");
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0,eastBase).equals(
                         java.util.List.of(new HighwayOverheadSignPolicy.Approach(
                                 HighwaySignpostLayout.WEST,false))),
-                "east straight arm sign must face east, away from the turn");
-        require(HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0).equals(
-                        java.util.List.of(new HighwayOverheadSignPolicy.Approach(
-                                HighwaySignpostLayout.NORTH,false))),
-                "south straight arm sign must face south, away from the turn");
-        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1).equals(
+                "actual east arm is the entering lane and gets its right-side approach sign");
+        require(HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0,southBase).isEmpty(),
+                "actual south arm is the opposing exit lane and must not get an entry sign");
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1,eastBase).equals(
                         java.util.List.of(
                                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST,false),
                                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH,true))),
-                "the real side-road approach must be the driver's-right half-sign approach");
+                "keep the real side-road approach without changing bend road-adjoinment");
 
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
@@ -248,6 +258,88 @@ public final class HighwayOverheadSignPolicyProbe {
                 "SE X signpost must occupy its incoming edge");
 
         System.out.println("PASS HighwayOverheadSignPolicy: independent NW/NE/SW/SE incoming approaches, T-lane ownership and signpost edges.");
+    }
+
+
+    /**
+     * Build each cardinal two-chunk-wide T intersection. The two C cells on
+     * the stem side are the right-hand entering lanes; the parallel
+     * HIGHWAY_SIDE_* cells are exiting lanes and must not receive signs.
+     */
+    private static void verifyTIntersectionCores() {
+        java.util.Map<Character, java.util.Set<Integer>> expected = java.util.Map.of(
+                'N', java.util.Set.of(HighwaySignpostLayout.EAST, HighwaySignpostLayout.NORTH),
+                'E', java.util.Set.of(HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.EAST),
+                'S', java.util.Set.of(HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.WEST),
+                'W', java.util.Set.of(HighwaySignpostLayout.WEST, HighwaySignpostLayout.NORTH));
+        for (char missing : new char[]{'N','E','S','W'}) {
+            boolean[][] cells = new boolean[15][15];
+            if (missing == 'N' || missing == 'S') {
+                for (int x = 1; x <= 13; x++) {
+                    cells[7][x] = true;
+                    cells[8][x] = true;
+                }
+                int first = missing == 'N' ? 9 : 1;
+                int last = missing == 'N' ? 13 : 6;
+                for (int z = first; z <= last; z++) {
+                    cells[z][7] = true;
+                    cells[z][8] = true;
+                }
+            } else {
+                for (int z = 1; z <= 13; z++) {
+                    cells[z][7] = true;
+                    cells[z][8] = true;
+                }
+                int first = missing == 'E' ? 1 : 9;
+                int last = missing == 'E' ? 6 : 13;
+                for (int x = first; x <= last; x++) {
+                    cells[7][x] = true;
+                    cells[8][x] = true;
+                }
+            }
+            HighwayNetwork.Mask mask = (x,z) ->
+                    x < 0 || z < 0 || x >= 15 || z >= 15 ? false : cells[z][x];
+            java.util.Set<Integer> actual = new java.util.HashSet<>();
+            int candidateCount = 0;
+            for (int z = 7; z <= 8; z++) {
+                for (int x = 7; x <= 8; x++) {
+                    RoadType piece = HighwayNetwork.pieceOrFallback(mask,x,z);
+                    HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask,x,z);
+                    boolean candidate = HighwayOverheadSignPolicy.isCandidate(piece,false,shape);
+                    if (piece.name().startsWith("HIGHWAY_C_")
+                            && shape == HighwayNetwork.Shape.T) {
+                        require(candidate, "T core " + missing + " incoming C lane must own a sign: " + piece);
+                        candidateCount++;
+                        int incoming = HighwayOverheadSignPolicy.incomingTrafficDirection(
+                                piece, HighwayOverheadSignPolicy.axis(mask,x,z,piece,shape));
+                        actual.add(incoming);
+                        int face = HighwayOverheadSignPolicy.facingDirection(incoming);
+                        require(face == ((incoming + 2) & 3),
+                                "T core sign must face back toward its entering traffic");
+                        HighwaySignpostLayout.LocalPosition entry =
+                                HighwaySignpostLayout.map(incoming,4);
+                        boolean onEntryEdge = switch (incoming) {
+                            case HighwaySignpostLayout.NORTH -> entry.z() == 14;
+                            case HighwaySignpostLayout.EAST -> entry.x() == 1;
+                            case HighwaySignpostLayout.SOUTH -> entry.z() == 1;
+                            case HighwaySignpostLayout.WEST -> entry.x() == 14;
+                            default -> false;
+                        };
+                        require(onEntryEdge,
+                                "T core sign support must be on the entering lane's edge for " + incoming);
+                    } else {
+                        require(!candidate,
+                                "T core exiting lane must not get a sign: " + piece + " shape=" + shape);
+                    }
+                }
+            }
+            require(candidateCount == 2,
+                    "T intersection " + missing + " must have exactly two signed incoming C chunks, got "
+                            + candidateCount);
+            require(actual.equals(expected.get(missing)),
+                    "T intersection " + missing + " incoming lanes were " + actual
+                            + " instead of " + expected.get(missing));
+        }
     }
 
     private static void requireNoApproachOverlap(
