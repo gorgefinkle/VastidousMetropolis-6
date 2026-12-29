@@ -315,6 +315,23 @@ public final class HighwayOverheadSignPolicyProbe {
             }
         }
 
+        for (int incoming = HighwaySignpostLayout.NORTH;
+             incoming <= HighwaySignpostLayout.WEST; incoming++) {
+            int rightJoin = (incoming + 1) & 3;
+            int leftJoin = (incoming + 3) & 3;
+            require(HighwayOverheadSignPolicy.mainHighwayApproachStyle(
+                            incoming, 1 << rightJoin)
+                            == HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT,
+                    "a street joined on driver's right must preserve the right highway half");
+            require(HighwayOverheadSignPolicy.mainHighwayApproachStyle(
+                            incoming, 1 << leftJoin)
+                            == HighwayOverheadSignPolicy.SignStyle.HALF_LEFT,
+                    "a street joined on driver's left must preserve the left highway half");
+            require(HighwayOverheadSignPolicy.mainHighwayApproachStyle(incoming, 0)
+                            == HighwayOverheadSignPolicy.SignStyle.FULL,
+                    "a pure bend highway approach must retain a full sign");
+        }
+
         // The two adjacent straight-arm parcels no longer independently
         // decide whether a highway post exists; BEND_OUTER owns both.
         java.util.List<HighwayOverheadSignPolicy.Approach> straight =
