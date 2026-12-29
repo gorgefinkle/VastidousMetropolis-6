@@ -144,8 +144,8 @@ public final class HighwayOverheadSignPolicyProbe {
         requireNoApproachOverlap(outerTurn, "outer turn");
 
         // Exercise bendInfo() on an actual 2x2 highway-bend mask, not only
-        // synthetic role arrays. The two straight approaches must be placed
-        // on their entry edges and face back away from the turn.
+        // synthetic role arrays. Classify both straight chunks by their
+        // opposing lane directions and sign only the entering chunk.
         boolean[][] bendCells = new boolean[9][9];
         bendCells[4][4] = true; // outer turn
         bendCells[5][5] = true; // inner turn
