@@ -203,7 +203,7 @@ public final class HighwayOverheadSignPlacer {
             int approachChunkZ = chunkZ + approach.anchorOffsetZ();
             Chunk approachChunk = approachChunkX == chunkX && approachChunkZ == chunkZ
                     ? chunk : world.getChunkAt(approachChunkX, approachChunkZ);
-            boolean intersectionFacingPlacement = pureTApproach != null || approach.streetApproach();
+            boolean intersectionFacingPlacement = bendCell || pureTApproach != null || approach.streetApproach();
             String assembly = OWNER + ":" + world.getUID() + ":" + approachChunkX + ":" + approachChunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(approachChunk, assembly);
@@ -211,9 +211,9 @@ public final class HighwayOverheadSignPlacer {
             String signStyleName = signStyleName(signStyle);
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
-                            chunkX, chunkZ, incomingDirection)
+                            approachChunkX, approachChunkZ, incomingDirection)
                     : destinationLabels(world, roadShapes, mask,
-                            chunkX, chunkZ, incomingDirection, streetJoinMask != 0);
+                            approachChunkX, approachChunkZ, incomingDirection, streetJoinMask != 0);
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
             int[] laterals = switch (signStyle) {
                 case FULL -> HighwaySignpostLayout.signLaterals();
@@ -224,6 +224,7 @@ public final class HighwayOverheadSignPlacer {
                     approach.streetApproach(), signStyle);
             SignAsciiTrace.record(plugin, world, approachChunkX, approachChunkZ, "HIGHWAY_APPROACH",
                     "signType=HIGHWAY signStyle=" + signStyleName
+                            + " bendOwner=" + bendCell
                             + " ownerChunk=(" + approachChunkX + "," + approachChunkZ + ")"
                             + " anchorOffset=(" + approach.anchorOffsetX() + "," + approach.anchorOffsetZ() + ")"
                             + " coreFacingEdge=" + intersectionFacingPlacement
