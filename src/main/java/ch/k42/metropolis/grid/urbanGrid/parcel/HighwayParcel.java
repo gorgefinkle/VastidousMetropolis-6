@@ -80,9 +80,14 @@ public class HighwayParcel extends StreetParcel {
       return this.roadType;
    }
 
-   /** Does a street join this lane, so that it is a junction with a street rather than the plain piece the network gave it? */
+   /** True only when a real city-street parcel physically joins this highway lane. */
    public boolean streetJoins() {
-      return this.resolveRoadType() != this.roadType;
+      ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.grid.roadShapes();
+      if (shapes == null) return false;
+      for (int direction = 0; direction < 4; direction++) {
+         if (shapes.isStreetJoinAt(this.chunkX, this.chunkZ, direction)) return true;
+      }
+      return false;
    }
 
    @Override
