@@ -1457,7 +1457,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private boolean creekSensitivePlanBlock(WaterField water, WorldLayout.Rect b) {
       for (int z=b.minZ-2; z<=b.maxZ+2;z++)
          for (int x=b.minX-2; x<=b.maxX+2;x++)
-            if (water.kindAt(x,z)==WaterField.Kind.CREEK || water.zoneKind(x,z)==WaterField.Kind.CREEK) return true;
+            if (water.isCreek(x,z) || water.kindAt(x,z)==WaterField.Kind.CREEK
+                    || water.zoneKind(x,z)==WaterField.Kind.CREEK) return true;
       return false;
    }
 
