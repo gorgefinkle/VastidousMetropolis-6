@@ -154,6 +154,9 @@ jobs:
       - name: Run exact STOP model and faceplate alignment audit
         run: python3 QA/R96/check_r96_stop_sign_model.py
 
+      - name: Verify shared sign text-face clearance (R126)
+        run: python3 QA/R126/check_r126_sign_text_face_clearance.py
+
       - name: Run Chunky live-player safety policy regression probe
         shell: bash
         run: |
