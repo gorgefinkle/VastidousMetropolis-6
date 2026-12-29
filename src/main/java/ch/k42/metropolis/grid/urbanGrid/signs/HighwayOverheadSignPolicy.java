@@ -24,17 +24,24 @@ final class HighwayOverheadSignPolicy {
         }
     }
 
+    /** One physical arm's right-lane sign anchor, always outside the T core. */
+    record TApproach(int incomingDirection, int coreX, int coreZ,
+                     int missingArm, int armSide) { }
+
     /**
-     * Identifies one of the three incoming lanes in a pure two-lane highway T.
-     * The highway core is a 2x2 block. Its four cells map to the four possible
-     * incoming directions; the cell facing the missing arm is the only exit/
-     * absent approach and is excluded. This returns a direction only for the
-     * three owned entry cells, so each physical approach is emitted once.
+     * Finds the one T approach owned by this chunk. Sign anchors are on the
+     * upstream lane chunk immediately before the 2x2 intersection core, never
+     * in one of the four core chunks.
+     *
+     * For a two-chunk-wide band, the entering/right-hand lane is:
+     * north arm: west lane; east arm: north lane;
+     * south arm: east lane; west arm: south lane.
      */
-    static int pureHighwayTIncomingDirection(HighwayNetwork.Mask mask, int chunkX, int chunkZ) {
-        int found = -1;
-        for (int coreZ = chunkZ - 1; coreZ <= chunkZ; coreZ++) {
-            for (int coreX = chunkX - 1; coreX <= chunkX; coreX++) {
+    static TApproach pureHighwayTApproachForChunk(
+            HighwayNetwork.Mask mask, int chunkX, int chunkZ) {
+        TApproach found = null;
+        for (int coreZ = chunkZ - 2; coreZ <= chunkZ + 1; coreZ++) {
+            for (int coreX = chunkX - 2; coreX <= chunkX + 1; coreX++) {
                 if (!(mask.at(coreX, coreZ) && mask.at(coreX + 1, coreZ)
                         && mask.at(coreX, coreZ + 1) && mask.at(coreX + 1, coreZ + 1))) {
                     continue;
@@ -48,28 +55,62 @@ final class HighwayOverheadSignPolicy {
                 int openArms = 0;
                 int missingArm = -1;
                 for (int side = 0; side < arms.length; side++) {
-                    if (arms[side]) openArms++;
-                    else if (missingArm < 0) missingArm = side;
-                    else missingArm = -2;
+                    if (arms[side]) {
+                        openArms++;
+                    } else if (missingArm < 0) {
+                        missingArm = side;
+                    } else {
+                        missingArm = -2;
+                    }
                 }
                 if (openArms != 3 || missingArm < 0) continue;
 
-                int localX = chunkX - coreX;
-                int localZ = chunkZ - coreZ;
-                if (localX < 0 || localX > 1 || localZ < 0 || localZ > 1) continue;
-                int incoming = localZ == 0
-                        ? (localX == 0 ? HighwaySignpostLayout.SOUTH : HighwaySignpostLayout.WEST)
-                        : (localX == 0 ? HighwaySignpostLayout.EAST : HighwaySignpostLayout.NORTH);
-                int absentArmIncoming = (missingArm + 2) & 3;
-                if (incoming == absentArmIncoming) continue;
-                if (found >= 0 && found != incoming) return -1;
-                found = incoming;
+                TApproach[] approaches = {
+                    new TApproach(HighwaySignpostLayout.SOUTH,
+                            coreX, coreZ - 1, missingArm, 0), // north arm, west/driver-right lane
+                    new TApproach(HighwaySignpostLayout.WEST,
+                            coreX + 2, coreZ, missingArm, 1), // east arm, north/driver-right lane
+                    new TApproach(HighwaySignpostLayout.NORTH,
+                            coreX + 1, coreZ + 2, missingArm, 2), // south arm, east/driver-right lane
+                    new TApproach(HighwaySignpostLayout.EAST,
+                            coreX - 1, coreZ + 1, missingArm, 3) // west arm, south/driver-right lane
+                };
+                for (int arm = 0; arm < approaches.length; arm++) {
+                    if (!arms[arm]) continue;
+                    TApproach approach = approaches[arm];
+                    if (approach.coreX() != chunkX || approach.coreZ() != chunkZ) continue;
+                    if (found != null && !found.equals(approach)) return null;
+                    found = approach;
+                }
             }
         }
         return found;
     }
 
-    /** Builds the one approach owned by a pure-T core cell plus any real street joins. */
+    /** True for any chunk in a pure two-lane highway T's 2x2 intersection core. */
+    static boolean isPureHighwayTCoreCell(
+            HighwayNetwork.Mask mask, int chunkX, int chunkZ) {
+        for (int coreZ = chunkZ - 1; coreZ <= chunkZ; coreZ++) {
+            for (int coreX = chunkX - 1; coreX <= chunkX; coreX++) {
+                if (!(mask.at(coreX, coreZ) && mask.at(coreX + 1, coreZ)
+                        && mask.at(coreX, coreZ + 1) && mask.at(coreX + 1, coreZ + 1))) {
+                    continue;
+                }
+                boolean north = mask.at(coreX, coreZ - 1) && mask.at(coreX + 1, coreZ - 1);
+                boolean east = mask.at(coreX + 2, coreZ) && mask.at(coreX + 2, coreZ + 1);
+                boolean south = mask.at(coreX, coreZ + 2) && mask.at(coreX + 1, coreZ + 2);
+                boolean west = mask.at(coreX - 1, coreZ) && mask.at(coreX - 1, coreZ + 1);
+                int count = (north ? 1 : 0) + (east ? 1 : 0)
+                        + (south ? 1 : 0) + (west ? 1 : 0);
+                if (count != 3) continue;
+                if (chunkX >= coreX && chunkX <= coreX + 1
+                        && chunkZ >= coreZ && chunkZ <= coreZ + 1) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Builds one selected highway approach plus its real adjoining-street approach(es). */
     static List<Approach> tCoreApproaches(int incomingDirection, int streetJoinMask) {
         if (incomingDirection < 0 || incomingDirection > 3) return List.of();
         List<Approach> result = new ArrayList<>(3);
