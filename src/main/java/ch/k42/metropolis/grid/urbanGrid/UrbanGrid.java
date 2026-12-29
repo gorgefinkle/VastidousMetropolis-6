@@ -1154,9 +1154,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          }
       }
       if (rejectedCreekBlockCount > 0) {
-         Minions.w("CREEK ROAD WRAPPER UNRESOLVED tile=(%d,%d) districts=%d (not a successful wrapped release)",
-                 this.root.X, this.root.Y, rejectedCreekBlockCount);
-         Minions.dRiver("%s", "[METROPOLIS-CREEK-ACTIVE-PLAN-03] tile=("+this.root.X+","+this.root.Y+") rejectedUnwrappedBlocks="+rejectedCreekBlockCount);
+         Minions.dRiver("%s", "[R130-CREEK-DISTRICT-GATE] tile=("+this.root.X+","+this.root.Y+") wrapperRepairCandidates="+rejectedCreekBlockCount);
       }
 
       // Repartition a blocked creek-side district INWARD. Its original
