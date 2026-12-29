@@ -38,7 +38,7 @@ assert "rejectedCreekBlockCount++" in precheck
 # Every repair candidate is either an already-complete plan wrapper, a
 # successfully committed replacement ring, or is denied a District.
 repair_start = place.index("java.util.Map<WorldLayout.Rect,WorldLayout.Rect> adjustedCreekBlocks")
-repair_end = place.index("for (long key:ringReservations)")
+repair_end = place.index("for(long key:ringReservations)")
 repair = place[repair_start:repair_end]
 assert "boolean creekSensitive = creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block);" in repair
 assert "if (creekOriginPlanBlock(block)) continue;" in repair
