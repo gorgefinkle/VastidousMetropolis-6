@@ -23,4 +23,15 @@ public final class CreekRoadOwnership {
         return committedCreekRoad || cityRoad || plannedKind == WorldLayout.STREET
                 || plannedKind == WorldLayout.LANE;
     }
+
+    /**
+     * A retired branch's old anchor is not creek-owned merely because it
+     * touched the branch. Reclaim it when no immutable road owner, accepted
+     * creek route edge, or resolved road piece remains.
+     */
+    public static boolean shouldReclaimRetiredAnchor(boolean plannedRoad,
+                                                       boolean requiredCreekEdge,
+                                                       boolean resolvedRoadPiece) {
+        return !plannedRoad && !requiredCreekEdge && !resolvedRoadPiece;
+    }
 }
