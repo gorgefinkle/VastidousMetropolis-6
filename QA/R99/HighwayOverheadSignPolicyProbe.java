@@ -521,10 +521,16 @@ public final class HighwayOverheadSignPolicyProbe {
         java.util.Set<String> occupied = new java.util.HashSet<>();
         for (HighwayOverheadSignPolicy.Approach approach : approaches) {
             int incoming = approach.incomingDirection();
+            boolean edge = approach.streetApproach()
+                    || approach.anchorOffsetX() != 0 || approach.anchorOffsetZ() != 0;
+            int baseX = approach.anchorOffsetX() * 16;
+            int baseZ = approach.anchorOffsetZ() * 16;
             for (HighwaySignpostLayout.Cell cell : HighwaySignpostLayout.cells()) {
-                HighwaySignpostLayout.LocalPosition local =
-                        HighwaySignpostLayout.map(incoming, cell.lateral());
-                require(occupied.add(local.x() + ":" + cell.row() + ":" + local.z()),
+                HighwaySignpostLayout.LocalPosition local = edge
+                        ? HighwaySignpostLayout.mapAtIntersectionEdge(incoming, cell.lateral())
+                        : HighwaySignpostLayout.map(incoming, cell.lateral());
+                require(occupied.add((baseX + local.x()) + ":" + cell.row() + ":"
+                                + (baseZ + local.z())),
                         label + " approach supports overlap");
             }
             int face = HighwayOverheadSignPolicy.facingDirection(incoming);
@@ -533,10 +539,11 @@ public final class HighwayOverheadSignPolicyProbe {
             int dz = face == HighwaySignpostLayout.SOUTH ? 1
                     : face == HighwaySignpostLayout.NORTH ? -1 : 0;
             for (int lateral : HighwaySignpostLayout.signLaterals()) {
-                HighwaySignpostLayout.LocalPosition mount =
-                        HighwaySignpostLayout.map(incoming, lateral);
-                require(occupied.add((mount.x() + dx) + ":" + HighwaySignpostLayout.SIGN_ROW
-                                + ":" + (mount.z() + dz)),
+                HighwaySignpostLayout.LocalPosition mount = edge
+                        ? HighwaySignpostLayout.mapAtIntersectionEdge(incoming, lateral)
+                        : HighwaySignpostLayout.map(incoming, lateral);
+                require(occupied.add((baseX + mount.x() + dx) + ":" + HighwaySignpostLayout.SIGN_ROW
+                                + ":" + (baseZ + mount.z() + dz)),
                         label + " sign targets overlap another approach support or board");
             }
         }
