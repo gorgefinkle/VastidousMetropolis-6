@@ -1,6 +1,5 @@
 package ch.k42.metropolis.grid.urbanGrid.signs;
 
-import ch.k42.metropolis.plugin.PluginConfig;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +23,7 @@ public final class SignAsciiTrace {
 
     public static void record(Plugin plugin, World world, int chunkX, int chunkZ,
                               String event, String details) {
-        if (plugin == null || world == null || !PluginConfig.isAsciiMapDebugEnabled()) return;
+        if (plugin == null || world == null) return;
         int tileX = Math.floorDiv(chunkX, 64) * 64;
         int tileZ = Math.floorDiv(chunkZ, 64) * 64;
         Path directory = plugin.getDataFolder().toPath().resolve("ascii");
