@@ -85,11 +85,26 @@ public final class HighwayOverheadSignPlacer {
         int streetJoinMask = 0;
         RoadShapes roadShapes = grid.roadShapes();
         if (bendCell && roadShapes != null) {
-            // Mirror HighwayPieces.resolveBend exactly: one supported outward
-            // join on a straight arm, or either/both outward joins on the turn.
+            // Restrict bend joins to exactly the outward sides accepted by the
+            // bend schematic resolver.
             streetJoinMask = roadShapes.highwayBendStreetJoinMaskAt(
                     chunkX, chunkZ, bendInfo);
+        } else if (roadShapes != null) {
+            // A changed schematic type is not proof of a street connection:
+            // HIGHWAY_TIN_* can result from the neighboring highway C core.
+            for (int side = 0; side < 4; side++) {
+                if (roadShapes.isStreetJoinAt(chunkX, chunkZ, side)) {
+                    streetJoinMask |= 1 << side;
+                }
+            }
         }
+        int pureTIncoming = bendCell ? -1
+                : HighwayOverheadSignPolicy.pureHighwayTIncomingDirection(mask, chunkX, chunkZ);
+        SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_TOPOLOGY",
+                "piece=" + piece + " bend=" + bendCell
+                        + " pureTIncoming=" + directionName(pureTIncoming)
+                        + " streetJoinMask=" + streetJoinMask
+                        + " streetJoinSides=" + joinDirections(streetJoinMask));
 
         List<HighwayOverheadSignPolicy.Approach> approaches;
         if (bendCell) {
@@ -102,23 +117,28 @@ public final class HighwayOverheadSignPlacer {
                                 + " streetJoinMask=" + streetJoinMask);
                 return 0;
             }
+        } else if (pureTIncoming >= 0) {
+            // Three full/half approach owners are selected directly from the
+            // 2x2 highway T core. With no street joins, all three are FULL.
+            approaches = HighwayOverheadSignPolicy.tCoreApproaches(
+                    pureTIncoming, streetJoinMask);
         } else {
-            // Keep the existing straight-T and full-X ownership path intact.
-            if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoins, shape)) {
+            if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoinMask != 0, shape)) {
                 SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
                         "reason=not-candidate piece=" + piece + " shape=" + shape
-                                + " streetJoins=" + streetJoins);
+                                + " streetJoins=" + (streetJoinMask != 0)
+                                + " streetJoinMask=" + streetJoinMask);
                 return 0;
             }
             HighwayOverheadSignPolicy.Axis axis =
                     HighwayOverheadSignPolicy.axis(mask, chunkX, chunkZ, piece, shape);
-            List<Integer> existingApproaches = HighwayOverheadSignPolicy.incomingTrafficDirections(
-                    piece, axis, streetJoins);
-            List<HighwayOverheadSignPolicy.Approach> unchanged = new ArrayList<>(existingApproaches.size());
-            for (int i = 0; i < existingApproaches.size(); i++) {
-                unchanged.add(new HighwayOverheadSignPolicy.Approach(existingApproaches.get(i), i > 0));
+            approaches = HighwayOverheadSignPolicy.approachesForChunk(
+                    piece, axis, streetJoinMask);
+            if (approaches.isEmpty()) {
+                SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
+                        "reason=no-owned-approach piece=" + piece + " shape=" + shape);
+                return 0;
             }
-            approaches = List.copyOf(unchanged);
         }
 
         if (!(plugin instanceof MetropolisPlugin)) {
@@ -148,28 +168,33 @@ public final class HighwayOverheadSignPlacer {
             String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(chunk, assembly);
-            // A joining street receives only the driver's-right half of the
-            // signpost. The lateral coordinate is defined from the incoming
-            // driver's perspective, so this also keeps the board out of the
-            // opposing street lane at bends and T junctions.
-            placeSupportCells(world, chunkX, chunkZ, incomingDirection,
-                    approach.streetApproach()
-                            ? HighwaySignpostLayout.rightHalfCells()
-                            : HighwaySignpostLayout.cells());
+            HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
+            String signStyleName = signStyleName(signStyle);
+            List<HighwaySignpostLayout.Cell> supportCells = switch (signStyle) {
+                case FULL -> HighwaySignpostLayout.cells();
+                case HALF_LEFT -> HighwaySignpostLayout.leftHalfCells();
+                case HALF_RIGHT -> HighwaySignpostLayout.rightHalfCells();
+            };
+            placeSupportCells(world, chunkX, chunkZ, incomingDirection, supportCells);
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             chunkX, chunkZ, incomingDirection)
                     : destinationLabels(world, roadShapes, mask,
-                            chunkX, chunkZ, incomingDirection,
-                            bendCell ? streetJoinMask != 0 : streetJoins);
+                            chunkX, chunkZ, incomingDirection, streetJoinMask != 0);
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
-            int[] laterals = approach.streetApproach()
-                    ? new int[]{HighwaySignpostLayout.rightHalfSignLateral()}
-                    : HighwaySignpostLayout.signLaterals();
+            int[] laterals = switch (signStyle) {
+                case FULL -> HighwaySignpostLayout.signLaterals();
+                case HALF_LEFT -> new int[]{HighwaySignpostLayout.leftHalfSignLateral()};
+                case HALF_RIGHT -> new int[]{HighwaySignpostLayout.rightHalfSignLateral()};
+            };
+            int[] labelIndexes = signStyle == HighwayOverheadSignPolicy.SignStyle.FULL
+                    ? new int[]{0, 1}
+                    : new int[]{signStyle == HighwayOverheadSignPolicy.SignStyle.HALF_LEFT ? 0 : 1};
             SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_APPROACH",
-                    "role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
+                    "signType=HIGHWAY signStyle=" + signStyleName
+                            + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
                             + " incomingTravel=" + directionName(incomingDirection)
-                            + " face=" + directionName(faceDirection)
+                            + " facing=" + directionName(faceDirection)
                             + " laterals=" + java.util.Arrays.toString(laterals)
                             + " labels=" + labels);
             for (int later = 0; later < laterals.length; later++) {
@@ -187,36 +212,39 @@ public final class HighwayOverheadSignPlacer {
                 int targetZ = worldZ + targetDz;
                 if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
                     SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SIGN_REJECTED",
-                            "reason=mount-not-quartz type=" + mount.getType()
+                            "signType=HIGHWAY signStyle=" + signStyleName
+                                    + " reason=mount-not-quartz type=" + mount.getType()
                                     + " incomingTravel=" + directionName(incomingDirection)
-                                    + " face=" + directionName(faceDirection)
+                                    + " facing=" + directionName(faceDirection)
                                     + " lateral=" + laterals[later]
                                     + " mount=(" + worldX + "," + worldY + "," + worldZ + ")"
-                                    + " targetBlock=(" + targetX + "," + worldY + "," + targetZ + ")");
+                                    + " board=(" + targetX + "," + worldY + "," + targetZ + ")");
                     plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mount or existing highway sign at "
                             + world.getName() + " " + worldX + "," + worldY + "," + worldZ
                             + " but found " + mount.getType() + ".");
                     continue;
                 }
+                String routeText = labels.get(labelIndexes[later]);
                 SignAsciiTrace.record(plugin, world,
                         Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
-                        "HIGHWAY_SIGN_INTENT", "role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
+                        "HIGHWAY_SIGN_INTENT", "signType=HIGHWAY signStyle=" + signStyleName
+                                + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
                                 + " incomingTravel=" + directionName(incomingDirection)
-                                + " face=" + directionName(faceDirection)
+                                + " facing=" + directionName(faceDirection)
                                 + " lateral=" + laterals[later]
                                 + " mount=(" + worldX + "," + worldY + "," + worldZ + ")"
-                                + " targetBlock=(" + targetX + "," + worldY + "," + targetZ + ")"
-                                + " route=" + labels.get(later)
-                                + " mountType=" + mount.getType());
+                                + " board=(" + targetX + "," + worldY + "," + targetZ + ")"
+                                + " route=" + routeText + " mountType=" + mount.getType());
                 int accepted = metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
-                        mount, faceDirection, labels.get(later));
+                        mount, faceDirection, routeText, signStyleName);
                 SignAsciiTrace.record(plugin, world,
                         Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
                         accepted > 0 ? "HIGHWAY_SIGN_QUEUED" : "HIGHWAY_SIGN_NOT_QUEUED",
-                        "incomingTravel=" + directionName(incomingDirection)
-                                + " face=" + directionName(faceDirection)
+                        "signType=HIGHWAY signStyle=" + signStyleName
+                                + " incomingTravel=" + directionName(incomingDirection)
+                                + " facing=" + directionName(faceDirection)
                                 + " mount=(" + worldX + "," + worldY + "," + worldZ + ")"
-                                + " targetBlock=(" + targetX + "," + worldY + "," + targetZ + ")"
+                                + " board=(" + targetX + "," + worldY + "," + targetZ + ")"
                                 + " requestCount=" + accepted);
                 queued += accepted;
             }
@@ -224,6 +252,22 @@ public final class HighwayOverheadSignPlacer {
         return queued;
     }
 
+
+    private static String signStyleName(HighwayOverheadSignPolicy.SignStyle style) {
+        return switch (style) {
+            case FULL -> "FULL";
+            case HALF_LEFT -> "HALF-LEFT";
+            case HALF_RIGHT -> "HALF-RIGHT";
+        };
+    }
+
+    private static String joinDirections(int mask) {
+        List<String> directions = new ArrayList<>(4);
+        for (int direction = 0; direction < 4; direction++) {
+            if ((mask & (1 << direction)) != 0) directions.add(directionName(direction));
+        }
+        return directions.toString();
+    }
 
     private static String directionName(int direction) {
         return switch (direction) {
