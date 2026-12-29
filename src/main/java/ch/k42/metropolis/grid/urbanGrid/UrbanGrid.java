@@ -67,6 +67,7 @@ import ch.k42.metropolis.grid.urbanGrid.river.RiverConfig;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverProvider;
 import ch.k42.metropolis.grid.urbanGrid.river.RiverReclaim;
 import ch.k42.metropolis.grid.urbanGrid.wild.WildernessFeatures;
+import ch.k42.metropolis.grid.urbanGrid.signs.SignAsciiTrace;
 import ch.k42.metropolis.grid.urbanGrid.statistics.AthmosStat;
 import ch.k42.metropolis.grid.urbanGrid.statistics.GridStatistics;
 import ch.k42.metropolis.minions.Cartesian2D;
@@ -5953,17 +5954,13 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
       }
-      Bukkit.getScheduler().runTaskAsynchronously(this.generator.getPlugin(), new Runnable() {
+      final org.bukkit.plugin.Plugin plugin = this.generator.getPlugin();
+      final int tileX = this.root.X;
+      final int tileZ = this.root.Y;
+      Bukkit.getScheduler().runTaskAsynchronously(plugin, new Runnable() {
          @Override
          public void run() {
-            try {
-               dir.mkdirs();
-               BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file)));
-               writer.write(map);
-               writer.close();
-            } catch (IOException e) {
-               Minions.e(e);
-            }
+            SignAsciiTrace.writeTileMap(plugin, tileX, tileZ, map);
          }
       });
    }

@@ -168,6 +168,9 @@ require("SignFaceGeometry.stopTextFace(signBlock.getLocation()" in municipal,
 trace = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignAsciiTrace.java").read_text(
     encoding="utf-8"
 )
+urban_grid = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java").read_text(
+    encoding="utf-8"
+)
 highway_placer = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java").read_text(
     encoding="utf-8"
 )
@@ -186,9 +189,17 @@ for token in ("STOP_APPROACH_SCAN", "STOP_CANDIDATE", "STOP_ATTEMPT", "STOP_REJE
 require('"STOP_" + result' in municipal and 'assembly, "PLACED")' in municipal
         and 'assembly, "REPAIRED")' in municipal,
         "verified STOP placement and repair events must be emitted by the same trace helper")
-require('resolve("ascii")' in trace and 'resolve("signs_tile_"' in trace,
-        "sign trace must append per-tile ASCII records under plugins/Metropolis/ascii")
+require('resolve("ascii")' in trace and 'resolve("tile_" + tileX + "_" + tileZ + ".txt")' in trace,
+        "sign trace must write into the existing UrbanGrid tile_X_Z.txt ASCII map, not a second file")
+require('SIGN_SECTION = "---- sign placement trace (same tile as road map): ----"' in trace,
+        "the single tile ASCII output must have one clearly labeled sign-placement section")
+require("writeTileMap(Plugin plugin, int tileX, int tileZ, String map)" in trace,
+        "tile map writer must merge any sign records emitted before the asynchronous map dump")
+require("SignAsciiTrace.writeTileMap(plugin, tileX, tileZ, map)" in urban_grid,
+        "UrbanGrid must route its normal tile map write through the sign/map merger")
+require('resolve("signs_tile_"' not in trace,
+        "a separate signs_tile diagnostic file must never be created")
 require("isAsciiMapDebugEnabled" not in trace,
         "sign tracing must not silently turn off when the general ASCII map switch is false")
 
-print("PASS R128: highway and STOP text anchors match their Blockbench geometry plus CraftEngine renderer transforms; sign decisions and verified positions are recorded in per-tile ASCII traces.")
+print("PASS R128: highway and STOP text anchors match their Blockbench geometry plus CraftEngine renderer transforms; all sign decisions and exact placements are recorded beneath the road layout in the existing per-tile ASCII map.")
