@@ -247,20 +247,10 @@ public final class HighwayOverheadSignPlacer {
                         : faceDirection == HighwaySignpostLayout.NORTH ? -1 : 0;
                 int targetX = worldX + targetDx;
                 int targetZ = worldZ + targetDz;
-                if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
-                    SignAsciiTrace.record(plugin, world, approachChunkX, approachChunkZ, "HIGHWAY_SIGN_REJECTED",
-                            "signType=HIGHWAY signStyle=" + signStyleName
-                                    + " reason=mount-not-quartz type=" + mount.getType()
-                                    + " incomingTravel=" + directionName(incomingDirection)
-                                    + " facing=" + directionName(faceDirection)
-                                    + " lateral=" + laterals[later]
-                                    + " mount=(" + worldX + "," + worldY + "," + worldZ + ")"
-                                    + " board=(" + targetX + "," + worldY + "," + targetZ + ")");
-                    plugin.getLogger().warning("[HIGHWAY-SIGNS] Expected smooth-quartz mount or existing highway sign at "
-                            + world.getName() + " " + worldX + "," + worldY + "," + worldZ
-                            + " but found " + mount.getType() + ".");
-                    continue;
-                }
+                // The owner chunk may still be between schematic placement and
+                // full population completion. The shared sign queue paints the
+                // support only after that chunk's durable completion flag is set,
+                // then validates the exact quartz mount before placing the board.
                 String routeText = labels.get(labelIndexes[later]);
                 SignAsciiTrace.record(plugin, world,
                         Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
