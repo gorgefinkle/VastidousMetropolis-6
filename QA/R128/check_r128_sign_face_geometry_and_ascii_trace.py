@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""R128: verify face anchors against the checked-in item geometry and renderer transforms."""
+from __future__ import annotations
+
+import json
+import math
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SIGNS = ROOT / "src/main/resources/craftengine/metropolis_signs"
+CONFIG = (SIGNS / "configuration/blocks/municipal_signs.yml").read_text(encoding="utf-8")
+
+
+def require(ok: bool, message: str) -> None:
+    if not ok:
+        raise SystemExit("FAIL R128 sign face / ASCII trace audit: " + message)
+
+
+def block_section(block_id: str) -> str:
+    marker = f"  {block_id}:"
+    start = CONFIG.find(marker)
+    require(start >= 0, f"missing CraftEngine block section {block_id}")
+    next_block = CONFIG.find("\n  metropolis:", start + len(marker))
+    return CONFIG[start:] if next_block < 0 else CONFIG[start:next_block]
+
+
+def renderer_variant(section: str, facing: str) -> tuple[tuple[float, float, float], float]:
+    marker = f"        facing_{facing}:"
+    start = section.find(marker)
+    require(start >= 0, f"missing renderer variant facing_{facing}")
+    next_variant = section.find("\n        facing_", start + len(marker))
+    end_variants = section.find("\n      variants:", start + len(marker))
+    ends = [v for v in (next_variant, end_variants) if v >= 0]
+    end = min(ends) if ends else len(section)
+    variant = section[start:end]
+    pos = re.search(r"(?m)^\s+position:\s*([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)", variant)
+    require(pos is not None, f"facing_{facing} is missing its item-renderer position")
+    rotation = re.search(r"(?m)^\s+rotation:\s*[-\d.]+,\s*([-\d.]+),\s*[-\d.]+", variant)
+    yaw = float(rotation.group(1)) if rotation else 0.0
+    return (float(pos.group(1)), float(pos.group(2)), float(pos.group(3))), yaw
+
+
+def rotate_local_x(distance: float, yaw_degrees: float) -> tuple[float, float, float]:
+    yaw = math.radians(yaw_degrees)
+    return distance * math.cos(yaw), 0.0, -distance * math.sin(yaw)
+
+
+def face_elements(model_path: Path) -> list[dict]:
+    model = json.loads(model_path.read_text(encoding="utf-8"))
+    found = []
+    for element in model.get("elements", []):
+        faces = element.get("faces", {})
+        if any(face.get("texture") == "#face" for face in faces.values()):
+            found.append(element)
+    require(bool(found), f"{model_path.name} has no elements using #face")
+    return found
+
+
+# The custom highway board's yellow surface is at item-model x=14.75,
+# measured from the centred Blockbench pivot at x=8.
+highway_model = face_elements(SIGNS / "assets/metropolis/models/item/highway_sign.json")
+highway_plane = max(float(e["to"][0]) for e in highway_model)
+require(abs(highway_plane - 14.75) < 1e-9,
+        f"highway yellow face plane changed: expected x=14.75, got {highway_plane}")
+highway_model_offset = (highway_plane - 8.0) / 16.0
+require(abs(highway_model_offset - 6.75 / 16.0) < 1e-12,
+        "highway model face must remain 6.75/16 from its item-renderer origin")
+
+highway_block = block_section("metropolis:highway_sign_block")
+highway_expected_edges = {
+    "north": ("z", 0.0),
+    "east": ("x", 1.0),
+    "south": ("z", 1.0),
+    "west": ("x", 0.0),
+}
+for facing, (axis, boundary) in highway_expected_edges.items():
+    position, yaw = renderer_variant(highway_block, facing)
+    vx, _, vz = rotate_local_x(highway_model_offset, yaw)
+    coordinate = position[0] + vx if axis == "x" else position[2] + vz
+    require(abs(coordinate - boundary) < 1e-9,
+            f"highway facing_{facing} rendered yellow plane is {coordinate}, not block edge {boundary}")
+
+geometry = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignFaceGeometry.java").read_text(
+    encoding="utf-8"
+)
+municipal = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java").read_text(
+    encoding="utf-8"
+)
+require(re.search(r"HIGHWAY_MODEL_FACE_FROM_ITEM_ORIGIN\s*=\s*6\.75d\s*/\s*16\.0d", geometry),
+        "Java highway model-face offset no longer matches the Blockbench model")
+require(re.search(r"HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE\s*=\s*1\.25d\s*/\s*16\.0d", geometry),
+        "Java renderer inset no longer matches the four CraftEngine positions")
+require("HIGHWAY_FACE_FROM_BLOCK_CENTER =" in geometry
+        and "HIGHWAY_MODEL_FACE_FROM_ITEM_ORIGIN + HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE" in geometry,
+        "highway visible-face position must be derived from both model and renderer transforms")
+require("SignFaceGeometry.highwayTextFace(block.getLocation(), dx, dz)" in municipal,
+        "highway TextDisplay must use the shared model-face transform, not a free-standing offset")
+require("TEXT_CLEARANCE_BLOCKS = 0.025d" in geometry,
+        "highway/STOP text must keep the 0.025-block clearance outside the actual model face")
+
+# STOP red face extends from the item pivot x=8 to x=10.5 (2.5 model units).
+stop_model = face_elements(SIGNS / "assets/metropolis/models/item/stop_sign.json")
+stop_plane = max(float(e["to"][0]) for e in stop_model)
+require(abs(stop_plane - 10.5) < 1e-9,
+        f"STOP red face plane changed: expected x=10.5, got {stop_plane}")
+stop_model_offset = (stop_plane - 8.0) / 16.0
+require(abs(stop_model_offset - 2.5 / 16.0) < 1e-12,
+        "STOP red face must remain 2.5/16 from the centred renderer origin")
+
+stop_block = block_section("metropolis:stop_sign_block")
+stop_expected = {
+    "north": ("z", 0.5 - stop_model_offset),
+    "east": ("x", 0.5 + stop_model_offset),
+    "south": ("z", 0.5 + stop_model_offset),
+    "west": ("x", 0.5 - stop_model_offset),
+}
+for facing, (axis, expected) in stop_expected.items():
+    position, yaw = renderer_variant(stop_block, facing)
+    vx, _, vz = rotate_local_x(stop_model_offset, yaw)
+    coordinate = position[0] + vx if axis == "x" else position[2] + vz
+    require(abs(coordinate - expected) < 1e-9,
+            f"STOP facing_{facing} red face transform changed: expected {expected}, got {coordinate}")
+
+require(re.search(r"STOP_MODEL_FACE_FROM_ITEM_ORIGIN\s*=\s*2\.5d\s*/\s*16\.0d", geometry),
+        "Java STOP model-face offset no longer matches the red face geometry")
+require("SignFaceGeometry.stopTextFace(blockLocation, -dx, -dz)" in municipal,
+        "STOP TextDisplay must use the shared model-face transform")
+require("SignFaceGeometry.stopTextFace(signBlock.getLocation()" in municipal,
+        "STOP placement trace must report the same geometry used for text placement")
+
+trace = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignAsciiTrace.java").read_text(
+    encoding="utf-8"
+)
+highway_placer = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java").read_text(
+    encoding="utf-8"
+)
+for token in ("HIGHWAY_SCAN", "HIGHWAY_SKIPPED", "HIGHWAY_APPROACH",
+              "HIGHWAY_SIGN_INTENT", "HIGHWAY_SIGN_REJECTED"):
+    require(token in highway_placer, f"highway sign trace is missing {token}")
+for token in ("HIGHWAY_QUEUED", "HIGHWAY_ATTEMPT", "HIGHWAY_PLACED",
+              "HIGHWAY_TEXT_PLACED", "HIGHWAY_TEXT_VERIFIED"):
+    require(token in municipal, f"highway placement trace is missing {token}")
+for token in ("STOP_CANDIDATE", "STOP_ATTEMPT", "STOP_PLACED",
+              "STOP_REPAIRED", "STOP_REJECTED", "STREET_NAME_CORNER_SKIPPED",
+              "STREET_NAME_PLACED", "STREET_NAME_REJECTED"):
+    require(token in municipal, f"STOP/street corner trace is missing {token}")
+require('resolve("ascii")' in trace and 'resolve("signs_tile_"' in trace,
+        "sign trace must append per-tile ASCII records under plugins/Metropolis/ascii")
+require("isAsciiMapDebugEnabled" not in trace,
+        "sign tracing must not silently turn off when the general ASCII map switch is false")
+
+print("PASS R128: highway and STOP text anchors match their Blockbench geometry plus CraftEngine renderer transforms; sign decisions and verified positions are recorded in per-tile ASCII traces.")
