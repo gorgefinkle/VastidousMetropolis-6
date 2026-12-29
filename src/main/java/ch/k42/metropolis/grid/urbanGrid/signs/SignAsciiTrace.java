@@ -53,7 +53,7 @@ public final class SignAsciiTrace {
                     writer.write(row);
                     writer.newLine();
                 }
-            } catch (IOException failure) {
+            } catch (IOException | SecurityException failure) {
                 String warningKey = file.toAbsolutePath().toString();
                 if (WARNED_FILES.add(warningKey)) {
                     plugin.getLogger().warning("[SIGN-ASCII] Could not append " + file + ": "
