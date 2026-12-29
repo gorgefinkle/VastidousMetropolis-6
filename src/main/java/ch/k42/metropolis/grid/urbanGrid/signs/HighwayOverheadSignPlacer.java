@@ -185,8 +185,6 @@ public final class HighwayOverheadSignPlacer {
                         : faceDirection == HighwaySignpostLayout.NORTH ? -1 : 0;
                 int targetX = worldX + targetDx;
                 int targetZ = worldZ + targetDz;
-                String targetChunk = "(" + Math.floorDiv(targetX, 16) + ","
-                        + Math.floorDiv(targetZ, 16) + ")";
                 if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
                     SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SIGN_REJECTED",
                             "reason=mount-not-quartz type=" + mount.getType()
