@@ -221,17 +221,15 @@ public final class HighwayOverheadSignPlacer {
                 case HALF_LEFT -> new int[]{HighwaySignpostLayout.leftHalfSignLateral()};
                 case HALF_RIGHT -> new int[]{HighwaySignpostLayout.rightHalfSignLateral()};
             };
-            int[] labelIndexes = approach.streetApproach()
-                    ? new int[]{0}
-                    : signStyle == HighwayOverheadSignPolicy.SignStyle.FULL
-                            ? new int[]{0, 1}
-                            : new int[]{signStyle == HighwayOverheadSignPolicy.SignStyle.HALF_LEFT ? 0 : 1};
+            int[] labelIndexes = HighwayOverheadSignPolicy.labelIndexesForApproach(
+                    approach.streetApproach(), signStyle);
             SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_APPROACH",
                     "signType=HIGHWAY signStyle=" + signStyleName
                             + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
                             + " incomingTravel=" + directionName(incomingDirection)
                             + " facing=" + directionName(faceDirection)
                             + " laterals=" + java.util.Arrays.toString(laterals)
+                            + " labelIndexes=" + java.util.Arrays.toString(labelIndexes)
                             + " labels=" + labels);
             for (int later = 0; later < laterals.length; later++) {
                 HighwaySignpostLayout.LocalPosition local =
