@@ -422,9 +422,7 @@ public final class HighwayOverheadSignPlacer {
         if (block.getType() == expected) block.setType(Material.AIR, false);
     }
 
-    private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
-        placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
-    }    static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
+    static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
                                           List<HighwaySignpostLayout.Cell> cells,
                                           boolean intersectionFacingPlacement) {
         for (HighwaySignpostLayout.Cell cell : cells) {
