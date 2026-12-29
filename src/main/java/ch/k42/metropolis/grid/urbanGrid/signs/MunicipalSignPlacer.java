@@ -1070,6 +1070,12 @@ public final class MunicipalSignPlacer implements Listener {
             boolean mountLoaded = request.world().isChunkLoaded(mountX, mountZ);
             boolean boardLoaded = request.world().isChunkLoaded(boardX, boardZ);
             if (!mountLoaded || !boardLoaded) {
+                SignAsciiTrace.record(plugin, request.world(), boardX, boardZ,
+                        "HIGHWAY_WAITING_CHUNKS", "mountChunk=(" + mountX + "," + mountZ + ")"
+                                + " boardChunk=(" + boardX + "," + boardZ + ")"
+                                + " mountLoaded=" + mountLoaded + " boardLoaded=" + boardLoaded
+                                + " face=" + highwayDirectionName(request.faceDirection())
+                                + " mountBlock=(" + request.worldX() + "," + request.worldY() + "," + request.worldZ() + ")");
                 long mountKey = PlacementWorkQueue.chunkKey(mountX, mountZ);
                 long boardKey = PlacementWorkQueue.chunkKey(boardX, boardZ);
                 return mountKey == boardKey
