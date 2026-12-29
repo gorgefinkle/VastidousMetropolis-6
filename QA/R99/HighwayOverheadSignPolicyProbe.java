@@ -91,7 +91,7 @@ public final class HighwayOverheadSignPolicyProbe {
         java.util.List<HighwayOverheadSignPolicy.Approach> bendStraight =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        10, 9, 1 << 1, RoadType.HIGHWAY_SIDE_W);
+                        10, 9, 1 << 1);
         require(bendStraight.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(
                         HighwaySignpostLayout.WEST, true,
@@ -101,14 +101,14 @@ public final class HighwayOverheadSignPolicyProbe {
         java.util.List<HighwayOverheadSignPolicy.Approach> bendWithoutStreet =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        10, 9, 0, RoadType.HIGHWAY_SIDE_W);
+                        10, 9, 0);
         require(bendWithoutStreet.isEmpty(),
                 "the outer corner, not an individual straight arm, owns both highway approach posts");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> outerTurn =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
-                        10, 10, (1 << 2) | (1 << 3), null);
+                        10, 10, (1 << 2) | (1 << 3));
         require(outerTurn.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, false,
                         HighwayOverheadSignPolicy.SignStyle.FULL, 0, -1),
@@ -122,20 +122,20 @@ public final class HighwayOverheadSignPolicyProbe {
 
         require(HighwayOverheadSignPolicy.bendApproaches(
                 new int[]{HighwayNetwork.BEND_INNER, 10, 10, 0, 1},
-                11, 11, PieceOpenness.ALL, null).isEmpty(),
+                11, 11, PieceOpenness.ALL).isEmpty(),
                 "inner bend must not add duplicate overhead gantries");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> exitingBendArm =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        11, 10, 0, RoadType.HIGHWAY_SIDE_W);
+                        11, 10, 0);
         require(exitingBendArm.isEmpty(),
                 "the opposing bend chunk is the exit lane in this direction and must not get an entry sign");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> streetOnExitLane =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        11, 10, 1 << 0, RoadType.HIGHWAY_SIDE_W);
+                        11, 10, 1 << 0);
         require(streetOnExitLane.equals(java.util.List.of(
                 new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, true,
                         HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 0, -1))),
@@ -144,7 +144,7 @@ public final class HighwayOverheadSignPolicyProbe {
         java.util.List<HighwayOverheadSignPolicy.Approach> singleOuterStreet =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
-                        10, 10, 1 << 2, null);
+                        10, 10, 1 << 2);
         require(bendWithoutStreet.isEmpty() && exitingBendArm.isEmpty()
                         && singleOuterStreet.size() == 3,
                 "two mandatory highway approaches remain owned by BEND_OUTER, plus actual street joins");
@@ -183,7 +183,7 @@ public final class HighwayOverheadSignPolicyProbe {
         require(eastBase == RoadType.HIGHWAY_SIDE_N && southBase == RoadType.HIGHWAY_SIDE_W,
                 "actual bend's base pieces must identify its opposing lane directions");
         java.util.List<HighwayOverheadSignPolicy.Approach> actualCornerPosts =
-                HighwayOverheadSignPolicy.bendApproaches(outerInfo,4,4,0,null);
+                HighwayOverheadSignPolicy.bendApproaches(outerInfo,4,4,0);
         require(actualCornerPosts.equals(java.util.List.of(
                         new HighwayOverheadSignPolicy.Approach(
                                 HighwaySignpostLayout.WEST,false,
@@ -192,10 +192,10 @@ public final class HighwayOverheadSignPolicyProbe {
                                 HighwaySignpostLayout.NORTH,false,
                                 HighwayOverheadSignPolicy.SignStyle.FULL,0,1))),
                 "actual generated 2x2 bend must own both directional highway posts");
-        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0,eastBase).isEmpty()
-                        && HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0,southBase).isEmpty(),
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,0).isEmpty()
+                        && HighwayOverheadSignPolicy.bendApproaches(southArmInfo,4,5,0).isEmpty(),
                 "neither straight arm may independently omit or duplicate the outer corner's two posts");
-        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1,eastBase).equals(
+        require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1).equals(
                         java.util.List.of(
                                 new HighwayOverheadSignPolicy.Approach(
                                         HighwaySignpostLayout.WEST, false,
@@ -293,7 +293,7 @@ public final class HighwayOverheadSignPolicyProbe {
                 HighwayNetwork.BEND_OUTER, 10, 10, firstArm, secondArm
             };
             java.util.List<HighwayOverheadSignPolicy.Approach> approaches =
-                    HighwayOverheadSignPolicy.bendApproaches(bend, 10, 10, 0, null);
+                    HighwayOverheadSignPolicy.bendApproaches(bend, 10, 10, 0);
             require(approaches.size() == 2,
                     "pure two-way highway corner must always own exactly two approach posts");
             require(approaches.get(0).equals(new HighwayOverheadSignPolicy.Approach(
@@ -320,7 +320,7 @@ public final class HighwayOverheadSignPolicyProbe {
         java.util.List<HighwayOverheadSignPolicy.Approach> straight =
                 HighwayOverheadSignPolicy.bendApproaches(
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
-                        10, 9, 0, RoadType.HIGHWAY_SIDE_W);
+                        10, 9, 0);
         require(straight.isEmpty(),
                 "BEND_STRAIGHT must not independently suppress the second corner approach");
     }
