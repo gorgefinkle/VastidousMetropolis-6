@@ -23,7 +23,7 @@ def method(source, signature):
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
-assert "creekSensitivePlanBlock(water, block)" in place
+assert "(creekSensitivePlanBlock(water, block) || creekOriginPlanBlock(block))" in place
 assert "!creekPlanBlockFullyWrapped(layout, water, block)" in place
 # Creek-origin landmarks are not exempt from the wrapper test.
 precheck_start = place.index("for (WorldLayout.Rect block : blocks)")
@@ -37,6 +37,7 @@ assert "rejectedCreekBlockCount++" in precheck
 repair_start = place.index("java.util.Map<WorldLayout.Rect,WorldLayout.Rect> adjustedCreekBlocks")
 repair_end = place.index("for (long key:ringReservations)")
 repair = place[repair_start:repair_end]
+assert "boolean creekSensitive = creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block);" in repair
 assert "if (creekOriginPlanBlock(block)) continue;" in repair
 assert "authored creek-origin landmark" in repair
 assert "the final district gate below suppresses it" in repair
@@ -65,10 +66,10 @@ assert guard < fill.index("district.fillDistrict()")
 assert guard < fill.index("this.fillBlockWhole(district)")
 
 final_guard = method(urban, "private boolean hasAcceptedCreekDistrictWrapper(")
-assert "creekSensitivePlanBlock(water, plannedBlock)" in final_guard
+assert "creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)" in final_guard
 assert "acceptedActiveCreekBlocks" in final_guard
 assert "return false;" in final_guard
-assert "creekOriginPlanBlock" not in final_guard, "the origin park receives no exception"
+assert "creekOriginPlanBlock(plannedBlock)" in final_guard, "the origin park must pass the same wrapper registry"
 
 full_ring = method(urban, "private boolean creekPlanBlockFullyWrapped(")
 assert "b.minZ-1" in full_ring and "b.maxZ+1" in full_ring
