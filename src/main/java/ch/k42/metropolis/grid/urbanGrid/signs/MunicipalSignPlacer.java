@@ -500,6 +500,14 @@ public final class MunicipalSignPlacer implements Listener {
 
     public int placeGeneratedHighwaySign(Block mount, int faceDirection,
                                          String routeText, String requestedSignStyle) {
+        return placeGeneratedHighwaySign(mount, faceDirection, routeText,
+                requestedSignStyle, false);
+    }
+
+    /** Support blocks are painted by the shared queue only after this mount's owner chunk is complete. */
+    public int placeGeneratedHighwaySign(Block mount, int faceDirection,
+                                         String routeText, String requestedSignStyle,
+                                         boolean intersectionFacingPlacement) {
         if (mount == null || mount.getWorld() == null || !this.plugin.isEnabled()) return 0;
         if (faceDirection < HighwaySignpostLayout.NORTH || faceDirection > HighwaySignpostLayout.WEST) return 0;
         String signStyle = switch (requestedSignStyle == null ? "FULL" : requestedSignStyle) {
@@ -523,7 +531,8 @@ public final class MunicipalSignPlacer implements Listener {
                         + " text=" + safeText);
         String key = highwaySignKey(mount.getWorld(), mount.getX(), mount.getY(), mount.getZ());
         this.pendingHighwaySigns.put(key, new PendingHighwaySign(mount.getWorld(),
-                mount.getX(), mount.getY(), mount.getZ(), faceDirection, safeText, signStyle));
+                mount.getX(), mount.getY(), mount.getZ(), faceDirection, safeText, signStyle,
+                intersectionFacingPlacement));
         enqueuePendingPlacementWork(PendingPlacementKind.HIGHWAY_SIGN, key, mount.getWorld());
         return 1;
     }
@@ -548,12 +557,18 @@ public final class MunicipalSignPlacer implements Listener {
         int boardChunkZ = Math.floorDiv(boardZ, 16);
         boolean mountChunkLoaded = request.world().isChunkLoaded(mountChunkX, mountChunkZ);
         boolean boardChunkLoaded = request.world().isChunkLoaded(boardChunkX, boardChunkZ);
-        if (!mountChunkLoaded || !boardChunkLoaded) {
+        boolean mountPopulationComplete = mountChunkLoaded
+                && ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.isComplete(
+                        request.world(), mountChunkX, mountChunkZ,
+                        ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.key(this.plugin));
+        if (!mountChunkLoaded || !boardChunkLoaded || !mountPopulationComplete) {
             SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
-                    "HIGHWAY_WAITING_CHUNKS", "signType=HIGHWAY signStyle=" + request.signStyle()
+                    mountPopulationComplete ? "HIGHWAY_WAITING_CHUNKS" : "HIGHWAY_WAITING_OWNER_POPULATION",
+                    "signType=HIGHWAY signStyle=" + request.signStyle()
                             + " mountChunk=(" + mountChunkX + "," + mountChunkZ + ")"
                             + " boardChunk=(" + boardChunkX + "," + boardChunkZ + ")"
                             + " mountLoaded=" + mountChunkLoaded + " boardLoaded=" + boardChunkLoaded
+                            + " ownerPopulationComplete=" + mountPopulationComplete
                             + " facing=" + highwayDirectionName(request.faceDirection())
                             + " mount=(" + request.worldX() + "," + request.worldY() + "," + request.worldZ() + ")"
                             + " board=(" + boardX + "," + request.worldY() + "," + boardZ + ")");
@@ -849,8 +864,12 @@ public final class MunicipalSignPlacer implements Listener {
                 long boardKey = PlacementWorkQueue.chunkKey(boardX, boardZ);
                 required.add(mountKey);
                 required.add(boardKey);
-                if (world.isChunkLoaded(mountX, mountZ)) ready.add(mountKey);
-                if (world.isChunkLoaded(boardX, boardZ)) ready.add(boardKey);
+                boolean ownerComplete = world.isChunkLoaded(mountX, mountZ)
+                        && ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.isComplete(
+                                world, mountX, mountZ,
+                                ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.key(this.plugin));
+                if (ownerComplete) ready.add(mountKey);
+                if (boardKey != mountKey && world.isChunkLoaded(boardX, boardZ)) ready.add(boardKey);
             }
         }
 
@@ -1092,11 +1111,16 @@ public final class MunicipalSignPlacer implements Listener {
             int boardZ = Math.floorDiv(request.worldZ() + dz, 16);
             boolean mountLoaded = request.world().isChunkLoaded(mountX, mountZ);
             boolean boardLoaded = request.world().isChunkLoaded(boardX, boardZ);
-            if (!mountLoaded || !boardLoaded) {
+            boolean ownerComplete = mountLoaded
+                    && ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.isComplete(
+                            request.world(), mountX, mountZ,
+                            ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags.key(plugin));
+            if (!mountLoaded || !boardLoaded || !ownerComplete) {
                 SignAsciiTrace.record(plugin, request.world(), boardX, boardZ,
                         "HIGHWAY_WAITING_CHUNKS", "mountChunk=(" + mountX + "," + mountZ + ")"
                                 + " boardChunk=(" + boardX + "," + boardZ + ")"
                                 + " mountLoaded=" + mountLoaded + " boardLoaded=" + boardLoaded
+                                + " ownerPopulationComplete=" + ownerComplete
                                 + " face=" + highwayDirectionName(request.faceDirection())
                                 + " mountBlock=(" + request.worldX() + "," + request.worldY() + "," + request.worldZ() + ")");
                 long mountKey = PlacementWorkQueue.chunkKey(mountX, mountZ);
@@ -1105,6 +1129,14 @@ public final class MunicipalSignPlacer implements Listener {
                         ? PlacementWorkQueue.Result.waitingFor(Set.of(mountKey))
                         : PlacementWorkQueue.Result.waitingFor(Set.of(mountKey, boardKey));
             }
+            int incoming = (request.faceDirection() + 2) & 3;
+            List<HighwaySignpostLayout.Cell> supportCells = switch (request.signStyle()) {
+                case "HALF-LEFT" -> HighwaySignpostLayout.leftHalfCells();
+                case "HALF-RIGHT" -> HighwaySignpostLayout.rightHalfCells();
+                default -> HighwaySignpostLayout.cells();
+            };
+            HighwayOverheadSignPlacer.placeSupportCells(request.world(), mountX, mountZ,
+                    incoming, supportCells, request.intersectionFacingPlacement());
             processPendingHighwaySign(key);
             return pendingHighwaySigns.containsKey(key)
                     ? PlacementWorkQueue.Result.retryAfter(20L)
@@ -2344,7 +2376,8 @@ public final class MunicipalSignPlacer implements Listener {
     private record PendingLegacyStopRepair(World world, int worldX, int recordedY, int worldZ,
                                             int trafficDirection, String assembly, boolean cutoutStop) { }
     private record PendingHighwaySign(World world, int worldX, int worldY, int worldZ,
-                                      int faceDirection, String text, String signStyle) { }
+                                      int faceDirection, String text, String signStyle,
+                                      boolean intersectionFacingPlacement) { }
     private record LabelText(String front, String back) { }
     private record ExplodedSign(World world, int x, int y, int z) { }
 }
