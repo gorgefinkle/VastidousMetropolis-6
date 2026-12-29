@@ -171,5 +171,10 @@ assert "verifyBendEntryLaneOrientations();" in sign_probe
 assert "pure two-way highway corner must always own exactly two approach posts" in sign_probe
 assert "actual generated 2x2 bend must own both directional highway posts" in sign_probe
 assert "outer bend must own two through approaches plus its two actual outward street approaches" in sign_probe
+assert "static SignStyle mainHighwayApproachStyle(int incomingDirection, int streetJoinMask)" in sign_policy
+assert "mainHighwayApproachStyle(incomingDirection, approachStreetJoinMask)" in sign_placer
+assert "approachStreetJoinMask" in sign_placer
+assert "a street joined on driver's right must preserve the right highway half" in sign_probe
+assert "a street joined on driver's left must preserve the left highway half" in sign_probe
 
 print("R130 strict creek district wrapper and highway-road T right-arrow gate: PASS")
