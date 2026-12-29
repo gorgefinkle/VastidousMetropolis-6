@@ -118,9 +118,8 @@ public final class HighwayOverheadSignPlacer {
 
         List<HighwayOverheadSignPolicy.Approach> approaches;
         if (bendCell) {
-            RoadType baseLanePiece = HighwayNetwork.pieceOrFallback(mask, chunkX, chunkZ);
             approaches = HighwayOverheadSignPolicy.bendApproaches(
-                    bendInfo, chunkX, chunkZ, streetJoinMask, baseLanePiece);
+                    bendInfo, chunkX, chunkZ, streetJoinMask);
             if (approaches.isEmpty()) {
                 SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
                         "reason=bend-has-no-eligible-approaches role=" + bendInfo[0]
