@@ -37,7 +37,10 @@ checks = {
     "landmark site proposal memo tables are bounded": "SITE_MEMO_LIMIT = 8_192" in landmarks and "boundedMap(SITE_MEMO_LIMIT)" in landmarks,
     "fixed creek-lot lookup maps are bounded": "SITE_MEMO_LIMIT = 4_096" in river_lots and "boundedMap(SITE_MEMO_LIMIT)" in river_lots,
     "snapshot store is attached before world plan callbacks": (lambda init: init.index("setSnapshotDirectory(store") < init.index("ContextProvider contexts = generator.getContextProvider()"))(grid[grid.index("public static void prepareWorldPlan("):grid.index("private static void installCreeks(")]),
-    "inherited R127/R128 pom version and artifact name": ("<version>R127</version>" in pom and "<finalName>Metropolis_R127_DEV</finalName>" in pom) or ("<version>R128</version>" in pom and "<finalName>Metropolis_R128_DEV</finalName>" in pom),
+    "inherited R127/R128/R129 pom version and artifact name": any(
+        f"<version>R{revision}</version>" in pom and f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom
+        for revision in (127, 128, 129)
+    ),
     "plugin metadata matches R127/R128": "version: R127" in plugin or "version: R128" in plugin,
 }
 failed = [name for name, passed in checks.items() if not passed]
