@@ -166,6 +166,12 @@ final class HighwayOverheadSignPolicy {
         };
     }
 
+    /** Physical half used by a main highway approach when a municipal road joins that arm. */
+    static SignStyle mainHighwayApproachStyle(int incomingDirection, int streetJoinMask) {
+        int join = firstSetDirection(streetJoinMask);
+        return join < 0 ? SignStyle.FULL : halfStyleForJoin(incomingDirection, join);
+    }
+
     private static int firstSetDirection(int mask) {
         for (int direction = 0; direction < 4; direction++) {
             if ((mask & (1 << direction)) != 0) return direction;
