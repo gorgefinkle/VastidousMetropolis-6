@@ -199,9 +199,14 @@ public final class HighwayOverheadSignPlacer {
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
             int incomingDirection = approach.incomingDirection();
-            String assembly = OWNER + ":" + world.getUID() + ":" + chunkX + ":" + chunkZ
+            int approachChunkX = chunkX + approach.anchorOffsetX();
+            int approachChunkZ = chunkZ + approach.anchorOffsetZ();
+            Chunk approachChunk = approachChunkX == chunkX && approachChunkZ == chunkZ
+                    ? chunk : world.getChunkAt(approachChunkX, approachChunkZ);
+            boolean intersectionFacingPlacement = pureTApproach != null || approach.streetApproach();
+            String assembly = OWNER + ":" + world.getUID() + ":" + approachChunkX + ":" + approachChunkZ
                     + ":" + incomingDirection;
-            removePreviousDisplays(chunk, assembly);
+            removePreviousDisplays(approachChunk, assembly);
             HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
             String signStyleName = signStyleName(signStyle);
             List<HighwaySignpostLayout.Cell> supportCells = switch (signStyle) {
@@ -209,7 +214,8 @@ public final class HighwayOverheadSignPlacer {
                 case HALF_LEFT -> HighwaySignpostLayout.leftHalfCells();
                 case HALF_RIGHT -> HighwaySignpostLayout.rightHalfCells();
             };
-            placeSupportCells(world, chunkX, chunkZ, incomingDirection, supportCells);
+            placeSupportCells(world, approachChunkX, approachChunkZ, incomingDirection,
+                    supportCells, intersectionFacingPlacement);
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             chunkX, chunkZ, incomingDirection)
@@ -232,10 +238,11 @@ public final class HighwayOverheadSignPlacer {
                             + " labelIndexes=" + java.util.Arrays.toString(labelIndexes)
                             + " labels=" + labels);
             for (int later = 0; later < laterals.length; later++) {
-                HighwaySignpostLayout.LocalPosition local =
-                        HighwaySignpostLayout.map(incomingDirection, laterals[later]);
-                int worldX = (chunkX << 4) + local.x();
-                int worldZ = (chunkZ << 4) + local.z();
+                HighwaySignpostLayout.LocalPosition local = intersectionFacingPlacement
+                        ? HighwaySignpostLayout.mapAtIntersectionEdge(incomingDirection, laterals[later])
+                        : HighwaySignpostLayout.map(incomingDirection, laterals[later]);
+                int worldX = (approachChunkX << 4) + local.x();
+                int worldZ = (approachChunkZ << 4) + local.z();
                 int worldY = HighwaySignpostLayout.worldY(HighwaySignpostLayout.SIGN_ROW);
                 Block mount = world.getBlockAt(worldX, worldY, worldZ);
                 int targetDx = faceDirection == HighwaySignpostLayout.EAST ? 1
@@ -414,10 +421,12 @@ public final class HighwayOverheadSignPlacer {
     private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
         placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
     }    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
-                                          List<HighwaySignpostLayout.Cell> cells) {
+                                          List<HighwaySignpostLayout.Cell> cells,
+                                          boolean intersectionFacingPlacement) {
         for (HighwaySignpostLayout.Cell cell : cells) {
-            HighwaySignpostLayout.LocalPosition local =
-                    HighwaySignpostLayout.map(incoming, cell.lateral());
+            HighwaySignpostLayout.LocalPosition local = intersectionFacingPlacement
+                    ? HighwaySignpostLayout.mapAtIntersectionEdge(incoming, cell.lateral())
+                    : HighwaySignpostLayout.map(incoming, cell.lateral());
             int x = (chunkX << 4) + local.x();
             int z = (chunkZ << 4) + local.z();
             int y = HighwaySignpostLayout.worldY(cell.row());
