@@ -41,7 +41,9 @@ checks = {
         f"<version>R{revision}</version>" in pom and f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom
         for revision in (127, 128, 129)
     ),
-    "plugin metadata matches R127/R128": "version: R127" in plugin or "version: R128" in plugin,
+    "plugin metadata matches R127/R128/R129": any(
+        f"version: R{revision}" in plugin for revision in (127, 128, 129)
+    ),
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
