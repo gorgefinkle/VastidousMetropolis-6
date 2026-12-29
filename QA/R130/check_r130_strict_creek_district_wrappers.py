@@ -21,6 +21,9 @@ def method(source, signature):
     raise AssertionError("unterminated method: " + signature)
 
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
+sign_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
+sign_placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+sign_probe = read("QA/R99/HighwayOverheadSignPolicyProbe.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
 assert "(creekSensitivePlanBlock(water, block) || creekOriginPlanBlock(block))" in place
@@ -86,4 +89,13 @@ assert "plannedKind == WorldLayout.BLOCK" in fallback
 assert "PLANNED OWNER MISSING" in fallback
 assert "return;" in fallback
 
-print("R130 strict creek district wrapper gate: PASS")
+label_policy = method(sign_policy, "static int[] labelIndexesForApproach(")
+assert "if (streetApproach) return new int[]{1};" in label_policy
+assert "case HALF_LEFT -> new int[]{0};" in label_policy
+assert "case HALF_RIGHT -> new int[]{1};" in label_policy
+assert "HighwayOverheadSignPolicy.labelIndexesForApproach(" in sign_placer
+assert '" labelIndexes="' in sign_placer
+assert "verifyHighwayRoadTRightArrow();" in sign_probe
+assert "must visibly direct traffic right" in sign_probe
+
+print("R130 strict creek district wrapper and highway-road T right-arrow gate: PASS")
