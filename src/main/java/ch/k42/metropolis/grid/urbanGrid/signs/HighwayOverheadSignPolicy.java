@@ -201,15 +201,15 @@ final class HighwayOverheadSignPolicy {
     }
 
     /**
-     * Derive the gantries owned by one cell of a four-cell highway bend.
-     * BEND_STRAIGHT owns the highway approach that enters the turn, plus any
-     * actual side-street approaches. BEND_OUTER owns only streets joining its
-     * two outward faces. BEND_INNER owns no approach sign.
+     * Derive every sign approach owned by one cell of a four-cell highway bend.
+     * BEND_OUTER owns both mandatory two-way highway approaches, anchored in
+     * their respective adjacent arm chunks, plus any real outward street joins.
+     * BEND_STRAIGHT owns only genuine municipal street joins; it cannot suppress
+     * either of the two required highway posts. BEND_INNER owns no sign.
      *
      * streetJoinMask uses one bit per N/E/S/W side (1 << direction).
      */
-    static List<Approach> bendApproaches(int[] bend, int x, int z, int streetJoinMask,
-                                         RoadType baseLanePiece) {
+    static List<Approach> bendApproaches(int[] bend, int x, int z, int streetJoinMask) {
         if (bend == null || bend.length < 5) return List.of();
         int role = bend[0];
         int a = bend[3];
@@ -250,18 +250,6 @@ final class HighwayOverheadSignPolicy {
             }
         }
         return List.copyOf(result);
-    }
-
-    private static int straightLaneTravelDirection(RoadType baseLanePiece) {
-        if (baseLanePiece == null) return -1;
-        int outwardSide = switch (baseLanePiece) {
-            case HIGHWAY_SIDE_N -> 0;
-            case HIGHWAY_SIDE_E -> 1;
-            case HIGHWAY_SIDE_S -> 2;
-            case HIGHWAY_SIDE_W -> 3;
-            default -> -1;
-        };
-        return outwardSide < 0 ? -1 : (outwardSide + 3) & 3;
     }
 
     private static void addApproach(List<Approach> approaches, int incoming, boolean street) {
