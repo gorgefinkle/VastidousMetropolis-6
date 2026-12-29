@@ -79,7 +79,7 @@ assert "creekOriginPlanBlock(plannedBlock)" in final_guard, "the origin park mus
 
 sensitivity = method(urban, "private boolean creekSensitivePlanBlock(")
 assert "water.isCreek(x,z)" in sensitivity, "creek sensitivity must survive overlapping main-river precedence"
-assert "water.zoneKind(x,z)==WaterField.Kind.CREEK" in sensitivity
+assert "water.zoneKind(x,z) == WaterField.Kind.CREEK" in sensitivity
 
 full_ring = method(urban, "private boolean creekPlanBlockFullyWrapped(")
 assert "b.minZ-1" in full_ring and "b.maxZ+1" in full_ring
