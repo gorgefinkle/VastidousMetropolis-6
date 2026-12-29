@@ -219,8 +219,7 @@ public final class HighwayOverheadSignPlacer {
                 }
             }
             HighwayOverheadSignPolicy.SignStyle signStyle = bendCell && !approach.streetApproach()
-                    ? HighwayOverheadSignPolicy.mainHighwayApproachStyle(
-                            incomingDirection, approachStreetJoinMask)
+                    ? HighwayOverheadSignPolicy.mainHighwayApproachStyle(incomingDirection, approachStreetJoinMask)
                     : approach.signStyle();
             String signStyleName = signStyleName(signStyle);
             int labelStreetJoinMask = bendCell && !approach.streetApproach()
