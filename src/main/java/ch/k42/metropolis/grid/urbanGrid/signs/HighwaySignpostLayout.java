@@ -60,6 +60,29 @@ public final class HighwaySignpostLayout {
         };
     }
 
+    /**
+     * Maps the same signpost footprint to the intersection-facing edge of an
+     * approach chunk. The legacy map() stays unchanged for X and non-junction
+     * placements; T approach gantries use this so they sit just before the core,
+     * not at the far/upstream edge of the approach chunk.
+     */
+    public static LocalPosition mapAtIntersectionEdge(int incomingDirection, int lateral) {
+        if (lateral < 0 || lateral > 15) {
+            throw new IllegalArgumentException("lateral coordinate must be in 0..15");
+        }
+        return switch (incomingDirection) {
+            // Approaching north: the junction is at the north edge of this chunk.
+            case NORTH -> new LocalPosition(lateral, SUPPORT_DEPTH);
+            // Approaching east: the junction is at the east edge of this chunk.
+            case EAST -> new LocalPosition(15 - SUPPORT_DEPTH, lateral);
+            // Approaching south: the junction is at the south edge of this chunk.
+            case SOUTH -> new LocalPosition(15 - lateral, 15 - SUPPORT_DEPTH);
+            // Approaching west: the junction is at the west edge of this chunk.
+            case WEST -> new LocalPosition(SUPPORT_DEPTH, 15 - lateral);
+            default -> throw new IllegalArgumentException("invalid incoming direction " + incomingDirection);
+        };
+    }
+
     /** Top-down drawing row to world height, with row sixteen sitting at road level. */
     public static int worldY(int row) {
         if (row < 0 || row > 16) throw new IllegalArgumentException("row must be in 0..16");
