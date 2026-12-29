@@ -52,8 +52,8 @@ public final class HighwayOverheadSignPolicyProbe {
             RoadType piece = quadrants[i];
             require(HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.X),
                     piece + " must own its X-crossing signpost");
-            require(HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.T),
-                    piece + " must be eligible when this C cell is one of the true incoming T-core lanes");
+            require(!HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.T),
+                    piece + " T-core cells are owned by the upstream approach chunks, not the core");
             HighwayOverheadSignPolicy.Axis axis =
                     HighwayOverheadSignPolicy.axis(mask, x, z, piece, HighwayNetwork.Shape.X);
             require(axis == expectedAxes[i], piece + " axis was " + axis);
@@ -302,16 +302,17 @@ public final class HighwayOverheadSignPolicyProbe {
 
 
     /**
-     * Build each cardinal two-chunk-wide T intersection. The two C cells on
-     * the stem side are the right-hand entering lanes; the parallel
-     * HIGHWAY_SIDE_* cells are exiting lanes and must not receive signs.
+     * Build each cardinal two-chunk-wide T intersection. Exactly three full
+     * sign assemblies are owned by the outside approach chunks. No sign
+     * support or board may be owned by any of the four core cells.
      */
     private static void verifyTIntersectionCores() {
-        java.util.Map<Character, java.util.Set<Integer>> expected = java.util.Map.of(
-                'N', java.util.Set.of(HighwaySignpostLayout.EAST, HighwaySignpostLayout.NORTH),
-                'E', java.util.Set.of(HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.EAST),
-                'S', java.util.Set.of(HighwaySignpostLayout.SOUTH, HighwaySignpostLayout.WEST),
-                'W', java.util.Set.of(HighwaySignpostLayout.WEST, HighwaySignpostLayout.NORTH));
+        int[][] anchors = {
+            {7, 6, HighwaySignpostLayout.SOUTH}, // north arm: west/right lane
+            {9, 7, HighwaySignpostLayout.WEST},  // east arm: north/right lane
+            {8, 9, HighwaySignpostLayout.NORTH}, // south arm: east/right lane
+            {6, 8, HighwaySignpostLayout.EAST}   // west arm: south/right lane
+        };
         for (char missing : new char[]{'N','E','S','W'}) {
             boolean[][] cells = new boolean[15][15];
             if (missing == 'N' || missing == 'S') {
@@ -339,46 +340,92 @@ public final class HighwayOverheadSignPolicyProbe {
             }
             HighwayNetwork.Mask mask = (x,z) ->
                     x < 0 || z < 0 || x >= 15 || z >= 15 ? false : cells[z][x];
-            java.util.Set<Integer> actual = new java.util.HashSet<>();
-            int candidateCount = 0;
+
             for (int z = 7; z <= 8; z++) {
                 for (int x = 7; x <= 8; x++) {
-                    RoadType piece = HighwayNetwork.pieceOrFallback(mask,x,z);
-                    HighwayNetwork.Shape shape = HighwayNetwork.shapeAt(mask,x,z);
-                    boolean candidate = HighwayOverheadSignPolicy.isCandidate(piece,false,shape);
-                    if (piece.name().startsWith("HIGHWAY_C_")
-                            && shape == HighwayNetwork.Shape.T) {
-                        require(candidate, "T core " + missing + " incoming C lane must own a sign: " + piece);
-                        candidateCount++;
-                        int incoming = HighwayOverheadSignPolicy.incomingTrafficDirection(
-                                piece, HighwayOverheadSignPolicy.axis(mask,x,z,piece,shape));
-                        actual.add(incoming);
-                        int face = HighwayOverheadSignPolicy.facingDirection(incoming);
-                        require(face == ((incoming + 2) & 3),
-                                "T core sign must face back toward its entering traffic");
-                        HighwaySignpostLayout.LocalPosition entry =
-                                HighwaySignpostLayout.map(incoming,4);
-                        boolean onEntryEdge = switch (incoming) {
-                            case HighwaySignpostLayout.NORTH -> entry.z() == 14;
-                            case HighwaySignpostLayout.EAST -> entry.x() == 1;
-                            case HighwaySignpostLayout.SOUTH -> entry.z() == 1;
-                            case HighwaySignpostLayout.WEST -> entry.x() == 14;
-                            default -> false;
-                        };
-                        require(onEntryEdge,
-                                "T core sign support must be on the entering lane's edge for " + incoming);
-                    } else {
-                        require(!candidate,
-                                "T core exiting lane must not get a sign: " + piece + " shape=" + shape);
-                    }
+                    require(HighwayOverheadSignPolicy.isPureHighwayTCoreCell(mask, x, z),
+                            "all four T core cells must be explicitly suppressed: " + x + "," + z);
+                    require(HighwayOverheadSignPolicy.pureHighwayTApproachForChunk(mask, x, z) == null,
+                            "T core cell must not own an approach sign: " + x + "," + z);
                 }
             }
-            require(candidateCount == 2,
-                    "T intersection " + missing + " must have exactly two signed incoming C chunks, got "
-                            + candidateCount);
-            require(actual.equals(expected.get(missing)),
-                    "T intersection " + missing + " incoming lanes were " + actual
-                            + " instead of " + expected.get(missing));
+
+            int missingSide = switch (missing) {
+                case 'N' -> 0;
+                case 'E' -> 1;
+                case 'S' -> 2;
+                default -> 3;
+            };
+            int approachCount = 0;
+            for (int arm = 0; arm < 4; arm++) {
+                int[] anchor = anchors[arm];
+                HighwayOverheadSignPolicy.TApproach approach =
+                        HighwayOverheadSignPolicy.pureHighwayTApproachForChunk(
+                                mask, anchor[0], anchor[1]);
+                if (arm == missingSide) {
+                    require(approach == null,
+                            "missing highway arm must not own a sign for T " + missing);
+                    continue;
+                }
+                require(approach != null,
+                        "each present T arm must own its upstream approach chunk for T " + missing
+                                + " arm=" + arm);
+                require(approach.incomingDirection() == anchor[2],
+                        "wrong incoming direction for T " + missing + " arm=" + arm
+                                + ": " + approach);
+                require(approach.missingArm() == missingSide && approach.armSide() == arm,
+                        "T approach metadata does not match the physical arm: " + approach);
+
+                java.util.List<HighwayOverheadSignPolicy.Approach> signs =
+                        HighwayOverheadSignPolicy.tCoreApproaches(approach.incomingDirection(), 0);
+                require(signs.size() == 1,
+                        "one pure-T approach chunk must own exactly one full sign assembly");
+                require(signs.get(0).signStyle() == HighwayOverheadSignPolicy.SignStyle.FULL,
+                        "pure highway T approaches must be full signs, never halves");
+
+                int incoming = approach.incomingDirection();
+                int facing = HighwayOverheadSignPolicy.facingDirection(incoming);
+                require(facing == ((incoming + 2) & 3),
+                        "T approach sign must face the entering traffic");
+                HighwaySignpostLayout.LocalPosition mount =
+                        HighwaySignpostLayout.map(incoming, HighwaySignpostLayout.signLaterals()[0]);
+                HighwaySignpostLayout.LocalPosition board =
+                        new HighwaySignpostLayout.LocalPosition(
+                                mount.x() + (facing == HighwaySignpostLayout.EAST ? 1
+                                        : facing == HighwaySignpostLayout.WEST ? -1 : 0),
+                                mount.z() + (facing == HighwaySignpostLayout.SOUTH ? 1
+                                        : facing == HighwaySignpostLayout.NORTH ? -1 : 0));
+                require(board.x() >= 0 && board.x() < 16 && board.z() >= 0 && board.z() < 16,
+                        "T sign board must remain in its approach chunk, outside the 2x2 intersection core");
+                require(anchor[0] < 7 || anchor[0] > 8 || anchor[1] < 7 || anchor[1] > 8,
+                        "T approach anchor must not be one of the four core chunks");
+                approachCount++;
+            }
+            require(approachCount == 3,
+                    "pure highway T " + missing + " must own exactly three full approach assemblies");
+        }
+
+        // A four-way crossing is not a T and remains on the unchanged X path.
+        boolean[][] crossCells = new boolean[15][15];
+        for (int x = 1; x <= 13; x++) {
+            crossCells[7][x] = true;
+            crossCells[8][x] = true;
+        }
+        for (int z = 1; z <= 13; z++) {
+            crossCells[z][7] = true;
+            crossCells[z][8] = true;
+        }
+        HighwayNetwork.Mask crossMask = (x,z) ->
+                x < 0 || z < 0 || x >= 15 || z >= 15 ? false : crossCells[z][x];
+        for (int z = 7; z <= 8; z++) {
+            for (int x = 7; x <= 8; x++) {
+                require(!HighwayOverheadSignPolicy.isPureHighwayTCoreCell(crossMask, x, z),
+                        "X core must not be classified as a T core");
+                RoadType piece = HighwayNetwork.pieceOrFallback(crossMask, x, z);
+                require(HighwayOverheadSignPolicy.isCandidate(
+                                piece, false, HighwayNetwork.Shape.X),
+                        "existing X quadrant sign ownership must remain unchanged");
+            }
         }
     }
 
