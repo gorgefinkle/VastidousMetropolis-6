@@ -14,8 +14,106 @@ final class HighwayOverheadSignPolicy {
 
     private HighwayOverheadSignPolicy() { }
 
-    /** One traffic approach owned by a bend lane; streetApproach selects its label source. */
-    record Approach(int incomingDirection, boolean streetApproach) { }
+    enum SignStyle { FULL, HALF_LEFT, HALF_RIGHT }
+
+    /** One entering approach; streetApproach selects its route-label source. */
+    record Approach(int incomingDirection, boolean streetApproach, SignStyle signStyle) {
+        Approach(int incomingDirection, boolean streetApproach) {
+            this(incomingDirection, streetApproach,
+                    streetApproach ? SignStyle.HALF_RIGHT : SignStyle.FULL);
+        }
+    }
+
+    /**
+     * Identifies one of the three incoming lanes in a pure two-lane highway T.
+     * The highway core is a 2x2 block. Its four cells map to the four possible
+     * incoming directions; the cell facing the missing arm is the only exit/
+     * absent approach and is excluded. This returns a direction only for the
+     * three owned entry cells, so each physical approach is emitted once.
+     */
+    static int pureHighwayTIncomingDirection(HighwayNetwork.Mask mask, int chunkX, int chunkZ) {
+        int found = -1;
+        for (int coreZ = chunkZ - 1; coreZ <= chunkZ; coreZ++) {
+            for (int coreX = chunkX - 1; coreX <= chunkX; coreX++) {
+                if (!(mask.at(coreX, coreZ) && mask.at(coreX + 1, coreZ)
+                        && mask.at(coreX, coreZ + 1) && mask.at(coreX + 1, coreZ + 1))) {
+                    continue;
+                }
+                boolean[] arms = {
+                    mask.at(coreX, coreZ - 1) && mask.at(coreX + 1, coreZ - 1),
+                    mask.at(coreX + 2, coreZ) && mask.at(coreX + 2, coreZ + 1),
+                    mask.at(coreX, coreZ + 2) && mask.at(coreX + 1, coreZ + 2),
+                    mask.at(coreX - 1, coreZ) && mask.at(coreX - 1, coreZ + 1)
+                };
+                int openArms = 0;
+                int missingArm = -1;
+                for (int side = 0; side < arms.length; side++) {
+                    if (arms[side]) openArms++;
+                    else if (missingArm < 0) missingArm = side;
+                    else missingArm = -2;
+                }
+                if (openArms != 3 || missingArm < 0) continue;
+
+                int localX = chunkX - coreX;
+                int localZ = chunkZ - coreZ;
+                if (localX < 0 || localX > 1 || localZ < 0 || localZ > 1) continue;
+                int incoming = localZ == 0
+                        ? (localX == 0 ? HighwaySignpostLayout.SOUTH : HighwaySignpostLayout.WEST)
+                        : (localX == 0 ? HighwaySignpostLayout.EAST : HighwaySignpostLayout.NORTH);
+                int absentArmIncoming = (missingArm + 2) & 3;
+                if (incoming == absentArmIncoming) continue;
+                if (found >= 0 && found != incoming) return -1;
+                found = incoming;
+            }
+        }
+        return found;
+    }
+
+    /** Builds the one approach owned by a pure-T core cell plus any real street joins. */
+    static List<Approach> tCoreApproaches(int incomingDirection, int streetJoinMask) {
+        if (incomingDirection < 0 || incomingDirection > 3) return List.of();
+        List<Approach> result = new ArrayList<>(3);
+        int firstJoin = firstSetDirection(streetJoinMask);
+        SignStyle highwayStyle = firstJoin < 0
+                ? SignStyle.FULL : halfStyleForJoin(incomingDirection, firstJoin);
+        addApproach(result, incomingDirection, false, highwayStyle);
+        for (int side = 0; side < 4; side++) {
+            if ((streetJoinMask & (1 << side)) != 0) {
+                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Builds ordinary straight/T/X approach boards from actual side-street ownership. */
+    static List<Approach> approachesForChunk(RoadType piece, Axis axis, int streetJoinMask) {
+        int incoming = incomingTrafficDirection(piece, axis);
+        if (incoming < 0 || incoming > 3) return List.of();
+        if (streetJoinMask == 0) return List.of(new Approach(incoming, false, SignStyle.FULL));
+
+        List<Approach> result = new ArrayList<>(3);
+        int firstJoin = firstSetDirection(streetJoinMask);
+        addApproach(result, incoming, false, halfStyleForJoin(incoming, firstJoin));
+        for (int side = 0; side < 4; side++) {
+            if ((streetJoinMask & (1 << side)) != 0) {
+                addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static int firstSetDirection(int mask) {
+        for (int direction = 0; direction < 4; direction++) {
+            if ((mask & (1 << direction)) != 0) return direction;
+        }
+        return -1;
+    }
+
+    private static SignStyle halfStyleForJoin(int incomingDirection, int joinSide) {
+        if (joinSide == ((incomingDirection + 1) & 3)) return SignStyle.HALF_RIGHT;
+        if (joinSide == ((incomingDirection + 3) & 3)) return SignStyle.HALF_LEFT;
+        return SignStyle.FULL;
+    }
 
     static boolean isCandidate(RoadType piece, boolean streetJoins, HighwayNetwork.Shape shape) {
         if (piece == null) return false;
@@ -32,11 +130,11 @@ final class HighwayOverheadSignPolicy {
         // authoritative evidence for this piece family.
         if ((name.startsWith("HIGHWAY_TIN_") || name.startsWith("HIGHWAY_TINM_"))
                 && streetJoins && shape != HighwayNetwork.Shape.BEND) return true;
-        // C cells own the entry-lane gantry in both real T and X intersection cores.
-        // Their quadrant name identifies the incoming lane; the parallel exit lane
-        // is a HIGHWAY_SIDE_* cell and is deliberately not a candidate.
-        return name.startsWith("HIGHWAY_C_")
-                && (shape == HighwayNetwork.Shape.X || shape == HighwayNetwork.Shape.T);
+        // C quadrants own their individual approach only at a full X. A T core
+        // is handled as one 2x2 object by pureHighwayTIncomingDirection(), which
+        // selects all three entering lanes (including the otherwise-TIN side cell)
+        // and excludes the lane facing the missing arm.
+        return name.startsWith("HIGHWAY_C_") && shape == HighwayNetwork.Shape.X;
     }
 
     /**
@@ -69,7 +167,10 @@ final class HighwayOverheadSignPolicy {
                 if (x == outerX + DX[arm] && z == outerZ + DZ[arm]) {
                     int directionIntoTurn = (arm + 2) & 3;
                     if (laneDirection == directionIntoTurn) {
-                        addApproach(result, laneDirection, false);
+                        SignStyle style = streetJoinMask == 0
+                            ? SignStyle.FULL
+                            : halfStyleForJoin(laneDirection, firstSetDirection(streetJoinMask));
+                    addApproach(result, laneDirection, false, style);
                     }
                     break;
                 }
@@ -78,7 +179,7 @@ final class HighwayOverheadSignPolicy {
             // through-lane classification; road-adjoinment rules are unchanged.
             for (int side = 0; side < 4; side++) {
                 if ((streetJoinMask & (1 << side)) != 0) {
-                    addApproach(result, (side + 2) & 3, true);
+                    addApproach(result, (side + 2) & 3, true, SignStyle.HALF_RIGHT);
                 }
             }
         } else if (role == HighwayNetwork.BEND_OUTER) {
@@ -87,10 +188,10 @@ final class HighwayOverheadSignPolicy {
             int outwardA = (a + 2) & 3;
             int outwardB = (b + 2) & 3;
             if ((streetJoinMask & (1 << outwardA)) != 0) {
-                addApproach(result, (outwardA + 2) & 3, true);
+                addApproach(result, (outwardA + 2) & 3, true, SignStyle.HALF_RIGHT);
             }
             if ((streetJoinMask & (1 << outwardB)) != 0) {
-                addApproach(result, (outwardB + 2) & 3, true);
+                addApproach(result, (outwardB + 2) & 3, true, SignStyle.HALF_RIGHT);
             }
         }
         return List.copyOf(result);
@@ -109,10 +210,22 @@ final class HighwayOverheadSignPolicy {
     }
 
     private static void addApproach(List<Approach> approaches, int incoming, boolean street) {
-        for (Approach existing : approaches) {
-            if (existing.incomingDirection() == incoming) return;
+        addApproach(approaches, incoming, street,
+                street ? SignStyle.HALF_RIGHT : SignStyle.FULL);
+    }
+
+    private static void addApproach(List<Approach> approaches, int incoming,
+                                    boolean street, SignStyle signStyle) {
+        for (int i = 0; i < approaches.size(); i++) {
+            Approach existing = approaches.get(i);
+            if (existing.incomingDirection() == incoming) {
+                if (existing.signStyle() == SignStyle.FULL && signStyle != SignStyle.FULL) {
+                    approaches.set(i, new Approach(incoming, existing.streetApproach(), signStyle));
+                }
+                return;
+            }
         }
-        approaches.add(new Approach(incoming, street));
+        approaches.add(new Approach(incoming, street, signStyle));
     }
 
     static Axis axis(HighwayNetwork.Mask mask, int x, int z,
