@@ -17,6 +17,7 @@ clipboard=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/ClipboardP
 overflow=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicOverflowDrain.java")
 placed=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/PlacedParcels.java")
 signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java")
+sign_geometry=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignFaceGeometry.java")
 highway_signs=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
 highway_policy=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
 highway_parcel=read("src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/HighwayParcel.java")
@@ -69,11 +70,13 @@ assert "candidates.removeIf(candidate -> !declared.contains(candidate.x(), candi
 assert "parcelChunksX" in bounds and "parcelChunksZ" in bounds
 assert "Math.min(parcelMaxX, schematicMaxX)" in bounds
 assert "Math.min(parcelMaxZ, schematicMaxZ)" in bounds
-assert "STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d" in signs
-assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in signs
-assert "STOP_FACE_OFFSET = TEXT_FACE_CLEARANCE_BLOCKS" in signs
-assert "HIGHWAY_FACE_OFFSET = 0.5d + TEXT_FACE_CLEARANCE_BLOCKS" in signs
-assert "double faceOffset = HIGHWAY_FACE_OFFSET" in signs
+assert "STOP_MODEL_FACE_FROM_ITEM_ORIGIN = 2.5d / 16.0d" in sign_geometry
+assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in sign_geometry
+assert "TEXT_CLEARANCE_BLOCKS = 0.025d" in sign_geometry
+assert "HIGHWAY_MODEL_FACE_FROM_ITEM_ORIGIN = 6.75d / 16.0d" in sign_geometry
+assert "HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE = 1.25d / 16.0d" in sign_geometry
+assert "HIGHWAY_FACE_FROM_BLOCK_CENTER =" in sign_geometry
+assert "SignFaceGeometry.highwayTextFace(block.getLocation(), dx, dz)" in signs
 # Derive the highway text plane from both the exact model and CraftEngine's
 # per-facing item-renderer translation; model-local geometry alone is wrong.
 panel=next(e for e in highway_model["elements"]
@@ -122,7 +125,7 @@ assert "MIN_QUEUE_STABLE_SAMPLES = 10" in policy
 
 assert "STOP_FACE_TEXT_OUTWARD_OFFSET_MODEL_UNITS" not in signs
 face=method(signs,"private static Location stopLabelFace(")
-assert "face.add(normalX * facePlaneOffset" in face
+assert "SignFaceGeometry.stopTextFace(blockLocation, -dx, -dz)" in face
 assert "textOutwardOffset" not in face
 assert ("<version>R127</version>" in pom or "<version>R128</version>" in pom)
 assert ("<finalName>Metropolis_R127_DEV</finalName>" in pom or "<finalName>Metropolis_R128_DEV</finalName>" in pom)
