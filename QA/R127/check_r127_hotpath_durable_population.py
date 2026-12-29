@@ -60,8 +60,9 @@ assert "classify(rectangles" in cross and "river.isRiver" in cross
 # CDF data is rebuilt at calibration updates. Per-cell start no longer loops
 # over all prior biome shares; the output is tested against the original scan.
 start=method(layers,"private int start(")
-assert "selectCommonBiome(unit,this.commonTotal,this.commonCumulative,this.commonFallback)" in start
-assert "for (int k = 0; k < this.n; k++)" not in start
+start_compact="".join(start.split())
+assert "returnselectCommonBiome(unit,this.commonTotal,this.commonCumulative,this.commonFallback);" in start_compact
+assert "for(intk=0;k<this.n;k++)" not in start_compact
 calibrate=method(layers,"private void calibrate(")
 assert calibrate.count("rebuildCommonStartDistribution()")>=2
 assert "final int samples = 4096;" in calibrate and "it < 16" in calibrate
