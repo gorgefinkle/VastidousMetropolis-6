@@ -1167,6 +1167,16 @@ public final class MunicipalSignPlacer implements Listener {
         int placed = 0;
         int[] streetHighwayApproaches = streetPiece && shapes != null
                 ? highwayApproachDirections(shapes, chunkX, chunkZ, piece) : new int[0];
+        if (streetPiece) {
+            SignAsciiTrace.record(this.plugin, chunk.getWorld(), chunkX, chunkZ,
+                    "STOP_APPROACH_SCAN", "piece=" + piece + " openSides="
+                            + directionsForMask(PieceOpenness.sides(piece))
+                            + " neighbors=" + highwayApproachDecisionSummary(
+                                    shapes, chunkX, chunkZ, piece)
+                            + " qualifiedTrafficDirections="
+                            + java.util.Arrays.stream(streetHighwayApproaches)
+                                    .mapToObj(MunicipalSignPlacer::trafficDirectionName).toList());
+        }
         // STOP signs remain exclusive to city-street approaches and are
         // deliberately independent of street-name post corner selection.
         for (int direction : streetHighwayApproaches) {
@@ -1257,6 +1267,37 @@ public final class MunicipalSignPlacer implements Listener {
                     + " street-name/STOP sign element(s) in chunk " + chunkX + "," + chunkZ + ".");
         }
         return placed;
+    }
+
+
+    private static String highwayApproachDecisionSummary(RoadShapes shapes, int x, int z, RoadType street) {
+        if (shapes == null) return "RoadShapes=null";
+        int[] directions = {PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W};
+        int[] dx = {0, 1, 0, -1};
+        int[] dz = {-1, 0, 1, 0};
+        int open = PieceOpenness.sides(street);
+        List<String> decisions = new ArrayList<>(4);
+        for (int i = 0; i < directions.length; i++) {
+            int side = directions[i];
+            boolean streetOpen = (open & side) != 0;
+            RoadType neighbor = shapes.roadTypeAt(x + dx[i], z + dz[i]);
+            boolean highwayNeighbor = neighbor != null && neighbor.name().startsWith("HIGHWAY_");
+            boolean reciprocalOpen = highwayNeighbor
+                    && PieceOpenness.opens(neighbor, PieceOpenness.opposite(side));
+            decisions.add(directionName(side) + "{streetOpen=" + streetOpen
+                    + ",neighbor=" + (neighbor == null ? "null" : neighbor.name())
+                    + ",reciprocalOpen=" + reciprocalOpen
+                    + ",qualifies=" + (streetOpen && highwayNeighbor && reciprocalOpen) + "}");
+        }
+        return decisions.toString();
+    }
+
+    private static String directionsForMask(int mask) {
+        List<String> directions = new ArrayList<>(4);
+        for (int side : new int[]{PieceOpenness.N, PieceOpenness.E, PieceOpenness.S, PieceOpenness.W}) {
+            if ((mask & side) != 0) directions.add(directionName(side));
+        }
+        return directions.toString();
     }
 
     private static int[] highwayApproachDirections(RoadShapes shapes, int x, int z, RoadType street) {
