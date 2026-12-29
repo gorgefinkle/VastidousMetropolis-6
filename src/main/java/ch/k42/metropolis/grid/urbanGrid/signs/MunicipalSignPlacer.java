@@ -1492,14 +1492,36 @@ public final class MunicipalSignPlacer implements Listener {
 
     private List<SignPlan> signPlans(World world, int chunkX, int chunkZ, RoadType piece) {
         List<SignPlan> plans = new ArrayList<>();
-        for (int cornerIndex : StreetSignCornerPolicy.cornersFor(piece)) {
+        List<Integer> selectedCorners = StreetSignCornerPolicy.cornersFor(piece);
+        SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
+                "STREET_NAME_CORNER_POLICY", "piece=" + piece + " selectedCorners=" + selectedCorners);
+        for (int cornerIndex : selectedCorners) {
             int[] pair = CORNER_DIRECTIONS[cornerIndex];
             Map<String, RouteLabel> labels = new LinkedHashMap<>();
+            List<String> sideResults = new ArrayList<>(2);
             for (int direction : pair) {
                 RouteLabel label = route(world, chunkX, chunkZ, direction);
-                if (label != null) labels.putIfAbsent(label.id(), label);
+                if (label != null) {
+                    labels.putIfAbsent(label.id(), label);
+                    sideResults.add(directionName(direction) + "->" + label.name()
+                            + "[route=" + label.id() + ",axis=" + (label.axisX() ? "X/faces=N,S" : "Z/faces=E,W") + "]");
+                } else {
+                    sideResults.add(directionName(direction) + "->UNRESOLVED");
+                    SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
+                            "STREET_NAME_SIDE_UNRESOLVED", "piece=" + piece + " corner=" + cornerIndex
+                                    + " side=" + directionName(direction));
+                }
             }
-            if (!labels.isEmpty()) plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
+            if (!labels.isEmpty()) {
+                SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
+                        "STREET_NAME_CORNER_PLAN", "piece=" + piece + " corner=" + cornerIndex
+                                + " sides=" + sideResults + " uniqueBoards=" + labels.size());
+                plans.add(new SignPlan(cornerIndex, List.copyOf(labels.values())));
+            } else {
+                SignAsciiTrace.record(this.plugin, world, chunkX, chunkZ,
+                        "STREET_NAME_CORNER_SKIPPED", "piece=" + piece + " corner=" + cornerIndex
+                                + " sides=" + sideResults + " reason=no-resolved-route-label-on-either-side");
+            }
         }
         return List.copyOf(plans);
     }
