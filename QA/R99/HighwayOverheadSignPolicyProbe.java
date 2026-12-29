@@ -186,9 +186,13 @@ public final class HighwayOverheadSignPolicyProbe {
                 "actual south arm is the opposing exit lane and must not get an entry sign");
         require(HighwayOverheadSignPolicy.bendApproaches(eastArmInfo,5,4,1,eastBase).equals(
                         java.util.List.of(
-                                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.WEST,false),
-                                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH,true))),
-                "keep the real side-road approach without changing bend road-adjoinment");
+                                new HighwayOverheadSignPolicy.Approach(
+                                        HighwaySignpostLayout.WEST, false,
+                                        HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
+                                new HighwayOverheadSignPolicy.Approach(
+                                        HighwaySignpostLayout.SOUTH, true,
+                                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT))),
+                "keep both the highway-side and real side-road half signs at the bend join");
 
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
                 RoadType.HIGHWAY_T_E, HighwayOverheadSignPolicy.Axis.NORTH_SOUTH)
