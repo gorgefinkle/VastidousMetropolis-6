@@ -1143,7 +1143,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // block straddling two 64-chunk tiles has the same answer in both tiles.
       int rejectedCreekBlockCount = 0;
       for (WorldLayout.Rect block : blocks) {
-         if (creekSensitivePlanBlock(water, block)
+         if ((creekSensitivePlanBlock(water, block) || creekOriginPlanBlock(block))
                  && !creekPlanBlockFullyWrapped(layout, water, block)) {
             Minions.dRiver("%s", "[METROPOLIS-CREEK-REJECT-BOUNDS-07] tile=("+this.root.X+","+this.root.Y+") rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") area="+((block.maxX-block.minX+1)*(block.maxZ-block.minZ+1)));
             // Audit only: preserve the original buildable district rather than
@@ -1166,8 +1166,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       java.util.Set<Long> ringReservations = new java.util.LinkedHashSet<Long>();
       int completedRings=0, blockedRings=0;
       for (WorldLayout.Rect block : blocks) {
-         if (!creekSensitivePlanBlock(water,block)
-                 || creekPlanBlockFullyWrapped(layout,water,block)) continue;
+         boolean creekSensitive = creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block);
+         if (!creekSensitive || creekPlanBlockFullyWrapped(layout,water,block)) continue;
          // The authored creek-origin landmark cannot be inset without cutting
          // its fixed schematic. It receives no exemption: if its own complete
          // road ring is absent, the final district gate below suppresses it.
@@ -1294,7 +1294,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
 
       for (WorldLayout.Rect originalBlock : blocks) {
-         boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock);
+         boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock)
+                 || creekOriginPlanBlock(originalBlock);
          boolean originalWrapped = creekSensitive && creekPlanBlockFullyWrapped(layout, water, originalBlock);
          boolean adjusted = adjustedCreekBlocks.containsKey(originalBlock);
          if (creekSensitive && !originalWrapped && !adjusted) {
@@ -1560,7 +1561,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (base == null || size == null || size.X <= 0 || size.Y <= 0) return false;
       WorldLayout.Rect plannedBlock = layout.blockAt(base.X, base.Y);
       boolean creekSensitive = plannedBlock != null
-              ? creekSensitivePlanBlock(water, plannedBlock)
+              ? creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)
               : creekSensitivePlanBlock(water,
                       new WorldLayout.Rect(base.X, base.Y,
                               base.X + size.X - 1, base.Y + size.Y - 1));
