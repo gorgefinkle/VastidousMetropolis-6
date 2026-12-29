@@ -141,10 +141,13 @@ for token in ("HIGHWAY_SCAN", "HIGHWAY_SKIPPED", "HIGHWAY_APPROACH",
 for token in ("HIGHWAY_QUEUED", "HIGHWAY_ATTEMPT", "HIGHWAY_PLACED",
               "HIGHWAY_TEXT_PLACED", "HIGHWAY_TEXT_VERIFIED"):
     require(token in municipal, f"highway placement trace is missing {token}")
-for token in ("STOP_CANDIDATE", "STOP_ATTEMPT", "STOP_PLACED",
-              "STOP_REPAIRED", "STOP_REJECTED", "STREET_NAME_CORNER_SKIPPED",
-              "STREET_NAME_PLACED", "STREET_NAME_REJECTED"):
+for token in ("STOP_CANDIDATE", "STOP_ATTEMPT", "STOP_REJECTED",
+              "STREET_NAME_CORNER_SKIPPED", "STREET_NAME_PLACED",
+              "STREET_NAME_REJECTED"):
     require(token in municipal, f"STOP/street corner trace is missing {token}")
+require('"STOP_" + result' in municipal and 'assembly, "PLACED")' in municipal
+        and 'assembly, "REPAIRED")' in municipal,
+        "verified STOP placement and repair events must be emitted by the same trace helper")
 require('resolve("ascii")' in trace and 'resolve("signs_tile_"' in trace,
         "sign trace must append per-tile ASCII records under plugins/Metropolis/ascii")
 require("isAsciiMapDebugEnabled" not in trace,
