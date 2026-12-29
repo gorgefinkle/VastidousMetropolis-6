@@ -52,8 +52,8 @@ public final class HighwayOverheadSignPolicyProbe {
             RoadType piece = quadrants[i];
             require(HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.X),
                     piece + " must own its X-crossing signpost");
-            require(!HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.T),
-                    piece + " must not create an X signpost when it is only a T shoulder");
+            require(HighwayOverheadSignPolicy.isCandidate(piece, false, HighwayNetwork.Shape.T),
+                    piece + " must be eligible when this C cell is one of the true incoming T-core lanes");
             HighwayOverheadSignPolicy.Axis axis =
                     HighwayOverheadSignPolicy.axis(mask, x, z, piece, HighwayNetwork.Shape.X);
             require(axis == expectedAxes[i], piece + " axis was " + axis);
