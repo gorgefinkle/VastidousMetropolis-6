@@ -912,6 +912,9 @@ public final class MunicipalSignPlacer implements Listener {
                 Chunk chunk = request.world().getChunkAt(request.chunkX(), request.chunkZ());
                 placePlannedIntersectionSignPosts(chunk, request.shapes(), request.resolvedPiece());
                 if (!plannedIntersectionSignPostsComplete(chunk, request.shapes(), request.resolvedPiece())) {
+                    SignAsciiTrace.record(plugin, request.world(), request.chunkX(), request.chunkZ(),
+                            "INTERSECTION_SIGNS_INCOMPLETE", "piece=" + request.resolvedPiece()
+                                    + " reason=planned-sign-assembly-failed-verification");
                     warnPlacementOnce("intersection-work-incomplete:" + key,
                             "Intersection signs remain incomplete in " + request.world().getName()
                             + " [" + request.chunkX() + "," + request.chunkZ()
@@ -921,6 +924,10 @@ public final class MunicipalSignPlacer implements Listener {
                 pendingChunks.remove(key, request);
                 return PlacementWorkQueue.Result.complete();
             } catch (RuntimeException failure) {
+                SignAsciiTrace.record(plugin, request.world(), request.chunkX(), request.chunkZ(),
+                        "INTERSECTION_SIGN_EXCEPTION", "piece=" + request.resolvedPiece()
+                                + " class=" + failure.getClass().getSimpleName()
+                                + " message=" + String.valueOf(failure.getMessage()));
                 plugin.getLogger().warning("[MUNICIPAL-SIGNS] Intersection placement remains queued at "
                         + request.world().getName() + " [" + request.chunkX() + "," + request.chunkZ()
                         + "] piece " + request.resolvedPiece() + ": "
@@ -1333,6 +1340,12 @@ public final class MunicipalSignPlacer implements Listener {
 
         TextDisplay label = existingStop ? null
                 : spawnStopLabel(signBlock.getLocation(), trafficDirection, assembly, cutoutStop);
+        if (!existingStop && label == null) {
+            SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                    "STOP_REJECTED", "reason=TextDisplay-spawn-returned-null board=("
+                            + worldX + "," + signY + "," + worldZ + ")"
+                            + " traffic=" + trafficDirectionName(trafficDirection));
+        }
         boolean placed;
         try {
             var definition = CraftEngineBlocks.byId(Key.of(STOP_BLOCK_ID));
@@ -1346,6 +1359,11 @@ public final class MunicipalSignPlacer implements Listener {
             placed = CraftEngineBlocks.place(signBlock.getLocation(), state, false, false);
         } catch (RuntimeException failure) {
             placed = false;
+            SignAsciiTrace.record(this.plugin, world, Math.floorDiv(worldX, 16), Math.floorDiv(worldZ, 16),
+                    "STOP_REJECTED", "reason=exception class=" + failure.getClass().getSimpleName()
+                            + " message=" + String.valueOf(failure.getMessage())
+                            + " board=(" + worldX + "," + signY + "," + worldZ + ")"
+                            + " traffic=" + trafficDirectionName(trafficDirection));
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] STOP placement failed at "
                     + locationString(signBlock) + ": " + failure.getMessage());
         }
