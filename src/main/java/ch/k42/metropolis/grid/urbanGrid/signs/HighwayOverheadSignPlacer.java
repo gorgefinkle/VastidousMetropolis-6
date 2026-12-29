@@ -206,13 +206,30 @@ public final class HighwayOverheadSignPlacer {
             String assembly = OWNER + ":" + world.getUID() + ":" + approachChunkX + ":" + approachChunkZ
                     + ":" + incomingDirection;
             removePreviousDisplays(approachChunk, assembly);
-            HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
+
+            // The outer corner owns both through posts, but half/full selection
+            // still comes from the actual municipal join on each individual
+            // approach chunk, not from a different face of the outer corner.
+            int approachStreetJoinMask = 0;
+            if (bendCell && !approach.streetApproach() && roadShapes != null) {
+                int[] approachBendInfo = HighwayNetwork.bendInfo(mask, approachChunkX, approachChunkZ);
+                if (approachBendInfo != null) {
+                    approachStreetJoinMask = roadShapes.highwayBendStreetJoinMaskAt(
+                            approachChunkX, approachChunkZ, approachBendInfo);
+                }
+            }
+            HighwayOverheadSignPolicy.SignStyle signStyle = bendCell && !approach.streetApproach()
+                    ? HighwayOverheadSignPolicy.mainHighwayApproachStyle(
+                            incomingDirection, approachStreetJoinMask)
+                    : approach.signStyle();
             String signStyleName = signStyleName(signStyle);
+            int labelStreetJoinMask = bendCell && !approach.streetApproach()
+                    ? approachStreetJoinMask : streetJoinMask;
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             approachChunkX, approachChunkZ, incomingDirection)
                     : destinationLabels(world, roadShapes, mask,
-                            approachChunkX, approachChunkZ, incomingDirection, streetJoinMask != 0);
+                            approachChunkX, approachChunkZ, incomingDirection, labelStreetJoinMask != 0);
             int faceDirection = HighwayOverheadSignPolicy.facingDirection(incomingDirection);
             int[] laterals = switch (signStyle) {
                 case FULL -> HighwaySignpostLayout.signLaterals();
@@ -227,6 +244,7 @@ public final class HighwayOverheadSignPlacer {
                             + " ownerChunk=(" + approachChunkX + "," + approachChunkZ + ")"
                             + " anchorOffset=(" + approach.anchorOffsetX() + "," + approach.anchorOffsetZ() + ")"
                             + " coreFacingEdge=" + intersectionFacingPlacement
+                            + " approachStreetJoinMask=" + joinDirections(approachStreetJoinMask)
                             + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
                             + " incomingTravel=" + directionName(incomingDirection)
                             + " facing=" + directionName(faceDirection)
