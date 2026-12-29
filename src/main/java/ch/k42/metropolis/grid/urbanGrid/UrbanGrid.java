@@ -1455,10 +1455,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    /** A block that actually approaches creek water or its reserved bank. */
    private boolean creekSensitivePlanBlock(WaterField water, WorldLayout.Rect b) {
-      for (int z=b.minZ-2; z<=b.maxZ+2;z++)
-         for (int x=b.minX-2; x<=b.maxX+2;x++)
-            if (water.isCreek(x,z) || water.kindAt(x,z)==WaterField.Kind.CREEK
-                    || water.zoneKind(x,z)==WaterField.Kind.CREEK) return true;
+      for (int z=b.minZ-2; z<=b.maxZ+2;z++) {
+         for (int x=b.minX-2; x<=b.maxX+2;x++) {
+            WaterField.Kind kind = water.kindAt(x,z);
+            if (kind == WaterField.Kind.CREEK || water.zoneKind(x,z) == WaterField.Kind.CREEK) return true;
+            // kindAt() already checks the creek source for dry cells. Only
+            // perform a separate creek lookup when base water precedence
+            // returned another water kind and could have hidden an overlap.
+            if (kind != WaterField.Kind.NONE && water.isCreek(x,z)) return true;
+         }
+      }
       return false;
    }
 
