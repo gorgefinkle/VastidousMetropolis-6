@@ -1502,8 +1502,15 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private boolean creekPlannedDryRoad(WorldLayout layout, WaterField water, int x, int z) {
-      return legitimateCreekFrontageRoad(layout.kindAt(x,z), water.kindAt(x,z),
-              layout.creekOutletRingAxisAt(x,z));
+      int plannedKind = layout.kindAt(x,z);
+      int outletBridgeAxis = layout.creekOutletRingAxisAt(x,z);
+      // A planned STREET that PlanRegions will dissolve is not a wrapper.
+      // The explicitly reserved outlet bridge remains eligible for the
+      // receiving creek, but ordinary dissolved streets cannot count as
+      // road frontage merely because their pre-dissolution kind was STREET.
+      if (plannedKind == WorldLayout.STREET && outletBridgeAxis == 0
+              && this.isDissolvedPlannedStreet(x,z)) return false;
+      return legitimateCreekFrontageRoad(plannedKind, water.kindAt(x,z), outletBridgeAxis);
    }
 
    /**
