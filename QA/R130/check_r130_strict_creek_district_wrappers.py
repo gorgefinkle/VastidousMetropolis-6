@@ -23,6 +23,7 @@ def method(source, signature):
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 sign_policy = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPolicy.java")
 sign_placer = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwayOverheadSignPlacer.java")
+sign_layout = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/HighwaySignpostLayout.java")
 sign_probe = read("QA/R99/HighwayOverheadSignPolicyProbe.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
@@ -104,5 +105,36 @@ assert "HighwayOverheadSignPolicy.labelIndexesForApproach(" in sign_placer
 assert '" labelIndexes="' in sign_placer
 assert "verifyHighwayRoadTRightArrow();" in sign_probe
 assert "must visibly direct traffic right" in sign_probe
+
+# Pure-T approach chunks are already the chunks immediately outside the
+# 2x2 core. Their supports and sign boards must occupy the edge facing the
+# core, not the far edge of that same chunk.
+edge_map = method(sign_layout, "public static LocalPosition mapAtIntersectionEdge(")
+for token in (
+    "case NORTH -> new LocalPosition(lateral, SUPPORT_DEPTH)",
+    "case EAST -> new LocalPosition(15 - SUPPORT_DEPTH, lateral)",
+    "case SOUTH -> new LocalPosition(15 - lateral, 15 - SUPPORT_DEPTH)",
+    "case WEST -> new LocalPosition(SUPPORT_DEPTH, 15 - lateral)",
+):
+    assert token in edge_map, "intersection-facing edge mapping missing: " + token
+assert "mapAtIntersectionEdge(incoming, cell.lateral())" in method(
+    sign_placer, "private static void placeSupportCells(")
+assert "mapAtIntersectionEdge(incomingDirection, laterals[later])" in sign_placer
+assert "boolean intersectionFacingPlacement = pureTApproach != null || approach.streetApproach();" in sign_placer
+
+# A joined municipal approach owns its own adjacent street chunk; it cannot
+# be placed in the highway lane chunk that discovered the join.
+approach_record = sign_policy[sign_policy.index("record Approach("):sign_policy.index("/**", sign_policy.index("record Approach("))]
+assert "anchorOffsetX" in approach_record and "anchorOffsetZ" in approach_record
+assert "DX[side], DZ[side]" in method(sign_policy, "static List<Approach> tCoreApproaches(")
+assert "DX[side], DZ[side]" in method(sign_policy, "static List<Approach> approachesForChunk(")
+assert "DX[side], DZ[side]" in method(sign_policy, "static List<Approach> bendApproaches(")
+assert "chunkX + approach.anchorOffsetX()" in sign_placer
+assert "chunkZ + approach.anchorOffsetZ()" in sign_placer
+assert "removePreviousDisplays(approachChunk, assembly)" in sign_placer
+assert "approachChunkX, approachChunkZ, incomingDirection" in sign_placer
+assert "ownerChunk=(" in sign_placer and "anchorOffset=(" in sign_placer
+assert "road.anchorOffsetX() == dx[side]" in sign_probe
+assert "mapAtIntersectionEdge(" in sign_probe
 
 print("R130 strict creek district wrapper and highway-road T right-arrow gate: PASS")
