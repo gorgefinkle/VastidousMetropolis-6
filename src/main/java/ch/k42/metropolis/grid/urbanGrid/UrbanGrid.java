@@ -1580,8 +1580,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
               base.X + size.X - 1, base.Y + size.Y - 1);
       boolean creekSensitive = creekSensitivePlanBlock(water, districtFootprint)
               || creekOriginPlanBlock(districtFootprint)
-              || (plannedBlock != null && (creekSensitivePlanBlock(water, plannedBlock)
-                      || creekOriginPlanBlock(plannedBlock)));
+              || (plannedBlock != null && (creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)));
       if (!creekSensitive) return true;
       int maxX = base.X + size.X - 1;
       int maxZ = base.Y + size.Y - 1;
