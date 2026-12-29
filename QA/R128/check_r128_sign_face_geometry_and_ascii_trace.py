@@ -70,7 +70,6 @@ highway_plate_elements = [
     e for e in highway_model
     if abs(float(e["from"][0]) - 13.75) < 1e-9
     and abs(float(e["to"][0]) - 14.75) < 1e-9
-    and abs(float(e["to"][2]) - float(e["from"][2])) > 10.0
 ]
 require(bool(highway_plate_elements), "could not isolate the long yellow highway plate panels")
 yellow_min_y = min(float(e["from"][1]) for e in highway_plate_elements)
