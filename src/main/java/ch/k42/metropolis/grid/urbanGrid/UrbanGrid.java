@@ -1297,7 +1297,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
       for (WorldLayout.Rect originalBlock : blocks) {
          boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock);
-         boolean originalWrapped = creekPlanBlockFullyWrapped(layout, water, originalBlock);
+         boolean originalWrapped = creekSensitive && creekPlanBlockFullyWrapped(layout, water, originalBlock);
          boolean adjusted = adjustedCreekBlocks.containsKey(originalBlock);
          if (creekSensitive && !originalWrapped && !adjusted) {
             // Fail closed. Never create a District (and therefore never run
