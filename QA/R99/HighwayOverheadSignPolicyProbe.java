@@ -99,7 +99,7 @@ public final class HighwayOverheadSignPolicyProbe {
                         HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
                 new HighwayOverheadSignPolicy.Approach(
                         HighwaySignpostLayout.WEST, true,
-                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT))),
+                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 1, 0))),
                 "both the highway and joining-road approaches use their correct half-signs");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> bendWithoutStreet =
@@ -115,8 +115,10 @@ public final class HighwayOverheadSignPolicyProbe {
                         new int[]{HighwayNetwork.BEND_OUTER, 10, 10, 0, 1},
                         10, 10, (1 << 2) | (1 << 3), null);
         require(outerTurn.equals(java.util.List.of(
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true),
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.EAST, true))),
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.NORTH, true,
+                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 0, 1),
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.EAST, true,
+                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, -1, 0))),
                 "outer bend must own only its two actual outward street approaches");
 
         require(HighwayOverheadSignPolicy.bendApproaches(
@@ -136,7 +138,8 @@ public final class HighwayOverheadSignPolicyProbe {
                         new int[]{HighwayNetwork.BEND_STRAIGHT, 10, 10, 0, 1},
                         11, 10, 1 << 0, RoadType.HIGHWAY_SIDE_W);
         require(streetOnExitLane.equals(java.util.List.of(
-                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, true))),
+                new HighwayOverheadSignPolicy.Approach(HighwaySignpostLayout.SOUTH, true,
+                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 0, -1))),
                 "preserve a real side-street approach even when the highway lane exits the bend");
 
         java.util.List<HighwayOverheadSignPolicy.Approach> singleOuterStreet =
@@ -192,7 +195,7 @@ public final class HighwayOverheadSignPolicyProbe {
                                         HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT),
                                 new HighwayOverheadSignPolicy.Approach(
                                         HighwaySignpostLayout.SOUTH, true,
-                                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT))),
+                                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT, 0, -1))),
                 "keep both the highway-side and real side-road half signs at the bend join");
 
         require(HighwayOverheadSignPolicy.incomingTrafficDirection(
@@ -430,7 +433,8 @@ public final class HighwayOverheadSignPolicyProbe {
                 require(facing == ((incoming + 2) & 3),
                         "T approach sign must face the entering traffic");
                 HighwaySignpostLayout.LocalPosition mount =
-                        HighwaySignpostLayout.map(incoming, HighwaySignpostLayout.signLaterals()[0]);
+                        HighwaySignpostLayout.mapAtIntersectionEdge(
+                                incoming, HighwaySignpostLayout.signLaterals()[0]);
                 HighwaySignpostLayout.LocalPosition board =
                         new HighwaySignpostLayout.LocalPosition(
                                 mount.x() + (facing == HighwaySignpostLayout.EAST ? 1
@@ -439,12 +443,40 @@ public final class HighwayOverheadSignPolicyProbe {
                                         : facing == HighwaySignpostLayout.NORTH ? -1 : 0));
                 require(board.x() >= 0 && board.x() < 16 && board.z() >= 0 && board.z() < 16,
                         "T sign board must remain in its approach chunk, outside the 2x2 intersection core");
+                switch (incoming) {
+                    case HighwaySignpostLayout.NORTH -> require(mount.z() == 1, "northbound approach sign belongs on the core-facing north edge");
+                    case HighwaySignpostLayout.EAST -> require(mount.x() == 14, "eastbound approach sign belongs on the core-facing east edge");
+                    case HighwaySignpostLayout.SOUTH -> require(mount.z() == 14, "southbound approach sign belongs on the core-facing south edge");
+                    case HighwaySignpostLayout.WEST -> require(mount.x() == 1, "westbound approach sign belongs on the core-facing west edge");
+                    default -> throw new AssertionError("invalid incoming direction");
+                }
                 require(anchor[0] < 7 || anchor[0] > 8 || anchor[1] < 7 || anchor[1] > 8,
                         "T approach anchor must not be one of the four core chunks");
                 approachCount++;
             }
             require(approachCount == 3,
                     "pure highway T " + missing + " must own exactly three full approach assemblies");
+        }
+
+        // Joining-road gantries belong to the adjoining municipal-road
+        // chunk, not the highway lane that discovered the connection.
+        int[] dx = {0, 1, 0, -1};
+        int[] dz = {-1, 0, 1, 0};
+        for (int side = 0; side < 4; side++) {
+            java.util.List<HighwayOverheadSignPolicy.Approach> joined =
+                    HighwayOverheadSignPolicy.approachesForChunk(
+                            RoadType.HIGHWAY_T_N, HighwayOverheadSignPolicy.Axis.EAST_WEST, 1 << side);
+            require(joined.size() == 2, "one joined road must add exactly one separate approach");
+            HighwayOverheadSignPolicy.Approach road = joined.get(1);
+            require(road.streetApproach(), "second approach must be owned by the joining road");
+            require(road.anchorOffsetX() == dx[side] && road.anchorOffsetZ() == dz[side],
+                    "joining-road gantry must move to the actual adjoining chunk side=" + side);
+            require(road.signStyle() == HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT,
+                    "joining-road approach uses its right-half sign");
+            require(java.util.Arrays.equals(
+                            HighwayOverheadSignPolicy.labelIndexesForApproach(true, road.signStyle()),
+                            new int[]{1}),
+                    "joining-road approach always displays the right-arrow board");
         }
 
         // A four-way crossing is not a T and remains on the unchanged X path.
