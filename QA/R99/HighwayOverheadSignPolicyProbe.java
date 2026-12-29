@@ -66,6 +66,7 @@ public final class HighwayOverheadSignPolicyProbe {
         // True highway T intersections: only their two incoming C lanes own signs.
         // The other two HIGHWAY_SIDE_* cells are the exiting lanes and must stay unsigned.
         verifyTIntersectionCores();
+        verifyHighwayRoadTRightArrow();
         // Highway T offshoots remain on the established T/TIN/TINM path.
         require(HighwayOverheadSignPolicy.isCandidate(RoadType.HIGHWAY_T_N, true,
                 HighwayNetwork.Shape.STRAIGHT), "incoming T lane owns its highway sign");
@@ -314,6 +315,39 @@ public final class HighwayOverheadSignPolicyProbe {
      * sign assemblies are owned by the outside approach chunks. No sign
      * support or board may be owned by any of the four core cells.
      */
+    /** Highway-road T approaches must always receive the right-arrow text blade. */
+    private static void verifyHighwayRoadTRightArrow() {
+        String[] labels = {"← WEST HIGHWAY", "→ EAST HIGHWAY"};
+        for (int incoming = HighwaySignpostLayout.NORTH;
+             incoming <= HighwaySignpostLayout.WEST; incoming++) {
+            int[] selected = HighwayOverheadSignPolicy.labelIndexesForApproach(
+                    true, HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT);
+            require(java.util.Arrays.equals(selected, new int[]{1}),
+                    "highway-road T incoming=" + incoming
+                            + " must select the right-arrow text, not the left-arrow text");
+            require(labels[selected[0]].startsWith("→"),
+                    "highway-road T must visibly direct traffic right for incoming=" + incoming);
+
+            // The text rule is independent of which physical half is needed
+            // by the through-highway approach at the same T.
+            require(java.util.Arrays.equals(
+                            HighwayOverheadSignPolicy.labelIndexesForApproach(
+                                    true, HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
+                            new int[]{1}),
+                    "a left-side highway join must not turn the joining-road arrow left");
+        }
+        require(java.util.Arrays.equals(
+                        HighwayOverheadSignPolicy.labelIndexesForApproach(
+                                false, HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
+                        new int[]{0}),
+                "through-highway left-half label selection remains tied to its physical board");
+        require(java.util.Arrays.equals(
+                        HighwayOverheadSignPolicy.labelIndexesForApproach(
+                                false, HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT),
+                        new int[]{1}),
+                "through-highway right-half label selection remains tied to its physical board");
+    }
+
     private static void verifyTIntersectionCores() {
         int[][] anchors = {
             {7, 6, HighwaySignpostLayout.SOUTH}, // north arm: west/right lane
