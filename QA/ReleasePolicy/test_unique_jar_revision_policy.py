@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check_unique_jar_revision.py")
@@ -48,6 +49,17 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
             plugin.write_text("name: Metropolis\nversion: R128\n", encoding="utf-8")
             with self.assertRaisesRegex(POLICY.PolicyError, "Version mismatch"):
                 POLICY.read_build_revision(pom, plugin)
+
+
+    def test_rejects_revision_already_used_by_a_successful_build(self):
+        with self.assertRaisesRegex(POLICY.PolicyError, "R128 has already been used"):
+            POLICY.check_unique_revision("R128")
+
+    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "read_registry", return_value=set())
+    def test_rejects_revision_already_reserved_by_an_immutable_tag(self, _registry, _tag):
+        with self.assertRaisesRegex(POLICY.PolicyError, "immutable Git tag"):
+            POLICY.check_unique_revision("R129")
 
     def test_registry_contains_prior_successful_revisions_and_rejects_duplicates(self):
         self.assertIn("R128", POLICY.read_registry())

@@ -144,7 +144,9 @@ def reserve_revision(revision: str) -> None:
         target = result.stdout.strip()
 
     created = subprocess.run(
-        ["git", "tag", "-a", tag, target, "-m", f"Successful Metropolis JAR build: {revision}"],
+        ["git", "-c", "user.name=github-actions[bot]",
+         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+         "tag", "-a", tag, target, "-m", f"Successful Metropolis JAR build: {revision}"],
         cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
     )
     if created.returncode != 0:
