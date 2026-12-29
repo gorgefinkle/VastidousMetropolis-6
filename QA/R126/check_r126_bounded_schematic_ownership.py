@@ -71,8 +71,8 @@ assert "Math.min(parcelMaxX, schematicMaxX)" in bounds
 assert "Math.min(parcelMaxZ, schematicMaxZ)" in bounds
 assert "STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d" in signs
 assert "STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in signs
-assert "STOP_FACE_OFFSET = 0.006d" in signs
-assert "HIGHWAY_FACE_OFFSET = 0.506d" in signs
+assert "STOP_FACE_OFFSET = TEXT_FACE_CLEARANCE_BLOCKS" in signs
+assert "HIGHWAY_FACE_OFFSET = 0.5d + TEXT_FACE_CLEARANCE_BLOCKS" in signs
 assert "double faceOffset = HIGHWAY_FACE_OFFSET" in signs
 # Derive the highway text plane from both the exact model and CraftEngine's
 # per-facing item-renderer translation; model-local geometry alone is wrong.
@@ -80,8 +80,8 @@ panel=next(e for e in highway_model["elements"]
            if e.get("from")==[13.75,3,-12] and e.get("to")==[14.75,13.25,28])
 renderer_translation=0.578125-0.5
 model_face_offset=(panel["to"][0]-8.0)/16.0
-derived_highway_face=renderer_translation+model_face_offset+0.006
-assert abs(derived_highway_face-0.506)<1e-9
+derived_highway_face=renderer_translation+model_face_offset+0.025
+assert abs(derived_highway_face-0.525)<1e-9
 assert "position: 0.578125,0.5,0.5" in sign_config
 # STOP's source face plane is 2.5 model units from the shaft centre.
 shaft=next(e for e in stop_source["elements"]
@@ -90,8 +90,8 @@ stop_panel=next(e for e in stop_source["elements"]
                 if e.get("color")==3 and e["from"]==[9.5,5,6])
 shaft_centre=(shaft["from"][0]+shaft["to"][0])/2.0
 stop_face_plane=stop_panel["to"][0]
-derived_stop_face=(stop_face_plane-shaft_centre)/16.0+0.006
-assert abs(derived_stop_face-0.16225)<1e-9
+derived_stop_face=(stop_face_plane-shaft_centre)/16.0+0.025
+assert abs(derived_stop_face-0.18125)<1e-9
 assert abs((stop_panel["from"][0]+stop_panel["to"][0])/2.0-shaft_centre-2.0)<1e-9
 stop_model_facing=method(signs,"private static Direction stopModelFacing(")
 assert "PieceOpenness.N -> Direction.SOUTH" in stop_model_facing
