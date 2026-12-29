@@ -1,16 +1,13 @@
-name: R128 model-aligned sign text and ASCII placement trace
+name: R128 model-aligned sign text and ASCII placement trace (retired; duplicate-build guard)
 on:
-  push:
-    branches:
-      - fix/r128-sign-placement-ascii-trace
   workflow_dispatch:
 
 concurrency:
-  group: r128-sign-placement-ascii-trace
+  group: r128-sign-placement-ascii-trace-retired
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -19,6 +16,12 @@ jobs:
     steps:
       - name: Check out candidate
         uses: actions/checkout@v4
+
+      - name: Reject any previously used JAR revision
+        run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode check
+
+      - name: Test permanent JAR revision guard
+        run: python3 QA/ReleasePolicy/test_unique_jar_revision_policy.py
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -318,6 +321,9 @@ jobs:
           test -s target/Metropolis_R128_Source.zip
           unzip -t target/Metropolis_R128_Source.zip
           (cd target && sha256sum Metropolis_R128_DEV.jar Metropolis_R128_DEV_Install.zip Metropolis_R128_Source.zip > Metropolis_R128_SHA256SUMS.txt)
+
+      - name: Permanently reserve this revision before artifact upload
+        run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode reserve
 
       - name: Upload R128 validation artifacts
         uses: actions/upload-artifact@v4
