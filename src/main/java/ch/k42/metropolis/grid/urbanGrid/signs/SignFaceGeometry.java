@@ -17,6 +17,9 @@ public final class SignFaceGeometry {
     public static final double HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE = 1.25d / 16.0d;
     public static final double HIGHWAY_FACE_FROM_BLOCK_CENTER =
             HIGHWAY_MODEL_FACE_FROM_ITEM_ORIGIN + HIGHWAY_RENDERER_INSET_FROM_BLOCK_EDGE;
+    // The outer yellow board spans model Y=3.0..13.3, so the face/text
+    // center is 8.15 model units, not the block's nominal 8.0 midpoint.
+    public static final double HIGHWAY_FACE_CENTER_Y_MODEL_UNITS = 8.15d;
 
     // STOP red face: x=10.5 around the model's x=8 pivot, or 2.5/16
     // blocks from the custom block's centred item-renderer origin.
@@ -27,7 +30,8 @@ public final class SignFaceGeometry {
     private SignFaceGeometry() { }
 
     public static Location highwayTextFace(Location blockLocation, int normalX, int normalZ) {
-        return blockLocation.clone().add(0.5d, 0.5d, 0.5d)
+        return blockLocation.clone().add(0.5d,
+                        HIGHWAY_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5d)
                 .add(normalX * HIGHWAY_FACE_FROM_BLOCK_CENTER, 0.0d,
                         normalZ * HIGHWAY_FACE_FROM_BLOCK_CENTER)
                 .add(normalX * TEXT_CLEARANCE_BLOCKS, 0.0d,
