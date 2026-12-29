@@ -94,8 +94,8 @@ assert "if (creekAttempts == 24)" in plugin_config
 assert "creekAttempts = 36" in plugin_config
 assert "creekSiteChancePercent: 45" in config
 assert "creekSiteAttempts: 36" in config
-assert "<version>R127</version>" in pom
-assert "<finalName>Metropolis_R127_DEV</finalName>" in pom
-assert "version: R127" in plugin
+assert ("<version>R127</version>" in pom or "<version>R128</version>" in pom)
+assert ("<finalName>Metropolis_R127_DEV</finalName>" in pom or "<finalName>Metropolis_R128_DEV</finalName>" in pom)
+assert ("version: R127" in plugin or "version: R128" in plugin)
 
 print("R127 creek-origin placement audit: PASS")
