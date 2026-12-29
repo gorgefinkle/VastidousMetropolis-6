@@ -1,0 +1,63 @@
+name: Metropolis unique JAR revision policy
+on:
+  push:
+    branches:
+      - policy/unique-jar-revisions
+    paths:
+      - ".github/metropolis-jar-revisions.txt"
+      - ".github/METROPOLIS_JAR_RELEASE_POLICY.md"
+      - "QA/ReleasePolicy/**"
+      - ".github/workflows/r128-sign-placement-ascii-trace.yml"
+      - ".github/workflows/unique-jar-revision-policy.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/metropolis-jar-revisions.txt"
+      - ".github/METROPOLIS_JAR_RELEASE_POLICY.md"
+      - "QA/ReleasePolicy/**"
+      - ".github/workflows/r128-sign-placement-ascii-trace.yml"
+      - ".github/workflows/unique-jar-revision-policy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out policy branch
+        uses: actions/checkout@v4
+
+      - name: Test version parsing, metadata matching and permanent history
+        run: python3 QA/ReleasePolicy/test_unique_jar_revision_policy.py
+
+      - name: Assert every historical successful-build revision is present once
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          values = []
+          for raw in Path(".github/metropolis-jar-revisions.txt").read_text(encoding="utf-8").splitlines():
+              value = raw.strip()
+              if value and not value.startswith("#"):
+                  assert re.fullmatch(r"R[0-9]+(?:\.[0-9]+)*", value), value
+                  values.append(value)
+          assert len(values) == len(set(values)), "duplicate entry in permanent revision registry"
+          assert "R128" in values, "R128 must remain permanently retired"
+          print(f"PASS: {len(values)} unique historical revisions; R128 is retired.")
+          PY
+
+      - name: Verify check and reserve are ordered before artifact upload
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          workflow = Path(".github/workflows/r128-sign-placement-ascii-trace.yml").read_text(encoding="utf-8")
+          check = workflow.index("QA/ReleasePolicy/check_unique_jar_revision.py --mode check")
+          reserve = workflow.index("QA/ReleasePolicy/check_unique_jar_revision.py --mode reserve")
+          upload = workflow.index("Upload R128 validation artifacts")
+          assert check < reserve < upload, "revision guard must check before build and reserve before artifact upload"
+          assert "contents: write" in workflow, "reservation requires contents: write to create immutable tags"
+          print("PASS: the JAR workflow checks before compilation and reserves before upload.")
+          PY
