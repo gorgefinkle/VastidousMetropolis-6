@@ -661,9 +661,12 @@ public final class MunicipalSignPlacer implements Listener {
             return 1;
         } catch (RuntimeException failure) {
             SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
-                    "HIGHWAY_REJECTED", "reason=exception class=" + failure.getClass().getSimpleName()
+                    "HIGHWAY_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
+                            + " reason=exception class=" + failure.getClass().getSimpleName()
                             + " message=" + String.valueOf(failure.getMessage())
-                            + " block=(" + boardX + "," + request.worldY() + "," + boardZ + ")");
+                            + " facing=" + highwayDirectionName(request.faceDirection())
+                            + " mount=(" + request.worldX() + "," + request.worldY() + "," + request.worldZ() + ")"
+                            + " board=(" + boardX + "," + request.worldY() + "," + boardZ + ")");
             this.plugin.getLogger().warning("[MUNICIPAL-SIGNS] Generated highway sign failed at "
                     + locationString(board) + ": " + failure.getClass().getSimpleName() + ": "
                     + String.valueOf(failure.getMessage()) + "; retained for retry.");
