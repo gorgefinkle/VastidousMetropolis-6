@@ -75,6 +75,15 @@ public final class HighwaySignpostLayout {
         return 10;
     }
 
+    /** Driver-left half of the support for a highway approach beside a street join. */
+    public static List<Cell> leftHalfCells() {
+        return CELLS.stream().filter(cell -> cell.lateral() <= 7).toList();
+    }
+
+    public static int leftHalfSignLateral() {
+        return 4;
+    }
+
     private static List<Cell> buildCells() {
         List<Cell> out = new ArrayList<>(66);
         for (int lateral = 1; lateral <= 13; lateral++) {
