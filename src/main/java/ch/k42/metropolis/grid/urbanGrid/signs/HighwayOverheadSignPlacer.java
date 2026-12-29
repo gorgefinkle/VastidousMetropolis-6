@@ -229,8 +229,11 @@ public final class HighwayOverheadSignPlacer {
             };
             int[] labelIndexes = HighwayOverheadSignPolicy.labelIndexesForApproach(
                     approach.streetApproach(), signStyle);
-            SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_APPROACH",
+            SignAsciiTrace.record(plugin, world, approachChunkX, approachChunkZ, "HIGHWAY_APPROACH",
                     "signType=HIGHWAY signStyle=" + signStyleName
+                            + " ownerChunk=(" + approachChunkX + "," + approachChunkZ + ")"
+                            + " anchorOffset=(" + approach.anchorOffsetX() + "," + approach.anchorOffsetZ() + ")"
+                            + " coreFacingEdge=" + intersectionFacingPlacement
                             + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
                             + " incomingTravel=" + directionName(incomingDirection)
                             + " facing=" + directionName(faceDirection)
@@ -252,7 +255,7 @@ public final class HighwayOverheadSignPlacer {
                 int targetX = worldX + targetDx;
                 int targetZ = worldZ + targetDz;
                 if (mount.getType() != Material.SMOOTH_QUARTZ && !isHighwaySignBlock(mount)) {
-                    SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SIGN_REJECTED",
+                    SignAsciiTrace.record(plugin, world, approachChunkX, approachChunkZ, "HIGHWAY_SIGN_REJECTED",
                             "signType=HIGHWAY signStyle=" + signStyleName
                                     + " reason=mount-not-quartz type=" + mount.getType()
                                     + " incomingTravel=" + directionName(incomingDirection)
