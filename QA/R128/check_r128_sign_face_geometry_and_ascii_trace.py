@@ -94,6 +94,9 @@ for facing, (axis, boundary) in highway_expected_edges.items():
     coordinate = position[0] + vx if axis == "x" else position[2] + vz
     require(abs(coordinate - boundary) < 1e-9,
             f"highway facing_{facing} rendered yellow plane is {coordinate}, not block edge {boundary}")
+    rendered_center_y = position[1] + (yellow_center_y - 8.0) / 16.0
+    require(abs(rendered_center_y - (0.5 + (8.15 - 8.0) / 16.0)) < 1e-9,
+            f"highway facing_{facing} yellow panel center Y is {rendered_center_y}, not the model-derived center")
 
 geometry = (ROOT / "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignFaceGeometry.java").read_text(
     encoding="utf-8"
