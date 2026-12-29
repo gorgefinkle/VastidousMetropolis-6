@@ -134,12 +134,13 @@ public final class HighwayOverheadSignPlacer {
             approaches = HighwayOverheadSignPolicy.tCoreApproaches(
                     pureTApproach.incomingDirection(), streetJoinMask);
             SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_T_APPROACH",
-                    "signType=HIGHWAY signStyle=FULL defaultStyle=true"
-                            + " core=(" + pureTApproach.coreX() + "," + pureTApproach.coreZ() + ")"
+                    "signType=HIGHWAY core=(" + pureTApproach.coreX() + "," + pureTApproach.coreZ() + ")"
                             + " missingArm=" + directionName(pureTApproach.missingArm())
                             + " approachArm=" + directionName(pureTApproach.armSide())
                             + " incomingTravel=" + directionName(pureTApproach.incomingDirection())
-                            + " anchorChunk=(" + chunkX + "," + chunkZ + ")");
+                            + " anchorChunk=(" + chunkX + "," + chunkZ + ")"
+                            + " signStyles=" + approaches.stream()
+                                    .map(value -> signStyleName(value.signStyle())).toList());
         } else {
             if (!HighwayOverheadSignPolicy.isCandidate(piece, streetJoinMask != 0, shape)) {
                 SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_SKIPPED",
@@ -204,9 +205,11 @@ public final class HighwayOverheadSignPlacer {
                 case HALF_LEFT -> new int[]{HighwaySignpostLayout.leftHalfSignLateral()};
                 case HALF_RIGHT -> new int[]{HighwaySignpostLayout.rightHalfSignLateral()};
             };
-            int[] labelIndexes = signStyle == HighwayOverheadSignPolicy.SignStyle.FULL
-                    ? new int[]{0, 1}
-                    : new int[]{signStyle == HighwayOverheadSignPolicy.SignStyle.HALF_LEFT ? 0 : 1};
+            int[] labelIndexes = approach.streetApproach()
+                    ? new int[]{0}
+                    : signStyle == HighwayOverheadSignPolicy.SignStyle.FULL
+                            ? new int[]{0, 1}
+                            : new int[]{signStyle == HighwayOverheadSignPolicy.SignStyle.HALF_LEFT ? 0 : 1};
             SignAsciiTrace.record(plugin, world, chunkX, chunkZ, "HIGHWAY_APPROACH",
                     "signType=HIGHWAY signStyle=" + signStyleName
                             + " role=" + (approach.streetApproach() ? "joining-street" : "through-highway")
