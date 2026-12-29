@@ -120,10 +120,10 @@ public final class HighwayOverheadSignPlacer {
             return 0;
         }
 
-        // Each traffic approach owns a separate entry-edge sign gantry.
-        // For bends this is one sign per highway arm, plus only physically
-        // connected street approaches. The straight-T branch above still
-        // feeds exactly the same ordered directions as before.
+        // Each entering traffic lane owns a separate entry-edge sign gantry.
+        // Bend lane orientation filters out the opposing exit chunk; only
+        // physically connected side-street approaches are added separately.
+        // The straight-T and X branches retain their established direction rules.
         int queued = 0;
         for (int approachIndex = 0; approachIndex < approaches.size(); approachIndex++) {
             HighwayOverheadSignPolicy.Approach approach = approaches.get(approachIndex);
