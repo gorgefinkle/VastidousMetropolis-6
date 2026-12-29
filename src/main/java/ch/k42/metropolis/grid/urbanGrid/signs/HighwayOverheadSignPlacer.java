@@ -209,13 +209,6 @@ public final class HighwayOverheadSignPlacer {
             removePreviousDisplays(approachChunk, assembly);
             HighwayOverheadSignPolicy.SignStyle signStyle = approach.signStyle();
             String signStyleName = signStyleName(signStyle);
-            List<HighwaySignpostLayout.Cell> supportCells = switch (signStyle) {
-                case FULL -> HighwaySignpostLayout.cells();
-                case HALF_LEFT -> HighwaySignpostLayout.leftHalfCells();
-                case HALF_RIGHT -> HighwaySignpostLayout.rightHalfCells();
-            };
-            placeSupportCells(world, approachChunkX, approachChunkZ, incomingDirection,
-                    supportCells, intersectionFacingPlacement);
             List<String> labels = approach.streetApproach()
                     ? joiningStreetDestinationLabels(world, mask,
                             chunkX, chunkZ, incomingDirection)
@@ -280,7 +273,7 @@ public final class HighwayOverheadSignPlacer {
                                 + " board=(" + targetX + "," + worldY + "," + targetZ + ")"
                                 + " route=" + routeText + " mountType=" + mount.getType());
                 int accepted = metropolis.getMunicipalSignPlacer().placeGeneratedHighwaySign(
-                        mount, faceDirection, routeText, signStyleName);
+                        mount, faceDirection, routeText, signStyleName, intersectionFacingPlacement);
                 SignAsciiTrace.record(plugin, world,
                         Math.floorDiv(targetX, 16), Math.floorDiv(targetZ, 16),
                         accepted > 0 ? "HIGHWAY_SIGN_QUEUED" : "HIGHWAY_SIGN_NOT_QUEUED",
@@ -423,7 +416,7 @@ public final class HighwayOverheadSignPlacer {
 
     private static void placeSupport(World world, int chunkX, int chunkZ, int incoming) {
         placeSupportCells(world, chunkX, chunkZ, incoming, HighwaySignpostLayout.cells());
-    }    private static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
+    }    static void placeSupportCells(World world, int chunkX, int chunkZ, int incoming,
                                           List<HighwaySignpostLayout.Cell> cells,
                                           boolean intersectionFacingPlacement) {
         for (HighwaySignpostLayout.Cell cell : cells) {
