@@ -90,8 +90,9 @@ public final class HighwayOverheadSignPlacer {
 
         List<HighwayOverheadSignPolicy.Approach> approaches;
         if (bendCell) {
+            RoadType baseLanePiece = HighwayNetwork.pieceOrFallback(mask, chunkX, chunkZ);
             approaches = HighwayOverheadSignPolicy.bendApproaches(
-                    bendInfo, chunkX, chunkZ, streetJoinMask);
+                    bendInfo, chunkX, chunkZ, streetJoinMask, baseLanePiece);
             if (approaches.isEmpty()) return 0;
         } else {
             // Keep the existing straight-T and full-X ownership path intact.
