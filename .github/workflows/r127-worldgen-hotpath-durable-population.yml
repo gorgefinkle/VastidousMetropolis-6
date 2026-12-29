@@ -31,19 +31,19 @@ jobs:
         run: python3 QA/R127/check_r127_hotpath_durable_population.py
 
       - name: Audit world-memory ownership, cache bounds and shutdown lifecycle (R127)
-        run: python3 QA/R126/check_r126_world_memory_lifecycle.py
+        run: python3 QA/R127/check_r127_world_memory_lifecycle.py
 
       - name: Audit persistent world domains and bounded region caches (R127)
-        run: python3 QA/R126/check_r126_persistent_domains.py
+        run: python3 QA/R127/check_r127_persistent_domains.py
 
       - name: Compile and package all production and test sources
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
 
       - name: Audit R127 declared schematic bounds, creek placement and STOP faceplate anchoring
-        run: python3 QA/R126/check_r126_bounded_schematic_ownership.py
+        run: python3 QA/R127/check_r127_bounded_schematic_ownership.py
 
       - name: Audit correct creek-origin placement policy (R127)
-        run: python3 QA/R126/check_r126_creek_origin_placement.py
+        run: python3 QA/R127/check_r127_creek_origin_placement.py
 
       - name: Run exact creek-bank spatial bucket search probe
         shell: bash
@@ -81,16 +81,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r126-qa
-          javac --release 25 -cp target/classes -d target/r126-qa \
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekSitePlacementPolicy.java \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekCityOriginPolicy.java \
             QA/R126/CreekSitePlacementPolicyProbe.java
-          java -cp target/classes:target/r126-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicyProbe
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.river.CreekSitePlacementPolicyProbe
           mvn --batch-mode --no-transfer-progress dependency:build-classpath \
-            -Dmdep.includeScope=test -Dmdep.outputFile=target/r126-classpath.txt
-          CP="target/classes:target/r126-qa:$(cat target/r126-classpath.txt)"
-          javac --release 25 -cp "$CP" -d target/r126-qa \
+            -Dmdep.includeScope=test -Dmdep.outputFile=target/r127-classpath.txt
+          CP="target/classes:target/r127-qa:$(cat target/r127-classpath.txt)"
+          javac --release 25 -cp "$CP" -d target/r127-qa \
             src/main/java/ch/k42/metropolis/grid/urbanGrid/river/CreekRouteDistrictFitPolicy.java \
             QA/R126/CreekRouteDistrictFitPolicyProbe.java
           java -cp "$CP" ch.k42.metropolis.grid.urbanGrid.river.CreekRouteDistrictFitPolicyProbe
@@ -99,17 +99,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r126-qa
-          javac --release 25 -cp target/classes -d target/r126-qa QA/R126/BoundedSchematicOwnershipProbe.java
-          java -cp target/classes:target/r126-qa ch.k42.metropolis.grid.urbanGrid.parcel.BoundedSchematicOwnershipProbe
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa QA/R126/BoundedSchematicOwnershipProbe.java
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.parcel.BoundedSchematicOwnershipProbe
 
       - name: Run declared parcel footprint clipping probe
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r126-qa
-          javac --release 25 -d target/r126-qa src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java QA/R126/SchematicParcelBoundsProbe.java
-          java -cp target/r126-qa ch.k42.metropolis.grid.urbanGrid.parcel.SchematicParcelBoundsProbe
+          mkdir -p target/r127-qa
+          javac --release 25 -d target/r127-qa src/main/java/ch/k42/metropolis/grid/urbanGrid/parcel/SchematicParcelBounds.java QA/R126/SchematicParcelBoundsProbe.java
+          java -cp target/r127-qa ch.k42.metropolis.grid.urbanGrid.parcel.SchematicParcelBoundsProbe
 
       - name: Run carried-forward R124 cardinal cutout recovery probe
         shell: bash
@@ -190,7 +190,7 @@ jobs:
         run: python3 QA/R96/check_r96_stop_sign_model.py
 
       - name: Verify shared sign text-face clearance (R127)
-        run: python3 QA/R126/check_r126_sign_text_face_clearance.py
+        run: python3 QA/R127/check_r127_sign_text_face_clearance.py
 
       - name: Run Chunky live-player safety policy regression probe
         shell: bash
@@ -276,9 +276,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r126-qa
-          javac --release 25 -cp target/classes -d target/r126-qa QA/R123/PersistentDomainStoreProbe.java
-          java -cp target/classes:target/r126-qa ch.k42.metropolis.grid.urbanGrid.layout.PersistentDomainStoreProbe
+          mkdir -p target/r127-qa
+          javac --release 25 -cp target/classes -d target/r127-qa QA/R123/PersistentDomainStoreProbe.java
+          java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.layout.PersistentDomainStoreProbe
 
       - name: Verify one versioned R127 JAR and required shared scheduler classes
         shell: bash
@@ -307,9 +307,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r126-install
-          cp target/Metropolis_R127_DEV.jar target/r126-install/
-          (cd target/r126-install && zip -q ../Metropolis_R127_DEV_Install.zip Metropolis_R127_DEV.jar)
+          mkdir -p target/r127-install
+          cp target/Metropolis_R127_DEV.jar target/r127-install/
+          (cd target/r127-install && zip -q ../Metropolis_R127_DEV_Install.zip Metropolis_R127_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R127_DEV_Install.zip | grep -v '/$' | wc -l)" -eq 1
           unzip -t target/Metropolis_R127_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R127_Source/ HEAD -o target/Metropolis_R127_Source.zip
