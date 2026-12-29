@@ -94,8 +94,8 @@ assert "if (creekAttempts == 24)" in plugin_config
 assert "creekAttempts = 36" in plugin_config
 assert "creekSiteChancePercent: 45" in config
 assert "creekSiteAttempts: 36" in config
-assert any(f"<version>R{revision}</version>" in pom for revision in (127, 128, 129))
-assert any(f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom for revision in (127, 128, 129))
-assert any(f"version: R{revision}" in plugin for revision in (127, 128, 129))
+assert any(f"<version>R{revision}</version>" in pom for revision in (127, 128, 129, 130))
+assert any(f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom for revision in (127, 128, 129, 130))
+assert any(f"version: R{revision}" in plugin for revision in (127, 128, 129, 130))
 
 print("R127 creek-origin placement audit: PASS")
