@@ -591,7 +591,7 @@ public final class MunicipalSignPlacer implements Listener {
         // only after the new target block and its front text have succeeded.
         if (!legacyAtMount && mount.getType() != Material.SMOOTH_QUARTZ) {
             SignAsciiTrace.record(this.plugin, request.world(), mountChunkX, mountChunkZ,
-                    "HIGHWAY_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
+                    "HIGHWAY_SIGN_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
                             + " reason=missing-mount expected=SMOOTH_QUARTZ actual="
                             + mount.getType() + " at=(" + mount.getX() + "," + mount.getY() + "," + mount.getZ()
                             + ") face=" + highwayDirectionName(request.faceDirection()));
@@ -602,7 +602,7 @@ public final class MunicipalSignPlacer implements Listener {
         }
         if (!existing && !board.getType().isAir()) {
             SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
-                    "HIGHWAY_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
+                    "HIGHWAY_SIGN_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
                             + " reason=target-occupied at=(" + boardX + "," + request.worldY() + ","
                             + boardZ + ") actual=" + board.getType()
                             + " face=" + highwayDirectionName(request.faceDirection()));
@@ -633,7 +633,7 @@ public final class MunicipalSignPlacer implements Listener {
                     && isHighwaySignBlockFacing(board, wantedFacing);
             if (!placed) {
                 SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
-                        "HIGHWAY_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
+                        "HIGHWAY_SIGN_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
                                 + " reason=CraftEngine-place-refused block=(" + boardX + ","
                                 + request.worldY() + "," + boardZ + ") wantedFacing="
                                 + highwayDirectionName(request.faceDirection()));
@@ -676,7 +676,7 @@ public final class MunicipalSignPlacer implements Listener {
             return 1;
         } catch (RuntimeException failure) {
             SignAsciiTrace.record(this.plugin, request.world(), boardChunkX, boardChunkZ,
-                    "HIGHWAY_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
+                    "HIGHWAY_SIGN_REJECTED", "signType=HIGHWAY signStyle=" + request.signStyle()
                             + " reason=exception class=" + failure.getClass().getSimpleName()
                             + " message=" + String.valueOf(failure.getMessage())
                             + " facing=" + highwayDirectionName(request.faceDirection())
