@@ -87,11 +87,14 @@ public final class MunicipalSignPlacer implements Listener {
     private static final float HIGHWAY_TEXT_MAX_SCALE = 0.60f;
     private static final float STOP_TEXT_SCALE = 0.90f;
     private static final int STOP_TEXT_LINE_WIDTH = 4096;
+    // All sign lettering uses the proven municipal-sign clearance beyond its physical face.
+    private static final double TEXT_FACE_CLEARANCE_BLOCKS = 0.025d;
     private static final double STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d;
     // R96 source geometry places the red board centre exactly 2 model units from the centred support post.
     private static final double STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d;
-    private static final double STOP_FACE_OFFSET = 0.006d; // Keep the text just beyond the authored red face plane.
-    private static final double HIGHWAY_FACE_OFFSET = 0.506d; // Includes the CraftEngine renderer's 0.078125 block translation.
+    private static final double STOP_FACE_OFFSET = TEXT_FACE_CLEARANCE_BLOCKS;
+    // CraftEngine places the yellow highway face flush at 0.5 blocks from the board-block centre.
+    private static final double HIGHWAY_FACE_OFFSET = 0.5d + TEXT_FACE_CLEARANCE_BLOCKS;
     // The supplied street-name sign has two opposing 42 x 8.25-unit faces.
     private static final double STREET_FACE_WIDTH_MODEL_UNITS = 42.0d;
     private static final double STREET_FACE_HEIGHT_MODEL_UNITS = 8.25d;
@@ -110,8 +113,8 @@ public final class MunicipalSignPlacer implements Listener {
         {"lane", "Ln"}, {"court", "Ct"}, {"parkway", "Pkwy"},
         {"place", "Pl"}, {"terrace", "Ter"}, {"circle", "Cir"}
     };
-    // Face planes are 0.5 model units outside the mast centre; keep labels clear of the model surface.
-    private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + 0.025d;
+    // The municipal reference uses the shared 0.025-block clearance beyond its 0.5-model-unit face plane.
+    private static final double LABEL_FACE_OFFSET = (0.5d / MODEL_UNITS_PER_BLOCK) + TEXT_FACE_CLEARANCE_BLOCKS;
     private static final Color TRANSPARENT_TEXT_BACKGROUND = Color.fromARGB(0, 0, 0, 0);
 
     private final MetropolisPlugin plugin;
@@ -606,9 +609,8 @@ public final class MunicipalSignPlacer implements Listener {
         // The model face is 6.75/16 blocks beyond its item origin, and
         // CraftEngine translates that origin 0.078125 blocks outward so the
         // rendered yellow face lands on the block boundary. The text therefore
-        // belongs at 0.5 + 0.006 blocks from the board-block centre. Using only
-        // the model-local 0.421875 offset ignores the renderer translation and
-        // puts the text behind the visible face.
+        // belongs at 0.5 + 0.025 blocks from the board-block centre, copying
+        // the proven municipal-sign clearance beyond the rendered yellow face.
         double faceOffset = HIGHWAY_FACE_OFFSET;
         Location face = block.getLocation().add(0.5d, 0.5d, 0.5d)
                 .add(dx * faceOffset, 0.0d, dz * faceOffset);
@@ -1295,7 +1297,7 @@ public final class MunicipalSignPlacer implements Listener {
                 STOP_FACE_CENTER_Y_MODEL_UNITS / MODEL_UNITS_PER_BLOCK, 0.5);
         double facePlaneOffset = STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS / MODEL_UNITS_PER_BLOCK;
         // The front plane is X=10.5, not the panel's X=10.0 centre. Anchor
-        // the text on the visible red surface, then add only a tiny clearance.
+        // the text on the visible red surface, then add the shared 0.025-block clearance.
         face.add(normalX * facePlaneOffset, 0.0d, normalZ * facePlaneOffset);
         face.add(normalX * STOP_FACE_OFFSET, 0.0d, normalZ * STOP_FACE_OFFSET);
         return face;
