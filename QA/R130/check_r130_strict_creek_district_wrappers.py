@@ -156,4 +156,20 @@ assert "if (ownerComplete) ready.add(mountKey);" in ensure_sign_work
 assert "road.anchorOffsetX() == dx[side]" in sign_probe
 assert "mapAtIntersectionEdge(" in sign_probe
 
+# A pure bend has two traffic directions, not a single lane selected by a
+# per-arm entering/exiting guess. BEND_OUTER owns both approach posts and
+# anchors each one in its own adjacent road chunk. BEND_STRAIGHT owns no
+# through post; it can only add a genuine joining-street approach.
+bend_policy = method(sign_policy, "static List<Approach> bendApproaches(")
+outer_branch = bend_policy[bend_policy.index("if (role == HighwayNetwork.BEND_OUTER)"):bend_policy.index("} else if (role == HighwayNetwork.BEND_STRAIGHT)")]
+assert "addApproach(result, (a + 2) & 3, false, SignStyle.FULL, DX[a], DZ[a]);" in outer_branch
+assert "addApproach(result, (b + 2) & 3, false, SignStyle.FULL, DX[b], DZ[b]);" in outer_branch
+straight_branch = bend_policy[bend_policy.index("} else if (role == HighwayNetwork.BEND_STRAIGHT)"):]
+assert "addApproach(result, laneDirection" not in straight_branch
+assert "if ((streetJoinMask & (1 << side)) != 0)" in straight_branch
+assert "verifyBendEntryLaneOrientations();" in sign_probe
+assert "pure two-way highway corner must always own exactly two approach posts" in sign_probe
+assert "actual generated 2x2 bend must own both directional highway posts" in sign_probe
+assert "outer bend must own two through approaches plus its two actual outward street approaches" in sign_probe
+
 print("R130 strict creek district wrapper and highway-road T right-arrow gate: PASS")
