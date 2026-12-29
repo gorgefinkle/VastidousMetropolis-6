@@ -175,7 +175,7 @@ for token in ("HIGHWAY_SCAN", "HIGHWAY_SKIPPED", "HIGHWAY_APPROACH",
               "HIGHWAY_SIGN_INTENT", "HIGHWAY_SIGN_REJECTED"):
     require(token in highway_placer, f"highway sign trace is missing {token}")
 for token in ("HIGHWAY_QUEUED", "HIGHWAY_ATTEMPT", "HIGHWAY_PLACED",
-              "HIGHWAY_TEXT_PLACED", "HIGHWAY_TEXT_VERIFIED"):
+              "HIGHWAY_WAITING_CHUNKS", "HIGHWAY_TEXT_PLACED", "HIGHWAY_TEXT_VERIFIED"):
     require(token in municipal, f"highway placement trace is missing {token}")
 for token in ("STOP_APPROACH_SCAN", "STOP_CANDIDATE", "STOP_ATTEMPT", "STOP_REJECTED",
               "STOP_CUTOUT_QUEUED", "STOP_CUTOUT_WAITING", "STOP_CUTOUT_DEPENDENCY_READY", "STOP_CUTOUT_INCOMPLETE",
