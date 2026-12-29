@@ -188,7 +188,7 @@ public final class HighwayOverheadSignPolicyProbe {
                         java.util.List.of(
                                 new HighwayOverheadSignPolicy.Approach(
                                         HighwaySignpostLayout.WEST, false,
-                                        HighwayOverheadSignPolicy.SignStyle.HALF_LEFT),
+                                        HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT),
                                 new HighwayOverheadSignPolicy.Approach(
                                         HighwaySignpostLayout.SOUTH, true,
                                         HighwayOverheadSignPolicy.SignStyle.HALF_RIGHT))),
