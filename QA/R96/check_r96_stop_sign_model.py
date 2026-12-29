@@ -109,9 +109,14 @@ require(item.get("ambientocclusion") is False and item.get("gui_light") == "fron
 placer = read(
     "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/MunicipalSignPlacer.java"
 ).decode("utf-8")
-require("STOP_FACE_PLANE_X_OFFSET_MODEL_UNITS = 2.5d" in placer,
-        "STOP text overlay must align to the red front plane at X=10.5 against the post centre X=8")
-require("STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in placer,
+geometry = read(
+    "src/main/java/ch/k42/metropolis/grid/urbanGrid/signs/SignFaceGeometry.java"
+).decode("utf-8")
+require("SignFaceGeometry.stopTextFace(blockLocation, -dx, -dz)" in placer,
+        "STOP TextDisplay must use the shared red model-face transform")
+require("STOP_MODEL_FACE_FROM_ITEM_ORIGIN = 2.5d / 16.0d" in geometry,
+        "STOP text overlay must align to the red front plane at X=10.5 against the model pivot X=8")
+require("STOP_FACE_CENTER_Y_MODEL_UNITS = 9.15d" in geometry,
         "STOP text overlay must centre on the authored red panel (Y=5..13.3)")
 
 # Independently derive those two values from the exact source model.
