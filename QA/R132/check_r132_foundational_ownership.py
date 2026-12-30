@@ -24,14 +24,14 @@ capacity = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapaci
 handoff = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverDryHandoff.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
-assert "[R132-DISTRICT-RETAINED]" in place
-assert "DISTRICT_SUPPRESSED_UNWRAPPED" not in place
-assert "this.rejectedActiveCreekBlocks.add(originalBlock)" in place
 assert "this.districtSet.add(district)" in place
-assert "if (creekSensitive && !originalWrapped && !adjusted)" in place
-assert "continue;" not in place[place.index("[R132-DISTRICT-RETAINED]"):place.index("WorldLayout.Rect block=")]
+assert "WorldLayout.Rect block = originalBlock;" in place
+assert "ringReservations" not in place
+assert "adjustedCreekBlocks" not in place
+assert "CreekFrameEdges.trace" not in place
+assert "creekPlanBlockFullyWrapped" not in place
+assert "this.rejectedActiveCreekBlocks.add(originalBlock)" not in place
 assert "hasAcceptedCreekDistrictWrapper" not in urban
-assert "Final safety gate: no creek-sensitive District" not in urban
 
 sliver = method(urban, "private void assignCreekNaturalGround(")
 assert "district.fillDistrict()" not in sliver
