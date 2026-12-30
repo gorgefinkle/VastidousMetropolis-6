@@ -6,10 +6,10 @@
 
     <groupId>ch.k42</groupId>
     <artifactId>metropolis</artifactId>
-    <version>R130</version>
+    <version>R131</version>
     <packaging>jar</packaging>
-    <name>Metropolis for Paper 26.2 (R130 model-aligned sign text and ASCII placement trace)</name>
-    <description>R130 carries forward the fully validated R127 generation and durable-population fixes, derives highway and STOP lettering anchors from the rendered model geometry, and records sign candidate selection, skip reasons, facings and verified positions in per-tile ASCII files.</description>
+    <name>Metropolis for Paper 26.2 (R131 durable STOP cutout dependency recovery)</name>
+    <description>R131 carries forward the fully validated R130 generation and sign geometry, and recovers STOP cutout placement when an already-generated anchor chunk unloads before the queue drain.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -87,7 +87,7 @@
     </dependencies>
 
     <build>
-        <finalName>Metropolis_R130_DEV</finalName>
+        <finalName>Metropolis_R131_DEV</finalName>
         <plugins>
             <!-- Unpack the exact nine NEW Java classes from the user's R57 minimal overlay.
                  FarmLayout and FarmPainter are integrated directly into src/main/java. -->

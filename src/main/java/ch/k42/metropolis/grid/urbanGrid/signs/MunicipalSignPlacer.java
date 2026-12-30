@@ -5,6 +5,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.PieceOpenness;
 import ch.k42.metropolis.grid.urbanGrid.enums.RoadType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.PlacedParcels;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
+import ch.k42.metropolis.grid.urbanGrid.provider.ChunkPopulationFlags;
 import ch.k42.metropolis.generator.PlacementWorkQueue;
 import ch.k42.metropolis.plugin.MetropolisPlugin;
 import java.util.ArrayList;
@@ -834,11 +835,17 @@ public final class MunicipalSignPlacer implements Listener {
                 long anchorKey = PlacementWorkQueue.chunkKey(anchorX, anchorZ);
                 required.add(roadKey);
                 required.add(anchorKey);
-                if (request.roadChunkFinished()
-                        && world.isChunkLoaded(request.roadChunkX(), request.roadChunkZ())) {
-                    ready.add(roadKey);
+                boolean roadCanDrain = request.roadChunkFinished()
+                        && cutoutChunkCanBeDrained(world, request.roadChunkX(), request.roadChunkZ());
+                boolean anchorCanDrain = cutoutChunkCanBeDrained(world, anchorX, anchorZ);
+                // When the board anchor shares the road chunk, both conditions
+                // describe one dependency: road completion still gates it.
+                if (roadKey.equals(anchorKey)) {
+                    if (request.roadChunkFinished() && anchorCanDrain) ready.add(roadKey);
+                } else {
+                    if (roadCanDrain) ready.add(roadKey);
+                    if (anchorCanDrain) ready.add(anchorKey);
                 }
-                if (world.isChunkLoaded(anchorX, anchorZ)) ready.add(anchorKey);
             }
             case LEGACY_STOP_REPAIR -> {
                 PendingLegacyStopRepair request = this.pendingLegacyStopRepairs.get(key);
@@ -896,6 +903,36 @@ public final class MunicipalSignPlacer implements Listener {
      * handles and reconciles only chunk dependencies that are now satisfied.
      * Existing retry deadlines and explicit WAITING-for-signal states survive.
      */
+    /**
+     * An already-generated but unloaded chunk can activate its job so the
+     * queue drain can reload it. A loaded chunk is ready only after the
+     * durable whole-population marker is complete.
+     */
+    private boolean cutoutChunkCanBeDrained(World world, int chunkX, int chunkZ) {
+        if (world == null) return false;
+        boolean loaded = world.isChunkLoaded(chunkX, chunkZ);
+        boolean generated = world.isChunkGenerated(chunkX, chunkZ);
+        boolean complete = loaded && ChunkPopulationFlags.isComplete(
+                world, chunkX, chunkZ, ChunkPopulationFlags.key(this.plugin));
+        return CutoutStopChunkReadiness.mayActivateDependency(loaded, generated, complete);
+    }
+
+    /**
+     * Load only an already-generated chunk, then check its durable population
+     * marker. New or still-active chunks remain WAITING until finish() signals
+     * this exact dependency through the shared placement queue.
+     */
+    private boolean ensureCutoutChunkPopulationComplete(World world, int chunkX, int chunkZ) {
+        if (world == null) return false;
+        if (!world.isChunkLoaded(chunkX, chunkZ)) {
+            if (!world.isChunkGenerated(chunkX, chunkZ)) return false;
+            world.getChunkAt(chunkX, chunkZ);
+        }
+        return world.isChunkLoaded(chunkX, chunkZ)
+                && ChunkPopulationFlags.isComplete(
+                        world, chunkX, chunkZ, ChunkPopulationFlags.key(this.plugin));
+    }
+
     public void resumePendingPlacementWork() {
         this.pendingChunks.forEach((key, request) ->
                 ensurePendingPlacementWork(PendingPlacementKind.INTERSECTION, key, request.world()));
@@ -1011,18 +1048,36 @@ public final class MunicipalSignPlacer implements Listener {
             int anchorZ = Math.floorDiv(request.worldZ(), 16);
             long roadKey = PlacementWorkQueue.chunkKey(request.roadChunkX(), request.roadChunkZ());
             long anchorKey = PlacementWorkQueue.chunkKey(anchorX, anchorZ);
-            boolean anchorLoaded = request.world().isChunkLoaded(anchorX, anchorZ);
-            if (!request.roadChunkFinished() || !anchorLoaded) {
+            boolean roadComplete = request.roadChunkFinished()
+                    && ensureCutoutChunkPopulationComplete(request.world(),
+                            request.roadChunkX(), request.roadChunkZ());
+            boolean anchorComplete = ensureCutoutChunkPopulationComplete(
+                    request.world(), anchorX, anchorZ);
+            if (!CutoutStopChunkReadiness.dependenciesSatisfied(
+                    request.roadChunkFinished(), roadComplete, anchorComplete)) {
+                Set<Long> unresolved = new java.util.HashSet<>();
+                if (!request.roadChunkFinished() || !roadComplete) unresolved.add(roadKey);
+                if (!anchorComplete) unresolved.add(anchorKey);
+                if (unresolved.isEmpty()) {
+                    unresolved.add(roadKey);
+                    if (!roadKey.equals(anchorKey)) unresolved.add(anchorKey);
+                }
+                boolean roadLoaded = request.world().isChunkLoaded(request.roadChunkX(), request.roadChunkZ());
+                boolean roadGenerated = request.world().isChunkGenerated(request.roadChunkX(), request.roadChunkZ());
+                boolean anchorLoaded = request.world().isChunkLoaded(anchorX, anchorZ);
+                boolean anchorGenerated = request.world().isChunkGenerated(anchorX, anchorZ);
                 SignAsciiTrace.record(plugin, request.world(), anchorX, anchorZ,
                         "STOP_CUTOUT_WAITING", "block=(" + request.worldX() + ","
                                 + (StreetParcel.ROAD_SURFACE_Y + 3) + "," + request.worldZ() + ")"
                                 + " traffic=" + trafficDirectionName(request.trafficDirection())
                                 + " roadChunk=(" + request.roadChunkX() + "," + request.roadChunkZ() + ")"
                                 + " roadFinished=" + request.roadChunkFinished()
-                                + " anchorChunk=(" + anchorX + "," + anchorZ + ") anchorLoaded=" + anchorLoaded);
-                return roadKey == anchorKey
-                        ? PlacementWorkQueue.Result.waitingFor(Set.of(roadKey))
-                        : PlacementWorkQueue.Result.waitingFor(Set.of(roadKey, anchorKey));
+                                + " roadLoaded=" + roadLoaded + " roadGenerated=" + roadGenerated
+                                + " roadComplete=" + roadComplete
+                                + " anchorChunk=(" + anchorX + "," + anchorZ + ")"
+                                + " anchorLoaded=" + anchorLoaded + " anchorGenerated=" + anchorGenerated
+                                + " anchorComplete=" + anchorComplete);
+                return PlacementWorkQueue.Result.waitingFor(unresolved);
             }
             try {
                 placeStopSignAt(request.world(), request.worldX(), request.worldZ(),
