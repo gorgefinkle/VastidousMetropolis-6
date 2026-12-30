@@ -10,7 +10,6 @@ import ch.k42.metropolis.grid.urbanGrid.enums.Direction;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.ClipboardParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.Parcel;
-import ch.k42.metropolis.grid.urbanGrid.parcel.EmptyParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 import ch.k42.metropolis.grid.urbanGrid.parcel.TerrainFallbackParcel;
@@ -352,9 +351,14 @@ public class District implements IDistrict {
             // usage within this district so one schematic cannot monopolize
             // the cleanup pass when other fitting fillers are available.
             Map<String, Integer> fillerUsage = new HashMap<>();
-            this.fillRemainingWithFiller(max, this.base, this.size, fillerUsage);
-            Minions.dFillerResult("FILL PASS COMPLETE context=%s base=%s size=%s parcels=%d",
-                    this.context, this.base, this.size, max.size());
+            List<Cartesian2D> terrainFallbacks = new ArrayList<>();
+            this.fillRemainingWithFiller(max, this.base, this.size, fillerUsage, terrainFallbacks);
+            Minions.dFillerResult("FILL PASS COMPLETE context=%s base=%s size=%s parcels=%d terrainFallbacks=%d",
+                    this.context, this.base, this.size, max.size(), terrainFallbacks.size());
+            for (Cartesian2D fallbackBase : terrainFallbacks) {
+                this.host.fillParcels(fallbackBase.X, fallbackBase.Y,
+                        new TerrainFallbackParcel(fallbackBase, this.context, this.grid));
+            }
         }
 
         for (Parcel parcel : max) {
@@ -393,19 +397,38 @@ public class District implements IDistrict {
             }
         }
 
-        // Unclaimed cells remain unclaimed. A failed search is not a reason
-        // to manufacture a 1x1 parcel after the fact; terminal fallback is
-        // handled by nextRecPartition() itself.
-
+        // Every district cell must now have a real BUILD/FILLER or an actual
+        // terrain-carving TerrainFallbackParcel. Missing coverage is a
+        // generation error, never a no-op success parcel.
         boolean finalized = true;
         // Port annexes cannot recut to create an artificial street into the ocean.
         if (PluginConfig.isExtraCutModeEnabled() && !this.strictPortBoundary && !max.isEmpty()) {
             finalized = this.checkExtraCut();
         }
         if (finalized) {
-            this.fillUnclaimedDistrictCells();
+            this.assertDistrictFullyOwned("normal");
             this.assignDistrictMembership();
         }
+    }
+
+    private void assertDistrictFullyOwned(String stage) {
+        if (this.base == null || this.size == null || this.size.X <= 0 || this.size.Y <= 0)
+            throw new IllegalStateException("[R133-DISTRICT-OWNERSHIP-FAIL] invalid district stage=" + stage);
+        int missing = 0;
+        StringBuilder examples = new StringBuilder();
+        for (int x=this.base.X; x<this.base.X+this.size.X; x++) {
+            for (int z=this.base.Y; z<this.base.Y+this.size.Y; z++) {
+                if (this.host.getParcel(x,z) == null) {
+                    missing++;
+                    if (examples.length() < 256)
+                        examples.append('(').append(x).append(',').append(z).append(") ");
+                }
+            }
+        }
+        if (missing > 0)
+            throw new IllegalStateException("[R133-DISTRICT-OWNERSHIP-FAIL] stage=" + stage
+                    + " context=" + this.context + " base=" + this.base + " size=" + this.size
+                    + " unowned=" + missing + " examples=" + examples);
     }
 
     /**
@@ -415,25 +438,6 @@ public class District implements IDistrict {
      * clip fits this exact footprint before this district was created, so
      * this is a straight placement.
      */
-    private void fillUnclaimedDistrictCells() {
-        if (this.base == null || this.size == null || this.size.X <= 0 || this.size.Y <= 0) return;
-        int assigned = 0;
-        for (int x = this.base.X; x < this.base.X + this.size.X; x++) {
-            for (int z = this.base.Y; z < this.base.Y + this.size.Y; z++) {
-                if (this.host.getParcel(x,z) == null) {
-                    this.host.fillParcels(x,z,new EmptyParcel(
-                            new Cartesian2D(x,z),new Cartesian2D(1,1),
-                            this.context,SchematicType.FILLER,this.grid));
-                    assigned++;
-                }
-            }
-        }
-        if (assigned > 0) {
-            Minions.w("[R132-EMPTY-OWNER] district=%s/%s assigned=%d terrain-preserving no-op owners",
-                    this.base,this.size,assigned);
-        }
-    }
-
     private void fillForcedDistrict() {
         Minions.dDistrict("LANDMARK PLACEMENT context='%s' base=%s size=%s direction=%s clip=%s",
                 this.context, this.base, this.size, this.forcedDirection, this.describeClip(this.forcedClip));
@@ -441,31 +445,31 @@ public class District implements IDistrict {
         if (this.forcedClip != null && this.forcedClip.getConfig() != null
                 && this.forcedClip.getConfig().getRoadFacing()
                 && !hasRealRoadFrontage(this.base, this.size, this.forcedDirection)) {
-            Minions.w("REJECT landmark with no real street frontage: district=%s/%s facing=%s",
+            Minions.w("REJECT landmark with no real street frontage: district=%s/%s facing=%s; retrying as ordinary district",
                     this.base, this.size, this.forcedDirection);
-            this.fillUnclaimedDistrictCells();
-            this.assignDistrictMembership();
+            this.clearForcedClip();
+            this.fillDistrict();
             return;
         }
         ClipboardParcel parcel = new ClipboardParcel(
                 this.grid, this.base, this.size, this.forcedClip, this.context, SchematicType.BUILD, this.forcedDirection
         );
         if (!fitsDistrict(parcel)) {
-            Minions.w("[DISTRICT-FOOTPRINT-REJECTED] stage=forced context=%s base=%s size=%s parcel=%s",
+            Minions.w("[DISTRICT-FOOTPRINT-REJECTED] stage=forced context=%s base=%s size=%s parcel=%s; retrying as ordinary district",
                     this.context, this.base, this.size, parcel);
-            this.fillUnclaimedDistrictCells();
-            this.assignDistrictMembership();
+            this.clearForcedClip();
+            this.fillDistrict();
             return;
         }
         if (this.grid.hasCreekBankContact(parcel)) {
-            Minions.w("[R132-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; assigning terrain-preserving owners",
+            Minions.w("[R133-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; retrying as ordinary district",
                     this.base,this.size);
-            this.fillUnclaimedDistrictCells();
-            this.assignDistrictMembership();
+            this.clearForcedClip();
+            this.fillDistrict();
             return;
         }
         this.host.fillParcels(parcel.getChunkX(), parcel.getChunkZ(), parcel);
-        this.fillUnclaimedDistrictCells();
+        this.assertDistrictFullyOwned("forced");
         this.assignDistrictMembership();
     }
 
@@ -1678,7 +1682,8 @@ public class District implements IDistrict {
      * with the largest filler footprint that actually fits.  Search boundaries
      * never become claims; only the returned ClipboardParcel does.
      */
-    private void fillRemainingWithFiller(List<ClipboardParcel> parcels, Cartesian2D base, Cartesian2D size, Map<String, Integer> fillerUsage) {
+    private void fillRemainingWithFiller(List<ClipboardParcel> parcels, Cartesian2D base, Cartesian2D size,
+                                         Map<String, Integer> fillerUsage, List<Cartesian2D> terrainFallbacks) {
         if (size.X <= 0 || size.Y <= 0) {
             return;
         }
@@ -1693,19 +1698,19 @@ public class District implements IDistrict {
             int iz2 = Math.min(endZ, blocker.getChunkZ() + blocker.getChunkSizeZ());
 
             if (iz1 > base.Y) {
-                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(size.X, iz1 - base.Y), fillerUsage);
+                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(size.X, iz1 - base.Y), fillerUsage, terrainFallbacks);
             }
             if (iz2 < endZ) {
                 this.fillRemainingWithFiller(parcels,
-                        new Cartesian2D(base.X, iz2), new Cartesian2D(size.X, endZ - iz2), fillerUsage);
+                        new Cartesian2D(base.X, iz2), new Cartesian2D(size.X, endZ - iz2), fillerUsage, terrainFallbacks);
             }
             if (ix1 > base.X && iz2 > iz1) {
                 this.fillRemainingWithFiller(parcels,
-                        new Cartesian2D(base.X, iz1), new Cartesian2D(ix1 - base.X, iz2 - iz1), fillerUsage);
+                        new Cartesian2D(base.X, iz1), new Cartesian2D(ix1 - base.X, iz2 - iz1), fillerUsage, terrainFallbacks);
             }
             if (ix2 < endX && iz2 > iz1) {
                 this.fillRemainingWithFiller(parcels,
-                        new Cartesian2D(ix2, iz1), new Cartesian2D(endX - ix2, iz2 - iz1), fillerUsage);
+                        new Cartesian2D(ix2, iz1), new Cartesian2D(endX - ix2, iz2 - iz1), fillerUsage, terrainFallbacks);
             }
             return;
         }
@@ -1720,22 +1725,22 @@ public class District implements IDistrict {
 
             if (placedBase.Y > base.Y) {
                 this.fillRemainingWithFiller(parcels, base,
-                        new Cartesian2D(size.X, placedBase.Y - base.Y), fillerUsage);
+                        new Cartesian2D(size.X, placedBase.Y - base.Y), fillerUsage, terrainFallbacks);
             }
             if (placedBase.Y + placedSize.Y < endZ) {
                 this.fillRemainingWithFiller(parcels,
                         new Cartesian2D(base.X, placedBase.Y + placedSize.Y),
-                        new Cartesian2D(size.X, endZ - placedBase.Y - placedSize.Y), fillerUsage);
+                        new Cartesian2D(size.X, endZ - placedBase.Y - placedSize.Y), fillerUsage, terrainFallbacks);
             }
             if (placedBase.X > base.X) {
                 this.fillRemainingWithFiller(parcels,
                         new Cartesian2D(base.X, placedBase.Y),
-                        new Cartesian2D(placedBase.X - base.X, placedSize.Y), fillerUsage);
+                        new Cartesian2D(placedBase.X - base.X, placedSize.Y), fillerUsage, terrainFallbacks);
             }
             if (placedBase.X + placedSize.X < endX) {
                 this.fillRemainingWithFiller(parcels,
                         new Cartesian2D(placedBase.X + placedSize.X, placedBase.Y),
-                        new Cartesian2D(endX - placedBase.X - placedSize.X, placedSize.Y), fillerUsage);
+                        new Cartesian2D(endX - placedBase.X - placedSize.X, placedSize.Y), fillerUsage, terrainFallbacks);
             }
             return;
         }
@@ -1745,24 +1750,24 @@ public class District implements IDistrict {
         if (size.X > 1 || size.Y > 1) {
             if (size.X < size.Y) {
                 int cut = Minions.makeCut(this.host.getRandom(), size.Y);
-                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(size.X, cut), fillerUsage);
+                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(size.X, cut), fillerUsage, terrainFallbacks);
                 this.fillRemainingWithFiller(parcels,
-                        new Cartesian2D(base.X, base.Y + cut), new Cartesian2D(size.X, size.Y - cut), fillerUsage);
+                        new Cartesian2D(base.X, base.Y + cut), new Cartesian2D(size.X, size.Y - cut), fillerUsage, terrainFallbacks);
             } else {
                 int cut = Minions.makeCut(this.host.getRandom(), size.X);
-                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(cut, size.Y), fillerUsage);
+                this.fillRemainingWithFiller(parcels, base, new Cartesian2D(cut, size.Y), fillerUsage, terrainFallbacks);
                 this.fillRemainingWithFiller(parcels,
-                        new Cartesian2D(base.X + cut, base.Y), new Cartesian2D(size.X - cut, size.Y), fillerUsage);
+                        new Cartesian2D(base.X + cut, base.Y), new Cartesian2D(size.X - cut, size.Y), fillerUsage, terrainFallbacks);
             }
         } else {
             Minions.dFillerFallback("NO FILLER FITS 1x1 context=%s base=%s", this.context, base);
             if (PluginConfig.isFillerTerrainFallbackEnabled()) {
-                ClipboardParcel terrainOnly = new ClipboardParcel(this.grid, base, new Cartesian2D(1,1),
+                ClipboardParcel terrainProbe = new ClipboardParcel(this.grid, base, new Cartesian2D(1,1),
                         (Clipboard)null,this.context,SchematicType.FILLER,Direction.NONE);
-                if (!this.grid.hasCreekBankContact(terrainOnly)) {
-                    parcels.add(terrainOnly);
+                if (!this.grid.hasCreekBankContact(terrainProbe)) {
+                    terrainFallbacks.add(new Cartesian2D(base.X,base.Y));
                 } else {
-                    Minions.w("[R132-CREEK-EMPTY-FALLBACK-SKIPPED] chunk=(%d,%d) explicit EmptyParcel will own this terrain",
+                    Minions.w("[R133-TERRAIN-FALLBACK-REJECTED] protected creek contact chunk=(%d,%d); district coverage will fail closed",
                             base.X,base.Y);
                 }
             } else {
@@ -1948,18 +1953,13 @@ public class District implements IDistrict {
     }
 
     private void fastPartition(List<ClipboardParcel> parcels, Cartesian2D base, Cartesian2D size) {
-        ClipboardParcel parcel;
-        if ((parcel = this.placeRandomBuildForSure(base,size,parcels)) != null) {
-            if (!this.grid.hasCreekBankContact(parcel)) {
-                parcels.add(parcel);
-            } else {
-                Minions.w("[R132-CREEK-FAST-PARTITION-SKIPPED] parcel=%s; explicit EmptyParcel will own the uncovered cells",parcel);
-            }
-        } else {
-            Minions.dDistrict("Found absolutely no schems for context '%s' and size '%s' ",this.context,size);
-            ClipboardParcel terrainOnly = new ClipboardParcel(this.grid,base,size,(Clipboard)null,this.context,SchematicType.FILLER,Direction.NONE);
-            if (!this.grid.hasCreekBankContact(terrainOnly)) parcels.add(terrainOnly);
+        ClipboardParcel parcel=this.placeRandomBuildForSure(base,size,parcels);
+        if(parcel!=null && !this.grid.hasCreekBankContact(parcel)) {
+            parcels.add(parcel);
+            return;
         }
+        Minions.w("[R133-FAST-PARTITION-REJECTED] context=%s base=%s size=%s parcel=%s; district filler/terrain sweep must resolve it",
+                this.context,base,size,parcel);
     }
 
     private static final int scoreParcel(ClipboardParcel parcel, Cartesian2D size) {

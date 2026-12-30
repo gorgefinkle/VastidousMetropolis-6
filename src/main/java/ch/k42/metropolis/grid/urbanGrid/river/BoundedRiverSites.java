@@ -34,6 +34,8 @@ public final class BoundedRiverSites {
     private final Rules rules;
     private final Map<Long,Site> candidates = lru(), accepted = lru();
     private final Map<Long,List<Site>> tiles = lru();
+    /** Accepted site for dry members of a creek-planning lattice cell. */
+    private final Map<Long,Site> planningSites = lru();
     /** City key -> winning host-tile key. Selection is seed-stable, not query-order dependent. */
     private final Map<Long,Long> cityWinners = lru();
     private List<Variant> variants;
@@ -143,7 +145,10 @@ public final class BoundedRiverSites {
         }
         public boolean touchesTile(int tileX,int tileZ){
             int x=tileX*64,z=tileZ*64;
-            boolean riverTouch=maxX>=x && minX<=x+63 && maxZ>=z && minZ<=z+63;
+            // Include tile buckets touched by dry members of the same creek-planning cell.
+            int planningPad=Math.max(0,PluginConfig.getBlockSizeMin()+1);
+            boolean riverTouch=maxX+planningPad>=x && minX-planningPad<=x+63
+                    && maxZ+planningPad>=z && minZ-planningPad<=z+63;
             boolean parkTouch=lotBaseX+lotSizeX>=x && lotBaseX-1<=x+63
                     && lotBaseZ+lotSizeZ>=z && lotBaseZ-1<=z+63;
             return riverTouch||parkTouch;
@@ -530,6 +535,41 @@ public final class BoundedRiverSites {
             if(s.ownsRiverCell(x,z))return s;
         return null;
     }
+
+    /**
+     * Resolve a dry chunk to the accepted creek owning a real bank in the
+     * exact same WaterField planning lattice cell. Only prepared sites are
+     * read here; painting must never arbitrate or discover new creek candidates.
+     */
+    public synchronized Site planningSiteAt(int x,int z) {
+        int tileX=Math.floorDiv(x,TILE),tileZ=Math.floorDiv(z,TILE);
+        List<Site> prepared=tiles.get(key(tileX,tileZ));
+        if(prepared==null)return null;
+        for(Site site:prepared)if(site.ownsRiverCell(x,z))return site;
+
+        int lattice=Math.max(1,PluginConfig.getBlockSizeMin()+2);
+        int cellX=Math.floorDiv(x,lattice),cellZ=Math.floorDiv(z,lattice);
+        long cacheKey=key(cellX,cellZ);
+        if(planningSites.containsKey(cacheKey))return planningSites.get(cacheKey);
+        int minX=cellX*lattice,minZ=cellZ*lattice;
+        Site best=null;
+        int bestDistance=Integer.MAX_VALUE;
+        for(Site site:prepared) {
+            int distance=Integer.MAX_VALUE;
+            for(int sx=minX;sx<minX+lattice;sx++)for(int sz=minZ;sz<minZ+lattice;sz++) {
+                if(!site.ownsRiverCell(sx,sz))continue;
+                int candidate=Math.abs(sx-x)+Math.abs(sz-z);
+                if(candidate<distance)distance=candidate;
+            }
+            if(distance<bestDistance || (distance==bestDistance && distance!=Integer.MAX_VALUE
+                    && (best==null || site.id().compareTo(best.id())<0))) {
+                bestDistance=distance;
+                best=site;
+            }
+        }
+        planningSites.put(cacheKey,best);
+        return best;
+    }
     public synchronized boolean protectedDryParkAt(int x,int z){
         Site s=acceptedSite(Math.floorDiv(x,64),Math.floorDiv(z,64));
         return s!=null&&x>=s.lotBaseX-1&&x<=s.lotBaseX+s.lotSizeX
@@ -578,11 +618,8 @@ public final class BoundedRiverSites {
 
     /** Carrier lookup reads only the prepared tile snapshot and never arbitrates a new candidate. */
     public synchronized BoundedRiverSegment preparedCarrierAt(int chunkX,int chunkZ) {
-        int tx=Math.floorDiv(chunkX,TILE),tz=Math.floorDiv(chunkZ,TILE);
-        List<Site> prepared=tiles.get(key(tx,tz));
-        if(prepared==null)return null;
-        for(Site site:prepared)if(site.ownsRiverCell(chunkX,chunkZ))return site.river;
-        return null;
+        Site site=this.planningSiteAt(chunkX,chunkZ);
+        return site==null?null:site.river;
     }
 
     /** Read exact open-channel endpoints from already prepared accepted creek plans. */

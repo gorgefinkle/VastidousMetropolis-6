@@ -51,7 +51,6 @@ import ch.k42.metropolis.grid.urbanGrid.parcel.RiverParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.RoadParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.MorphomosParcel;
-import ch.k42.metropolis.grid.urbanGrid.parcel.EmptyParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanBoatParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.OceanBoatTailParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.TerrainFallbackParcel;
@@ -776,6 +775,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       this.auditBoundedParkOwnership();
       this.auditUnresolvedCreekOwnership();
       this.auditOceanFinalOwnerParity();
+      this.auditNoNullParcelOwners();
       if (PluginConfig.isAsciiMapDebugEnabled()) {
          this.auditFinalPlannedRoadOwnership();
          this.dumpAsciiMap();
@@ -1003,11 +1003,14 @@ public class UrbanGrid extends Grid implements DistrictHost {
                } else if (shore == WaterField.Kind.RIVER) {
                   this.placeRiverParcel(x, z);
                } else if (shore == WaterField.Kind.CREEK) {
-                  boolean hasCarrierSite=boundedSitesFor(this.generator).siteAt(x,z)!=null;
-                  if(BoundedRiverDryHandoff.naturalShoreInsteadOfCarrier(true,hasCarrierSite)) {
-                     this.assignCreekNaturalGround(x,z);
-                     this.boundedShoreWithoutCarrier++;
-                  } else this.placeCreekAt(x,z);
+                  BoundedRiverSites.Site planningSite=boundedSitesFor(this.generator).planningSiteAt(x,z);
+                  RiverProvider carrier=planningSite==null?null:this.boundedCarrierOf.get(planningSite.id());
+                  if(carrier==null) {
+                     throw new IllegalStateException("[R133-CREEK-PLANNING-OWNER-FAIL] "
+                             +"creek ZONE has no accepted carrier chunk=("+x+","+z+") tile=("
+                             +this.root.X+","+this.root.Y+") lattice="+water.lattice());
+                  }
+                  this.placeCreekParcel(x,z,carrier);
                } else {
                   // not beside any water: a pocket between highway lanes too narrow for a block (see the notes)
                   this.placeGroundFallback(x, z, "zone-pocket");
@@ -1443,17 +1446,52 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       int tx0 = this.root.X;
       int tz0 = this.root.Y;
-      if (creekOriginPlanBlock(block))
-         Minions.dRiver("%s", "[METROPOLIS-CREEK-ORIGIN-PROBE-05] fill originBlock=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") landmark="+(layout.landmarkAt(block)!=null)+" placements="+BlockPlans.planFor(this,seed,layout,block).size());
+      WorldLayout.Landmark fixedLandmark=layout.landmarkAt(block);
+      boolean creekOrigin=creekOriginPlanBlock(block) && fixedLandmark!=null;
+      List<BlockPlans.Placement> plannedPlacements=BlockPlans.planFor(this,seed,layout,block);
+      if (creekOrigin)
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-ORIGIN-PROBE-06] block=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") placements="+plannedPlacements.size());
       List<ClipboardParcel> blockPlacements = new ArrayList<>();
-      for (BlockPlans.Placement plan : BlockPlans.planFor(this, seed, layout, block)) {
+      for (BlockPlans.Placement plan : plannedPlacements) {
          ClipboardParcel p = plan.toParcel(this);
-         if (this.hasCreekBankContact(p)) {
-            Minions.w("[R132-CREEK-CANDIDATE-REJECTED] BlockPlans falling back to District partition block=(%d,%d..%d,%d) parcel=%s",
+         // Only the fixed origin landmark may open onto its own reserved outlet.
+         if (this.hasCreekBankContact(p) && !creekOrigin) {
+            Minions.w("[R133-CREEK-CANDIDATE-REJECTED] BlockPlans falling back to District partition block=(%d,%d..%d,%d) parcel=%s",
+                    block.minX,block.minZ,block.maxX,block.maxZ,p);
+            return false;
+         }
+         if (p.getClipboard()==null || p.getChunkSizeX()<=0 || p.getChunkSizeZ()<=0
+                 || p.getChunkX()<block.minX || p.getChunkZ()<block.minZ
+                 || (long)p.getChunkX()+p.getChunkSizeX()>(long)block.maxX+1
+                 || (long)p.getChunkZ()+p.getChunkSizeZ()>(long)block.maxZ+1) {
+            Minions.w("[R133-BLOCK-PLACEMENT-INVALID] block=(%d,%d..%d,%d) parcel=%s",
                     block.minX,block.minZ,block.maxX,block.maxZ,p);
             return false;
          }
          blockPlacements.add(p);
+      }
+      int ownedMinX=Math.max(block.minX,tx0),ownedMaxX=Math.min(block.maxX,tx0+63);
+      int ownedMinZ=Math.max(block.minZ,tz0),ownedMaxZ=Math.min(block.maxZ,tz0+63);
+      int ownedWidth=Math.max(0,ownedMaxX-ownedMinX+1),ownedDepth=Math.max(0,ownedMaxZ-ownedMinZ+1);
+      boolean[][] covered=new boolean[ownedWidth][ownedDepth];
+      for(ClipboardParcel p:blockPlacements) {
+         int px0=Math.max(ownedMinX,p.getChunkX()),px1=Math.min(ownedMaxX,p.getChunkX()+p.getChunkSizeX()-1);
+         int pz0=Math.max(ownedMinZ,p.getChunkZ()),pz1=Math.min(ownedMaxZ,p.getChunkZ()+p.getChunkSizeZ()-1);
+         for(int x=px0;x<=px1;x++)for(int z=pz0;z<=pz1;z++)covered[x-ownedMinX][z-ownedMinZ]=true;
+      }
+      for(int x=ownedMinX;x<=ownedMaxX;x++)for(int z=ownedMinZ;z<=ownedMaxZ;z++) {
+         if(!covered[x-ownedMinX][z-ownedMinZ] || this.getParcel(x,z)!=null) {
+            Minions.w("[R133-BLOCK-COVERAGE-FAIL] block=(%d,%d..%d,%d) chunk=(%d,%d) covered=%s existing=%s",
+                    block.minX,block.minZ,block.maxX,block.maxZ,x,z,
+                    covered[x-ownedMinX][z-ownedMinZ],parcelName(this.getParcel(x,z)));
+            return false;
+         }
+      }
+      if(creekOrigin && (blockPlacements.size()!=1
+              || !(fixedLandmark.choice instanceof LandmarkPlans.Choice)
+              || ((LandmarkPlans.Choice)fixedLandmark.choice).clip!=blockPlacements.get(0).getClipboard())) {
+         throw new IllegalStateException("[R133-CREEK-ORIGIN-PLACEMENT-FAIL] fixed origin block="
+                 +block+" placements="+blockPlacements.size());
       }
       for (ClipboardParcel p : blockPlacements) {
          int placed = 0;
@@ -1470,20 +1508,11 @@ public class UrbanGrid extends Grid implements DistrictHost {
             p.markHandledByOwner();
          }
       }
-      int bare = 0;
-      ContextType blockContext = layout.contextOf(block);
-      for (int x = Math.max(block.minX, tx0); x <= Math.min(block.maxX, tx0 + 63); x++) {
-         for (int z = Math.max(block.minZ, tz0); z <= Math.min(block.maxZ, tz0 + 63); z++) {
-            if (this.getParcel(x, z) == null) {
-               this.setParcel(x,z,new EmptyParcel(new Cartesian2D(x,z),new Cartesian2D(1,1),
-                       blockContext,SchematicType.FILLER,this));
-               bare++;
-            }
+      for(int x=ownedMinX;x<=ownedMaxX;x++)for(int z=ownedMinZ;z<=ownedMaxZ;z++) {
+         if(!(this.getParcel(x,z) instanceof ClipboardParcel)) {
+            throw new IllegalStateException("[R133-BLOCK-OWNERSHIP-FAIL] block="+block
+                    +" chunk=("+x+","+z+") owner="+parcelName(this.getParcel(x,z)));
          }
-      }
-      if (bare > 0) {
-         Minions.w("[R132-EMPTY-OWNER] block=(%d,%d..%d,%d) terrain-preserving owners=%d tile=(%d,%d)",
-                 block.minX,block.minZ,block.maxX,block.maxZ,bare,tx0,tz0);
       }
       return true;
    }
@@ -1601,19 +1630,16 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    private void assignCreekNaturalGround(int x, int z) {
       // Real blocks/streets/lanes must be filled by their original plan.
-      // Only an otherwise-unclaimed dry ZONE shoulder can borrow its pure
-      // city-ring preference as a fallback context.
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
       this.prepareBoundedOwnershipPlan(layout);
-      ContextType ringContext = null;
-      if (layout != null) {
-         int plannedKind = layout.kindAt(x, z);
-         if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
-                 || plannedKind == WorldLayout.LANE) return;
-         if (plannedKind == WorldLayout.ZONE) {
-            ringContext = layout.preferredContextAt(x, z);
-         }
-      }
+      int plannedKind = layout == null ? WorldLayout.UNCLAIMED : layout.kindAt(x,z);
+      if (plannedKind == WorldLayout.BLOCK || plannedKind == WorldLayout.STREET
+              || plannedKind == WorldLayout.LANE) return;
+      WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
+      boolean planningOnlyDry = plannedKind == WorldLayout.ZONE
+              && water != null && water.isCreekPlanningOnlyDryAt(x,z);
+      ContextType ringContext = plannedKind == WorldLayout.ZONE && layout != null
+              ? layout.preferredContextAt(x,z) : null;
       Parcel existing = this.peekParcel(x, z);
       if (existing != null) {
          if (!(existing instanceof RiverParcel)) return;
@@ -1625,6 +1651,17 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  && this.plannedCreekRoadBankCarrier(x, z, layout, water, shapes.regions()) == owner) {
             return;
          }
+      }
+      if (planningOnlyDry) {
+         BoundedRiverSites.Site planningSite=boundedSitesFor(this.generator).planningSiteAt(x,z);
+         RiverProvider carrier=planningSite==null?null:this.boundedCarrierOf.get(planningSite.id());
+         if(carrier==null) {
+            throw new IllegalStateException("[R133-CREEK-PLANNING-OWNER-FAIL] "
+                    +"dry creek ZONE has no accepted carrier chunk=("+x+","+z+") tile=("
+                    +this.root.X+","+this.root.Y+")");
+         }
+         this.placeCreekParcel(x,z,carrier);
+         return;
       }
       if (this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
 
@@ -1778,6 +1815,26 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       if (nullCities > 0 || nullWater > 0)
          Minions.w("CREEK PLAN UNFILLED tile=("+this.root.X+","+this.root.Y+") cityBlockOrStreet="+nullCities+" creekCells="+nullWater+"; dry forest fallback never substitutes for a missing planned city/road/water owner");
+   }
+
+   /** Every chunk in a constructed plan tile must have a real parcel owner. */
+   private void auditNoNullParcelOwners() {
+      WorldLayout layout=WorldLayouts.forSeed(this.generator.getWorldSeed());
+      WaterField water=WorldLayouts.waterFor(this.generator.getWorldSeed());
+      int missing=0;
+      StringBuilder examples=new StringBuilder();
+      for(int z=this.root.Y;z<this.root.Y+64;z++)for(int x=this.root.X;x<this.root.X+64;x++) {
+         if(this.peekParcel(x,z)!=null)continue;
+         missing++;
+         if(examples.length()<320) {
+            examples.append('(').append(x).append(',').append(z)
+                    .append(" kind=").append(layout==null?WorldLayout.UNCLAIMED:layout.kindAt(x,z))
+                    .append(" water=").append(water==null?WaterField.Kind.NONE:water.zoneKind(x,z))
+                    .append(") ");
+         }
+      }
+      if(missing>0)throw new IllegalStateException("[R133-TILE-OWNERSHIP-FAIL] tile=("
+              +this.root.X+","+this.root.Y+") unownedChunks="+missing+" examples="+examples);
    }
 
    private void placeGroundFallback(int x, int z, String site) {
@@ -2076,6 +2133,11 @@ public class UrbanGrid extends Grid implements DistrictHost {
       if (x >= this.root.X && x < this.root.X + 64
               && z >= this.root.Y && z < this.root.Y + 64
               && this.creekProtectedCells.contains(cellKey(x,z))) return true;
+      WorldLayout layout=this.boundedOwnershipLayout!=null
+              ?this.boundedOwnershipLayout:WorldLayouts.forSeed(this.generator.getWorldSeed());
+      WaterField water=WorldLayouts.waterFor(this.generator.getWorldSeed());
+      if(layout!=null && water!=null && layout.kindAt(x,z)==WorldLayout.ZONE
+              && water.isCreekPlanningOnlyDryAt(x,z)) return true;
       long key = cellKey(x,z);
       Boolean cached = this.boundedProtectedLookup.get(key);
       if (cached != null) return cached;
@@ -2114,7 +2176,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    /**
     * True only when a karst span's complete safety footprint is backed by
     * populated forest Morphomos parcels belonging to the exact same world
-    * region. A span must not bridge over EmptyParcel, fallback, road, water,
+    * region. A span must not bridge over unassigned terrain, fallback, road, water,
     * city or another region cells; it is refused rather than carving into
     * terrain owned by another parcel.
     */
@@ -4053,11 +4115,11 @@ public class UrbanGrid extends Grid implements DistrictHost {
          for (byte value : digest) fingerprint.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
          String seedKey = Long.toUnsignedString(seed, 16);
          layout.setPlanFingerprint(fingerprint.toString());
-         java.nio.file.Path store = dataFolder.resolve("world-layout-cache").resolve("r123")
+         java.nio.file.Path store = dataFolder.resolve("world-layout-cache").resolve("r124")
                  .resolve(seedKey + "-" + fingerprint.substring(0, 24));
          layout.setSnapshotDirectory(store, fingerprint.toString());
       } catch (Throwable failure) {
-         Minions.w("[R123-DOMAIN-CACHE] persistent snapshots unavailable; deterministic in-memory planning remains enabled (%s)",
+         Minions.w("[R124-DOMAIN-CACHE] persistent snapshots unavailable; deterministic in-memory planning remains enabled (%s)",
                  failure.getClass().getSimpleName());
       }
       ContextProvider contexts = generator.getContextProvider();
@@ -4266,6 +4328,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
                  chunkX,chunkZ,this.root.X,this.root.Y);
          return;
       }
+      this.placeCreekParcel(chunkX,chunkZ,creek);
+   }
+
+   private void placeCreekParcel(int chunkX,int chunkZ,RiverProvider creek) {
       RiverParcel parcel = new RiverParcel(this, new Cartesian2D(chunkX, chunkZ), creek);
       if (creek.isZBound()) {
          if (this.isLaneOverCreek(creek, chunkX, chunkZ - 1)) {
@@ -5711,7 +5777,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
     *                                                                                 crosswalks on the sides named
     *   [Ri ns]  street straight (ns or ew)   [Rt n] street tee, n = turn-off   [Rc ne] street corner   [Rx] crossing   [Rd n] dead end
     *   [Pf n]   building parcel, n = the placement direction of its schematic (no tag if it has none)
-    *   [Pn]     nothing placed there  [Em]  empty parcel      [Tf]  terrain fallback
+    *   [!!]     unowned cell (generation error)                  [Tf]  terrain fallback
     *   [Fo]     forest    [Fa] farm    [Fm] any other morphomos context
     *   [Br ew]  bridge (ew or ns)   [Bh ew] bridge that was a highway landing   [Hw ew] highway causeway
     *   [Wr]     river     [Wc] creek   [Wo] ocean    [Wb] boat    [Wt] boat tail
@@ -5875,7 +5941,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
    /** The name of one parcel in the debug map (see asciiMap()). */
    private String asciiName(Parcel p) {
       if (p == null) {
-         return "Pn";
+         return "!!";
       }
       if (p instanceof RoadParcel) {
          String n = PieceNames.of(((RoadParcel) p).resolveRoadType());
@@ -5907,9 +5973,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       if (p instanceof TerrainFallbackParcel) {
          return "Tf";
-      }
-      if (p instanceof EmptyParcel) {
-         return "Em";
       }
       if (p instanceof ClipboardParcel) {
          Direction facing = ((ClipboardParcel) p).getDirection();

@@ -206,8 +206,44 @@ final class CreekReclaim {
             }
             if (additions == 0) break;
         }
+        // The minimum block size is a normal subdivision target, not
+        // permission to discard an already-enclosed 2x2 remainder. As a
+        // fallback, promote only a 2x2 footprint whose entire existing
+        // twelve-cell perimeter is already connected road. This does not
+        // add or move a single road cell.
+        promoteEnclosedTwoByTwoRemainders(kind,available,connected,trial);
         for (boolean[] row : available) for (boolean v : row) if (v) trial.leftoverDryCells++;
         return trial;
+    }
+
+    static void promoteEnclosedTwoByTwoRemainders(
+            byte[][] kind, boolean[][] available, boolean[][] connected, Trial trial) {
+        int nx=kind.length,nz=kind[0].length;
+        for(int z=1;z<=nz-3;z++) {
+            for(int x=1;x<=nx-3;x++) {
+                if(!footprintIsEligible(available,x,z,2,2))continue;
+                boolean complete=true;
+                for(int px=x-1;px<=x+2 && complete;px++) {
+                    for(int pz=z-1;pz<=z+2;pz++) {
+                        boolean perimeter=px==x-1 || px==x+2 || pz==z-1 || pz==z+2;
+                        if(perimeter && (!road(kind[px][pz]) || !connected[px][pz])) {
+                            complete=false;
+                            break;
+                        }
+                    }
+                }
+                if(!complete)continue;
+                Candidate fallback=new Candidate(x,z,2,2);
+                for(int bx=x;bx<x+2;bx++) {
+                    for(int bz=z;bz<z+2;bz++) {
+                        kind[bx][bz]=3;
+                        available[bx][bz]=false;
+                    }
+                }
+                trial.blocks.add(fallback);
+                trial.buildingCells+=fallback.area;
+            }
+        }
     }
 
     private static long mix64(long x) {
