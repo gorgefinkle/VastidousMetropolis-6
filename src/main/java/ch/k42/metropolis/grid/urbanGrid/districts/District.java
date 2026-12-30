@@ -357,6 +357,11 @@ public class District implements IDistrict {
         for (Parcel parcel : max) {
             if (parcel instanceof ClipboardParcel) {
                 ClipboardParcel clipParcel = (ClipboardParcel) parcel;
+                if (this.grid.hasCreekBankContact(clipParcel)) {
+                    Minions.w("[R131-CREEK-SCHEMATIC-REJECTED] district=%s/%s parcel=%s reason=footprint-touches-reserved-creek-bank",
+                            this.base, this.size, clipParcel);
+                    continue;
+                }
                 if (clipParcel.getClipboard() != null
                         && clipParcel.getClipboard().getConfig() != null
                         && clipParcel.getClipboard().getConfig().getRoadFacing()
@@ -418,6 +423,11 @@ public class District implements IDistrict {
         ClipboardParcel parcel = new ClipboardParcel(
                 this.grid, this.base, this.size, this.forcedClip, this.context, SchematicType.BUILD, this.forcedDirection
         );
+        if (this.grid.hasCreekBankContact(parcel)) {
+            Minions.w("[R131-CREEK-SCHEMATIC-REJECTED] landmark=%s/%s reason=footprint-touches-reserved-creek-bank",
+                    this.base, this.size);
+            return;
+        }
         this.host.fillParcels(parcel.getChunkX(), parcel.getChunkZ(), parcel);
         this.assignDistrictMembership();
     }
