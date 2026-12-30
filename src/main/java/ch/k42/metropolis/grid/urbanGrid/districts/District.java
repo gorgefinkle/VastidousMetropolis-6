@@ -145,7 +145,9 @@ public class District implements IDistrict {
 
 
     private boolean fitsDistrict(ClipboardParcel p) {
-        return p != null && p.getChunkX() >= this.base.X
+        return p != null && this.base != null && this.size != null
+                && this.size.X > 0 && this.size.Y > 0
+                && p.getChunkX() >= this.base.X
                 && p.getChunkZ() >= this.base.Y
                 && p.getChunkSizeX() > 0 && p.getChunkSizeZ() > 0
                 && (long)p.getChunkX() + p.getChunkSizeX() <= (long)this.base.X + this.size.X
@@ -370,11 +372,18 @@ public class District implements IDistrict {
                     continue;
                 }
             }
-            // Retain the 1.12.2 port annex boundary: never manufacture or
-            // paste shoreline parcels outside the authorized reclaim rectangle.
-            if (this.strictPortBoundary && (!(parcel instanceof ClipboardParcel)
-                    || !fitsDistrict((ClipboardParcel) parcel))) {
-                Minions.w("[Ports] REJECT OUT-OF-DISTRICT schematic base=%s size=%s parcel=%s",
+            // Every placement, not just port annexes, must remain wholly
+            // inside the rectangle that owns this District. A search region
+            // or neighboring tile is never authority to extend the claim.
+            if (!(parcel instanceof ClipboardParcel) || !fitsDistrict((ClipboardParcel) parcel)) {
+                Minions.w("[DISTRICT-FOOTPRINT-REJECTED] context=%s base=%s size=%s parcel=%s",
+                        this.context, this.base, this.size, parcel);
+                continue;
+            }
+            // Port annexes additionally reject non-schematic shoreline claims;
+            // the geometric bounds check above is unconditional.
+            if (this.strictPortBoundary && !(parcel instanceof ClipboardParcel)) {
+                Minions.w("[Ports] REJECT non-schematic parcel base=%s size=%s parcel=%s",
                         this.base, this.size, parcel);
                 continue;
             }
@@ -441,6 +450,13 @@ public class District implements IDistrict {
         ClipboardParcel parcel = new ClipboardParcel(
                 this.grid, this.base, this.size, this.forcedClip, this.context, SchematicType.BUILD, this.forcedDirection
         );
+        if (!fitsDistrict(parcel)) {
+            Minions.w("[DISTRICT-FOOTPRINT-REJECTED] stage=forced context=%s base=%s size=%s parcel=%s",
+                    this.context, this.base, this.size, parcel);
+            this.fillUnclaimedDistrictCells();
+            this.assignDistrictMembership();
+            return;
+        }
         if (this.grid.hasCreekBankContact(parcel)) {
             Minions.w("[R132-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; assigning terrain-preserving owners",
                     this.base,this.size);
@@ -555,6 +571,11 @@ public class District implements IDistrict {
         if (whole != null) {
             Minions.dDistrict("EXTRACUT WHOLE-AREA RETRY SUCCEEDED context='%s' base=%s size=%s clip=%s -- keeping this district as a single parcel",
                     this.context, this.base, this.size, this.describeClip(whole.getClipboard()));
+            if (!fitsDistrict(whole)) {
+                Minions.w("[DISTRICT-FOOTPRINT-REJECTED] stage=extra-cut-retry context=%s base=%s size=%s parcel=%s",
+                        this.context, this.base, this.size, whole);
+                return false;
+            }
             this.host.fillParcels(this.base.X, this.base.Y, whole);
             return true;
         }
