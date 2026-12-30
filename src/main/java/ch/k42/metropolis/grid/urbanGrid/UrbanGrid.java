@@ -4337,7 +4337,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             if(Double.isFinite(at)){left=Math.min(left,at);right=Math.max(right,at);}
          }
          if(left>right)continue;
-         double envelope=river.getEnvelopeHalfWidth();
+         double envelope=river.getEnvelopeHalfWidth()+2.0;
          int acrossLo=Math.max(alongZ?minX:minZ,(int)Math.floor(left-envelope));
          int acrossHi=Math.min(alongZ?maxX:maxZ,(int)Math.ceil(right+envelope));
          if(acrossLo>acrossHi)continue;
