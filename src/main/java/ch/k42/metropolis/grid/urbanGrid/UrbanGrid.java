@@ -1785,7 +1785,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // and permits BUILD/FILLER schematics inside the creek planning band.
       // Preserve the ring context as terrain-only infill until a real BLOCK
       // rectangle claims the cell through placeCityBlocks().
-      if (ringContext != null && !ringContext.isMorphomos()) {
+      if (ringContext != null && ringContext != ContextType.FARM && !ringContext.isMorphomos()) {
+         // ZONE cells are not buildable districts. Keep a city-ring terrain
+         // preference without manufacturing a 1x1 District or a filler claim.
          this.setParcel(x, z, new TerrainFallbackParcel(
                  new Cartesian2D(x, z), ringContext, this));
          Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-TERRAIN] chunk=("
@@ -4361,7 +4363,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             if(Double.isFinite(at)){left=Math.min(left,at);right=Math.max(right,at);}
          }
          if(left>right)continue;
-         double envelope=river.getEnvelopeHalfWidth()+2.0;
+         double envelope=river.getEnvelopeHalfWidth();
          int acrossLo=Math.max(alongZ?minX:minZ,(int)Math.floor(left-envelope));
          int acrossHi=Math.min(alongZ?maxX:maxZ,(int)Math.ceil(right+envelope));
          if(acrossLo>acrossHi)continue;
