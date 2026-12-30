@@ -20,6 +20,7 @@ POM = ROOT / "pom.xml"
 PLUGIN_YML = ROOT / "src" / "main" / "resources" / "plugin.yml"
 REVISION_PATTERN = re.compile(r"^R[0-9]+(?:\.[0-9]+)*$")
 TAG_PREFIX = "metropolis-jar-"
+DELIVERED_TAG_PREFIX = "metropolis-jar-delivered-"
 
 
 class PolicyError(RuntimeError):
@@ -215,6 +216,12 @@ def tag_is_generated_reservation(tag: str, revision: str) -> bool:
 
 
 def check_unique_revision(revision: str) -> None:
+    delivered_tag = DELIVERED_TAG_PREFIX + revision
+    if tag_exists(delivered_tag):
+        raise PolicyError(
+            f"{revision} already has immutable delivered-JAR tag {delivered_tag}. "
+            "This revision is permanently retired."
+        )
     used = read_registry()
     if revision in used:
         raise PolicyError(
@@ -239,6 +246,43 @@ def check_unique_revision(revision: str) -> None:
         raise PolicyError(
             f"{revision} already has a published GitHub Release. This revision is permanently retired."
         )
+
+
+def mark_delivered(revision: str) -> None:
+    """Write a permanent marker only after the validated artifact has uploaded."""
+    revision = validate_revision(revision)
+    build_tag = TAG_PREFIX + revision
+    delivered_tag = DELIVERED_TAG_PREFIX + revision
+    if not tag_exists(build_tag) or not tag_is_generated_reservation(build_tag, revision):
+        raise PolicyError(
+            f"Cannot mark {revision} delivered: its generated build reservation is missing or unrecognized."
+        )
+    if tag_exists(delivered_tag):
+        raise PolicyError(f"Delivered marker already exists for {revision}: {delivered_tag}.")
+    result = subprocess.run(
+        ["git", "rev-parse", f"refs/tags/{build_tag}^{{commit}}"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if result.returncode != 0:
+        raise PolicyError(f"Cannot resolve validated source commit from {build_tag}: {result.stderr.strip()}")
+    target = result.stdout.strip()
+    created = subprocess.run(
+        ["git", "-c", "user.name=github-actions[bot]",
+         "-c", "user.email=41898282+actions@users.noreply.github.com",
+         "tag", "-a", delivered_tag, target, "-m", f"Delivered Metropolis JAR: {revision}"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if created.returncode != 0:
+        raise PolicyError(f"Could not create delivered marker {delivered_tag}: {created.stderr.strip()}")
+    pushed = subprocess.run(
+        ["git", "push", "origin", f"refs/tags/{delivered_tag}"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if pushed.returncode != 0:
+        subprocess.run(["git", "tag", "-d", delivered_tag], cwd=ROOT,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        raise PolicyError(f"Could not publish delivered marker {delivered_tag}: {pushed.stderr.strip()}")
+    print(f"DELIVERED {revision}: immutable marker {delivered_tag} now prevents reuse.")
 
 
 def reserve_revision(revision: str) -> None:
@@ -303,7 +347,7 @@ def reserve_revision(revision: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("check", "reserve"), default="check")
+    parser.add_argument("--mode", choices=("check", "reserve", "mark-delivered"), default="check")
     args = parser.parse_args()
     try:
         revision = read_build_revision()
@@ -311,8 +355,10 @@ def main() -> int:
         if args.mode == "check":
             check_unique_revision(revision)
             print(f"PASS: {revision} is unused and available for one successful JAR build.")
-        else:
+        elif args.mode == "reserve":
             reserve_revision(revision)
+        else:
+            mark_delivered(revision)
         return 0
     except PolicyError as exc:
         print(f"METROPOLIS JAR RELEASE POLICY VIOLATION: {exc}", file=sys.stderr)
