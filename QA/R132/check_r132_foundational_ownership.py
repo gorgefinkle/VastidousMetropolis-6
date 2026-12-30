@@ -21,6 +21,7 @@ urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 district = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/District.java")
 sites = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverSites.java")
 capacity = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapacity.java")
+handoff = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverDryHandoff.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
 assert "[R132-DISTRICT-RETAINED]" in place
@@ -117,4 +118,8 @@ assert "WorldLayouts.forSeed(this.generator.getWorldSeed())" in method(urban, "p
 resolved_owner = method(urban, "private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(")
 assert "if (layout == null) return original;" in resolved_owner
 assert "this.prepareBoundedOwnershipPlan(layout)" in method(urban, "private boolean placeCityBlocks(")
-print("PASS R132: resolved creek banks retain carriers; ZONE fallback is terrain-only; every district commit is confined to its owning rectangle.")
+planned_use = method(handoff, "public static DryUse plannedUse(")
+assert "kind == WorldLayout.BLOCK" in planned_use
+assert "kind == WorldLayout.ZONE" not in planned_use
+assert "kind == WorldLayout.STREET || kind == WorldLayout.LANE" in planned_use
+print("PASS R132: creek banks in non-district ZONE cells remain river-owned; ZONE fallback is terrain-only; district commits stay in their owning rectangles.")
