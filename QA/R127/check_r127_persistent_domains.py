@@ -39,10 +39,10 @@ checks = {
     "snapshot store is attached before world plan callbacks": (lambda init: init.index("setSnapshotDirectory(store") < init.index("ContextProvider contexts = generator.getContextProvider()"))(grid[grid.index("public static void prepareWorldPlan("):grid.index("private static void installCreeks(")]),
     "inherited R127/R128/R129 pom version and artifact name": any(
         f"<version>R{revision}</version>" in pom and f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom
-        for revision in (127, 128, 129, 130)
+        for revision in (127, 128, 129, 130, 131)
     ),
     "plugin metadata matches R127/R128/R129": any(
-        f"version: R{revision}" in plugin for revision in (127, 128, 129, 130)
+        f"version: R{revision}" in plugin for revision in (127, 128, 129, 130, 131)
     ),
 }
 failed = [name for name, passed in checks.items() if not passed]
