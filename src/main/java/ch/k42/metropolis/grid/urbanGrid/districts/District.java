@@ -429,7 +429,7 @@ public class District implements IDistrict {
             }
         }
         if (assigned > 0) {
-            Minions.w("[R133-EMPTY-OWNER] district=%s/%s assigned=%d terrain-preserving no-op owners",
+            Minions.w("[R132-EMPTY-OWNER] district=%s/%s assigned=%d terrain-preserving no-op owners",
                     this.base,this.size,assigned);
         }
     }
@@ -458,7 +458,7 @@ public class District implements IDistrict {
             return;
         }
         if (this.grid.hasCreekBankContact(parcel)) {
-            Minions.w("[R133-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; assigning terrain-preserving owners",
+            Minions.w("[R132-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; assigning terrain-preserving owners",
                     this.base,this.size);
             this.fillUnclaimedDistrictCells();
             this.assignDistrictMembership();
@@ -1217,7 +1217,7 @@ public class District implements IDistrict {
             }
             ClipboardParcel p = new ClipboardParcel(this.grid, placementBase, claimSize, clip, this.context, type, direction);
             if (this.grid.hasCreekBankContact(p)) {
-                Minions.w("[R133-CREEK-CANDIDATE-REJECTED] context=%s base=%s size=%s parcel=%s reason=no-committed-road-separator",
+                Minions.w("[R132-CREEK-CANDIDATE-REJECTED] context=%s base=%s size=%s parcel=%s reason=no-committed-road-separator",
                         this.context,placementBase,claimSize,this.describeClip(clip));
                 clips.remove(chosenIndex);
                 return this.placeRandomRec(base,size,direction,clips,neighbours,variantNeighbours,
@@ -1762,7 +1762,7 @@ public class District implements IDistrict {
                 if (!this.grid.hasCreekBankContact(terrainOnly)) {
                     parcels.add(terrainOnly);
                 } else {
-                    Minions.w("[R133-CREEK-EMPTY-FALLBACK-SKIPPED] chunk=(%d,%d) explicit EmptyParcel will own this terrain",
+                    Minions.w("[R132-CREEK-EMPTY-FALLBACK-SKIPPED] chunk=(%d,%d) explicit EmptyParcel will own this terrain",
                             base.X,base.Y);
                 }
             } else {
@@ -1953,7 +1953,7 @@ public class District implements IDistrict {
             if (!this.grid.hasCreekBankContact(parcel)) {
                 parcels.add(parcel);
             } else {
-                Minions.w("[R133-CREEK-FAST-PARTITION-SKIPPED] parcel=%s; explicit EmptyParcel will own the uncovered cells",parcel);
+                Minions.w("[R132-CREEK-FAST-PARTITION-SKIPPED] parcel=%s; explicit EmptyParcel will own the uncovered cells",parcel);
             }
         } else {
             Minions.dDistrict("Found absolutely no schems for context '%s' and size '%s' ",this.context,size);
