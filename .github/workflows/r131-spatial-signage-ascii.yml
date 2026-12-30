@@ -44,7 +44,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r131-creek-qa
-          javac --release 25 -d target/r131-creek-qa \
-            src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapacity.java \
+          javac --release 25 -cp target/classes -d target/r131-creek-qa \
             QA/R131/CreekFrameCapacityProbe.java
-          java -cp target/r131-creek-qa ch.k42.metropolis.grid.urbanGrid.CreekFrameCapacityProbe
+          java -cp target/classes:target/r131-creek-qa ch.k42.metropolis.grid.urbanGrid.CreekFrameCapacityProbe
