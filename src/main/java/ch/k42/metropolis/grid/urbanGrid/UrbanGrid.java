@@ -1305,7 +1305,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
             // original rectangular district and planned city context; report
             // the frontage defect without replacing it with wilderness.
             this.rejectedActiveCreekBlocks.add(originalBlock);
-            Minions.w("[R132-DISTRICT-RETAINED] unwrapped creek-sensitive city block retained as original district rect=(%d,%d..%d,%d) origin=%s",
+            Minions.w("[R133-DISTRICT-RETAINED] unwrapped creek-sensitive city block retained as original district rect=(%d,%d..%d,%d) origin=%s",
                     originalBlock.minX,originalBlock.minZ,originalBlock.maxX,originalBlock.maxZ,
                     creekOriginPlanBlock(originalBlock));
          }
@@ -1589,7 +1589,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       for (BlockPlans.Placement plan : BlockPlans.planFor(this, seed, layout, block)) {
          ClipboardParcel p = plan.toParcel(this);
          if (this.hasCreekBankContact(p)) {
-            Minions.w("[R132-CREEK-CANDIDATE-REJECTED] BlockPlans falling back to District partition block=(%d,%d..%d,%d) parcel=%s",
+            Minions.w("[R133-CREEK-CANDIDATE-REJECTED] BlockPlans falling back to District partition block=(%d,%d..%d,%d) parcel=%s",
                     block.minX,block.minZ,block.maxX,block.maxZ,p);
             return false;
          }
@@ -1622,7 +1622,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          }
       }
       if (bare > 0) {
-         Minions.w("[R132-EMPTY-OWNER] block=(%d,%d..%d,%d) terrain-preserving owners=%d tile=(%d,%d)",
+         Minions.w("[R133-EMPTY-OWNER] block=(%d,%d..%d,%d) terrain-preserving owners=%d tile=(%d,%d)",
                  block.minX,block.minZ,block.maxX,block.maxZ,bare,tx0,tz0);
       }
       return true;
