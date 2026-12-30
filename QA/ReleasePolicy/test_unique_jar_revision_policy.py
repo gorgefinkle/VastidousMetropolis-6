@@ -55,15 +55,38 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(POLICY.PolicyError, "R128 has already been used"):
             POLICY.check_unique_revision("R128")
 
+    @patch.object(POLICY, "published_release_exists", return_value=False)
+    @patch.object(POLICY, "tag_is_generated_reservation", return_value=True)
     @patch.object(POLICY, "tag_exists", return_value=True)
     @patch.object(POLICY, "read_registry", return_value=set())
-    def test_rejects_revision_already_reserved_by_an_immutable_tag(self, _registry, _tag):
-        with self.assertRaisesRegex(POLICY.PolicyError, "immutable Git tag"):
-            POLICY.check_unique_revision("R129")
+    def test_reclaims_unpublished_generated_reservation(self, _registry, _tag, _generated, _release):
+        # An internal validation build did not deliver the JAR; its Actions
+        # reservation must not force the user to skip an otherwise unused revision.
+        POLICY.check_unique_revision("R132")
+
+    @patch.object(POLICY, "published_release_exists", return_value=True)
+    @patch.object(POLICY, "tag_is_generated_reservation", return_value=True)
+    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "read_registry", return_value=set())
+    def test_published_release_still_retires_revision(self, _registry, _tag, _generated, _release):
+        with self.assertRaisesRegex(POLICY.PolicyError, "published GitHub Release"):
+            POLICY.check_unique_revision("R132")
+
+    @patch.object(POLICY, "published_release_exists", return_value=False)
+    @patch.object(POLICY, "tag_is_generated_reservation", return_value=False)
+    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "read_registry", return_value=set())
+    def test_unknown_manual_tag_still_blocks_reuse(self, _registry, _tag, _generated, _release):
+        with self.assertRaisesRegex(POLICY.PolicyError, "non-workflow tag"):
+            POLICY.check_unique_revision("R132")
 
     def test_registry_contains_prior_successful_revisions_and_rejects_duplicates(self):
         self.assertIn("R128", POLICY.read_registry())
         self.assertIn("R117", POLICY.read_registry())
+        self.assertIn("R129", POLICY.read_registry())
+        self.assertIn("R130", POLICY.read_registry())
+        self.assertIn("R131", POLICY.read_registry())
+        self.assertNotIn("R132", POLICY.read_registry())
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "registry.txt"
             path.write_text("R128\nR128\n", encoding="utf-8")
