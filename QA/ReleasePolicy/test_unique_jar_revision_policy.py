@@ -55,6 +55,12 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(POLICY.PolicyError, "R128 has already been delivered/recorded"):
             POLICY.check_unique_revision("R128")
 
+    @patch.object(POLICY, "tag_exists", side_effect=lambda tag: tag == POLICY.DELIVERED_TAG_PREFIX + "R132")
+    @patch.object(POLICY, "read_registry", return_value=set())
+    def test_delivered_marker_permanently_retires_revision(self, _registry, _tag):
+        with self.assertRaisesRegex(POLICY.PolicyError, "delivered-JAR tag"):
+            POLICY.check_unique_revision("R132")
+
     @patch.object(POLICY, "published_release_exists", return_value=False)
     @patch.object(POLICY, "tag_is_generated_reservation", return_value=True)
     @patch.object(POLICY, "tag_exists", side_effect=lambda tag: tag == POLICY.TAG_PREFIX + "R132")
