@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
@@ -38,7 +39,7 @@ public final class SignAsciiTrace {
     private static final int SIGN_CELL_WIDTH = 20;
     private static final int MAX_MARKERS_PER_CELL = 3;
     private static final Map<TileKey, TileRecords> TILES = new HashMap<>();
-    private static final Map<String, Pattern> TUPLE_PATTERNS = new HashMap<>();
+    private static final Map<String, Pattern> TUPLE_PATTERNS = new ConcurrentHashMap<>();
 
     private SignAsciiTrace() { }
 
@@ -401,8 +402,8 @@ public final class SignAsciiTrace {
         return "# Add or edit sign markups below; this block survives future writes of this tile.\n"
                 + "# Suggested format: ID | desired chunk (x,z) | post block (x,y,z) | facing | served approach"
                 + " | type/style | text line 1 | text line 2 | notes\n"
-                + "# Example: H00A | (-774,189) | (-12369,72,3030) | N | incoming S | HALF-LEFT"
-                + " | Silverminster Boulevard | ^ | move post to road verge\n";
+                + "# Example: H00A | (chunkX,chunkZ) | (blockX,blockY,blockZ) | N | incoming S | HALF-LEFT"
+                + " | Route name | ^ | move post to road verge\n";
     }
 
     private static boolean userEditsEndsWithNewline(String value) {
