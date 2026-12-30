@@ -161,7 +161,7 @@ public final class SignAsciiTrace {
         for (int i = 0; i < rendered; i++) {
             MutableSign sign = signs.get(i);
             cell.append(markerFacing(sign.facing))
-                    .append(sign.type)
+                    .append(markerType(sign))
                     .append(markerId(sign.id))
                     .append(markerStatus(sign.status));
         }
@@ -173,7 +173,7 @@ public final class SignAsciiTrace {
     private static void appendSignageLegend(StringBuilder out, int tileX, int tileZ,
                                              TileRecords records) {
         out.append('\n').append(SIGNAGE_LEGEND_HEADER).append('\n');
-        out.append("Map key: ^ north, > east, v south, < west, | both N/S faces, - both E/W faces; H highway, R street-name, S STOP.\n");
+        out.append("Map key: ^ north, > east, v south, < west, | both N/S faces, - both E/W faces; H full highway, L half-left, R half-right, N street-name, S STOP.\n");
         out.append("A ? after an ID is queued/unverified; ! is rejected. A + means more than three signs share that chunk cell.\n");
         out.append("The marker is at the post/mount chunk. Exact post/mount and board block coordinates are listed here.\n");
         out.append("ID | status | chunk | post/mount block | board block(s) | face | served approach | type/style | displayed text (line1 / line2)\n");
@@ -192,7 +192,7 @@ public final class SignAsciiTrace {
             String chunk = "(" + chunkX + "," + chunkZ + ")";
             String post = coordinate(sign.anchorX, sign.anchorY, sign.anchorZ);
             String board = sign.boardBlocks.isEmpty() ? "-" : String.join(";", sign.boardBlocks);
-            out.append(sign.type).append(markerId(sign.id)).append(" | ")
+            out.append(markerType(sign)).append(markerId(sign.id)).append(" | ")
                     .append(ascii(sign.status)).append(" | ")
                     .append(chunk).append(" | ")
                     .append(post).append(" | ")
@@ -343,6 +343,17 @@ public final class SignAsciiTrace {
             case "E/W", "EW", "Z" -> "-";
             default -> "?";
         };
+    }
+
+    private static char markerType(MutableSign sign) {
+        if (sign.type == 'H') {
+            return switch (sign.style == null ? "FULL" : sign.style.toUpperCase(Locale.ROOT)) {
+                case "HALF-LEFT" -> 'L';
+                case "HALF-RIGHT" -> 'R';
+                default -> 'H';
+            };
+        }
+        return sign.type == 'R' ? 'N' : sign.type;
     }
 
     private static String markerStatus(String status) {

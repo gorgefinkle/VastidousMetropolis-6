@@ -194,7 +194,7 @@ require('resolve("ascii")' in trace and 'resolve("tile_" + tileX + "_" + tileZ +
 for token in ("SIGNAGE_MAP_HEADER", "SIGNAGE_LEGEND_HEADER", "USER_EDITS_BEGIN", "USER_EDITS_END",
               "appendSignageMap(", "appendSignageLegend(", "extractUserEdits("):
     require(token in trace, f"spatial sign map/legend contract is missing {token}")
-for token in ("markerFacing(", "markerStatus(", "markerId(", "SIGN_CELL_WIDTH"):
+for token in ("markerFacing(", "markerType(", "markerStatus(", "markerId(", "SIGN_CELL_WIDTH"):
     require(token in trace, f"sign map marker renderer is missing {token}")
 require("HIGHWAY_SIGN_INTENT" in highway_placer,
         "highway intent must be emitted with the approach and planned face")
@@ -213,4 +213,4 @@ require("extractUserEdits(previous)" in trace and "USER_EDITS_BEGIN" in trace,
 require("System.currentTimeMillis()" not in trace and "append(row)" not in trace,
         "timestamped per-event log spam must not replace the spatial sign layer")
 
-print("PASS R128/R131: Blockbench face geometry is preserved; exact verified sign placements are projected onto a coordinate-aligned map layer with a compact editable signage legend.")
+print("PASS R128/R131: Blockbench face geometry is preserved; exact verified sign placements are projected onto a coordinate-aligned map layer with distinct full/half glyphs and a compact editable signage legend.")
