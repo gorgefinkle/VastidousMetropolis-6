@@ -1,7 +1,7 @@
-# Permanent registry of Metropolis JAR revision numbers already used by successful GitHub Actions builds.
-# Seeded from successful GitHub Actions runs in this repository as of 2026-12-29.
-# Each revision is single-use. Never remove, reuse, overwrite, or re-release an entry.
-# New revisions are reserved with an immutable tag: metropolis-jar-<REVISION>.
+# Permanent registry of Metropolis JAR revisions actually delivered/published.
+# A CI validation artifact or an unpublished Actions reservation does not consume a revision.
+# Each delivered revision is single-use. Never remove, reuse, overwrite, or re-release an entry.
+# New revisions are reserved with an annotated tag after successful validation: metropolis-jar-<REVISION>.
 R14.6
 R14.7
 R14.8
@@ -148,3 +148,6 @@ R125
 R126
 R127
 R128
+R129
+R130
+R131
