@@ -26,4 +26,28 @@ public final class CreekFrameCapacity {
     public static boolean fullyWrapped(boolean north, boolean south, boolean east, boolean west) {
         return north && south && east && west;
     }
+
+    @FunctionalInterface
+    public interface ProtectedCell {
+        boolean isProtected(int chunkX, int chunkZ);
+    }
+
+    /**
+     * A schematic may neither occupy a reserved creek cell nor touch one
+     * cardinally. A real road parcel between the two makes the check false.
+     */
+    public static boolean touchesProtectedCell(int baseX, int baseZ, int sizeX, int sizeZ,
+                                               ProtectedCell protectedCell) {
+        if (protectedCell == null || sizeX <= 0 || sizeZ <= 0) return false;
+        for (int x = baseX; x < baseX + sizeX; x++) {
+            for (int z = baseZ; z < baseZ + sizeZ; z++) {
+                if (protectedCell.isProtected(x, z)
+                        || protectedCell.isProtected(x, z - 1)
+                        || protectedCell.isProtected(x + 1, z)
+                        || protectedCell.isProtected(x, z + 1)
+                        || protectedCell.isProtected(x - 1, z)) return true;
+            }
+        }
+        return false;
+    }
 }
