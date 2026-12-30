@@ -1139,137 +1139,11 @@ public class UrbanGrid extends Grid implements DistrictHost {
       boolean[] claimed = new boolean[w * h];
       boolean any = !blocks.isEmpty();
 
-      // Active plan path: only accept creek-neighboring blocks with a genuinely
-      // continuous public street ring. Validate globally from the plan so a
-      // block straddling two 64-chunk tiles has the same answer in both tiles.
-      int rejectedCreekBlockCount = 0;
-      for (WorldLayout.Rect block : blocks) {
-         if ((creekSensitivePlanBlock(water, block) || creekOriginPlanBlock(block))
-                 && !creekPlanBlockFullyWrapped(layout, water, block)) {
-            Minions.dRiver("%s", "[METROPOLIS-CREEK-REJECT-BOUNDS-07] tile=("+this.root.X+","+this.root.Y+") rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") area="+((block.maxX-block.minX+1)*(block.maxZ-block.minZ+1)));
-            // Audit only: preserve the original buildable district rather than
-            // destroying it and painting a flat forest rectangle.  A missing
-            // road side remains a reported defect, never a license to erase
-            // the entire block and keep its streets.
-            rejectedCreekBlockCount++;
-         }
-      }
-      if (rejectedCreekBlockCount > 0) {
-         Minions.dRiver("%s", "[R130-CREEK-DISTRICT-GATE] tile=("+this.root.X+","+this.root.Y+") wrapperRepairCandidates="+rejectedCreekBlockCount);
-      }
-
-      // Repartition a blocked creek-side district INWARD. Its original
-      // shoreline-side parcel(s) become ordinary streets, never forest or
-      // a solid artificial plateau. Validate the entire candidate ring before
-      // reserving anything, and never pave a wet channel or another district.
-      java.util.Map<WorldLayout.Rect,WorldLayout.Rect> adjustedCreekBlocks =
-              new java.util.HashMap<WorldLayout.Rect,WorldLayout.Rect>();
-      java.util.Set<Long> ringReservations = new java.util.LinkedHashSet<Long>();
-      int completedRings=0, blockedRings=0;
-      for (WorldLayout.Rect block : blocks) {
-         boolean creekSensitive = creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block);
-         if (!creekSensitive || creekPlanBlockFullyWrapped(layout,water,block)) continue;
-         // The authored creek-origin landmark cannot be inset without cutting
-         // its fixed schematic. It receives no exemption: if its own complete
-         // road ring is absent, the final district gate below suppresses it.
-         if (creekOriginPlanBlock(block)) continue;
-         WorldLayout.Rect chosen=null;
-         java.util.Set<Long> chosenRing=null;
-         String blocker="none";
-         // Test smaller rectangles, minimum 2x2, with bounded, deterministic
-         // offsets. Try least land loss first; no random or tile-local choice.
-         for (int loss=0;loss<=6 && chosen==null;loss++) {
-            for(int n=0;n<=Math.min(3,loss) && chosen==null;n++)
-             for(int so=0;so<=Math.min(3,loss-n) && chosen==null;so++)
-              for(int wInset=0;wInset<=Math.min(3,loss-n-so) && chosen==null;wInset++) {
-               int eInset=loss-n-so-wInset;
-               if(eInset<0 || eInset>3)continue;
-               // A district remains a RECTANGLE. Every chunk trimmed from its
-               // old rectangle must be accounted for by the ONE-CHUNK road
-               // ring of the replacement. A 2- or 3-chunk inset left an
-               // unexplained dry strip which the creek wilderness clean-up
-               // then painted as forest, making an otherwise ordinary city
-               // block look jagged / partially erased. Reject that solution;
-               // retain the original district if no complete ring fits.
-               if(n>1 || so>1 || wInset>1 || eInset>1)continue;
-               WorldLayout.Rect b=new WorldLayout.Rect(block.minX+wInset,block.minZ+n,
-                                    block.maxX-eInset,block.maxZ-so);
-               if(b.maxX-b.minX<1 || b.maxZ-b.minZ<1)continue;
-               java.util.Set<Long> candidate=new java.util.LinkedHashSet<Long>();
-               for(int x=b.minX-1;x<=b.maxX+1;x++) {
-                  candidate.add(cellKey(x,b.minZ-1));candidate.add(cellKey(x,b.maxZ+1));
-               }
-               for(int z=b.minZ;z<=b.maxZ;z++) {
-                  candidate.add(cellKey(b.minX-1,z));candidate.add(cellKey(b.maxX+1,z));
-               }
-               boolean valid=true;
-               for(long key:candidate) {
-                  int x=(int)(key>>32),z=(int)key;
-                  WaterField.Kind kind=water.kindAt(x,z);
-                  if(kind==WaterField.Kind.CREEK || kind==WaterField.Kind.RIVER || kind==WaterField.Kind.OCEAN) {
-                     blocker="water("+x+","+z+")"; valid=false;break;
-                  }
-                  WorldLayout.Rect other=layout.blockAt(x,z);
-                  // Use the WORLD's committed ownership rather than
-                  // this tile's preliminary parcels. The latter can differ
-                  // depending on which tile generated first and left ring
-                  // gaps on cross-tile districts. Any planned creek bank,
-                  // NATURAL forest, or an unrelated city block is immutable.
-                  int planned=layout.kindAt(x,z);
-                  // The original bilateral plan decides whether a STREET is
-                  // still pavement. A creek frame cannot claim a street that
-                  // PlanRegions already marked for dissolution.
-                  boolean survivingPlannedStreet = planned == WorldLayout.STREET
-                          && !this.isDissolvedPlannedStreet(x,z);
-                  if(!CreekFrameCapacity.allows(planned,other==block,survivingPlannedStreet)) {
-                     blocker="planOwner="+planned+"("+x+","+z+")";valid=false;break;
-                  }
-                  if(ringReservations.contains(key))continue;
-               }
-               if(valid){chosen=b;chosenRing=candidate;}
-              }
-         }
-         if(chosen==null) {
-            blockedRings++;
-            Minions.dRiver("%s", "[METROPOLIS-CREEK-REPARTITION-10] FAILED rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") lastBlocker="+blocker);
-         } else {
-            adjustedCreekBlocks.put(block,chosen);
-            ringReservations.addAll(chosenRing);
-            completedRings++;
-            Minions.dRiver("%s", "[METROPOLIS-CREEK-REPARTITION-10] rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") -> ("+chosen.minX+","+chosen.minZ+".."+chosen.maxX+","+chosen.maxZ+") ring="+chosenRing.size());
-         }
-      }
-      for(long key:ringReservations) {
-         int x=(int)(key>>32),z=(int)key;
-         if(x<tileMinX || x>tileMaxX || z<tileMinZ || z>tileMaxZ)continue;
-         if(this.peekParcel(x,z)==null) {
-            this.setParcel(x,z,new RoadParcel(this,new Cartesian2D(x,z)));
-         }
-         // Existing RoadParcels can be part of the very same accepted ring.
-         // They need the same ownership and reciprocal shape handoff as the
-         // newly created pieces, particularly when Morphomos had dissolved
-         // their original plan street.
-         if(this.peekParcel(x,z) instanceof RoadParcel)
-            this.creekPerimeterCells.add(key);
-      }
-      // The ring is one accepted, deterministic geometric transaction; its
-      // road edges must be published together, on both ends, BEFORE painting.
-      // This also updates a previously planned T/X street at the ring join.
-      // Never infer unrelated parallel road connections from mere adjacency.
-      for (WorldLayout.Rect acceptedRing : adjustedCreekBlocks.values()) {
-         CreekFrameEdges.trace(acceptedRing.minX, acceptedRing.minZ,
-                 acceptedRing.maxX, acceptedRing.maxZ, (x,z,nx,nz) -> {
-                    // A road-ring segment may share a side with a real
-                    // highway. Do NOT invent new highway junctions by
-                    // treating highway lanes as ordinary street segments.
-                    // Their independent lane piece already owns those joins.
-                    if (layout.kindAt(x,z) == WorldLayout.LANE
-                            || layout.kindAt(nx,nz) == WorldLayout.LANE) return;
-                    this.commitCreekRouteEdge(x,z,nx,nz);
-                 });
-      }
-      Minions.dRiver("%s", "[METROPOLIS-CREEK-RING-BUILD-11] tile=("+tileMinX+","+tileMinZ+") completed="+completedRings+" blocked="+blockedRings+" locallyOwned="+this.creekPerimeterCells.size());
-
+      // Creek ownership is resolved by the bounded river carrier before city
+      // blocks are filled. Do not wrap, inset, repartition, or add perimeter
+      // roads around creek-adjacent farm/city rectangles here. The immutable
+      // WorldLayout owns the only district rectangles and their ordinary
+      // streets; Morphomos may dissolve compatible shared boundaries.
       // Streets: every chunk the layout says is a street and nothing has claimed. No tile edge street is painted
       // anywhere else; the layout's own lines are the only streets there are.
       for (int z = exMinZ; z <= exMaxZ; z++) {
@@ -1297,20 +1171,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       for (WorldLayout.Rect originalBlock : blocks) {
          boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock)
                  || creekOriginPlanBlock(originalBlock);
-         boolean originalWrapped = creekSensitive && creekPlanBlockFullyWrapped(layout, water, originalBlock);
-         boolean adjusted = adjustedCreekBlocks.containsKey(originalBlock);
-         if (creekSensitive && !originalWrapped && !adjusted) {
-            // Regression rollback: R130 must not drop an original city BLOCK
-            // merely because its creek wrapper could not be repaired. Keep its
-            // original rectangular district and planned city context; report
-            // the frontage defect without replacing it with wilderness.
-            this.rejectedActiveCreekBlocks.add(originalBlock);
-            Minions.w("[R132-DISTRICT-RETAINED] unwrapped creek-sensitive city block retained as original district rect=(%d,%d..%d,%d) origin=%s",
-                    originalBlock.minX,originalBlock.minZ,originalBlock.maxX,originalBlock.maxZ,
-                    creekOriginPlanBlock(originalBlock));
-         }
-         WorldLayout.Rect block=adjusted ? adjustedCreekBlocks.get(originalBlock) : originalBlock;
-         if (creekSensitive) acceptedActiveCreekBlocks.add(block);
+         if (creekSensitive) acceptedActiveCreekBlocks.add(originalBlock);
+         WorldLayout.Rect block = originalBlock;
          int x0 = Math.max(block.minX, exMinX);
          int x1 = Math.min(block.maxX, exMaxX);
          int z0 = Math.max(block.minZ, exMinZ);
@@ -1327,10 +1189,10 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // represented in the immutable WorldLayout. Evaluate actual streets
          // for its frontage flags, or the schematics will incorrectly face
          // away from the new perimeter.
-         boolean north = adjusted ? creekRoadOnEdge(x0,x1,z0-1,true) : plannedRoadOnEdge(layout,x0,x1,z0-1,true);
-         boolean south = adjusted ? creekRoadOnEdge(x0,x1,z1+1,true) : plannedRoadOnEdge(layout,x0,x1,z1+1,true);
-         boolean west = adjusted ? creekRoadOnEdge(z0,z1,x0-1,false) : plannedRoadOnEdge(layout,z0,z1,x0-1,false);
-         boolean east = adjusted ? creekRoadOnEdge(z0,z1,x1+1,false) : plannedRoadOnEdge(layout,z0,z1,x1+1,false);
+         boolean north = plannedRoadOnEdge(layout,x0,x1,z0-1,true);
+         boolean south = plannedRoadOnEdge(layout,x0,x1,z1+1,true);
+         boolean west = plannedRoadOnEdge(layout,z0,z1,x0-1,false);
+         boolean east = plannedRoadOnEdge(layout,z0,z1,x1+1,false);
          IDistrict district = new District();
          district.initDistrict(new Cartesian2D(x0, z0), new Cartesian2D(x1 - x0 + 1, z1 - z0 + 1), this);
          if (district instanceof District) {
@@ -1357,11 +1219,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
             }
          }
       }
-      // Do NOT turn failed road wraps into enormous cleared forest districts.
-      // The acceptance audit retains their rejection markers so the missing
-      // roads remain visible while we preserve existing building placement.
-      // No blanket parcel replacement: only explicitly creek-owned cells
-      // may be naturalized by the ordinary shoreline ownership pass.
+      // Creek banks and channels already have their RiverParcel owners. All
+      // city schematics above are constrained to the original planned BLOCK;
+      // no synthetic creek perimeter or out-of-district fallback is created.
       return true;
    }
 
