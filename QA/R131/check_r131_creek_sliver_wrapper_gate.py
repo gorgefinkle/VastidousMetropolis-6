@@ -70,7 +70,7 @@ for token in (
 ):
     assert token in audit, f"final creek schematic/bank audit is missing {token}"
 
-pipeline = method(urban, "private void placeFromPlan(")
+pipeline = method(urban, "public UrbanGrid(")
 assert pipeline.index("this.retireCreekRoadBranches();") < pipeline.index(
     "this.auditCreekSchematicBankAdjacency();"
 ), "final schematic/bank audit must run after creek road retirement"
