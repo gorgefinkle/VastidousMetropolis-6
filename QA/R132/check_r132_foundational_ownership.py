@@ -123,7 +123,7 @@ assert "WorldLayouts.forSeed(this.generator.getWorldSeed())" in method(urban, "p
 resolved_owner = method(urban, "private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(")
 assert "if (layout == null) return original;" in resolved_owner
 assert "this.prepareBoundedOwnershipPlan(WorldLayouts.forSeed(this.generator.getWorldSeed()))" in method(urban, "private void registerBoundedRivers(")
-planned_use = method(handoff, "public static DryUse plannedUse(")
+planned_use = method(handoff, "public static DryUse plannedUse(int kind, ContextType context, boolean naturalBankOverride)")
 assert "kind == WorldLayout.BLOCK" in planned_use
 assert "kind == WorldLayout.ZONE" not in planned_use
 assert "kind == WorldLayout.STREET || kind == WorldLayout.LANE" in planned_use
