@@ -300,7 +300,7 @@ jobs:
           javac --release 25 -cp target/classes -d target/r127-qa QA/R123/PersistentDomainStoreProbe.java
           java -cp target/classes:target/r127-qa ch.k42.metropolis.grid.urbanGrid.layout.PersistentDomainStoreProbe
 
-      - name: Verify one versioned R130 JAR, sign geometry classes and required shared scheduler classes
+      - name: Verify one versioned R131 JAR, sign geometry classes and required shared scheduler classes
         shell: bash
         run: |
           set -euo pipefail
@@ -325,13 +325,13 @@ jobs:
             exit 1
           fi
 
-      - name: Create one-JAR R130 install ZIP and complete source ZIP
+      - name: Create one-JAR R131 install ZIP and complete source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/r130-install
-          cp target/Metropolis_R131_DEV.jar target/r130-install/
-          (cd target/r130-install && zip -q ../Metropolis_R131_DEV_Install.zip Metropolis_R131_DEV.jar)
+          mkdir -p target/r131-install
+          cp target/Metropolis_R131_DEV.jar target/r131-install/
+          (cd target/r131-install && zip -q ../Metropolis_R131_DEV_Install.zip Metropolis_R131_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R131_DEV_Install.zip | wc -l)" -eq 1
           unzip -t target/Metropolis_R131_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R131_Source/ HEAD -o target/Metropolis_R131_Source.zip
@@ -342,7 +342,7 @@ jobs:
       - name: Permanently reserve this revision before artifact upload
         run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode reserve
 
-      - name: Upload R130 validation artifacts
+      - name: Upload R131 validation artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_R131_Validation
