@@ -1,10 +1,10 @@
 name: Metropolis
 main: ch.k42.metropolis.plugin.MetropolisPlugin
-version: R132
+version: R133
 load: startup
 authors: [AthmosPrime, trichner, spaceribs]
 website: k42.ch
-description: Metropolis (1927) — R132 foundational district and creek ownership
+description: Metropolis (1927) — R133 creek carrier and district ownership
 depend: [CraftEngine, PlotSquared, WorldEdit]
 softdepend: [LodServerSupport, ResourcePackManager]
 loadbefore: [Multiverse-Core, dimension-door, multiworld]
