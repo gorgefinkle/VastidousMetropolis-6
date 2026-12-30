@@ -20,6 +20,14 @@ import java.util.*;
 public final class BoundedRiverSites {
     private static final int TILE = 64;
     private static final int CACHE_LIMIT = 4000;
+
+    /** Ownership states that must resolve to this site's river carrier. */
+    static boolean isCreekOwnedCell(BoundedRiverOwnershipPlan.Owner owner) {
+        return owner == BoundedRiverOwnershipPlan.Owner.WATER
+                || owner == BoundedRiverOwnershipPlan.Owner.PARK_BRIDGE
+                || owner == BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE
+                || owner == BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
+    }
     private final long seed;
     private final RiverProvider westEast, northSouth;
     private final ClipboardProvider clipboards;
@@ -146,14 +154,7 @@ public final class BoundedRiverSites {
                     ||owner==BoundedRiverOwnershipPlan.Owner.PARK_BRIDGE;
         }
         public boolean ownsRiverCell(int x,int z){
-            BoundedRiverOwnershipPlan.Owner owner=ownership.at(x,z);
-            // resolvePlanned() replaces DRY_CANDIDATE with VEGETATED_BANK.
-            // The resolved bank remains owned by this creek just as its
-            // unresolved proposal was; otherwise WaterField loses the site
-            // lookup and routes the bank through generic ZONE fallback.
-            return ownsWetCell(x,z)
-                    || owner==BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE
-                    || owner==BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
+            return isCreekOwnedCell(ownership.at(x,z));
         }
         public BoundedRiverOwnershipPlan resolvedAgainst(WorldLayout layout){
             if(layout==null)throw new IllegalArgumentException("World layout required for reclamation");
