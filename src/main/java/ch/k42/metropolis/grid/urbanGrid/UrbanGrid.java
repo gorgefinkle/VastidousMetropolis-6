@@ -1768,24 +1768,28 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       if (this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
 
-      // A dry creek shoulder inside an urban ring remains urban. Use the
-      // exact same ring-context preference as ordinary district assignment,
-      // with a one-chunk rectangular district as the last-resort infill.
-      if (ringContext != null && !ringContext.isMorphomos()) {
-         District district = new District();
-         district.initDistrict(new Cartesian2D(x, z), new Cartesian2D(1, 1), this);
-         district.assignContext(ringContext);
-         district.setRoadSides(false, false, false, false);
-         district.fillDistrict();
-         if (this.peekParcel(x, z) == null) {
-            // No 1x1 filler fit: keep the cell in its ring's city context.
-            // TerrainFallbackParcel is a plain gap treatment, not a forest
-            // or Morphomos parcel.
-            this.setParcel(x, z, new TerrainFallbackParcel(
-                    new Cartesian2D(x, z), ringContext, this));
+      // Any exact creek-owned bank must enter the same carrier path as
+      // channel water. Do not convert it into an ordinary city/natural parcel.
+      BoundedRiverSites.Site creekSite = boundedSitesFor(this.generator).siteAt(x, z);
+      if (creekSite != null && creekSite.ownsRiverCell(x, z)) {
+         Parcel current = this.peekParcel(x, z);
+         if (current == null || current instanceof RiverParcel) {
+            this.placeCreekAt(x, z);
+            return;
          }
-         Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-FALLBACK] chunk=("
-                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT");
+      }
+
+      // A lattice-only dry shoulder may inherit the surrounding city's
+      // terrain context, but it is NOT a planned city district. Never create
+      // a synthetic 1x1 District here: that bypasses WorldLayout ownership
+      // and permits BUILD/FILLER schematics inside the creek planning band.
+      // Preserve the ring context as terrain-only infill until a real BLOCK
+      // rectangle claims the cell through placeCityBlocks().
+      if (ringContext != null && !ringContext.isMorphomos()) {
+         this.setParcel(x, z, new TerrainFallbackParcel(
+                 new Cartesian2D(x, z), ringContext, this));
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-TERRAIN] chunk=("
+                 + x + "," + z + ") context=" + ringContext + " owner=CITY_TERRAIN_ONLY");
          return;
       }
 
@@ -4235,7 +4239,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          final BoundedRiverSites sites=boundedSitesFor(generator);
          layout.setFixedPlanner(new BoundedRiverLots(sites,generator.getContextProvider()));
          WorldLayouts.waterFor(seed).setCreeks(new WaterField.CreekSource() {
-            @Override public boolean waterOrBank(int x,int z) { return sites.wetAt(x,z); }
+            @Override public boolean waterOrBank(int x,int z) { return sites.reservedBankAt(x,z); }
             @Override public boolean reservedBankAt(int x,int z) { return sites.reservedBankAt(x,z); }
             @Override public boolean hasExactBankReservation() { return true; }
             @Override public boolean useRiverPlanningLattice() { return true; }
