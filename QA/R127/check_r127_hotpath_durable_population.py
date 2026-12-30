@@ -87,8 +87,8 @@ worker=method(generator,"public PlacementWorkQueue.Result drain()")
 assert "deferred.contains(this.chunkX, this.chunkZ)" in worker
 assert "deferred.enqueue(this.chunkX, this.chunkZ)" in worker
 assert "no chunk placement attempted until marker fsync succeeds" in worker
-assert any(f"<version>R{revision}</version>" in pom for revision in (127, 128, 129, 130, 131, 132))
-assert any(f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom for revision in (127, 128, 129, 130, 131, 132))
-assert any(f"version: R{revision}" in plugin for revision in (127, 128, 129, 130, 131, 132))
+assert any(f"<version>R{revision}</version>" in pom for revision in (127, 128, 129, 130, 131, 132, 133))
+assert any(f"<finalName>Metropolis_R{revision}_DEV</finalName>" in pom for revision in (127, 128, 129, 130, 131, 132, 133))
+assert any(f"version: R{revision}" in plugin for revision in (127, 128, 129, 130, 131, 132, 133))
 
 print("R127 hot-path and durable-population source audit: PASS")
