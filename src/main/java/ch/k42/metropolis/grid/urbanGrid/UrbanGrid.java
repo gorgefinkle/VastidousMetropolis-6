@@ -154,6 +154,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private final java.util.Map<Long, BoundedRiverOwnershipPlan.Owner> boundedCommittedDry = new java.util.HashMap<>();
    private WorldLayout boundedOwnershipLayout;
    private PlanRegions boundedOwnershipRegions;
+   private final java.util.Map<Long, Boolean> boundedProtectedLookup = new java.util.HashMap<>();
+
 
    private BoundedCreekFailureTrace boundedFailureTrace;
    // Optional physical paint audit, separate from the dry-ownership enforcement.
@@ -1110,6 +1112,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    private boolean placeCityBlocks(int minX, int minZ, int maxX, int maxZ) {
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      this.prepareBoundedOwnershipPlan(layout);
       if (layout == null || !this.networkEdgeRing) {
          return false;
       }
@@ -1568,6 +1571,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       long seed = this.generator.getWorldSeed();
       WorldLayout layout = WorldLayouts.forSeed(seed);
+      this.prepareBoundedOwnershipPlan(layout);
       if (layout == null) {
          return false;
       }
@@ -1738,6 +1742,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // Only an otherwise-unclaimed dry ZONE shoulder can borrow its pure
       // city-ring preference as a fallback context.
       WorldLayout layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      this.prepareBoundedOwnershipPlan(layout);
       ContextType ringContext = null;
       if (layout != null) {
          int plannedKind = layout.kindAt(x, z);
@@ -2168,12 +2173,21 @@ public class UrbanGrid extends Grid implements DistrictHost {
               this::isCommittedRoadSeparator);
    }
 
+   private void prepareBoundedOwnershipPlan(WorldLayout layout) {
+      if (layout == null) return;
+      if (this.boundedOwnershipLayout != layout || this.boundedOwnershipRegions == null) {
+         this.boundedOwnershipLayout = layout;
+         this.boundedOwnershipRegions = new PlanRegions(layout);
+         this.boundedProtectedLookup.clear();
+      }
+   }
+
    private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(
            BoundedRiverSites.Site site, int x, int z) {
       BoundedRiverOwnershipPlan.Owner original = site.ownership.at(x,z);
       if (original != BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE) return original;
       WorldLayout layout = this.boundedOwnershipLayout;
-      if (layout == null) return BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
+      if (layout == null) return original;
       int kind = layout.kindAt(x,z);
       ContextType context = layout.contextAt(x,z);
       if (context == null && kind == WorldLayout.ZONE) context = layout.preferredContextAt(x,z);
@@ -2192,15 +2206,35 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    private boolean isProtectedCreekCell(int x, int z) {
       if (x >= this.root.X && x < this.root.X + 64
-              && z >= this.root.Y && z < this.root.Y + 64) {
-         return this.creekProtectedCells.contains(cellKey(x,z));
+              && z >= this.root.Y && z < this.root.Y + 64
+              && this.creekProtectedCells.contains(cellKey(x,z))) return true;
+      long key = cellKey(x,z);
+      Boolean cached = this.boundedProtectedLookup.get(key);
+      if (cached != null) return cached;
+      if (this.boundedOwnershipLayout == null) {
+         this.prepareBoundedOwnershipPlan(WorldLayouts.forSeed(this.generator.getWorldSeed()));
       }
       List<BoundedRiverSites.Site> sites = boundedSitesFor(this.generator)
               .sitesCovering(Math.floorDiv(x,64),Math.floorDiv(z,64));
+      boolean protectedCell = false;
       for (BoundedRiverSites.Site site : sites) {
-         if (this.isProtectedBoundedOwner(this.resolvedBoundedOwner(site,x,z))) return true;
+         BoundedRiverOwnershipPlan.Owner owner;
+         if (this.boundedOwnershipLayout == null) {
+            // Generation must fail closed only while the semantic plan is
+            // genuinely unavailable. This is not persisted in the cache.
+            owner = site.ownership.at(x,z);
+            if (owner == BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE
+                    || this.isProtectedBoundedOwner(owner)) {
+               protectedCell = true;
+               break;
+            }
+         } else if (this.isProtectedBoundedOwner(this.resolvedBoundedOwner(site,x,z))) {
+            protectedCell = true;
+            break;
+         }
       }
-      return false;
+      if (this.boundedOwnershipLayout != null) this.boundedProtectedLookup.put(key,protectedCell);
+      return protectedCell;
    }
 
    private boolean isCommittedRoadSeparator(int x, int z) {
@@ -4293,9 +4327,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    /** Register site-local river carriers only for sites accepted by the world plan. */
    private void registerBoundedRivers() {
-      this.boundedOwnershipLayout = WorldLayouts.forSeed(this.generator.getWorldSeed());
-      this.boundedOwnershipRegions = this.boundedOwnershipLayout == null
-              ? null : new PlanRegions(this.boundedOwnershipLayout);
+      this.prepareBoundedOwnershipPlan(WorldLayouts.forSeed(this.generator.getWorldSeed()));
       int tx=Math.floorDiv(this.root.X,64),tz=Math.floorDiv(this.root.Y,64);
       List<BoundedRiverSites.Site> sites=boundedSitesFor(this.generator).sitesCovering(tx,tz);
       int minX=this.root.X,maxX=minX+63,minZ=this.root.Y,maxZ=minZ+63;

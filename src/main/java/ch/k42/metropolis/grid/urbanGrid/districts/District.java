@@ -1736,8 +1736,14 @@ public class District implements IDistrict {
         } else {
             Minions.dFillerFallback("NO FILLER FITS 1x1 context=%s base=%s", this.context, base);
             if (PluginConfig.isFillerTerrainFallbackEnabled()) {
-                parcels.add(new ClipboardParcel(this.grid, base, new Cartesian2D(1, 1),
-                        (Clipboard)null, this.context, SchematicType.FILLER, Direction.NONE));
+                ClipboardParcel terrainOnly = new ClipboardParcel(this.grid, base, new Cartesian2D(1,1),
+                        (Clipboard)null,this.context,SchematicType.FILLER,Direction.NONE);
+                if (!this.grid.hasCreekBankContact(terrainOnly)) {
+                    parcels.add(terrainOnly);
+                } else {
+                    Minions.w("[R132-CREEK-EMPTY-FALLBACK-SKIPPED] chunk=(%d,%d) explicit EmptyParcel will own this terrain",
+                            base.X,base.Y);
+                }
             } else {
                 Minions.w("UNFILLED DISTRICT LOT context=%s chunk=(%d,%d) roadDirection=%s: no suitable NORMAL filler schematic; terrain fallback disabled",
                         this.context, base.X, base.Y, this.findRoad(base, size));
@@ -1922,11 +1928,16 @@ public class District implements IDistrict {
 
     private void fastPartition(List<ClipboardParcel> parcels, Cartesian2D base, Cartesian2D size) {
         ClipboardParcel parcel;
-        if ((parcel = this.placeRandomBuildForSure(base, size, parcels)) != null) {
-            parcels.add(parcel);
+        if ((parcel = this.placeRandomBuildForSure(base,size,parcels)) != null) {
+            if (!this.grid.hasCreekBankContact(parcel)) {
+                parcels.add(parcel);
+            } else {
+                Minions.w("[R132-CREEK-FAST-PARTITION-SKIPPED] parcel=%s; explicit EmptyParcel will own the uncovered cells",parcel);
+            }
         } else {
-            Minions.dDistrict("Found absolutely no schems for context '%s' and size '%s' ", this.context, size);
-            parcels.add(new ClipboardParcel(this.grid, base, size, (Clipboard)null, this.context, SchematicType.FILLER, Direction.NONE));
+            Minions.dDistrict("Found absolutely no schems for context '%s' and size '%s' ",this.context,size);
+            ClipboardParcel terrainOnly = new ClipboardParcel(this.grid,base,size,(Clipboard)null,this.context,SchematicType.FILLER,Direction.NONE);
+            if (!this.grid.hasCreekBankContact(terrainOnly)) parcels.add(terrainOnly);
         }
     }
 

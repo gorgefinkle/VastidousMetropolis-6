@@ -19,6 +19,7 @@ def method(source, signature):
 
 urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 district = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/District.java")
+district = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/District.java")
 capacity = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapacity.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
@@ -73,4 +74,14 @@ assert "protectedCell.isProtected(bankX,bankZ)" in policy
 assert "roadCell.isRoad(midX,midZ)" in policy
 assert "for (int x = baseX; x < baseX + sizeX; x++)" in policy
 assert "root.X" not in policy and "root.Y" not in policy
+terminal = method(district, "private void fillRemainingWithFiller(")
+assert "this.grid.hasCreekBankContact(terrainOnly)" in terminal
+fast = method(district, "private void fastPartition(")
+assert "this.grid.hasCreekBankContact(parcel)" in fast
+forced = method(district, "private void fillForcedDistrict(")
+assert "this.grid.hasCreekBankContact(parcel)" in forced
+assert "WorldLayouts.forSeed(this.generator.getWorldSeed())" in method(urban, "private boolean isProtectedCreekCell(")
+resolved_owner = method(urban, "private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(")
+assert "if (layout == null) return original;" in resolved_owner
+assert "this.prepareBoundedOwnershipPlan(layout)" in method(urban, "private boolean placeCityBlocks(")
 print("PASS R132: planned districts retained; creek owners resolved semantically; placement screened before commit; every residual district/block chunk explicitly owned.")
