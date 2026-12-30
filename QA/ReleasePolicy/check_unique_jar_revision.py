@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -115,24 +119,132 @@ def tag_exists(tag: str) -> bool:
     )
 
 
+def repository_slug() -> str:
+    slug = os.environ.get("GITHUB_REPOSITORY")
+    if slug:
+        return slug
+    result = subprocess.run(
+        ["git", "remote", "get-url", "origin"], cwd=ROOT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if result.returncode != 0:
+        raise PolicyError(f"Cannot determine GitHub repository: {result.stderr.strip()}")
+    remote = result.stdout.strip()
+    match = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", remote)
+    if not match:
+        raise PolicyError(f"Origin is not a supported GitHub remote: {remote}")
+    return match.group(1)
+
+
+def published_release_exists(revision: str) -> bool:
+    """Only a published GitHub Release consumes a revision outside the delivered registry."""
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    url = f"{api}/repos/{repository_slug()}/releases/tags/{urllib.parse.quote(revision, safe='')}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Metropolis-Revision-Policy",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            release = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return False
+        raise PolicyError(
+            f"Cannot verify whether {revision} has a published GitHub Release "
+            f"(HTTP {exc.code}); failing closed."
+        ) from exc
+    except (OSError, ValueError) as exc:
+        raise PolicyError(
+            f"Cannot verify the GitHub Release state for {revision}: {exc}; failing closed."
+        ) from exc
+    return release.get("tag_name") == revision and not release.get("draft", False)
+
+
+def remote_tag_sha(tag: str) -> str | None:
+    result = subprocess.run(
+        ["git", "ls-remote", "--exit-code", "origin", f"refs/tags/{tag}"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if result.returncode == 2:
+        return None
+    if result.returncode != 0:
+        raise PolicyError(
+            f"Could not inspect GitHub reservation tag {tag}: {result.stderr.strip()}"
+        )
+    line = next((line for line in result.stdout.splitlines() if line.endswith(f"refs/tags/{tag}")), "")
+    return line.split()[0] if line else None
+
+
+def tag_is_generated_reservation(tag: str, revision: str) -> bool:
+    """Recognize only this workflow's annotated reservation tag, not arbitrary user tags."""
+    temp_ref = f"refs/metropolis/revision-policy/{revision}"
+    fetched = subprocess.run(
+        ["git", "fetch", "--no-tags", "origin", f"+refs/tags/{tag}:{temp_ref}"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if fetched.returncode != 0:
+        raise PolicyError(
+            f"Could not inspect existing tag {tag}: {fetched.stderr.strip()}; failing closed."
+        )
+    try:
+        inspected = subprocess.run(
+            ["git", "cat-file", "-p", temp_ref], cwd=ROOT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+        )
+        if inspected.returncode != 0:
+            raise PolicyError(f"Could not read existing tag {tag}: {inspected.stderr.strip()}")
+        lines = inspected.stdout.splitlines()
+        header = "\n".join(lines[:4])
+        message = "\n".join(lines[4:]).strip()
+        return (
+            f"tag {tag}" in header
+            and "tagger github-actions[bot] " in header
+            and message == f"Successful Metropolis JAR build: {revision}"
+        )
+    finally:
+        subprocess.run(
+            ["git", "update-ref", "-d", temp_ref], cwd=ROOT,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+        )
+
+
 def check_unique_revision(revision: str) -> None:
     used = read_registry()
     if revision in used:
         raise PolicyError(
-            f"{revision} has already been used by a successful Metropolis build. "
+            f"{revision} has already been delivered/recorded as a Metropolis JAR revision. "
             "This revision is permanently retired. Increment the release number before building another JAR."
         )
     tag = TAG_PREFIX + revision
     if tag_exists(tag):
+        if published_release_exists(revision):
+            raise PolicyError(
+                f"{revision} already has a published GitHub Release. This revision is permanently retired."
+            )
+        if not tag_is_generated_reservation(tag, revision):
+            raise PolicyError(
+                f"{revision} has an existing non-workflow tag {tag}; it cannot be reclaimed safely."
+            )
+        print(
+            f"RECLAIMABLE: {tag} is only an unpublished workflow reservation; "
+            "no delivered registry entry or published release exists."
+        )
+    elif published_release_exists(revision):
         raise PolicyError(
-            f"{revision} is already reserved by immutable Git tag {tag}. "
-            "This revision is permanently retired. Increment the release number."
+            f"{revision} already has a published GitHub Release. This revision is permanently retired."
         )
 
 
 def reserve_revision(revision: str) -> None:
     check_unique_revision(revision)
     tag = TAG_PREFIX + revision
+    old_tag_sha = remote_tag_sha(tag)
     target = os.environ.get("GITHUB_SHA")
     if not target:
         result = subprocess.run(
@@ -143,6 +255,20 @@ def reserve_revision(revision: str) -> None:
             raise PolicyError(f"Cannot resolve source commit for revision tag: {result.stderr.strip()}")
         target = result.stdout.strip()
 
+    # A stale workflow reservation is replaceable only after check_unique_revision()
+    # proved it is the Actions bot's own annotation and no published release exists.
+    local_tag = subprocess.run(
+        ["git", "tag", "--list", tag], cwd=ROOT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+    )
+    if local_tag.returncode != 0:
+        raise PolicyError(f"Could not inspect local tag state: {local_tag.stderr.strip()}")
+    if local_tag.stdout.strip():
+        subprocess.run(
+            ["git", "tag", "-d", tag], cwd=ROOT,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+        )
+
     created = subprocess.run(
         ["git", "-c", "user.name=github-actions[bot]",
          "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
@@ -151,22 +277,28 @@ def reserve_revision(revision: str) -> None:
     )
     if created.returncode != 0:
         raise PolicyError(
-            f"Could not create immutable reservation tag {tag}: {created.stderr.strip()}. "
+            f"Could not create reservation tag {tag}: {created.stderr.strip()}. "
             "No JAR artifact may be uploaded."
         )
 
+    push = ["git", "push"]
+    if old_tag_sha:
+        push.append(f"--force-with-lease=refs/tags/{tag}:{old_tag_sha}")
+    push.extend(["origin", f"refs/tags/{tag}"])
     pushed = subprocess.run(
-        ["git", "push", "origin", f"refs/tags/{tag}"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+        push, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
     )
     if pushed.returncode != 0:
         subprocess.run(["git", "tag", "-d", tag], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         raise PolicyError(
-            f"Could not reserve {revision} on GitHub (another build may have claimed it). "
-            "The artifact must not be uploaded. Use a new revision. Details: {pushed.stderr.strip()}"
+            f"Could not reserve {revision} on GitHub (the tag may have changed during this build). "
+            "The artifact must not be uploaded. Details: {pushed.stderr.strip()}"
         )
 
-    print(f"RESERVED {revision} with immutable GitHub tag {tag}. This number can never be used again.")
+    if old_tag_sha:
+        print(f"RECLAIMED unpublished reservation {tag}; replaced it with the successful R{revision} source.")
+    else:
+        print(f"RESERVED {revision} with immutable GitHub tag {tag}. This number is now consumed.")
 
 
 def main() -> int:
