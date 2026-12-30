@@ -1732,7 +1732,10 @@ public final class MunicipalSignPlacer implements Listener {
                 : "(" + fmt(actual.getX()) + "," + fmt(actual.getY()) + "," + fmt(actual.getZ()) + ")";
         float yaw = actual == null ? Float.NaN : actual.getYaw();
         SignAsciiTrace.record(this.plugin, world, board.getX() >> 4, board.getZ() >> 4,
-                "STOP_" + result, "signType=STOP board=(" + board.getX() + "," + board.getY() + "," + board.getZ() + ")"
+                "STOP_" + result, "signType=STOP"
+                        + " support=(" + board.getX() + "," + (board.getY() - 2) + "," + board.getZ() + ")"
+                        + " post=(" + board.getX() + "," + (board.getY() - 1) + "," + board.getZ() + ")"
+                        + " board=(" + board.getX() + "," + board.getY() + "," + board.getZ() + ")"
                         + " traffic=" + trafficDirectionName(trafficDirection)
                         + " modelFacing=" + stopModelFacing(trafficDirection)
                         + " textFacing=" + trafficDirectionName(stopTextFacingDirection(trafficDirection, cutoutStop))
