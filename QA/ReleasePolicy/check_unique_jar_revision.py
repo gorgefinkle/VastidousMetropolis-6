@@ -296,7 +296,7 @@ def reserve_revision(revision: str) -> None:
         )
 
     if old_tag_sha:
-        print(f"RECLAIMED unpublished reservation {tag}; replaced it with the successful R{revision} source.")
+        print(f"RECLAIMED unpublished reservation {tag}; replaced it with the successful {revision} source.")
     else:
         print(f"RESERVED {revision} with immutable GitHub tag {tag}. This number is now consumed.")
 
