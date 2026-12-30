@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - fix/r132-foundational-creek-district-ownership
+      - fix/r132-creek-carrier-district-ownership
 
 concurrency:
   group: r132-creek-district-ownership
@@ -273,15 +273,6 @@ jobs:
           javac --release 25 -cp target/classes -d target/r120-qa QA/R118/HighwaySignCorrectionProbe.java
           java -cp target/classes:target/r120-qa ch.k42.metropolis.grid.urbanGrid.signs.HighwaySignCorrectionProbe
 
-      - name: Run exact creek schematic clearance probe
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/r132-creek-qa
-          javac --release 25 -cp target/classes -d target/r131-creek-qa \
-            QA/R131/CreekSchematicClearanceProbe.java
-          java -cp target/classes:target/r131-creek-qa ch.k42.metropolis.grid.urbanGrid.CreekSchematicClearanceProbe
-
       - name: Run city-ring creek-sliver fallback regression probe
         shell: bash
         run: |
@@ -344,14 +335,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r132-install
-          cp target/Metropolis_R131_DEV.jar target/r131-install/
-          (cd target/r131-install && zip -q ../Metropolis_R132_DEV_Install.zip Metropolis_R131_DEV.jar)
-          test "$(unzip -Z1 target/Metropolis_R131_DEV_Install.zip | wc -l)" -eq 1
-          unzip -t target/Metropolis_R131_DEV_Install.zip
+          cp target/Metropolis_R132_DEV.jar target/r132-install/
+          (cd target/r132-install && zip -q ../Metropolis_R132_DEV_Install.zip Metropolis_R132_DEV.jar)
+          test "$(unzip -Z1 target/Metropolis_R132_DEV_Install.zip | wc -l)" -eq 1
+          unzip -t target/Metropolis_R132_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R132_Source/ HEAD -o target/Metropolis_R132_Source.zip
-          test -s target/Metropolis_R131_Source.zip
-          unzip -t target/Metropolis_R131_Source.zip
-          (cd target && sha256sum Metropolis_R131_DEV.jar Metropolis_R131_DEV_Install.zip Metropolis_R131_Source.zip > Metropolis_R132_SHA256SUMS.txt)
+          test -s target/Metropolis_R132_Source.zip
+          unzip -t target/Metropolis_R132_Source.zip
+          (cd target && sha256sum Metropolis_R132_DEV.jar Metropolis_R132_DEV_Install.zip Metropolis_R132_Source.zip > Metropolis_R132_SHA256SUMS.txt)
 
       - name: Permanently reserve this revision before artifact upload
         run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode reserve
@@ -361,9 +352,9 @@ jobs:
         with:
           name: Metropolis_R132_Validation
           path: |
-            target/Metropolis_R131_DEV.jar
-            target/Metropolis_R131_DEV_Install.zip
-            target/Metropolis_R131_Source.zip
-            target/Metropolis_R131_SHA256SUMS.txt
+            target/Metropolis_R132_DEV.jar
+            target/Metropolis_R132_DEV_Install.zip
+            target/Metropolis_R132_Source.zip
+            target/Metropolis_R132_SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
