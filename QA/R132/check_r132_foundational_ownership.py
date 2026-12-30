@@ -39,6 +39,11 @@ assert "new District()" not in sliver
 assert "this.placeCreekAt(x, z)" in sliver
 assert "TerrainFallbackParcel" in sliver
 assert "[METROPOLIS-CREEK-SLIVER-RING-TERRAIN]" in sliver
+# FARM-preferred ZONE shoulders must remain Morphomos FARM, not become thin
+# terrain-fallback strips alongside the creek.
+assert "ringContext != ContextType.FARM" in sliver
+assert "ringContext == ContextType.FARM" in sliver
+assert "ContextType.FARM, this, this.creekNaturalFarmGround" in sliver
 
 # Resolved creek banks must remain owned by their original carrier. The
 # ownership state changes from DRY_CANDIDATE to VEGETATED_BANK at resolution;
