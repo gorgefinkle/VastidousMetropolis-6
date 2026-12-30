@@ -1645,7 +1645,6 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (!(existing instanceof RiverParcel)) return;
          RiverProvider owner = ((RiverParcel) existing).getCarrier();
          if (owner == null || owner.isRiverOrBank(x, z)) return;
-         WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
          ch.k42.metropolis.grid.urbanGrid.layout.RoadShapes shapes = this.roadShapes();
          if (layout != null && water != null && shapes != null
                  && this.plannedCreekRoadBankCarrier(x, z, layout, water, shapes.regions()) == owner) {

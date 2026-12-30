@@ -182,9 +182,11 @@ public final class BlockPlans {
       for(int i=from;i<=through;i++) {
          int x=alongX?i:fixed, z=alongX?fixed:i;
          if(layout.isCityRoadCell(x,z))continue;
-         // The outlet is road frontage only for a creek-origin schematic.
-         if(!allowCreekOriginOutlet || layout.creekOutletRingAxisAt(x,z)!=requiredOutletAxis)
-            return false;
+         // The outlet is road frontage only for a creek-origin schematic
+         // and only when its reserved axis matches this exact frontage.
+         if(allowCreekOriginOutlet && layout.creekOutletRingAxisAt(x,z)==requiredOutletAxis)
+            continue;
+         return false;
       }
       return true;
    }
