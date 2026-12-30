@@ -772,6 +772,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       Minions.i("Set new grid.");
       this.auditActiveCreekPlan();
+      // Final post-bridge/post-prune assertion: no schematic chunk may touch
+      // a bounded creek's water or bank without a road between them.
+      this.auditCreekSchematicBankAdjacency();
       this.auditBoundedParkOwnership();
       this.auditUnresolvedCreekOwnership();
       this.auditOceanFinalOwnerParity();
@@ -1367,6 +1370,52 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    /** Independent factual check of the ACTIVE WorldLayout districts, not RiverReclaim's unused accepted list.
     * This deliberately reports zero-accepted layouts as zero, not as a clean pass. */
+   /**
+    * Final geometry audit after bridge conversion and creek-road retirement.
+    * A road wrapper is meaningful only if it still exists in the finished
+    * parcel grid: no BUILD/FILLER schematic may directly touch a parcel owned
+    * by one of this tile's bounded creeks.
+    */
+   private void auditCreekSchematicBankAdjacency() {
+      if (this.creekCarriers.isEmpty()) return;
+      int exposedChunks = 0;
+      java.util.List<String> examples = new java.util.ArrayList<String>();
+      int[] dx = {0, 1, 0, -1};
+      int[] dz = {-1, 0, 1, 0};
+      String[] side = {"N", "E", "S", "W"};
+      for (int z = this.root.Y; z < this.root.Y + 64; z++) {
+         for (int x = this.root.X; x < this.root.X + 64; x++) {
+            Parcel parcel = this.peekParcel(x, z);
+            if (!(parcel instanceof ClipboardParcel)) continue;
+            for (int direction = 0; direction < 4; direction++) {
+               int nx = x + dx[direction], nz = z + dz[direction];
+               Parcel neighbor = this.peekParcel(nx, nz);
+               if (!(neighbor instanceof RiverParcel)) continue;
+               RiverProvider carrier = ((RiverParcel) neighbor).getCarrier();
+               if (carrier == null || !this.creekCarriers.contains(carrier)
+                       || !carrier.isRiverOrBank(nx, nz)) continue;
+               exposedChunks++;
+               if (examples.size() < 16) {
+                  ClipboardParcel schematic = (ClipboardParcel) parcel;
+                  String name = schematic.getClipboard() == null ? "unknown"
+                          : String.valueOf(schematic.getClipboard().getGroupId());
+                  examples.add("schematicChunk=(" + x + "," + z + ") side=" + side[direction]
+                          + " creekChunk=(" + nx + "," + nz + ") schematic=" + name
+                          + " type=" + schematic.getSchematicType());
+               }
+               break; // count this schematic chunk only once
+            }
+         }
+      }
+      if (exposedChunks > 0) {
+         Minions.w("[R131-CREEK-SCHEMATIC-BANK-ADJACENCY] tile=(%d,%d) exposedSchematicChunks=%d -- creek bank must be separated by a road",
+                 this.root.X, this.root.Y, exposedChunks);
+         for (String example : examples) {
+            Minions.w("[R131-CREEK-SCHEMATIC-BANK-ADJACENCY] " + example);
+         }
+      }
+   }
+
    private void auditActiveCreekPlan() {
       if (this.creekCarriers.isEmpty()) return;
       int missingRing = 0, deadEnds = 0, creekNull = 0, neverFronted = 0, developed = 0;

@@ -57,4 +57,22 @@ assert "return north && south && east && west;" in capacity, (
 )
 assert "SchematicType.FILLER" not in assign, "the fallback must not manufacture a filler schematic"
 
+
+# The finished parcel grid is checked AFTER bridge conversion and dead creek
+# road retirement, so a later road mutation cannot silently remove frontage.
+audit = method(urban, "private void auditCreekSchematicBankAdjacency(")
+for token in (
+    "parcel instanceof ClipboardParcel",
+    "neighbor instanceof RiverParcel",
+    "this.creekCarriers.contains(carrier)",
+    "carrier.isRiverOrBank(nx, nz)",
+    "[R131-CREEK-SCHEMATIC-BANK-ADJACENCY]",
+):
+    assert token in audit, f"final creek schematic/bank audit is missing {token}"
+
+pipeline = method(urban, "private void placeFromPlan(")
+assert pipeline.index("this.retireCreekRoadBranches();") < pipeline.index(
+    "this.auditCreekSchematicBankAdjacency();"
+), "final schematic/bank audit must run after creek road retirement"
+
 print("PASS R131: creek shoulder filler can only run inside a complete four-road wrapper; exposed urban shoulders remain city-context terrain.")
