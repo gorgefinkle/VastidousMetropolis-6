@@ -57,7 +57,7 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
 
     @patch.object(POLICY, "published_release_exists", return_value=False)
     @patch.object(POLICY, "tag_is_generated_reservation", return_value=True)
-    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "tag_exists", side_effect=lambda tag: tag == POLICY.TAG_PREFIX + "R132")
     @patch.object(POLICY, "read_registry", return_value=set())
     def test_reclaims_unpublished_generated_reservation(self, _registry, _tag, _generated, _release):
         # An internal validation build did not deliver the JAR; its Actions
@@ -66,7 +66,7 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
 
     @patch.object(POLICY, "published_release_exists", return_value=True)
     @patch.object(POLICY, "tag_is_generated_reservation", return_value=True)
-    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "tag_exists", side_effect=lambda tag: tag == POLICY.TAG_PREFIX + "R132")
     @patch.object(POLICY, "read_registry", return_value=set())
     def test_published_release_still_retires_revision(self, _registry, _tag, _generated, _release):
         with self.assertRaisesRegex(POLICY.PolicyError, "published GitHub Release"):
@@ -74,7 +74,7 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
 
     @patch.object(POLICY, "published_release_exists", return_value=False)
     @patch.object(POLICY, "tag_is_generated_reservation", return_value=False)
-    @patch.object(POLICY, "tag_exists", return_value=True)
+    @patch.object(POLICY, "tag_exists", side_effect=lambda tag: tag == POLICY.TAG_PREFIX + "R132")
     @patch.object(POLICY, "read_registry", return_value=set())
     def test_unknown_manual_tag_still_blocks_reuse(self, _registry, _tag, _generated, _release):
         with self.assertRaisesRegex(POLICY.PolicyError, "non-workflow tag"):
