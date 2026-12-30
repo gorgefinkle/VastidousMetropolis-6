@@ -2212,7 +2212,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * over the candidate footprint, not a tile-wide post-generation scan.
     */
    public boolean hasCreekBankContact(ClipboardParcel parcel) {
-      if (parcel == null || this.creekProtectedCells.isEmpty()) return false;
+      if (parcel == null) return false;
       return CreekFrameCapacity.touchesProtectedCell(
               parcel.getChunkX(), parcel.getChunkZ(),
               parcel.getChunkSizeX(), parcel.getChunkSizeZ(),
