@@ -122,7 +122,7 @@ assert "this.grid.hasCreekBankContact(parcel)" in forced
 assert "WorldLayouts.forSeed(this.generator.getWorldSeed())" in method(urban, "private boolean isProtectedCreekCell(")
 resolved_owner = method(urban, "private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(")
 assert "if (layout == null) return original;" in resolved_owner
-assert "this.prepareBoundedOwnershipPlan(layout)" in method(urban, "private boolean placeCityBlocks(")
+assert "this.prepareBoundedOwnershipPlan(WorldLayouts.forSeed(this.generator.getWorldSeed()))" in method(urban, "private void registerBoundedRivers(")
 planned_use = method(handoff, "public static DryUse plannedUse(")
 assert "kind == WorldLayout.BLOCK" in planned_use
 assert "kind == WorldLayout.ZONE" not in planned_use
