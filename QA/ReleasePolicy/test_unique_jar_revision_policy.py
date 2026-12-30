@@ -52,7 +52,7 @@ class UniqueJarRevisionPolicyTests(unittest.TestCase):
 
 
     def test_rejects_revision_already_used_by_a_successful_build(self):
-        with self.assertRaisesRegex(POLICY.PolicyError, "R128 has already been used"):
+        with self.assertRaisesRegex(POLICY.PolicyError, "R128 has already been delivered/recorded"):
             POLICY.check_unique_revision("R128")
 
     @patch.object(POLICY, "published_release_exists", return_value=False)
