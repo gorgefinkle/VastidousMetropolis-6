@@ -358,3 +358,6 @@ jobs:
             target/Metropolis_R132_SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Permanently mark the validated R132 JAR as delivered
+        run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode mark-delivered
