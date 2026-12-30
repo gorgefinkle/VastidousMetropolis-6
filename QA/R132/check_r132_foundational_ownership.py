@@ -23,9 +23,12 @@ district = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/Distri
 capacity = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapacity.java")
 
 place = method(urban, "private boolean placeCityBlocks(")
-assert "CREEK BLOCK RETAINED (perimeter incomplete)" in place
+assert "[R132-DISTRICT-RETAINED]" in place
 assert "DISTRICT_SUPPRESSED_UNWRAPPED" not in place
+assert "this.rejectedActiveCreekBlocks.add(originalBlock)" in place
 assert "this.districtSet.add(district)" in place
+assert "if (creekSensitive && !originalWrapped && !adjusted)" in place
+assert "continue;" not in place[place.index("[R132-DISTRICT-RETAINED]"):place.index("WorldLayout.Rect block=")]
 assert "hasAcceptedCreekDistrictWrapper" not in urban
 assert "Final safety gate: no creek-sensitive District" not in urban
 
