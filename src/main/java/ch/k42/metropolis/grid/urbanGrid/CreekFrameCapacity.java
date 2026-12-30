@@ -21,4 +21,9 @@ public final class CreekFrameCapacity {
                 || plannedKind == WorldLayout.LANE
                 || (plannedKind == WorldLayout.BLOCK && belongsToOriginalBlock);
     }
+
+    /** A schematic district is valid only when every side has a real road. */
+    public static boolean fullyWrapped(boolean north, boolean south, boolean east, boolean west) {
+        return north && south && east && west;
+    }
 }

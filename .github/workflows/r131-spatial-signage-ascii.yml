@@ -30,5 +30,21 @@ jobs:
       - name: Verify sign-face geometry and spatial ASCII signage contract
         run: python3 QA/R128/check_r128_sign_face_geometry_and_ascii_trace.py
 
+      - name: Verify R130 creek block wrapper gate
+        run: python3 QA/R130/check_r130_strict_creek_district_wrappers.py
+
+      - name: Verify R131 early creek-sliver filler wrapper gate
+        run: python3 QA/R131/check_r131_creek_sliver_wrapper_gate.py
+
       - name: Compile and package production and test sources
         run: mvn --batch-mode --no-transfer-progress -U -DskipTests clean package
+
+      - name: Run four-sided creek wrapper policy probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/r131-creek-qa
+          javac --release 25 -d target/r131-creek-qa \
+            src/main/java/ch/k42/metropolis/grid/urbanGrid/CreekFrameCapacity.java \
+            QA/R131/CreekFrameCapacityProbe.java
+          java -cp target/r131-creek-qa ch.k42.metropolis.grid.urbanGrid.CreekFrameCapacityProbe

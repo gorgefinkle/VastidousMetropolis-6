@@ -1783,24 +1783,45 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       if (this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
 
-      // A dry creek shoulder inside an urban ring remains urban. Use the
-      // exact same ring-context preference as ordinary district assignment,
-      // with a one-chunk rectangular district as the last-resort infill.
+      // A dry creek shoulder inside an urban ring remains city-owned, but
+      // schematic filler is legal only when this one-chunk district has a
+      // complete four-sided road wrapper. This fallback runs BEFORE
+      // placeCityBlocks(), so it must enforce the same rule itself instead
+      // of bypassing the main creek-district acceptance gate.
       if (ringContext != null && !ringContext.isMorphomos()) {
+         WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
+         boolean north = layout != null && water != null
+                 && this.creekPlannedDryRoad(layout, water, x, z - 1);
+         boolean south = layout != null && water != null
+                 && this.creekPlannedDryRoad(layout, water, x, z + 1);
+         boolean west = layout != null && water != null
+                 && this.creekPlannedDryRoad(layout, water, x - 1, z);
+         boolean east = layout != null && water != null
+                 && this.creekPlannedDryRoad(layout, water, x + 1, z);
+         boolean wrapped = CreekFrameCapacity.fullyWrapped(north, south, east, west);
+         if (!wrapped) {
+            // Preserve the city-ring owner/context, but do not put BUILD or
+            // FILLER schematics on an exposed creek edge. Tf is deliberately
+            // distinct from Pf in the ASCII map: this is terrain infill, not
+            // a schematic parcel, and it cannot consume the water-facing side.
+            this.setParcel(x, z, new TerrainFallbackParcel(
+                    new Cartesian2D(x, z), ringContext, this));
+            Minions.w("[R131-CREEK-SLIVER-FILLER-BLOCKED] chunk=(%d,%d) context=%s roads[N=%s,S=%s,E=%s,W=%s] owner=CITY_TERRAIN",
+                    x, z, ringContext, north, south, east, west);
+            return;
+         }
          District district = new District();
          district.initDistrict(new Cartesian2D(x, z), new Cartesian2D(1, 1), this);
          district.assignContext(ringContext);
-         district.setRoadSides(false, false, false, false);
+         district.setRoadSides(north, south, east, west);
          district.fillDistrict();
          if (this.peekParcel(x, z) == null) {
             // No 1x1 filler fit: keep the cell in its ring's city context.
-            // TerrainFallbackParcel is a plain gap treatment, not a forest
-            // or Morphomos parcel.
             this.setParcel(x, z, new TerrainFallbackParcel(
                     new Cartesian2D(x, z), ringContext, this));
          }
          Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-FALLBACK] chunk=("
-                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT");
+                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT_WRAPPED");
          return;
       }
 
