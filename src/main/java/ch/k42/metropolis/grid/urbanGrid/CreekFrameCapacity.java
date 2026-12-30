@@ -2,19 +2,10 @@ package ch.k42.metropolis.grid.urbanGrid;
 
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 
-/**
- * World-plan-only reservation permission for a creek-side district replacement
- * ring. The same cell gets the same answer whichever 64x64 tile is generated
- * first. A street is reusable only when the immutable road plan keeps it.
- */
+/** Bounded candidate-footprint tests; never scans an entire production tile. */
 public final class CreekFrameCapacity {
     private CreekFrameCapacity() {}
 
-    /**
-     * A replacement ring can reuse an existing surviving public road or move
-     * inward over the SAME original city block. A planned street marked for
-     * dissolution is not spare road capacity; it belongs to Morphomos.
-     */
     public static boolean allows(int plannedKind, boolean belongsToOriginalBlock,
                                  boolean survivingPlannedStreet) {
         return (plannedKind == WorldLayout.STREET && survivingPlannedStreet)
@@ -22,7 +13,6 @@ public final class CreekFrameCapacity {
                 || (plannedKind == WorldLayout.BLOCK && belongsToOriginalBlock);
     }
 
-    /** A schematic district is valid only when every side has a real road. */
     public static boolean fullyWrapped(boolean north, boolean south, boolean east, boolean west) {
         return north && south && east && west;
     }
@@ -32,20 +22,33 @@ public final class CreekFrameCapacity {
         boolean isProtected(int chunkX, int chunkZ);
     }
 
+    @FunctionalInterface
+    public interface RoadCell {
+        boolean isRoad(int chunkX, int chunkZ);
+    }
+
     /**
-     * A schematic may neither occupy a reserved creek cell nor touch one
-     * cardinally. A real road parcel between the two makes the check false.
+     * Blocks a schematic that occupies a protected cell, touches one directly,
+     * or has one two cardinal steps away without an actual road parcel in the
+     * intervening cell. A surviving RoadParcel/HighwayParcel is the only
+     * acceptable one-chunk separator.
      */
-    public static boolean touchesProtectedCell(int baseX, int baseZ, int sizeX, int sizeZ,
-                                               ProtectedCell protectedCell) {
+    public static boolean hasUnseparatedProtectedContact(
+            int baseX, int baseZ, int sizeX, int sizeZ,
+            ProtectedCell protectedCell, RoadCell roadCell) {
         if (protectedCell == null || sizeX <= 0 || sizeZ <= 0) return false;
+        final int[] dx = {0, 1, 0, -1};
+        final int[] dz = {-1, 0, 1, 0};
         for (int x = baseX; x < baseX + sizeX; x++) {
             for (int z = baseZ; z < baseZ + sizeZ; z++) {
-                if (protectedCell.isProtected(x, z)
-                        || protectedCell.isProtected(x, z - 1)
-                        || protectedCell.isProtected(x + 1, z)
-                        || protectedCell.isProtected(x, z + 1)
-                        || protectedCell.isProtected(x - 1, z)) return true;
+                if (protectedCell.isProtected(x,z)) return true;
+                for (int side = 0; side < 4; side++) {
+                    int midX = x + dx[side], midZ = z + dz[side];
+                    if (protectedCell.isProtected(midX,midZ)) return true;
+                    int bankX = midX + dx[side], bankZ = midZ + dz[side];
+                    if (protectedCell.isProtected(bankX,bankZ)
+                            && (roadCell == null || !roadCell.isRoad(midX,midZ))) return true;
+                }
             }
         }
         return false;

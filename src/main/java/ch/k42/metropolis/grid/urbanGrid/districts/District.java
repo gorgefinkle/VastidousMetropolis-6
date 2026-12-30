@@ -10,6 +10,7 @@ import ch.k42.metropolis.grid.urbanGrid.enums.Direction;
 import ch.k42.metropolis.grid.urbanGrid.enums.SchematicType;
 import ch.k42.metropolis.grid.urbanGrid.parcel.ClipboardParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.Parcel;
+import ch.k42.metropolis.grid.urbanGrid.parcel.EmptyParcel;
 import ch.k42.metropolis.grid.urbanGrid.parcel.StreetParcel;
 import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 import ch.k42.metropolis.grid.urbanGrid.parcel.TerrainFallbackParcel;
@@ -357,11 +358,6 @@ public class District implements IDistrict {
         for (Parcel parcel : max) {
             if (parcel instanceof ClipboardParcel) {
                 ClipboardParcel clipParcel = (ClipboardParcel) parcel;
-                if (this.grid.hasCreekBankContact(clipParcel)) {
-                    Minions.w("[R131-CREEK-SCHEMATIC-REJECTED] district=%s/%s parcel=%s reason=footprint-touches-reserved-creek-bank",
-                            this.base, this.size, clipParcel);
-                    continue;
-                }
                 if (clipParcel.getClipboard() != null
                         && clipParcel.getClipboard().getConfig() != null
                         && clipParcel.getClipboard().getConfig().getRoadFacing()
@@ -398,6 +394,7 @@ public class District implements IDistrict {
             finalized = this.checkExtraCut();
         }
         if (finalized) {
+            this.fillUnclaimedDistrictCells();
             this.assignDistrictMembership();
         }
     }
@@ -409,6 +406,25 @@ public class District implements IDistrict {
      * clip fits this exact footprint before this district was created, so
      * this is a straight placement.
      */
+    private void fillUnclaimedDistrictCells() {
+        if (this.base == null || this.size == null || this.size.X <= 0 || this.size.Y <= 0) return;
+        int assigned = 0;
+        for (int x = this.base.X; x < this.base.X + this.size.X; x++) {
+            for (int z = this.base.Y; z < this.base.Y + this.size.Y; z++) {
+                if (this.host.getParcel(x,z) == null) {
+                    this.host.fillParcels(x,z,new EmptyParcel(
+                            new Cartesian2D(x,z),new Cartesian2D(1,1),
+                            this.context,SchematicType.FILLER,this.grid));
+                    assigned++;
+                }
+            }
+        }
+        if (assigned > 0) {
+            Minions.w("[R132-EMPTY-OWNER] district=%s/%s assigned=%d terrain-preserving no-op owners",
+                    this.base,this.size,assigned);
+        }
+    }
+
     private void fillForcedDistrict() {
         Minions.dDistrict("LANDMARK PLACEMENT context='%s' base=%s size=%s direction=%s clip=%s",
                 this.context, this.base, this.size, this.forcedDirection, this.describeClip(this.forcedClip));
@@ -418,17 +434,22 @@ public class District implements IDistrict {
                 && !hasRealRoadFrontage(this.base, this.size, this.forcedDirection)) {
             Minions.w("REJECT landmark with no real street frontage: district=%s/%s facing=%s",
                     this.base, this.size, this.forcedDirection);
+            this.fillUnclaimedDistrictCells();
+            this.assignDistrictMembership();
             return;
         }
         ClipboardParcel parcel = new ClipboardParcel(
                 this.grid, this.base, this.size, this.forcedClip, this.context, SchematicType.BUILD, this.forcedDirection
         );
         if (this.grid.hasCreekBankContact(parcel)) {
-            Minions.w("[R131-CREEK-SCHEMATIC-REJECTED] landmark=%s/%s reason=footprint-touches-reserved-creek-bank",
-                    this.base, this.size);
+            Minions.w("[R132-CREEK-LANDMARK-FALLBACK] landmark=%s/%s rejected before commit; assigning terrain-preserving owners",
+                    this.base,this.size);
+            this.fillUnclaimedDistrictCells();
+            this.assignDistrictMembership();
             return;
         }
         this.host.fillParcels(parcel.getChunkX(), parcel.getChunkZ(), parcel);
+        this.fillUnclaimedDistrictCells();
         this.assignDistrictMembership();
     }
 
@@ -1174,6 +1195,13 @@ public class District implements IDistrict {
                         cloneSoftNeighbours, previous, center, type, neverDropped);
             }
             ClipboardParcel p = new ClipboardParcel(this.grid, placementBase, claimSize, clip, this.context, type, direction);
+            if (this.grid.hasCreekBankContact(p)) {
+                Minions.w("[R132-CREEK-CANDIDATE-REJECTED] context=%s base=%s size=%s parcel=%s reason=no-committed-road-separator",
+                        this.context,placementBase,claimSize,this.describeClip(clip));
+                clips.remove(chosenIndex);
+                return this.placeRandomRec(base,size,direction,clips,neighbours,variantNeighbours,
+                        cloneSoftNeighbours,previous,center,type,neverDropped);
+            }
             // cloneRadius is a hard limit for BUILD -- an exact duplicate
             // (same groupId) within it is rejected outright, no matter how
             // clonePenalty/cloneRadiusSoftLimit are tuned. The optional soft

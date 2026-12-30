@@ -152,6 +152,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
    private final java.util.Map<String, BoundedRiverSites.Site> boundedSitesOf = new java.util.HashMap<>();
    // Final city/road ownership must survive the later natural-bank fallback pass.
    private final java.util.Map<Long, BoundedRiverOwnershipPlan.Owner> boundedCommittedDry = new java.util.HashMap<>();
+   private WorldLayout boundedOwnershipLayout;
+   private PlanRegions boundedOwnershipRegions;
+
    private BoundedCreekFailureTrace boundedFailureTrace;
    // Optional physical paint audit, separate from the dry-ownership enforcement.
    private ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverLifecycleAudit boundedPaintAudit;
@@ -664,13 +667,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          if (this.morphomosDistricts.contains(district)) {
             continue;
          }
-         // Final safety gate: no creek-sensitive District reaches either the
-         // tile filler path or BlockPlans unless its complete wrapper was
-         // accepted by placeCityBlocks (original or committed replacement).
-         if (district instanceof District
-                 && !this.hasAcceptedCreekDistrictWrapper((District) district)) {
-            continue;
-         }
+         
          // The block is filled whole, from the block alone, and this tile keeps its chunks of it (see fillBlockWhole).
          if (district instanceof District && ((District) district).isCreekReclaimSchematicFill()) {
             district.fillDistrict();
@@ -1143,20 +1140,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
       // Active plan path: only accept creek-neighboring blocks with a genuinely
       // continuous public street ring. Validate globally from the plan so a
       // block straddling two 64-chunk tiles has the same answer in both tiles.
+      java.util.Set<WorldLayout.Rect> rejectedCreekBlocks = new java.util.HashSet<WorldLayout.Rect>();
       int rejectedCreekBlockCount = 0;
       for (WorldLayout.Rect block : blocks) {
-         if ((creekSensitivePlanBlock(water, block) || creekOriginPlanBlock(block))
+         if (creekSensitivePlanBlock(water, block) && !creekOriginPlanBlock(block)
                  && !creekPlanBlockFullyWrapped(layout, water, block)) {
             Minions.dRiver("%s", "[METROPOLIS-CREEK-REJECT-BOUNDS-07] tile=("+this.root.X+","+this.root.Y+") rect=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") area="+((block.maxX-block.minX+1)*(block.maxZ-block.minZ+1)));
             // Audit only: preserve the original buildable district rather than
             // destroying it and painting a flat forest rectangle.  A missing
             // road side remains a reported defect, never a license to erase
             // the entire block and keep its streets.
+            this.rejectedActiveCreekBlocks.add(block);
             rejectedCreekBlockCount++;
          }
       }
       if (rejectedCreekBlockCount > 0) {
-         Minions.dRiver("%s", "[R130-CREEK-DISTRICT-GATE] tile=("+this.root.X+","+this.root.Y+") wrapperRepairCandidates="+rejectedCreekBlockCount);
+         Minions.w("CREEK ROAD WRAPPER UNRESOLVED tile=(%d,%d) districts=%d (not a successful wrapped release)",
+                 this.root.X, this.root.Y, rejectedCreekBlockCount);
+         Minions.dRiver("%s", "[METROPOLIS-CREEK-ACTIVE-PLAN-03] tile=("+this.root.X+","+this.root.Y+") rejectedUnwrappedBlocks="+rejectedCreekBlockCount);
       }
 
       // Repartition a blocked creek-side district INWARD. Its original
@@ -1168,12 +1169,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
       java.util.Set<Long> ringReservations = new java.util.LinkedHashSet<Long>();
       int completedRings=0, blockedRings=0;
       for (WorldLayout.Rect block : blocks) {
-         boolean creekSensitive = creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block);
-         if (!creekSensitive || creekPlanBlockFullyWrapped(layout,water,block)) continue;
-         // The authored creek-origin landmark cannot be inset without cutting
-         // its fixed schematic. It receives no exemption: if its own complete
-         // road ring is absent, the final district gate below suppresses it.
-         if (creekOriginPlanBlock(block)) continue;
+         if (!creekSensitivePlanBlock(water,block) || creekOriginPlanBlock(block)) continue;
+         if (creekPlanBlockFullyWrapped(layout,water,block)) continue;
          WorldLayout.Rect chosen=null;
          java.util.Set<Long> chosenRing=null;
          String blocker="none";
@@ -1296,23 +1293,18 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
 
       for (WorldLayout.Rect originalBlock : blocks) {
-         boolean creekSensitive = creekSensitivePlanBlock(water, originalBlock)
-                 || creekOriginPlanBlock(originalBlock);
-         boolean originalWrapped = creekSensitive && creekPlanBlockFullyWrapped(layout, water, originalBlock);
-         boolean adjusted = adjustedCreekBlocks.containsKey(originalBlock);
-         if (creekSensitive && !originalWrapped && !adjusted) {
-            // Fail closed. Never create a District (and therefore never run
-            // BUILD/FILLER placement) for creek-side land without a complete
-            // four-sided road wrapper. The original plan remains visible in
-            // the unresolved-owner audit; it is not silently filled.
-            this.rejectedActiveCreekBlocks.add(originalBlock);
-            Minions.w("[R130-CREEK-DISTRICT-GATE] DISTRICT_SUPPRESSED_UNWRAPPED rect=(%d,%d..%d,%d) origin=%s",
-                    originalBlock.minX, originalBlock.minZ, originalBlock.maxX, originalBlock.maxZ,
-                    creekOriginPlanBlock(originalBlock));
-            continue;
+         // IMPORTANT: A failed creek road-ring repair must NEVER erase the
+         // entire planned BUILD district. The old `continue` here silently
+         // omitted the rectangle; its cells later became unresolved / forest
+         // although the world plan still classified them as city BLOCK.
+         // Preserve the full block and report the frontage defect instead.
+         if (rejectedCreekBlocks.contains(originalBlock) && !adjustedCreekBlocks.containsKey(originalBlock)) {
+            Minions.dDistrict("CREEK BLOCK RETAINED (perimeter incomplete) rect=(%d,%d..%d,%d)",
+                    originalBlock.minX, originalBlock.minZ, originalBlock.maxX, originalBlock.maxZ);
          }
-         WorldLayout.Rect block=adjusted ? adjustedCreekBlocks.get(originalBlock) : originalBlock;
-         if (creekSensitive) acceptedActiveCreekBlocks.add(block);
+         WorldLayout.Rect block=adjustedCreekBlocks.containsKey(originalBlock)
+               ? adjustedCreekBlocks.get(originalBlock) : originalBlock;
+         if (creekSensitivePlanBlock(water, originalBlock)) acceptedActiveCreekBlocks.add(block);
          int x0 = Math.max(block.minX, exMinX);
          int x1 = Math.min(block.maxX, exMaxX);
          int z0 = Math.max(block.minZ, exMinZ);
@@ -1329,6 +1321,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
          // represented in the immutable WorldLayout. Evaluate actual streets
          // for its frontage flags, or the schematics will incorrectly face
          // away from the new perimeter.
+         boolean adjusted=adjustedCreekBlocks.containsKey(originalBlock);
          boolean north = adjusted ? creekRoadOnEdge(x0,x1,z0-1,true) : plannedRoadOnEdge(layout,x0,x1,z0-1,true);
          boolean south = adjusted ? creekRoadOnEdge(x0,x1,z1+1,true) : plannedRoadOnEdge(layout,x0,x1,z1+1,true);
          boolean west = adjusted ? creekRoadOnEdge(z0,z1,x0-1,false) : plannedRoadOnEdge(layout,z0,z1,x0-1,false);
@@ -1567,42 +1560,7 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * wrappers or successfully committed replacement wrappers. The creek
     * origin landmark is subject to this same test; it has no exemption.
     */
-   private boolean hasAcceptedCreekDistrictWrapper(District district) {
-      long seed = this.generator.getWorldSeed();
-      WorldLayout layout = WorldLayouts.forSeed(seed);
-      WaterField water = WorldLayouts.waterFor(seed);
-      if (layout == null || water == null) {
-         // If creek carriers or bounded origins are already registered, a
-         // missing world-plan/water view is not permission to fill a district
-         // blindly. Fail closed on creek-bearing tiles.
-         if (!this.creekBands.isEmpty() || !this.boundedSitesOf.isEmpty()) {
-            Minions.w("[R130-CREEK-DISTRICT-GATE] FILL_BLOCKED_MISSING_WORLD_PLAN tile=(%d,%d)",
-                    this.root.X, this.root.Y);
-            return false;
-         }
-         return true;
-      }
-      Cartesian2D base = district.getBase();
-      Cartesian2D size = district.getSize();
-      if (base == null || size == null || size.X <= 0 || size.Y <= 0) return false;
-      WorldLayout.Rect plannedBlock = layout.blockAt(base.X, base.Y);
-      WorldLayout.Rect districtFootprint = new WorldLayout.Rect(base.X, base.Y,
-              base.X + size.X - 1, base.Y + size.Y - 1);
-      boolean creekSensitive = creekSensitivePlanBlock(water, districtFootprint)
-              || creekOriginPlanBlock(districtFootprint)
-              || (plannedBlock != null && (creekSensitivePlanBlock(water, plannedBlock) || creekOriginPlanBlock(plannedBlock)));
-      if (!creekSensitive) return true;
-      int maxX = base.X + size.X - 1;
-      int maxZ = base.Y + size.Y - 1;
-      for (WorldLayout.Rect accepted : this.acceptedActiveCreekBlocks) {
-         if (base.X >= accepted.minX && maxX <= accepted.maxX
-                 && base.Y >= accepted.minZ && maxZ <= accepted.maxZ) return true;
-      }
-      Minions.w("[R130-CREEK-DISTRICT-GATE] FILL_BLOCKED_UNWRAPPED tile=(%d,%d) base=(%d,%d) size=(%d,%d) plannedBlock=%s",
-              this.root.X, this.root.Y, base.X, base.Y, size.X, size.Y,
-              plannedBlock == null ? "none" : ("("+plannedBlock.minX+","+plannedBlock.minZ+".."+plannedBlock.maxX+","+plannedBlock.maxZ+")"));
-      return false;
-   }
+   
 
    private boolean fillBlockWhole(IDistrict d) {
       if (!(d instanceof District) || PluginConfig.isExtraCutModeEnabled()) {
@@ -1621,8 +1579,17 @@ public class UrbanGrid extends Grid implements DistrictHost {
       int tz0 = this.root.Y;
       if (creekOriginPlanBlock(block))
          Minions.dRiver("%s", "[METROPOLIS-CREEK-ORIGIN-PROBE-05] fill originBlock=("+block.minX+","+block.minZ+".."+block.maxX+","+block.maxZ+") landmark="+(layout.landmarkAt(block)!=null)+" placements="+BlockPlans.planFor(this,seed,layout,block).size());
+      List<ClipboardParcel> blockPlacements = new ArrayList<>();
       for (BlockPlans.Placement plan : BlockPlans.planFor(this, seed, layout, block)) {
          ClipboardParcel p = plan.toParcel(this);
+         if (this.hasCreekBankContact(p)) {
+            Minions.w("[R132-CREEK-CANDIDATE-REJECTED] BlockPlans falling back to District partition block=(%d,%d..%d,%d) parcel=%s",
+                    block.minX,block.minZ,block.maxX,block.maxZ,p);
+            return false;
+         }
+         blockPlacements.add(p);
+      }
+      for (ClipboardParcel p : blockPlacements) {
          int placed = 0;
          for (int x = p.getChunkX(); x < p.getChunkX() + p.getChunkSizeX(); x++) {
             for (int z = p.getChunkZ(); z < p.getChunkZ() + p.getChunkSizeZ(); z++) {
@@ -1637,19 +1604,20 @@ public class UrbanGrid extends Grid implements DistrictHost {
             p.markHandledByOwner();
          }
       }
-      // An empty chunk is now a valid outcome when no road-facing BUILD fits;
-      // it retains underlying terrain instead of receiving a forced filler.
       int bare = 0;
+      ContextType blockContext = layout.contextOf(block);
       for (int x = Math.max(block.minX, tx0); x <= Math.min(block.maxX, tx0 + 63); x++) {
          for (int z = Math.max(block.minZ, tz0); z <= Math.min(block.maxZ, tz0 + 63); z++) {
             if (this.getParcel(x, z) == null) {
+               this.setParcel(x,z,new EmptyParcel(new Cartesian2D(x,z),new Cartesian2D(1,1),
+                       blockContext,SchematicType.FILLER,this));
                bare++;
             }
          }
       }
       if (bare > 0) {
-         Minions.dDistrict("block [%d,%d..%d,%d]: %d chunk(s) deliberately left as natural ground (tile %d,%d)",
-                 block.minX, block.minZ, block.maxX, block.maxZ, bare, tx0, tz0);
+         Minions.w("[R132-EMPTY-OWNER] block=(%d,%d..%d,%d) terrain-preserving owners=%d tile=(%d,%d)",
+                 block.minX,block.minZ,block.maxX,block.maxZ,bare,tx0,tz0);
       }
       return true;
    }
@@ -1793,45 +1761,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
       }
       if (this.inLotFootprint(x, z) || this.isInsideOceanCarve(x, z)) return;
 
-      // A dry creek shoulder inside an urban ring remains city-owned, but
-      // schematic filler is legal only when this one-chunk district has a
-      // complete four-sided road wrapper. This fallback runs BEFORE
-      // placeCityBlocks(), so it must enforce the same rule itself instead
-      // of bypassing the main creek-district acceptance gate.
+      // A dry creek shoulder inside an urban ring remains urban. Use the
+      // exact same ring-context preference as ordinary district assignment,
+      // with a one-chunk rectangular district as the last-resort infill.
       if (ringContext != null && !ringContext.isMorphomos()) {
-         WaterField water = WorldLayouts.waterFor(this.generator.getWorldSeed());
-         boolean north = layout != null && water != null
-                 && this.creekPlannedDryRoad(layout, water, x, z - 1);
-         boolean south = layout != null && water != null
-                 && this.creekPlannedDryRoad(layout, water, x, z + 1);
-         boolean west = layout != null && water != null
-                 && this.creekPlannedDryRoad(layout, water, x - 1, z);
-         boolean east = layout != null && water != null
-                 && this.creekPlannedDryRoad(layout, water, x + 1, z);
-         boolean wrapped = CreekFrameCapacity.fullyWrapped(north, south, east, west);
-         if (!wrapped) {
-            // Preserve the city-ring owner/context, but do not put BUILD or
-            // FILLER schematics on an exposed creek edge. Tf is deliberately
-            // distinct from Pf in the ASCII map: this is terrain infill, not
-            // a schematic parcel, and it cannot consume the water-facing side.
-            this.setParcel(x, z, new TerrainFallbackParcel(
-                    new Cartesian2D(x, z), ringContext, this));
-            Minions.w("[R131-CREEK-SLIVER-FILLER-BLOCKED] chunk=(%d,%d) context=%s roads[N=%s,S=%s,E=%s,W=%s] owner=CITY_TERRAIN",
-                    x, z, ringContext, north, south, east, west);
-            return;
-         }
          District district = new District();
          district.initDistrict(new Cartesian2D(x, z), new Cartesian2D(1, 1), this);
          district.assignContext(ringContext);
-         district.setRoadSides(north, south, east, west);
+         district.setRoadSides(false, false, false, false);
          district.fillDistrict();
          if (this.peekParcel(x, z) == null) {
             // No 1x1 filler fit: keep the cell in its ring's city context.
+            // TerrainFallbackParcel is a plain gap treatment, not a forest
+            // or Morphomos parcel.
             this.setParcel(x, z, new TerrainFallbackParcel(
                     new Cartesian2D(x, z), ringContext, this));
          }
          Minions.dRiver("%s", "[METROPOLIS-CREEK-SLIVER-RING-FALLBACK] chunk=("
-                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT_WRAPPED");
+                 + x + "," + z + ") context=" + ringContext + " owner=CITY_DISTRICT");
          return;
       }
 
@@ -1867,7 +1814,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          Minions.w("[R14-BOUNDED-DRY-HANDOFF] missing layout tile=(%d,%d)",this.root.X,this.root.Y);
          return;
       }
-      PlanRegions regions=new PlanRegions(layout);
+      PlanRegions regions=this.boundedOwnershipRegions != null
+              ? this.boundedOwnershipRegions : new PlanRegions(layout);
       int city=0,road=0,natural=0,missingCity=0,missingRoad=0;
       for(BoundedRiverSites.Site site:this.boundedSitesOf.values()) {
          for(int z=this.root.Y;z<this.root.Y+64;z++) for(int x=this.root.X;x<this.root.X+64;x++) {
@@ -2213,16 +2161,51 @@ public class UrbanGrid extends Grid implements DistrictHost {
     */
    public boolean hasCreekBankContact(ClipboardParcel parcel) {
       if (parcel == null) return false;
-      return CreekFrameCapacity.touchesProtectedCell(
+      return CreekFrameCapacity.hasUnseparatedProtectedContact(
               parcel.getChunkX(), parcel.getChunkZ(),
               parcel.getChunkSizeX(), parcel.getChunkSizeZ(),
-              (x, z) -> {
-                 if (x >= this.root.X && x < this.root.X + 64
-                         && z >= this.root.Y && z < this.root.Y + 64) {
-                    return this.creekProtectedCells.contains(cellKey(x, z));
-                 }
-                 return boundedSitesFor(this.generator).siteAt(x, z) != null;
-              });
+              this::isProtectedCreekCell,
+              this::isCommittedRoadSeparator);
+   }
+
+   private BoundedRiverOwnershipPlan.Owner resolvedBoundedOwner(
+           BoundedRiverSites.Site site, int x, int z) {
+      BoundedRiverOwnershipPlan.Owner original = site.ownership.at(x,z);
+      if (original != BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE) return original;
+      WorldLayout layout = this.boundedOwnershipLayout;
+      if (layout == null) return BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
+      int kind = layout.kindAt(x,z);
+      ContextType context = layout.contextAt(x,z);
+      if (context == null && kind == WorldLayout.ZONE) context = layout.preferredContextAt(x,z);
+      boolean dissolved = kind == WorldLayout.STREET
+              && this.boundedOwnershipRegions != null
+              && this.boundedOwnershipRegions.dissolvedAt(x,z);
+      return BoundedRiverDryHandoff.resolveCell(original,kind,context,dissolved);
+   }
+
+   private boolean isProtectedBoundedOwner(BoundedRiverOwnershipPlan.Owner owner) {
+      return owner == BoundedRiverOwnershipPlan.Owner.WATER
+              || owner == BoundedRiverOwnershipPlan.Owner.RECEIVING_WATER
+              || owner == BoundedRiverOwnershipPlan.Owner.PARK_BRIDGE
+              || owner == BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
+   }
+
+   private boolean isProtectedCreekCell(int x, int z) {
+      if (x >= this.root.X && x < this.root.X + 64
+              && z >= this.root.Y && z < this.root.Y + 64) {
+         return this.creekProtectedCells.contains(cellKey(x,z));
+      }
+      List<BoundedRiverSites.Site> sites = boundedSitesFor(this.generator)
+              .sitesCovering(Math.floorDiv(x,64),Math.floorDiv(z,64));
+      for (BoundedRiverSites.Site site : sites) {
+         if (this.isProtectedBoundedOwner(this.resolvedBoundedOwner(site,x,z))) return true;
+      }
+      return false;
+   }
+
+   private boolean isCommittedRoadSeparator(int x, int z) {
+      Parcel parcel = this.peekParcel(x,z);
+      return parcel instanceof RoadParcel || parcel instanceof HighwayParcel;
    }
 
 
@@ -4310,6 +4293,9 @@ public class UrbanGrid extends Grid implements DistrictHost {
 
    /** Register site-local river carriers only for sites accepted by the world plan. */
    private void registerBoundedRivers() {
+      this.boundedOwnershipLayout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+      this.boundedOwnershipRegions = this.boundedOwnershipLayout == null
+              ? null : new PlanRegions(this.boundedOwnershipLayout);
       int tx=Math.floorDiv(this.root.X,64),tz=Math.floorDiv(this.root.Y,64);
       List<BoundedRiverSites.Site> sites=boundedSitesFor(this.generator).sitesCovering(tx,tz);
       int minX=this.root.X,maxX=minX+63,minZ=this.root.Y,maxZ=minZ+63;
@@ -4345,7 +4331,8 @@ public class UrbanGrid extends Grid implements DistrictHost {
          for(int along=alongLo;along<=alongHi;along++)
             for(int across=acrossLo;across<=acrossHi;across++) {
                int px=alongZ?across:along,pz=alongZ?along:across;
-               if(site.ownsRiverCell(px,pz))this.creekProtectedCells.add(cellKey(px,pz));
+               if(this.isProtectedBoundedOwner(this.resolvedBoundedOwner(site,px,pz)))
+                  this.creekProtectedCells.add(cellKey(px,pz));
             }
       }
    }
