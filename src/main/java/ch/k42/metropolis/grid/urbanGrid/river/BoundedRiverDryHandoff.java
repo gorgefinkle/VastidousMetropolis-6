@@ -1,6 +1,7 @@
 package ch.k42.metropolis.grid.urbanGrid.river;
 
 import ch.k42.metropolis.grid.urbanGrid.enums.ContextType;
+import ch.k42.metropolis.grid.urbanGrid.layout.WorldLayout;
 import ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverOwnershipPlan.DryUse;
 import ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverOwnershipPlan.Owner;
 
@@ -10,12 +11,18 @@ public final class BoundedRiverDryHandoff {
     public static DryUse plannedUse(int kind) { return plannedUse(kind,null); }
     public static DryUse plannedUse(int kind, ContextType context) { return plannedUse(kind,context,false); }
     public static DryUse plannedUse(int kind, ContextType context, boolean naturalBankOverride) {
-        if (kind == 2 && naturalBankOverride) return DryUse.NATURAL_BANK;
-        if (kind == 3 || kind == 4 && context != null) {
+        // A dissolved planned street becomes natural creek bank, not a road.
+        if (kind == WorldLayout.STREET && naturalBankOverride) return DryUse.NATURAL_BANK;
+
+        // Only an actual rectangular BLOCK may hand dry creek candidates to
+        // city schematic ownership. ZONE is a coarse water/planning envelope,
+        // not a district, even when its preferred city-ring context is set.
+        if (kind == WorldLayout.BLOCK) {
             if (context != null && context.isMorphomos()) return DryUse.NATURAL_BANK;
             return DryUse.CITY_BLOCK;
         }
-        if (kind == 2 || kind == 1) return DryUse.PUBLIC_ROAD;
+
+        if (kind == WorldLayout.STREET || kind == WorldLayout.LANE) return DryUse.PUBLIC_ROAD;
         return DryUse.NATURAL_BANK;
     }
     public static Owner resolveCell(Owner original,int kind) { return resolveCell(original,kind,null); }
