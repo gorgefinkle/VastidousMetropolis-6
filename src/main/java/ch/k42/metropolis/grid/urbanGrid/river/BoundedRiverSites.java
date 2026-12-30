@@ -146,7 +146,14 @@ public final class BoundedRiverSites {
                     ||owner==BoundedRiverOwnershipPlan.Owner.PARK_BRIDGE;
         }
         public boolean ownsRiverCell(int x,int z){
-            return ownsWetCell(x,z) || ownership.at(x,z)==BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE;
+            BoundedRiverOwnershipPlan.Owner owner=ownership.at(x,z);
+            // resolvePlanned() replaces DRY_CANDIDATE with VEGETATED_BANK.
+            // The resolved bank remains owned by this creek just as its
+            // unresolved proposal was; otherwise WaterField loses the site
+            // lookup and routes the bank through generic ZONE fallback.
+            return ownsWetCell(x,z)
+                    || owner==BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE
+                    || owner==BoundedRiverOwnershipPlan.Owner.VEGETATED_BANK;
         }
         public BoundedRiverOwnershipPlan resolvedAgainst(WorldLayout layout){
             if(layout==null)throw new IllegalArgumentException("World layout required for reclamation");
@@ -515,7 +522,7 @@ public final class BoundedRiverSites {
     public synchronized boolean wetAt(int x,int z){Site s=siteAt(x,z);return s!=null&&s.ownsWetCell(x,z);}
     public synchronized boolean reservedBankAt(int x,int z){
         Site s=siteAt(x,z);
-        return s!=null&&(s.ownsWetCell(x,z)||s.ownership.at(x,z)==BoundedRiverOwnershipPlan.Owner.DRY_CANDIDATE);
+        return s!=null && s.ownsRiverCell(x,z);
     }
     public synchronized Site siteAt(int x,int z){
         for(Site s:sitesCovering(Math.floorDiv(x,64),Math.floorDiv(z,64)))
@@ -573,7 +580,7 @@ public final class BoundedRiverSites {
         int tx=Math.floorDiv(chunkX,TILE),tz=Math.floorDiv(chunkZ,TILE);
         List<Site> prepared=tiles.get(key(tx,tz));
         if(prepared==null)return null;
-        for(Site site:prepared)if(site.ownsWetCell(chunkX,chunkZ))return site.river;
+        for(Site site:prepared)if(site.ownsRiverCell(chunkX,chunkZ))return site.river;
         return null;
     }
 
