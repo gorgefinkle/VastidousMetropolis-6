@@ -32,6 +32,7 @@ urban = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/UrbanGrid.java")
 district = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/District.java")
 reclaim = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/layout/CreekReclaim.java")
 sites = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/river/BoundedRiverSites.java")
+block_plans = read("src/main/java/ch/k42/metropolis/grid/urbanGrid/districts/BlockPlans.java")
 
 assert "fillUnclaimedDistrictCells" not in district
 assert "assertDistrictFullyOwned" in district
@@ -91,6 +92,14 @@ assert "new EmptyParcel" not in block
 assert "creekOrigin" in block
 
 assert "private void auditNoNullParcelOwners()" in urban
+# Only an explicitly tagged creek-origin landmark may use its own axis-correct
+# reserved outlet as road frontage. Other landmark/building frontage remains city-road-only.
+landmark_plan = method(block_plans, "private static List<Placement> plan(")
+assert "ClipboardParcel.hasCreekOrigin(chosenLandmark.clipboard)" in landmark_plan
+frontage = method(block_plans, "private static boolean everyCellIsRoad(")
+assert "layout.creekOutletRingAxisAt(x,z)==requiredOutletAxis" in frontage
+assert "allowCreekOriginOutlet" in frontage
+
 assert "this.auditNoNullParcelOwners();" in urban
 assert "R133-TILE-OWNERSHIP-FAIL" in urban
 assert 'resolve("r124")' in urban

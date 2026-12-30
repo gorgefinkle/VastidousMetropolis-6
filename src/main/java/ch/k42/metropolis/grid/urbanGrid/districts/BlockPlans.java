@@ -161,22 +161,30 @@ public final class BlockPlans {
       return a.minX == b.minX && a.minZ == b.minZ && a.maxX == b.maxX && a.maxZ == b.maxZ;
    }
 
-   /** A side is eligible if at least one of its chunks has a planned street.
-    * Each chosen street-facing schematic is independently required to have
-    * road along its FULL specific frontage by District.hasRealRoadFrontage().
-    * Keeping the two checks separate allows partial-coast blocks to use the
-    * landward portion without falsely treating a shoreline as a street. */
-   private static boolean hasPlannedFrontage(WorldLayout layout, int x, int z, int width, int depth, Direction facing) {
+   /** Every frontage chunk must be an actual road. The one exception is
+    * the exact reserved creek outlet of a schematic explicitly tagged as a
+    * creek origin; its axis must match the schematic's facing frontage. */
+   private static boolean hasPlannedFrontage(WorldLayout layout, int x, int z, int width, int depth,
+                                              Direction facing, boolean allowCreekOriginOutlet) {
       if (facing == Direction.NONE || width <= 0 || depth <= 0) return false;
-      if (facing == Direction.NORTH) return everyCellIsRoad(layout, x, x + width - 1, z - 1, true);
-      if (facing == Direction.SOUTH) return everyCellIsRoad(layout, x, x + width - 1, z + depth, true);
-      if (facing == Direction.WEST) return everyCellIsRoad(layout, z, z + depth - 1, x - 1, false);
-      return everyCellIsRoad(layout, z, z + depth - 1, x + width, false);
+      if (facing == Direction.NORTH)
+         return everyCellIsRoad(layout,x,x+width-1,z-1,true,allowCreekOriginOutlet);
+      if (facing == Direction.SOUTH)
+         return everyCellIsRoad(layout,x,x+width-1,z+depth,true,allowCreekOriginOutlet);
+      if (facing == Direction.WEST)
+         return everyCellIsRoad(layout,z,z+depth-1,x-1,false,allowCreekOriginOutlet);
+      return everyCellIsRoad(layout,z,z+depth-1,x+width,false,allowCreekOriginOutlet);
    }
 
-   private static boolean everyCellIsRoad(WorldLayout layout, int from, int through, int fixed, boolean alongX) {
-      for (int i = from; i <= through; i++) {
-         if (!(alongX ? layout.isCityRoadCell(i, fixed) : layout.isCityRoadCell(fixed, i))) return false;
+   private static boolean everyCellIsRoad(WorldLayout layout, int from, int through, int fixed,
+                                          boolean alongX, boolean allowCreekOriginOutlet) {
+      int requiredOutletAxis=alongX?1:2;
+      for(int i=from;i<=through;i++) {
+         int x=alongX?i:fixed, z=alongX?fixed:i;
+         if(layout.isCityRoadCell(x,z))continue;
+         // The outlet is road frontage only for a creek-origin schematic.
+         if(!allowCreekOriginOutlet || layout.creekOutletRingAxisAt(x,z)!=requiredOutletAxis)
+            return false;
       }
       return true;
    }
@@ -264,8 +272,10 @@ public final class BlockPlans {
          if (chosenLandmark != null && chosenLandmark.clipboard != null
                  && chosenLandmark.clipboard.getConfig() != null
                  && chosenLandmark.clipboard.getConfig().getRoadFacing()) {
+            boolean creekOriginOutlet=ClipboardParcel.hasCreekOrigin(chosenLandmark.clipboard);
             if (!hasPlannedFrontage(layout, chosenLandmark.baseX, chosenLandmark.baseZ,
-                    chosenLandmark.sizeX, chosenLandmark.sizeZ, chosenLandmark.direction)) {
+                    chosenLandmark.sizeX, chosenLandmark.sizeZ, chosenLandmark.direction,
+                    creekOriginOutlet)) {
                CACHE.put(key, single);
                return single;
             }
