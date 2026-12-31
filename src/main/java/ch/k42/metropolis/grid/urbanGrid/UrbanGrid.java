@@ -906,6 +906,47 @@ public class UrbanGrid extends Grid implements DistrictHost {
     * The kind of the nearest water zone to chunk (x, z), looking outwards ring by ring, or NONE if there is none within
     * SHORE_REACH. A function of the world layout alone, so every tile reads the same.
     */
+   private static final class ShoreSelection {
+      final WaterField.Kind kind;
+      final BoundedRiverSites.Site creekSite;
+      final int sourceX, sourceZ;
+      ShoreSelection(WaterField.Kind kind, BoundedRiverSites.Site site, int sourceX, int sourceZ) {
+         this.kind=kind; this.creekSite=site; this.sourceX=sourceX; this.sourceZ=sourceZ;
+      }
+   }
+
+   /** Resolve the exact source cell selected by the nearest-shore ring. */
+   private ShoreSelection nearestShoreSelection(WaterField water, int x, int z) {
+      BoundedRiverSites sites = boundedSitesFor(this.generator);
+      for (int r=1; r<=SHORE_REACH; r++) {
+         WaterField.Kind best=WaterField.Kind.NONE;
+         BoundedRiverSites.Site creekSite=null;
+         int sourceX=x, sourceZ=z;
+         for (int dx=-r; dx<=r; dx++) for (int dz=-r; dz<=r; dz++) {
+            if (Math.max(Math.abs(dx),Math.abs(dz))!=r) continue;
+            int sx=x+dx, sz=z+dz;
+            WaterField.Kind candidate=water.zoneKind(sx,sz);
+            if (candidate==WaterField.Kind.OCEAN)
+               return new ShoreSelection(candidate,null,sx,sz);
+            if (candidate==WaterField.Kind.RIVER) {
+               best=WaterField.Kind.RIVER; creekSite=null; sourceX=sx; sourceZ=sz;
+            } else if (candidate==WaterField.Kind.CREEK && best==WaterField.Kind.NONE) {
+               best=WaterField.Kind.CREEK; sourceX=sx; sourceZ=sz;
+               creekSite=sites.planningSiteAt(sx,sz);
+               if (creekSite==null) creekSite=sites.siteAt(sx,sz);
+            }
+         }
+         if (best!=WaterField.Kind.NONE) {
+            if (best==WaterField.Kind.CREEK && creekSite==null)
+               throw new IllegalStateException("[R134-CREEK-SHORE-SOURCE-FAIL] query=("
+                       +x+","+z+") source=("+sourceX+","+sourceZ+") ring="+r
+                       +" lattice="+water.lattice());
+            return new ShoreSelection(best,creekSite,sourceX,sourceZ);
+         }
+      }
+      return new ShoreSelection(WaterField.Kind.NONE,null,x,z);
+   }
+
    public static WaterField.Kind nearestShoreKind(WaterField water, int x, int z) {
       for (int r = 1; r <= SHORE_REACH; r++) {
          WaterField.Kind best = WaterField.Kind.NONE;
@@ -993,22 +1034,34 @@ public class UrbanGrid extends Grid implements DistrictHost {
                // own provider (bank, beach, flat shore land, sloped to the height of what borders it), exactly as the river
                // corridor and the ocean's beach always were. There is no separate ground category beside water.
                WaterField.Kind shore = water.zoneKind(x, z);
-               if (shore == WaterField.Kind.NONE) {
-                  // Ground the carve left over beside the water (a chunk or fifty: no block size comes into it) is its shore:
-                  // it takes the nearest water's shore painting, which paints any chunk of dry land, never bare terrain.
-                  shore = this.nearestShoreKind(water, x, z);
+               BoundedRiverSites.Site shoreSite = null;
+               int shoreSourceX=x, shoreSourceZ=z;
+               if (shore==WaterField.Kind.CREEK) {
+                  BoundedRiverSites sites=boundedSitesFor(this.generator);
+                  shoreSite=sites.planningSiteAt(x,z);
+                  if (shoreSite==null) shoreSite=sites.siteAt(x,z);
+               }
+               if (shore==WaterField.Kind.NONE) {
+                  ShoreSelection nearest=this.nearestShoreSelection(water,x,z);
+                  shore=nearest.kind; shoreSite=nearest.creekSite;
+                  shoreSourceX=nearest.sourceX; shoreSourceZ=nearest.sourceZ;
                }
                if (shore == WaterField.Kind.OCEAN) {
                   new OceanParcel(this, new Cartesian2D(x, z));
                } else if (shore == WaterField.Kind.RIVER) {
                   this.placeRiverParcel(x, z);
                } else if (shore == WaterField.Kind.CREEK) {
-                  BoundedRiverSites.Site planningSite=boundedSitesFor(this.generator).planningSiteAt(x,z);
-                  RiverProvider carrier=planningSite==null?null:this.boundedCarrierOf.get(planningSite.id());
-                  if(carrier==null) {
-                     throw new IllegalStateException("[R133-CREEK-PLANNING-OWNER-FAIL] "
-                             +"creek ZONE has no accepted carrier chunk=("+x+","+z+") tile=("
-                             +this.root.X+","+this.root.Y+") lattice="+water.lattice());
+                  RiverProvider carrier=shoreSite==null?null:this.boundedCarrierOf.get(shoreSite.id());
+                  if (carrier==null) {
+                     if (shoreSourceX==x && shoreSourceZ==z) {
+                        throw new IllegalStateException("[R133-CREEK-PLANNING-OWNER-FAIL] creek ZONE has no accepted carrier chunk=("
+                                +x+","+z+") site="+(shoreSite==null?"null":shoreSite.id())
+                                +" tile=("+this.root.X+","+this.root.Y+") lattice="+water.lattice());
+                     }
+                     throw new IllegalStateException("[R134-CREEK-SHORE-CARRIER-FAIL] query=("
+                             +x+","+z+") source=("+shoreSourceX+","+shoreSourceZ+") site="
+                             +(shoreSite==null?"null":shoreSite.id())+" tile=("+this.root.X+","+this.root.Y
+                             +") lattice="+water.lattice());
                   }
                   this.placeCreekParcel(x,z,carrier);
                } else {
@@ -2167,7 +2220,24 @@ public class UrbanGrid extends Grid implements DistrictHost {
    }
 
    private boolean isCommittedRoadSeparator(int x, int z) {
-      Parcel parcel = this.peekParcel(x,z);
+      WorldLayout layout = this.boundedOwnershipLayout;
+      if (layout == null) {
+         layout = WorldLayouts.forSeed(this.generator.getWorldSeed());
+         this.prepareBoundedOwnershipPlan(layout);
+      }
+      if (layout != null) {
+         int kind = layout.kindAt(x, z);
+         // Highway lanes always survive. City streets count only when the
+         // shared plan confirms Morphomos did not dissolve that exact cell.
+         if (kind == WorldLayout.LANE) return true;
+         if (kind == WorldLayout.STREET) {
+            return this.boundedOwnershipRegions != null
+                    && !this.boundedOwnershipRegions.dissolvedAt(x, z);
+         }
+      }
+      // Preserve genuine committed outlet roads outside the city layout.
+      // Never treat a bridge or schematic as a road separator.
+      Parcel parcel = this.peekParcel(x, z);
       return parcel instanceof RoadParcel || parcel instanceof HighwayParcel;
    }
 
@@ -4257,9 +4327,30 @@ public class UrbanGrid extends Grid implements DistrictHost {
    /** Register site-local river carriers only for sites accepted by the world plan. */
    private void registerBoundedRivers() {
       this.prepareBoundedOwnershipPlan(WorldLayouts.forSeed(this.generator.getWorldSeed()));
-      int tx=Math.floorDiv(this.root.X,64),tz=Math.floorDiv(this.root.Y,64);
-      List<BoundedRiverSites.Site> sites=boundedSitesFor(this.generator).sitesCovering(tx,tz);
       int minX=this.root.X,maxX=minX+63,minZ=this.root.Y,maxZ=minZ+63;
+      BoundedRiverSites siteProvider=boundedSitesFor(this.generator);
+      WaterField water=WorldLayouts.waterFor(this.generator.getWorldSeed());
+      int planningPad=water==null?0:Math.max(0,water.lattice()-1);
+      int sourceHalo=SHORE_REACH+planningPad;
+      int queryMinX=minX-sourceHalo, queryMaxX=maxX+sourceHalo;
+      int queryMinZ=minZ-sourceHalo, queryMaxZ=maxZ+sourceHalo;
+      // A dry cell can select a creek zone from a neighbouring lattice cell
+      // up to SHORE_REACH away; prepare and register those exact accepted sites.
+      siteProvider.prepareForChunkArea(queryMinX,queryMinZ,queryMaxX,queryMaxZ);
+      java.util.Map<String,BoundedRiverSites.Site> nearbySites=new java.util.TreeMap<>();
+      int firstTileX=Math.floorDiv(queryMinX,64),lastTileX=Math.floorDiv(queryMaxX,64);
+      int firstTileZ=Math.floorDiv(queryMinZ,64),lastTileZ=Math.floorDiv(queryMaxZ,64);
+      for(int tileX=firstTileX;tileX<=lastTileX;tileX++) {
+         for(int tileZ=firstTileZ;tileZ<=lastTileZ;tileZ++) {
+            for(BoundedRiverSites.Site site:siteProvider.sitesCovering(tileX,tileZ)) {
+               boolean ownHost=site.hostTileX*64==this.root.X && site.hostTileZ*64==this.root.Y;
+               boolean sourceTouches=site.maxX>=queryMinX && site.minX<=queryMaxX
+                       && site.maxZ>=queryMinZ && site.minZ<=queryMaxZ;
+               if(ownHost || sourceTouches) nearbySites.put(site.id(),site);
+            }
+         }
+      }
+      List<BoundedRiverSites.Site> sites=new ArrayList<>(nearbySites.values());
       if(!sites.isEmpty() && PluginConfig.isCreekPhysicalPaintDebugEnabled())
          this.boundedPaintAudit=new ch.k42.metropolis.grid.urbanGrid.river.BoundedRiverLifecycleAudit(minX,minZ,Minions::w);
       if(!sites.isEmpty() && PluginConfig.isCreekPaintLifecycleDebugEnabled())

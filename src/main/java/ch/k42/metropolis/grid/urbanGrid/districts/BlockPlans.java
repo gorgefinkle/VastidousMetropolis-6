@@ -310,6 +310,9 @@ public final class BlockPlans {
       whole.initDistrict(new Cartesian2D(block.minX, block.minZ),
               new Cartesian2D(block.maxX - block.minX + 1, block.maxZ - block.minZ + 1), tile);
       whole.useHost(host);
+      // This is a schematic-only neighbour-planning simulation, not ownership.
+      // UrbanGrid validates every real tile cell before committing the result.
+      whole.setPlacementPlanningOnly(true);
       whole.setCreekReclaimSchematicFill(isCreekReclaimBlock(seed, block));
       // The world layout can end a block against the ocean / wilderness, so
       // its four sides are NOT automatically streets. Only mark a side if

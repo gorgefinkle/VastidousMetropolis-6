@@ -87,6 +87,13 @@ public class District implements IDistrict {
     // discarded iteration's lock never leaks into the next attempt.
     private String denseResidentialFamilyKey = null;
 
+    /** BlockPlans uses this District only to simulate schematic placements.
+     * Its BlockHost intentionally omits real road, water and terrain owners;
+     * final tile commit independently validates complete physical coverage. */
+    private boolean placementPlanningOnly = false;
+    private long diagnosticCreekCandidateRejected;
+    private long diagnosticCreekTerrainFallbackRejected;
+
     // Lightweight per-district counters, reset at fillDistrict() entry.
     // Explain 0%-coverage fallbacks without per-candidate log spam.
     private long diagnosticBuildRollFailed;
@@ -141,6 +148,8 @@ public class District implements IDistrict {
     public void setCreekReclaimSchematicFill(boolean value) { this.creekReclaimSchematicFill = value; }
     public boolean isCreekReclaimSchematicFill() { return this.creekReclaimSchematicFill; }
     public void setStrictPortBoundary(boolean value) { this.strictPortBoundary = value; }
+    // Package-private: only BlockPlans may request schematic-planning mode.
+    void setPlacementPlanningOnly(boolean value) { this.placementPlanningOnly = value; }
 
 
     private boolean fitsDistrict(ClipboardParcel p) {
@@ -268,6 +277,8 @@ public class District implements IDistrict {
         }
 
         Minions.dDistrict("SELECTED context='%s' base=%s size=%s", this.context, this.base, this.size);
+        this.diagnosticCreekCandidateRejected = 0L;
+        this.diagnosticCreekTerrainFallbackRejected = 0L;
         // IMPORTANT: this is a List, not a Set. ClipboardParcel.equals()/hashCode()
         // intentionally identify a schematic by groupId for clone checks. That
         // equality is incompatible with using Set as the district's placement
@@ -405,7 +416,15 @@ public class District implements IDistrict {
         if (PluginConfig.isExtraCutModeEnabled() && !this.strictPortBoundary && !max.isEmpty()) {
             finalized = this.checkExtraCut();
         }
-        if (finalized) {
+        if (!this.placementPlanningOnly
+                && (this.diagnosticCreekCandidateRejected > 0L
+                    || this.diagnosticCreekTerrainFallbackRejected > 0L)) {
+            Minions.w("[R134-CREEK-REJECT-SUMMARY] context=%s base=%s size=%s candidateRejected=%d terrainFallbackRejected=%d",
+                    this.context, this.base, this.size,
+                    this.diagnosticCreekCandidateRejected,
+                    this.diagnosticCreekTerrainFallbackRejected);
+        }
+        if (finalized && !this.placementPlanningOnly) {
             this.assertDistrictFullyOwned("normal");
             this.assignDistrictMembership();
         }
@@ -1221,8 +1240,7 @@ public class District implements IDistrict {
             }
             ClipboardParcel p = new ClipboardParcel(this.grid, placementBase, claimSize, clip, this.context, type, direction);
             if (this.grid.hasCreekBankContact(p)) {
-                Minions.w("[R132-CREEK-CANDIDATE-REJECTED] context=%s base=%s size=%s parcel=%s reason=no-committed-road-separator",
-                        this.context,placementBase,claimSize,this.describeClip(clip));
+                this.diagnosticCreekCandidateRejected++;
                 clips.remove(chosenIndex);
                 return this.placeRandomRec(base,size,direction,clips,neighbours,variantNeighbours,
                         cloneSoftNeighbours,previous,center,type,neverDropped);
@@ -1767,8 +1785,7 @@ public class District implements IDistrict {
                 if (!this.grid.hasCreekBankContact(terrainProbe)) {
                     terrainFallbacks.add(new Cartesian2D(base.X,base.Y));
                 } else {
-                    Minions.w("[R133-TERRAIN-FALLBACK-REJECTED] protected creek contact chunk=(%d,%d); district coverage will fail closed",
-                            base.X,base.Y);
+                    this.diagnosticCreekTerrainFallbackRejected++;
                 }
             } else {
                 Minions.w("UNFILLED DISTRICT LOT context=%s chunk=(%d,%d) roadDirection=%s: no suitable NORMAL filler schematic; terrain fallback disabled",
