@@ -358,7 +358,7 @@ jobs:
       - name: Permanently reserve this revision before artifact upload
         run: python3 QA/ReleasePolicy/check_unique_jar_revision.py --mode reserve
 
-      - name: Upload R133 validation artifacts
+      - name: Upload R134 validation artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Metropolis_R134_Validation
