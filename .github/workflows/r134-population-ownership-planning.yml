@@ -346,8 +346,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/r134-install
-          cp target/Metropolis_R134_DEV.jar target/r133-install/
-          (cd target/r133-install && zip -q ../Metropolis_R134_DEV_Install.zip Metropolis_R134_DEV.jar)
+          cp target/Metropolis_R134_DEV.jar target/r134-install/
+          (cd target/r134-install && zip -q ../Metropolis_R134_DEV_Install.zip Metropolis_R134_DEV.jar)
           test "$(unzip -Z1 target/Metropolis_R134_DEV_Install.zip | wc -l)" -eq 1
           unzip -t target/Metropolis_R134_DEV_Install.zip
           git archive --format=zip --prefix=Metropolis_R134_Source/ HEAD -o target/Metropolis_R134_Source.zip
